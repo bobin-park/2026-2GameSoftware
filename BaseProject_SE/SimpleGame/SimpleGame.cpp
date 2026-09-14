@@ -13,76 +13,105 @@ but WITHOUT ANY WARRANTY.
 #include "Dependencies\glew.h"
 #include "Dependencies\freeglut.h"
 
+#include "TutorialWorld.h"
 #include "Renderer.h"
+#include <chrono>
+#include <algorithm>
+#include <memory>
+#ifdef _WIN32
+#include <Windows.h>
+#endif
 
-Renderer *g_Renderer = NULL;
+namespace {
+std::unique_ptr<tutorial::World> world;
+std::unique_ptr<tutorial::Renderer> view;
+tutorial::Input input;
+using Clock=std::chrono::steady_clock;
+Clock::time_point previous;
+double accumulator=0;
+bool closing=false;
+void Close() {
+    closing=true;
+    if(view) view->Shutdown();
+    input.Clear();
+}
+void Resize(int w,int h) { if(view)view->Resize(w,h); }
+void KeyDown(unsigned char key,int,int){input.Key(key,true);}
+void KeyUp(unsigned char key,int,int){input.Key(key,false);}
+void Entry(int state){if(state==GLUT_LEFT)input.Clear();}
+void Wheel(int,int direction,int,int){if(world)world->zoom=std::max(16.f,std::min(30.f,world->zoom-direction*1.5f));}
+}
 
 void RenderScene(void)
 {
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	glClearColor(0.0f, 0.3f, 0.3f, 1.0f);
-
-	// Renderer Test
-	g_Renderer->DrawSolidRect(0, 0, 0, 4, 1, 0, 1, 1);
-
-	glutSwapBuffers();
+    if(!closing&&view&&world){view->Render(*world);glutSwapBuffers();}
 }
 
 void Idle(void)
 {
-	RenderScene();
+    if(closing)return;
+    auto now=Clock::now();double dt=std::chrono::duration<double>(now-previous).count();previous=now;
+#ifdef _WIN32
+    DWORD foregroundProcess=0;GetWindowThreadProcessId(GetForegroundWindow(),&foregroundProcess);
+    if(foregroundProcess!=GetCurrentProcessId()) {
+        input.Clear();world->paused=true;accumulator=0;glutPostRedisplay();return;
+    }
+#endif
+    accumulator+=std::min(dt,.1);
+    constexpr double step=1.0/60.0;
+    while(accumulator>=step){world->Update(static_cast<float>(step),input);accumulator-=step;}
+    if(world->QuitRequested()){Close();glutLeaveMainLoop();return;}
+    glutPostRedisplay();
 }
 
-void MouseInput(int button, int state, int x, int y)
+void Tick(int)
 {
-	RenderScene();
-}
-
-void KeyInput(unsigned char key, int x, int y)
-{
-	RenderScene();
-}
-
-void SpecialKeyInput(int key, int x, int y)
-{
-	RenderScene();
+    Idle();
+    if(!closing)glutTimerFunc(16,Tick,0);
 }
 
 int main(int argc, char **argv)
 {
 	// Initialize GL things
 	glutInit(&argc, argv);
+	glutInitContextVersion(3,3);
+	// Compatibility is intentional: world uses VAO/VBO shaders; GLUT bitmap HUD
+	// is a replaceable prototype-only overlay using the compatibility API.
+	glutInitContextProfile(GLUT_COMPATIBILITY_PROFILE);
 	glutInitDisplayMode(GLUT_DEPTH | GLUT_DOUBLE | GLUT_RGBA);
 	glutInitWindowPosition(0, 0);
-	glutInitWindowSize(500, 500);
-	glutCreateWindow("Game Software Engineering KPU");
+	glutInitWindowSize(1280,800);
+	glutCreateWindow("SimpleGame");
+    SetWindowTextW(WindowFromDC(wglGetCurrentDC()),L"가시울 마을 — 첫 불빛");
+    SetConsoleOutputCP(CP_UTF8);
+	glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE,GLUT_ACTION_GLUTMAINLOOP_RETURNS);
 
-	glewInit();
-	if (glewIsSupported("GL_VERSION_3_0"))
+	const GLenum glewResult = glewInit();
+	if (glewResult != GLEW_OK)
 	{
-		std::cout << " GLEW Version is 3.0\n ";
-	}
-	else
-	{
-		std::cout << "GLEW 3.0 not supported\n ";
+		std::cerr << "그래픽 초기화 실패: " << glewGetErrorString(glewResult) << "\n";
+		return 1;
 	}
 
-	// Initialize Renderer
-	g_Renderer = new Renderer(500, 500);
-	if (!g_Renderer->IsInitialized())
+	if (!glewIsSupported("GL_VERSION_3_3"))
 	{
-		std::cout << "Renderer could not be initialized.. \n";
+		std::cerr << "OpenGL 3.3 이상을 지원하는 그래픽 환경이 필요합니다.\n";
+		return 1;
 	}
+
+    world.reset(new tutorial::World());view.reset(new tutorial::Renderer());
+    if(!view->Initialize(*world)){std::cerr<<"튜토리얼 렌더러 초기화에 실패했습니다.\n";view.reset();return 1;}
+    view->Resize(1280,800);
+    previous=Clock::now();glutIgnoreKeyRepeat(1);
 
 	glutDisplayFunc(RenderScene);
-	glutIdleFunc(Idle);
-	glutKeyboardFunc(KeyInput);
-	glutMouseFunc(MouseInput);
-	glutSpecialFunc(SpecialKeyInput);
+    glutTimerFunc(16,Tick,0);
+    glutKeyboardFunc(KeyDown);glutKeyboardUpFunc(KeyUp);
+    glutEntryFunc(Entry);glutMouseWheelFunc(Wheel);glutReshapeFunc(Resize);glutCloseFunc(Close);
 
 	glutMainLoop();
 
-	delete g_Renderer;
+    view.reset();world.reset();
 
     return 0;
 }

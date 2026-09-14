@@ -21,6 +21,15 @@
     <Text Include="ReadMe.txt" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="TutorialWorld.h" />
+    <ClInclude Include="KoreanText.h" />
+    <ClInclude Include="RenderShaders.h" />
+    <ClCompile Include="KoreanText.cpp" />
+    <ClInclude Include="TutorialView.h" />
+    <ClCompile Include="TutorialWorld.cpp" />
+    <ClCompile Include="TutorialView.cpp" />
+  </ItemGroup>
+  <ItemGroup>
     <ClInclude Include="stdafx.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -43,11 +52,11 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <None Include="Shaders\SolidRect.fs">
+    <Content Include="Shaders\SolidRect.fs">
       <Filter>소스 파일\Shaders</Filter>
-    </None>
-    <None Include="Shaders\SolidRect.vs">
+    </Content>
+    <Content Include="Shaders\SolidRect.vs">
       <Filter>소스 파일\Shaders</Filter>
-    </None>
+    </Content>
   </ItemGroup>
 </Project>
