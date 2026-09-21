@@ -1,0 +1,107 @@
+#pragma once
+#include "TutorialWorld.h"
+#include <array>
+#include <cstdint>
+
+namespace tutorial
+{
+struct PlayerStats
+{
+    int level = 1;
+    int experience = 0;
+    int totalExperience = 0;
+    int health = 100;
+    int gold = 0;
+    int potions = 3;
+    int charms = 0;
+    int kills = 0;
+
+    int MaxHealth() const;
+    int Attack() const;
+    int Defense() const;
+    int RequiredExperience() const;
+    bool AddExperience(int amount);
+};
+
+struct LevelEnemy
+{
+    HumanMonster actor;
+    int level = 1;
+    int health = 32;
+    int maxHealth = 32;
+    float attackCooldown = 0;
+    float hitFlash = 0;
+    float routeTimer = 0;
+    Vec3 nextWaypoint;
+};
+
+struct LootBag
+{
+    std::uint64_t instance = 0;
+    Vec3 position;
+    int gold = 3;
+    int potions = 1;
+    int charms = 0;
+    float remainingTime = 120;
+};
+
+// A village-centered level with connected random outskirts and optional encounters.
+class FirstLevel
+{
+public:
+    static constexpr int Side = 25;
+    static constexpr int CellCount = Side * Side;
+    static constexpr float CellSize = 4.f;
+    static constexpr float HalfSize = 50.f;
+
+    explicit FirstLevel(std::uint32_t seed);
+    void Enter(World& world);
+    void Update(World& world, Input& input, float dt);
+    bool CanWalk(Vec3 position) const;
+    bool Connected() const;
+    bool ClearSegment(Vec3 from, Vec3 to) const;
+    Vec3 CellCenter(int index) const;
+    int CellIndex(Vec3 position) const;
+    std::string Objective() const;
+    Vec3 GuidePosition() const;
+    bool GuardCleared() const;
+    void UseScene(const SceneGraph* graph);
+
+    std::uint32_t seed;
+    // 0: ground, 1: rock, 2: water, 3: house. All ground cells remain connected.
+    std::array<unsigned char, CellCount> cells{};
+    std::vector<LevelEnemy> enemies;
+    std::vector<LootBag> loot;
+    std::vector<House> houses;
+    std::vector<Resident> residents;
+    std::array<Vec3, 3> herbSites{};
+    std::array<bool, 3> herbsCollected{};
+    bool errandActive = false;
+    int errandsCompleted = 0;
+    bool guardActive = false;
+    bool guardCompleted = false;
+    PlayerStats stats;
+    bool leaveRequested = false;
+    float attackVisual = 0;
+    float hurtVisual = 0;
+    float deathTimer = 0;
+    std::string notice;
+    float noticeTimer = 0;
+
+private:
+    const SceneGraph* collisionScene = nullptr;
+    std::uint64_t nextLootInstance = 1;
+    float attackCooldown = 0;
+    float invulnerability = 0;
+
+    void Generate(std::uint32_t newSeed);
+    void MovePlayer(World& world, const Input& input, float dt);
+    void Attack(World& world);
+    void UpdateEnemies(World& world, float dt);
+    Vec3 NextStep(Vec3 from, Vec3 to) const;
+    void Notify(const std::string& message);
+    void Interact(World& world);
+    void AcceptGuardMission(World& world);
+    void UpdateResidents(World& world);
+};
+} // namespace tutorial
