@@ -1,4 +1,6 @@
 /.vs 
+/x64/*/Logs/
+/SimpleGame/x64/*/Logs/
 /simplegame/x64 
 *.exe 
 *.ilk 
