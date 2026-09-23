@@ -1,0 +1,122 @@
+# 렌더링 최적화와 지속적인 프로파일링
+
+## 적용 구조
+
+- UI: Actor 변환을 CPU에서 수집하고, **연속한 동일 텍스처 명령만** 합친다. 반투명 패널/문자의 출력 순서를 보존한다. 패널의 흰 픽셀도 글자 아틀라스를 사용한다.
+- 미니맵: 625개의 Actor/즉시 모드 호출 대신 하나의 화면 공간 Actor와 캐시 메시를 사용한다. 셀/배치 변경 시에만 메시를 다시 만들고 다른 UI와 함께 배치한다. 프레임별 UI 업로드 자체는 남아 있다.
+- 한글: 문자열별 텍스처 대신 글자·크기별 GDI 래스터 결과를 1024×1024 아틀라스에 보관한다. 최대 8장/32 MiB, 8192글자 항목이며 용량 초과 시 '?'로 대체하고 카운터를 올린다. UTF-16 BMP 한글 중심의 프로토타입이다.
+- SceneGraph: Actor의 로컬 버전과 부모 월드 버전으로 캐시를 갱신한다. NPC 하나의 이동이 무관한 정적 Actor 전체를 무효화하지 않는다. 부모 변경은 자식 조회 시 전파된다.
+- 동적 모델: 주민·플레이어·인간·전리품 등 캐시 모델을 GPU에 한 번 업로드하고 모델별 인스턴스 행렬/법선/애니메이션/피격 색상만 전송한다. 걷기 변형은 셰이더로 이전했다. 작은 절차식 표식/체력바/일부 이펙트는 기존 경로를 유지한다.
+- 정적 배경: 32단위 청크의 공유 VBO와 범위를 캐시한다. 큰 지면/길 삼각형은 전역 배치다. 보이는 범위만 **glMultiDrawArrays 한 호출**로 제출한다. Actor 변환/표시 변경 시 정적 메시를 다시 반영한다.
+- 컬링: 인스턴스와 배경 청크의 AABB를 카메라/광원 프러스텀에 각각 검사한다. 애니메이션 여유를 둔다. 반투명 입자는 기존 뒤→앞 정렬을 유지한다.
+
+UI의 수백 호출을 제거하는 것이 주된 Draw Call 감소다. 인스턴싱은 기존 세계 전체의 단일 동적 버퍼보다 모델별 호출 수가 늘 수 있지만, CPU 정점 복사·변형·업로드를 줄인다. MultiDraw의 API 호출 수 감소는 GPU 내부 작업이 모두 한 번이 된다는 뜻이 아니다. 실제 FPS 개선은 실행 측정 전에는 보장하지 않는다.
+
+## 실행 및 저장 위치
+
+게임을 실행하면 기본적으로 계측한다. 콘솔은 약 1초마다 실제 FPS, 프레임 간격 p95, 평균 Draw Call을 출력한다. 이전의 [Frame 130]은 FPS가 아니라 프레임 번호였다.
+
+상세 로그: **실행 파일 옆 Logs/profile-시각-PID-0.jsonl ~ -3.jsonl**.
+
+- 렌더 스레드는 구조화된 수치만 최대 512개 큐에 넣고, 별도 스레드가 JSON 직렬화·파일 기록·콘솔 요약을 수행한다.
+- 큐 경합/용량 초과 시 렌더 스레드를 기다리게 하지 않고 기록을 버린다. 손실 누계가 로그/콘솔에 표시된다.
+- 파일 하나당 약 8 MiB, 실행 세션당 4개를 순환 사용한다. 오래된 슬롯은 덮어쓴다. 여러 실행 세션의 파일은 자동 삭제하지 않는다.
+- 정상 종료 시 대기 기록을 배출한다. 비정상 종료 시 마지막 버퍼/줄이 유실될 수 있다.
+- GPU 쿼리는 준비된 결과만 읽고, 이전 프레임 결과를 frame_id로 연결한다. 종료 시 미완료 쿼리는 기다리지 않는다.
+- 실행 폴더 쓰기 실패 시 파일 로그 대신 콘솔 요약만 제공한다.
+
+Visual Studio 프로젝트 속성 → 디버깅 → 환경 또는 실행 전 PowerShell 환경변수로 제어한다.
+
+| 환경변수 | 기본값 | 의미 |
+|---|---|---|
+| SG_PROFILE | 1 | 0이면 계측/파일 기록 비활성화 |
+| SG_PROFILE_DETAIL | 0 | 1이면 빈번한 변환/충돌의 세부 CPU 시간도 측정 |
+| SG_PROFILE_GPU | 1 | 0이면 GPU 타이머만 끔. 미지원 환경도 자동 비활성 |
+| SG_UNCAPPED | 0 | 1이면 GLUT 16 ms 타이머 대신 idle 렌더 루프. 고정 게임 업데이트는 60 Hz 유지 |
+
+SG_UNCAPPED는 VSync/드라이버 제한을 해제하지 않는다. VSync 대기는 present_wait에서 확인한다. 무제한 모드는 전력 사용량이 늘 수 있다. 환경변수는 실행 시작 전에 설정한다.
+
+## AI가 읽는 스키마 v1
+
+각 줄은 독립적인 JSON이다. 같은 파일 접두사의 4개 슬롯을 함께 전달하면 된다. 슬롯 번호는 시간 순서가 아니므로 frame_id로 정렬한다. 세션을 섞지 않는다.
+
+- session: 빌드 종류, GPU/드라이버 문자열, 상세 계측 여부, 타이머 설정, 보존 용량.
+- frame: frame_id, time_since_start_ms, warmup, frame_interval_ms, cpu_inclusive_ms, cpu_scope_calls, counters, draw_calls_by_pass.
+- gpu_pass: frame_id, pass, gpu_ms. 해당 frame 이벤트보다 뒤에 기록될 수 있다.
+- session_end: 종료 시 미완료 GPU 쿼리 수.
+- logger_dropped_records_total: 큐에서 빠진 기록의 누계. 0이 아니면 불완전한 표본이다.
+
+시간 단위는 **ms**, 용량은 **bytes**, 개수는 정수다. frame_interval_ms는 이전 Present 완료부터 이번 Present 완료까지이므로 업데이트·스케줄러 대기·VSync까지 포함한다. 첫 프레임은 null이다. 첫 60프레임은 warmup=true이며, 레벨 전환/창 크기 변경의 비용은 자동 제외하지 않는다.
+
+CPU 주요 구간:
+
+- game_update, scene_sync, residents, enemies, navigation, combat, interaction, world_generate
+- scene_transform, collision (상세 모드에서만 시간 측정; 작업량 카운터는 기본 모드에서도 기록)
+- static_geometry, dynamic_geometry, geometry_resolve, frustum_culling, buffer_upload
+- ui_collect, ui_submit, glyph_raster_upload, shader_compile_link, render_targets
+- shadow_submit, world_submit, particle_submit, bloom_submit, composite_submit
+- render, present_wait, gpu_query_poll, log_enqueue
+
+CPU 구간은 **포함 시간**이다. 예: render 안에 ui_collect, 그 안에 glyph_raster_upload가 들어간다. 구간들을 합해서 전체 시간으로 해석하지 않는다. calls=0인 구간의 0ms는 미실행 또는 상세 계측 비활성화이지 '공짜 작업'이 아니다. log_enqueue는 다음 프레임에 기록한다. 마지막 렌더 이후 업데이트 시간은 다음 frame이 없으면 프레임 통계에 포함되지 않는다.
+
+GPU 패스: shadow, world, particles, bloom, composite, ui. CPU의 제출 시간과 GPU 시간을 구분한다. GPU 패스 값에는 해당 쿼리 범위의 업로드/명령 공급 지연이 영향을 줄 수 있다. GPU 누락은 0ms로 채우지 않는다. UI가 숨겨져도 빈 패스가 측정될 수 있다.
+
+주요 카운터:
+
+| 필드 | 해석 |
+|---|---|
+| draw_calls / draw_calls_by_pass | GL API 호출 수. arrays + instanced + immediate + multi의 합 |
+| multi_draw_subdraws | MultiDraw 안에 들어간 청크 범위 수 |
+| submitted_vertices | 인스턴스 수를 곱한 제출 정점 수. 최종 픽셀/고유 정점 수가 아님 |
+| gpu_upload_bytes | VBO/인스턴스/UI와 글자/입자 텍스처 업로드 바이트. 무데이터 렌더 타깃 할당은 제외 |
+| transform_cache_hits / misses | 부모 조회도 포함한 행렬 캐시 접근 |
+| collision_queries / collider_tests / navigation_nodes | 충돌 조회·검사 후보·탐색 노드 작업량 |
+| visible/culled_instance_submissions / chunk_submissions | 그림자와 월드 각각의 제출 판정 횟수. 고유 객체 수가 아님 |
+| ui_quads / ui_batches / glyph_cache_misses | 문자도 quad로 계산. 최초 표시 때 글자 캐시 미스 가능 |
+| cached_gpu_models / cached_model_vertex_bytes | GPU 인스턴스용 모델 캐시. 전체 CPU 메모리/VRAM 사용량은 아님 |
+| static_chunks / static_chunk_vertex_bytes | 정적 배경 버퍼 규모 |
+| glyph_atlas_bytes / render_target_estimated_bytes | 글자 아틀라스와 렌더 타깃의 저장 크기/추정치. 드라이버 내부 할당 제외 |
+| frame_width_px / frame_height_px / world_seed / paused | 비교 조건. 최소화·백그라운드·정지 표본은 구분 |
+| gpu_timing_enabled / gpu_query_dropped | GPU 시간 사용 가능 여부와 쿼리 풀 손실 |
+
+## 로그 요약
+
+게임을 종료한 후 프로젝트 루트 PowerShell에서 해당 세션의 실제 파일 접두사를 지정한다.
+
+```powershell
+$profileFiles = (Get-ChildItem '.\x64\Release\Logs\profile-실제시각-실제PID-*.jsonl').FullName
+.\Tools\Analyze_Profile.ps1 -Path $profileFiles
+```
+
+분석 스크립트는 파일을 수정하지 않고 JSON 요약을 출력한다. 기본적으로 warmup/paused 프레임을 제외한다. 필요하면 -IncludeWarmup / -IncludePaused를 사용한다. CPU별 평균/p95/최대, GPU 패스별 표본 수/coverage, 작업량, 손실 기록을 제공한다. 중간 슬롯 누락·회전·손실 때문에 전체 실행의 요약이 아닐 수 있다.
+
+AI 분석 요청 예:
+
+> 동일한 x64 Release, 해상도, world_seed, 플레이 경로의 전후 로그다. warmup/paused를 제외하고 frame_interval_ms p95, CPU 포함 시간의 중복, GPU 표본 coverage를 고려하라. 병목 후보와 근거 필드를 제시하고, 관측과 추정을 구분하라. draw_calls만으로 개선을 단정하지 말라.
+
+## 향후 계측 추가 규칙
+
+현재 계측은 기존 주요 게임·렌더 경로를 다룬다. 아직 없는 저장/오디오/월드 스트리밍, OS 스케줄링, 모든 힙 할당, 드라이버 내부 병목까지 자동 추적하는 범용 프로파일러는 아니다.
+
+새 시스템은 Profiler.h의 CpuMetric/PerfCounter와 Profiler.cpp의 이름 배열을 함께 확장하고 정의·단위를 문서화한다. CPU 범위에는 CpuScope, 횟수에는 Add, 프레임 상태에는 Set을 사용한다. 새 GL 호출은 DrawCallCounter로 감싼다. 새 GPU 패스는 RenderPass와 passNames에 추가하며 GpuScope를 중첩하지 않는다. 범위 종료는 frame 기록 전에 일어나야 한다. 메인/렌더 스레드 전용 수집 API이므로 작업 스레드에서 직접 Add/CPU를 호출하지 않는다.
+
+## 사용자 확인
+
+이번 변경은 게임 빌드·실행 및 런타임 성능 측정을 하지 않았다.
+
+1. x64 Debug로 기능 확인 후 x64 Release로 성능을 비교한다.
+2. 주민·플레이어 걷기/회전/피격색, 몬스터·드롭·공격 표시, 부모 변환/숨김을 확인한다.
+3. 지도 가장자리·카메라 줌·그림자·물/불·튜토리얼 전환에서 컬링 누락을 확인한다.
+4. 한글 대화/메뉴/미니맵의 배치 순서·크기·글자 누락을 확인한다.
+5. JSONL 생성과 즉시 모드 호출 0, UI 배치 수, 업로드량을 확인한다. 새로 빌드한 실행 파일인지 확인한다.
+6. SG_UNCAPPED=1로 처리량을 비교하되 같은 VSync 설정을 유지한다. SG_PROFILE=0과도 비교하여 계측 비용을 확인한다.
+7. SG_PROFILE_DETAIL=1은 짧은 진단에 사용한다. 일반 성능 비교에서는 같은 계측 설정을 유지한다.
+
+CPU 회귀 테스트 소스를 추가했으며 실행하지 않았다. Visual Studio 개발자 명령 프롬프트에서 선택적으로 확인한다.
+
+```bat
+cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\RenderBoundsTests.cpp SimpleGame\RenderBounds.cpp SimpleGame\SceneGraph.cpp SimpleGame\Profiler.cpp /Fe:RenderBoundsTests.exe
+RenderBoundsTests.exe
+```
+
+SceneGraphTests에는 부모 이동·재부모화 후 자손 변환 회귀를 추가했다. 관련 실행 명령은 Actor_Scene_Graph.md를 따른다.
