@@ -22,6 +22,27 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TutorialWorld.h" />
+    <ClInclude Include="SceneTypes.h" />
+    <ClInclude Include="DrawCallCounter.h" />
+    <ClInclude Include="Profiler.h" />
+    <ClInclude Include="GpuProfiler.h" />
+    <ClInclude Include="RenderQueue.h" />
+    <ClInclude Include="RenderBounds.h" />
+    <ClInclude Include="UIRenderQueue.h" />
+    <ClInclude Include="SceneGraph.h" />
+    <ClInclude Include="ActorUI.h" />
+    <ClInclude Include="FirstLevel.h" />
+    <ClCompile Include="FirstLevel.cpp" />
+    <ClCompile Include="SceneGraph.cpp" />
+    <ClCompile Include="WorldScene.cpp" />
+    <ClCompile Include="ActorGeometry.cpp" />
+    <ClCompile Include="ActorUI.cpp" />
+    <ClCompile Include="Profiler.cpp" />
+    <ClCompile Include="GpuProfiler.cpp" />
+    <ClCompile Include="RenderQueue.cpp" />
+    <ClCompile Include="RenderBounds.cpp" />
+    <ClCompile Include="UIRenderQueue.cpp" />
+    <ClCompile Include="RendererLevel.cpp" />
     <ClInclude Include="KoreanText.h" />
     <ClInclude Include="RenderShaders.h" />
     <ClCompile Include="KoreanText.cpp" />

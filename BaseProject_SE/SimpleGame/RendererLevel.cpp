@@ -1,0 +1,440 @@
+#include "stdafx.h"
+#include "DrawCallCounter.h"
+#include "Renderer.h"
+#include "FirstLevel.h"
+#include "KoreanText.h"
+#include "ActorUI.h"
+#include "UIRenderQueue.h"
+#include "GpuProfiler.h"
+#include <algorithm>
+
+namespace tutorial
+{
+void Geometry::Append(const Geometry& model,
+                      Vec3 position,
+                      float size,
+                      float yaw,
+                      float phase,
+                      int animationKind)
+{
+    ActorGeometryScope actor(*this, "", position);
+    if (instanceQueue && scene)
+    {
+        if (scene->IsVisible(captureActor))
+        {
+            Transform source;
+            source.position = captureOrigin;
+            source.yaw = captureYaw;
+            SceneMatrix inverse;
+            if (SceneMatrix::FromTransform(source).Inverse(inverse))
+            {
+                Transform placement;
+                placement.position = position;
+                placement.scale = {size, size, size};
+                placement.yaw = yaw;
+                instanceQueue->Submit(model,
+                                      scene->WorldMatrix(captureActor) * inverse *
+                                          SceneMatrix::FromTransform(placement),
+                                      phase,
+                                      animationKind,
+                                      instanceTint);
+            }
+        }
+        return;
+    }
+    const float cosine = std::cos(yaw);
+    const float sine = std::sin(yaw);
+    const float stride = std::sin(phase) * .21f;
+    vertices.reserve(vertices.size() + model.vertices.size());
+
+    for (Vertex vertex : model.vertices)
+    {
+        Vec3 p = vertex.position;
+        if (animationKind != 0)
+        {
+            float legHeight = animationKind == 2 ? .96f : .62f;
+            bool leg = p.y < legHeight && std::abs(p.x) < .42f;
+            bool arm = std::abs(p.x) > .45f && p.y > .64f && p.y < 1.45f;
+            if (leg || arm)
+                p.z += (p.x < 0 ? 1.f : -1.f) * stride * (arm ? -1.f : 1.f);
+        }
+
+        p = p * size;
+        vertex.position = position + Vec3{cosine * p.x + sine * p.z, p.y, -sine * p.x + cosine * p.z};
+        const Vec3 normal = vertex.normal;
+        vertex.normal = {cosine * normal.x + sine * normal.z, normal.y, -sine * normal.x + cosine * normal.z};
+        vertices.push_back(vertex);
+    }
+}
+
+void Renderer::Animal(Geometry& mesh,
+                      Vec3 position,
+                      float size,
+                      int species,
+                      Color coat,
+                      Color shirt,
+                      float phase,
+                      float yaw)
+{
+    const std::array<float, 7> key = {float(species), coat.r, coat.g, coat.b, shirt.r, shirt.g, shirt.b};
+    auto found = animalModels.find(key);
+    if (found == animalModels.end())
+    {
+        Geometry model;
+        BuildAnimal(model, {}, 1, species, coat, shirt, 0, 0);
+        found = animalModels.emplace(key, std::move(model)).first;
+    }
+
+    mesh.Append(found->second, position, size, yaw, phase, 1);
+}
+
+void Renderer::Human(Geometry& mesh, const HumanMonster& monster)
+{
+    if (humanModel.vertices.empty())
+    {
+        HumanMonster bindPose;
+        BuildHuman(humanModel, bindPose);
+    }
+
+    mesh.Append(humanModel, monster.position, 1, monster.yaw, monster.animationPhase, 2);
+}
+
+void Renderer::RebuildScenery(World& world)
+{
+    CpuScope scope(CpuMetric::StaticGeometry);
+    world.SynchronizeScene(false);
+    scenery.BeginScene(world.scene, "scenery");
+    if (world.firstLevel)
+        BuildFirstLevel(*world.firstLevel);
+    else
+        BuildVillage(world);
+
+    scenery.EndScene();
+    renderedRevision = world.sceneRevision;
+}
+
+void Renderer::BuildFirstLevel(const FirstLevel& level)
+{
+    if (rockModel.vertices.empty())
+    {
+        rockModel.Box({0, .7f, 0}, {3.95f, 1.4f, 3.95f}, {.48f, .51f, .43f}, 5);
+        rockModel.Ellipsoid({0, 1.35f, 0}, {1.9f, .7f, 1.9f}, {.44f, .52f, .34f}, 10, 6, 4);
+
+        treeModel.Box({0, 1.7f, 0}, {.5f, 3.4f, .5f}, {.37f, .27f, .17f}, 7);
+        treeModel.Ellipsoid({0, 3.7f, 0}, {1.6f, 1.8f, 1.6f}, {.29f, .48f, .31f}, 12, 8, 2);
+
+        for (int z = 0; z < 8; ++z)
+        {
+            for (int x = 0; x < 8; ++x)
+            {
+                Vec3 p{-2.f + x * .5f, .16f, -2.f + z * .5f};
+                waterModel.Triangle(p, p + Vec3{0, 0, .5f}, p + Vec3{.5f, 0, .5f}, {.15f, .5f, .6f}, 11);
+                waterModel.Triangle(p, p + Vec3{.5f, 0, .5f}, p + Vec3{.5f, 0, 0}, {.15f, .5f, .6f}, 11);
+            }
+        }
+
+        campModel.Disc({0, .04f, 0}, 1, 1, {.43f, .4f, .34f}, 5);
+        campModel.Box({0, .2f, 0}, {1.3f, .3f, .3f}, {.35f, .2f, .1f}, 7);
+        campModel.Box({0, .25f, 0}, {.3f, .3f, 1.3f}, {.35f, .2f, .1f}, 7);
+        campModel.Ellipsoid({0, .9f, 0}, {.45f, .85f, .45f}, {1, .52f, .12f}, 12, 10, 12);
+    }
+
+    if (villageHouseModel.vertices.empty())
+    {
+        villageHouseModel.Box({0, 1.6f, 0}, {3.8f, 3.2f, 3.8f}, {.88f, .77f, .55f}, 6);
+        villageHouseModel.Roof({0, 3.2f, 0}, 4.4f, 4.4f, 1.4f, {.65f, .38f, .26f});
+        villageHouseModel.Box({0, .95f, 1.93f}, {.9f, 1.9f, .12f}, {.38f, .24f, .15f}, 7);
+        for (float x : {-1.2f, 1.2f})
+        {
+            villageHouseModel.Box({x, 1.9f, 1.93f}, {.75f, .85f, .12f}, {1, .79f, .35f}, 10);
+            villageHouseModel.Box({x, 1.43f, 2}, {1, .12f, .3f}, {.38f, .24f, .15f}, 7);
+        }
+    }
+
+    scenery.vertices.clear();
+    scenery.Box({0, -.6f, 0}, {120, 1, 120}, {.35f, .5f, .28f}, 4);
+    for (int i = 0; i < FirstLevel::CellCount; ++i)
+    {
+        if (level.cells[i] == 0 || level.cells[i] == 3)
+            continue;
+        Vec3 center = level.CellCenter(i);
+        ActorGeometryScope actor(scenery, "cell/" + std::to_string(i), center);
+        if (level.cells[i] == 1)
+        {
+            scenery.Append(rockModel, center);
+            if (i % 3 == 0)
+                scenery.Append(treeModel, center + Vec3{0, 1.5f, 0});
+        }
+        else if (level.cells[i] == 2)
+        {
+            scenery.Append(waterModel, center);
+        }
+    }
+
+    scenery.Disc({0, .025f, 0}, 23, 23, {.6f, .61f, .38f}, 4);
+    scenery.Box({0, .035f, 0}, {3, .02f, 44}, {.68f, .59f, .42f}, 9);
+    for (float z : {-4.f, 4.f, 12.f})
+        scenery.Box({0, .035f, z}, {36, .02f, 2.5f}, {.68f, .59f, .42f}, 9);
+    scenery.Disc({0, .06f, 0}, 6, 6, {.65f, .63f, .52f}, 5);
+    size_t houseIndex = 0;
+    for (const auto& house : level.houses)
+    {
+        ActorGeometryScope actor(scenery, "house/" + std::to_string(houseIndex++), house.position);
+        scenery.Append(villageHouseModel, house.position);
+    }
+    scenery.Append(campModel, {-4, 0, 0});
+}
+
+void Renderer::RenderFirstLevelActors(const World& world)
+{
+    const FirstLevel& level = *world.firstLevel;
+    Profiler::Set(PerfCounter::WorldSeed, level.seed);
+    Profiler::Set(PerfCounter::Residents, level.residents.size());
+    Profiler::Set(PerfCounter::Enemies, level.enemies.size());
+    Profiler::Set(PerfCounter::Loot, level.loot.size());
+    auto& mesh = dynamic;
+    size_t residentIndex = 0;
+    for (const auto& resident : level.residents)
+    {
+        ActorGeometryScope actor(mesh, "resident/" + std::to_string(residentIndex++), resident.position);
+        Animal(mesh,
+               resident.position,
+               resident.size,
+               resident.species,
+               resident.coat,
+               resident.shirt,
+               resident.wander ? world.time * 2.f : 0,
+               0);
+    }
+    {
+        ActorGeometryScope actor(mesh, "resident/0/marker", level.GuidePosition(), 0, "resident/0");
+        mesh.Ellipsoid(level.GuidePosition() + Vec3{0, 4, 0}, {.18f, .3f, .18f}, {1, .85f, .25f}, 6, 4, 3);
+    }
+    if (level.errandActive)
+    {
+        for (size_t i = 0; i < level.herbSites.size(); ++i)
+        {
+            if (!level.herbsCollected[i])
+            {
+                ActorGeometryScope actor(mesh, "herb/" + std::to_string(i), level.herbSites[i]);
+                mesh.Append(treeModel, level.herbSites[i], .22f);
+                mesh.Ellipsoid(level.herbSites[i] + Vec3{0, 1.3f, 0},
+                               {.15f, .2f, .15f},
+                               {1, .85f, .25f},
+                               6,
+                               4,
+                               3);
+            }
+        }
+    }
+
+    {
+        ActorGeometryScope actor(mesh, "player", world.player, world.yaw);
+        size_t playerStart = mesh.vertices.size();
+        mesh.instanceTint = level.hurtVisual > 0 ? Color{1, .35f, .3f} : Color{-1, -1, -1};
+        Animal(mesh,
+               world.player,
+               1,
+               2,
+               {.86f, .48f, .25f},
+               {.25f, .47f, .55f},
+               world.moving ? world.movementPhase : 0,
+               world.yaw);
+        mesh.instanceTint = {-1, -1, -1};
+
+        if (level.hurtVisual > 0)
+        {
+            for (size_t i = playerStart; i < mesh.vertices.size(); ++i)
+                mesh.vertices[i].color = {1, .35f, .3f};
+        }
+    }
+
+    size_t enemyIndex = 0;
+    for (const auto& enemy : level.enemies)
+    {
+        std::string enemyName = "monster/" + std::to_string(enemyIndex++);
+        if (enemy.health <= 0)
+            continue;
+        ActorGeometryScope actor(mesh, enemyName, enemy.actor.position, enemy.actor.yaw);
+
+        size_t start = mesh.vertices.size();
+        mesh.instanceTint = enemy.hitFlash > 0 ? Color{1, .78f, .56f} : Color{-1, -1, -1};
+        Human(mesh, enemy.actor);
+        mesh.instanceTint = {-1, -1, -1};
+        if (enemy.hitFlash > 0)
+        {
+            for (size_t i = start; i < mesh.vertices.size(); ++i)
+                mesh.vertices[i].color = {1, .78f, .56f};
+        }
+
+        float ratio = float(enemy.health) / enemy.maxHealth;
+        mesh.Box(enemy.actor.position + Vec3{0, 3.4f, 0}, {1.4f, .12f, .16f}, {.17f, .12f, .12f});
+        mesh.Box(enemy.actor.position + Vec3{(ratio - 1) * .7f, 3.43f, .025f},
+                 {1.4f * ratio, .13f, .17f},
+                 {.8f, .23f, .17f},
+                 3);
+    }
+
+    if (lootModel.vertices.empty())
+    {
+        lootModel.Ellipsoid({0, .35f, 0}, {.36f, .35f, .32f}, {.78f, .58f, .22f});
+        lootModel.Box({0, .64f, 0}, {.25f, .15f, .22f}, {.48f, .29f, .12f}, 7);
+        lootModel.Ellipsoid({0, .9f, 0}, {.09f, .13f, .09f}, {1, .83f, .25f}, 6, 4, 3);
+    }
+    for (const auto& bag : level.loot)
+    {
+        ActorGeometryScope actor(mesh, "loot/" + std::to_string(bag.instance), bag.position);
+        mesh.Append(lootModel, bag.position);
+    }
+
+    if (level.attackVisual > 0)
+    {
+        if (attackModel.vertices.empty())
+        {
+            for (int i = 0; i < 12; ++i)
+            {
+                float a = -1.4f + i * 2.8f / 12, b = -1.4f + (i + 1) * 2.8f / 12;
+                Vec3 p{std::sin(a) * 2.7f, .8f, std::cos(a) * 2.7f};
+                Vec3 q{std::sin(b) * 2.7f, .8f, std::cos(b) * 2.7f};
+                attackModel.Triangle(p, q, {q.x * .7f, .8f, q.z * .7f}, {1, .84f, .48f}, 3);
+                attackModel.Triangle(p,
+                                     {q.x * .7f, .8f, q.z * .7f},
+                                     {p.x * .7f, .8f, p.z * .7f},
+                                     {1, .84f, .48f},
+                                     3);
+            }
+        }
+        ActorGeometryScope actor(mesh, "player/attack", world.player, world.yaw, "player");
+        mesh.Append(attackModel, world.player, 1, world.yaw);
+    }
+}
+
+namespace
+{
+void Card(float x, float y, float width, float height, Color color, float alpha = .95f)
+{
+    ActorUIScope actor;
+    if (actor.Visible())
+        ui::Quad(x, y, width, height, color, alpha);
+}
+
+void Label(float x, float y, const std::string& value, int size = 19, Color color = {.96f, .91f, .78f})
+{
+    ActorUIScope actor;
+    if (actor.Visible())
+        text::Draw(x, y, value, color, size);
+}
+} // namespace
+
+void Renderer::FirstLevelHUD(const World& world)
+{
+    const FirstLevel& level = *world.firstLevel;
+    const PlayerStats& stats = level.stats;
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0, 1280, 800, 0, -1, 1);
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+
+    Card(24, 24, 630, 165, {.12f, .2f, .18f});
+    Label(44, 57, "첫 레벨 — 이웃과 함께", 26);
+    Label(44, 87, level.Objective(), 18);
+    Label(44,
+          117,
+          "레벨 " + std::to_string(stats.level) + "   체력 " + std::to_string(stats.health) + "/" +
+              std::to_string(stats.MaxHealth()));
+    Card(44, 130, 280, 12, {.2f, .14f, .12f});
+    Card(44, 130, 280.f * stats.health / stats.MaxHealth(), 12, {.66f, .3f, .22f});
+    Label(44,
+          170,
+          "경험치 " + std::to_string(stats.experience) + "/" + std::to_string(stats.RequiredExperience()) +
+              "   생활 의뢰 " + std::to_string(level.errandsCompleted),
+          17);
+    Label(360, 132, "공격 " + std::to_string(stats.Attack()) + " / 방어 " + std::to_string(stats.Defense()));
+    Label(360, 166, "회복약 " + std::to_string(stats.potions) + " / 금화 " + std::to_string(stats.gold), 17);
+
+    Card(1020, 24, 236, 262, {.12f, .2f, .18f});
+    Label(1032, 48, "마을과 주변 숲", 15);
+    constexpr float tile = 8.f;
+    {
+        ActorUIScope actor;
+        if (actor.Visible())
+            ui::Grid(level.cells.data(), FirstLevel::Side, 1038, 60, tile);
+    }
+
+    auto marker = [](Vec3 p, Color color, float size)
+    {
+        float x = 1038 + (p.x + FirstLevel::HalfSize) * 2;
+        float y = 60 + (p.z + FirstLevel::HalfSize) * 2;
+        Card(x - size * .5f, y - size * .5f, size, size, color, 1);
+    };
+    for (const auto& resident : level.residents)
+        marker(resident.position, {.9f, .8f, .65f}, 3);
+    marker(level.GuidePosition(), {.65f, .85f, .95f}, 7);
+    if (level.errandActive)
+        for (size_t i = 0; i < level.herbSites.size(); ++i)
+            if (!level.herbsCollected[i])
+                marker(level.herbSites[i], {1, .85f, .15f}, 5);
+    for (const auto& enemy : level.enemies)
+        if (enemy.health > 0)
+            marker(enemy.actor.position, {1, .3f, .2f}, 4);
+    for (const auto& bag : level.loot)
+        marker(bag.position, {1, .8f, .15f}, 3);
+    marker(world.player, {1, 1, 1}, 5);
+    Label(1032, 278, "씨앗 " + std::to_string(level.seed), 14);
+
+    if (world.journal)
+    {
+        Card(24, 205, 630, 230, {.12f, .2f, .18f});
+        Label(44, 236, "능력치와 가방", 24);
+        Label(44, 270, "레벨당: 최대 체력 +12 / 공격 +4 / 방어 +1");
+        Label(44, 302, "누적 경험치: " + std::to_string(stats.totalExperience));
+        Label(44, 334, "부적: " + std::to_string(stats.charms) + "/5 (개당 공격 +2, 자동 적용)");
+        Label(44, 366, "회복약: 체력 45 회복 / 금화는 수집용");
+        Label(44, 398, "마을은 안전 구역 / 생활 의뢰만으로도 레벨 상승 가능", 17);
+        Label(44, 423, "최대 레벨 30 / 현재 진행은 종료 시 저장되지 않습니다.", 15);
+    }
+
+    if (!world.journal)
+    {
+        Card(24, 205, 720, 65, {.12f, .2f, .18f});
+        Label(44, 231, "피프: E 생활 의뢰 / F 선택 숲길 의뢰 (생활 의뢰 3회 후)", 17);
+        Label(44, 255, "전투 의뢰는 선택 사항이며, 수락 전에는 몬스터가 등장하지 않습니다.", 16);
+    }
+
+    if (level.noticeTimer > 0)
+    {
+        Card(24, 650, 990, 44, {.12f, .2f, .18f});
+        Label(44, 679, level.notice, 18);
+    }
+    Card(24, 710, 1232, 65, {.12f, .2f, .18f});
+    Label(44, 738, "WASD 이동 / Shift 달리기 / E 대화·채집·줍기 / F 선택 의뢰 / Space·J 공격 / Q 회복약", 17);
+    Label(44,
+          763,
+          "Tab 능력치·가방 / 휠 확대·축소 / ESC 메뉴 / 파랑: 피프 · 빨강: 적 · 노랑: 약초·전리품",
+          15);
+
+    if (world.paused)
+    {
+        Card(0, 0, 1280, 800, {.04f, .08f, .06f}, .75f);
+        Card(350, 240, 580, 310, {.12f, .2f, .18f});
+        Label(382, 282, "첫 레벨 — 휴식", 26);
+        Label(382, 327, "ESC  계속하기");
+        Label(382, 368, "N  새 지도 생성 (경험치·아이템 유지)");
+        Label(382, 409, "R  성장 초기화 (같은 지도에서 다시 시작)");
+        Label(382, 450, "T  튜토리얼 다시 시작 (현재 성장 초기화)");
+        Label(382, 491, "Q  게임 종료 (저장되지 않음)");
+    }
+
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glDisable(GL_BLEND);
+}
+} // namespace tutorial
