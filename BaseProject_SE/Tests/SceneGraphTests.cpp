@@ -137,8 +137,47 @@ void TestTransformInvalidation()
     assert(Near(graph.WorldPosition(parent.Id()), {6, 0, 0}));
 }
 
+void TestCollisionCacheInvalidation()
+{
+    SceneGraph graph;
+    Actor& root = graph.Create("root");
+    Actor& box = graph.Create("box", root.Id());
+    graph.SetCollider(box.Id(), {1, 1, false});
+    assert(graph.Blocks({}));
+    assert(graph.Blocks({}));
+
+    Transform transform;
+    transform.position = {10, 0, 0};
+    root.SetLocalTransform(transform);
+    assert(!graph.Blocks({}));
+    assert(graph.Blocks({10, 0, 0}));
+    root.SetActive(false);
+    assert(!graph.Blocks({10, 0, 0}));
+    root.SetActive(true);
+    assert(graph.Blocks({10, 0, 0}));
+
+    graph.SetCollider(box.Id(), {3, 1, true});
+    assert(graph.Blocks({12, 0, 0}, 0));
+    assert(!graph.Blocks({12.9f, 0, .9f}, 0));
+    assert(graph.Reparent(box.Id(), 0));
+    assert(graph.Blocks({}));
+    assert(!graph.Blocks({10, 0, 0}));
+
+    transform = {};
+    transform.scale = {0, 1, 1};
+    box.SetLocalTransform(transform);
+    assert(!graph.Blocks({}));
+    box.SetLocalTransform(Transform{});
+    assert(graph.Blocks({}));
+    graph.Destroy(box.Id());
+    assert(!graph.Blocks({}));
+    graph.Clear();
+    assert(!graph.Blocks({}));
+}
+
 int main()
 {
+    TestCollisionCacheInvalidation();
     TestTransformInvalidation();
     TestHierarchy();
     TestInverseAndCollision();

@@ -189,6 +189,9 @@ GLUT 등의 입력 콜백에서 게임 규칙을 직접 실행하지 않는다. 
 
 ## 14. 지속적인 성능 계측
 
+- 기존 ModelCache/InstanceQueue, ChunkQueue, UI 배칭 경로를 새 기능에도 재사용한다. 매 프레임 모델 재생성이나 즉시 모드 Draw Call 경로를 추가하지 않는다.
+- SceneGraph 충돌 스냅샷 캐시를 유지하고, 변환·부모·활성 상태·충돌체 변경 시 무효화 및 관련 회귀 테스트를 함께 갱신한다. 성능 개선은 Draw Call뿐 아니라 주민 업데이트·충돌·Scene 동기화 비용도 확인한다.
+
 - 성능 변경 및 새 시스템 추가 시 `Docs/Performance_Profiling.md`의 계측·비교 규칙을 따른다.
 - CPU 주요 작업은 `CpuScope`, 작업량은 `Profiler::Add/Set`, 실제 GL draw/버퍼 업로드는 `DrawCallCounter`를 통해 기록한다.
 - 새 렌더 패스는 중첩되지 않는 `GpuScope`를 사용한다. GPU 결과를 기다리거나 성능 측정을 위해 `glFinish`를 호출하지 않는다.

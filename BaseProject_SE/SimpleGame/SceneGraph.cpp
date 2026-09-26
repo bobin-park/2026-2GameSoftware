@@ -117,6 +117,8 @@ void Actor::SetLocalTransform(const Transform& value)
         return;
     local = value;
     ++localRevision;
+    if (collisionRevision)
+        ++*collisionRevision;
 }
 
 void Actor::SetVisible(bool value)
@@ -126,7 +128,11 @@ void Actor::SetVisible(bool value)
 
 void Actor::SetActive(bool value)
 {
+    if (active == value)
+        return;
     active = value;
+    if (collisionRevision)
+        ++*collisionRevision;
 }
 
 bool Actor::Visible() const
@@ -151,6 +157,8 @@ Actor& SceneGraph::Create(const std::string& name, ActorId parent, SceneSpace sp
     auto actor = std::make_unique<Actor>();
     removedNames.erase(name);
     actor->id = nextId++;
+    actor->collisionRevision = &collisionRevision;
+    ++collisionRevision;
     ++revision;
     actor->name = name;
     actor->parent = parent;
@@ -204,6 +212,7 @@ bool SceneGraph::Reparent(ActorId child, ActorId parent)
             return false;
     actor->parent = parent;
     ++actor->localRevision;
+    ++collisionRevision;
     return true;
 }
 
@@ -221,6 +230,7 @@ void SceneGraph::Destroy(ActorId id, bool remember)
         removedNames.insert(Find(id)->Name());
     names.erase(Find(id)->Name());
     colliders.erase(id);
+    ++collisionRevision;
     actors.erase(id);
     ++revision;
 }
@@ -230,6 +240,8 @@ void SceneGraph::Clear()
     actors.clear();
     names.clear();
     colliders.clear();
+    collisionSnapshots.clear();
+    ++collisionRevision;
     removedNames.clear();
     ++revision;
     // Never reuse a stale ID after a level transition.
@@ -350,17 +362,30 @@ bool SceneGraph::WasDestroyed(const std::string& name) const
 
 void SceneGraph::SetCollider(ActorId actor, ActorCollider collider)
 {
-    if (Find(actor))
-        colliders[actor] = collider;
+    if (!Find(actor))
+        return;
+    auto found = colliders.find(actor);
+    if (found != colliders.end() && found->second.halfX == collider.halfX &&
+        found->second.halfZ == collider.halfZ && found->second.ellipse == collider.ellipse)
+        return;
+
+    colliders[actor] = collider;
+    ++collisionRevision;
 }
 
-bool SceneGraph::Blocks(Vec3 position, float radius) const
+void SceneGraph::RefreshCollisions() const
 {
-    CpuScope scope(CpuMetric::Collision, true);
-    Profiler::Add(PerfCounter::CollisionQueries);
+    if (cachedCollisionRevision == collisionRevision)
+        return;
+
+    CpuScope scope(CpuMetric::CollisionCache);
+    Profiler::Add(PerfCounter::CollisionCacheRebuilds);
+    collisionSnapshots.clear();
+    collisionSnapshots.reserve(colliders.size());
+    std::size_t examined = 0;
     for (const auto& entry : colliders)
     {
-        Profiler::Add(PerfCounter::ColliderTests);
+        ++examined;
         if (!IsActive(entry.first))
             continue;
         WorldMatrix(entry.first);
@@ -368,19 +393,46 @@ bool SceneGraph::Blocks(Vec3 position, float radius) const
         if (!actor->invertible)
             continue;
         const SceneMatrix& inverse = actor->cachedInverse;
+        CollisionSnapshot snapshot;
+        snapshot.inverse = inverse;
+        snapshot.collider = entry.second;
+        snapshot.examined = examined;
+        snapshot.radiusX = std::sqrt(inverse.m[0] * inverse.m[0] + inverse.m[8] * inverse.m[8]);
+        snapshot.radiusZ = std::sqrt(inverse.m[2] * inverse.m[2] + inverse.m[10] * inverse.m[10]);
+        collisionSnapshots.push_back(snapshot);
+    }
+    Profiler::Add(PerfCounter::CollisionCacheEntries, collisionSnapshots.size());
+    cachedCollisionRevision = collisionRevision;
+}
+
+bool SceneGraph::Blocks(Vec3 position, float radius) const
+{
+    CpuScope scope(CpuMetric::Collision, true);
+    Profiler::Add(PerfCounter::CollisionQueries);
+    RefreshCollisions();
+    for (const auto& snapshot : collisionSnapshots)
+    {
+        const SceneMatrix& inverse = snapshot.inverse;
         Vec3 p = inverse.Point(position);
         // Conservative expansion also handles parent nonuniform scale and shear.
-        float rx = radius * std::sqrt(inverse.m[0] * inverse.m[0] + inverse.m[8] * inverse.m[8]);
-        float rz = radius * std::sqrt(inverse.m[2] * inverse.m[2] + inverse.m[10] * inverse.m[10]);
-        float x = entry.second.halfX + rx, z = entry.second.halfZ + rz;
-        if (entry.second.ellipse)
+        float x = snapshot.collider.halfX + radius * snapshot.radiusX;
+        float z = snapshot.collider.halfZ + radius * snapshot.radiusZ;
+        if (snapshot.collider.ellipse)
         {
             if (p.x * p.x / (x * x) + p.z * p.z / (z * z) < 1)
+            {
+                Profiler::Add(PerfCounter::ColliderTests, snapshot.examined);
                 return true;
+            }
         }
         else if (std::abs(p.x) < x && std::abs(p.z) < z)
+        {
+            Profiler::Add(PerfCounter::ColliderTests, snapshot.examined);
             return true;
+        }
     }
+    // Preserve the original candidate-count semantics, including inactive entries.
+    Profiler::Add(PerfCounter::ColliderTests, colliders.size());
     return false;
 }
 } // namespace tutorial

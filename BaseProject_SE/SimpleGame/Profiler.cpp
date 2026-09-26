@@ -55,7 +55,8 @@ const char* cpuNames[] = {"render",
                           "shader_compile_link",
                           "model_factory",
                           "giraffe_movement",
-                          "neck_action"};
+                          "neck_action",
+                          "collision_cache_refresh"};
 const char* counterNames[] = {"draw_calls",
                               "array_draw_calls",
                               "instanced_draw_calls",
@@ -104,7 +105,9 @@ const char* counterNames[] = {"draw_calls",
                               "model_factory_cache_hits",
                               "model_factory_cache_misses",
                               "neck_trigger_events",
-                              "neck_target_hits"};
+                              "neck_target_hits",
+                              "collision_cache_rebuilds",
+                              "collision_cache_entries_refreshed"};
 const char* passNames[] = {"none", "shadow", "world", "particles", "bloom", "composite", "ui"};
 static_assert(sizeof(cpuNames) / sizeof(*cpuNames) == CPUCount, "CPU schema mismatch");
 static_assert(sizeof(counterNames) / sizeof(*counterNames) == CounterCount, "Counter schema mismatch");

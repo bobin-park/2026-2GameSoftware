@@ -123,6 +123,28 @@ SceneGraphTests에는 부모 이동·재부모화 후 자손 변환 회귀를 �
 
 ## 기린 주인공 계측
 
+### 2026-09-26 충돌 캐시 개선
+
+기존 Debug 로그 `profile-1790432962091-20272`의 179프레임(초기/일시정지 포함)에서 draw_calls는 48회였지만 residents 평균 30.916ms, game_update 평균 36.5701ms였다. 기본 필터를 통과한 프레임은 없어 정식 성능 기준선으로 사용할 수 없다. 이 수치는 기존 로그 관측이며 변경 후 측정값이 아니다.
+
+주민 이동의 ClearSegment가 반복 호출하는 Blocks에서, 모든 충돌체의 부모 탐색·활성 상태·역행렬·반경 보정을 매번 조회하던 경로를 연속 메모리 스냅샷으로 캐싱했다. 같은 장면 상태의 다음 질의는 기존과 동일한 사각형/타원 판정만 수행한다. transform/active/부모/생성/삭제/충돌체 변경은 캐시를 무효화하며, 동일한 SetCollider 호출은 무효화하지 않는다. 표시 여부는 충돌 여부와 독립이다. 렌더링의 인스턴싱·청크·UI 배칭과 시각 품질은 유지한다.
+
+추가된 스키마 v1 필드:
+
+- CPU `collision_cache_refresh`: 실제 캐시 재구축 포함 시간. 기본 계측에서도 수집한다.
+- `collision_cache_rebuilds`: 해당 프레임의 재구축 횟수.
+- `collision_cache_entries_refreshed`: 재구축된 유효 충돌체 항목 수의 합계.
+
+`collider_tests`는 여전히 실제 순회 항목 수다. 공간 분할은 아직 적용하지 않았으므로 O(충돌체 수) 판정은 남는다. 현재 무효화는 보수적으로 비충돌 Actor의 변환에도 반응한다. 다음 최적화는 위 카운터와 residents/scene_sync 로그에 근거해 결정한다.
+
+지속 적용 체크리스트:
+
+1. 새 모델은 ModelCache/InstanceQueue, 정적 지형은 ChunkQueue, UI는 기존 배칭 경로를 재사용한다. 프레임마다 모델을 재생성하거나 GL 즉시 모드를 추가하지 않는다.
+2. 충돌 데이터는 SceneGraph API로 변경한다. 캐시를 별도로 수정하거나 Actor 변환/부모 변경의 무효화를 생략하지 않는다.
+3. 같은 x64 Release·지도·해상도·이동 경로로 60프레임 이후 비일시정지 로그를 수집한다. 전후 SG_UNCAPPED/SG_PROFILE 설정도 맞춘다.
+4. Analyze_Profile.ps1로 frame_interval_ms p95, residents, scene_sync, collision_cache_refresh, 업로드량과 GPU coverage를 비교한다. 부족한 표본에 필터 해제를 적용한 수치는 진단용으로만 표기한다.
+5. Tests/SceneGraphTests.cpp의 충돌 캐시 무효화 회귀 테스트를 기능 변경 시 유지한다. 이번 변경에서 테스트 소스는 추가했지만 빌드·실행하지 않았다.
+
 스키마 v1에 추가된 CPU 구간: model_factory, giraffe_movement, neck_action.
 카운터: model_factory_cache_hits/misses(기린 CPU 모델 캐시), neck_trigger_events(최대 확장 도달), neck_target_hits(유효한 채집/공격 대상 수).
 기존 model_cache_hits/misses는 GPU 인스턴스 메시 캐시이므로 구분한다. 반복 기린 모델 요청에서 CPU 캐시 miss가 증가하지 않는지, 클릭 이동 중 navigation 비용이 과도하지 않은지 확인한다.

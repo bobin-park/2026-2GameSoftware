@@ -64,6 +64,7 @@ private:
     bool active = true;
     SceneSpace space = SceneSpace::World;
     std::uint64_t localRevision = 1;
+    std::uint64_t* collisionRevision = nullptr;
     mutable std::uint64_t cachedRevision = 0;
     mutable std::uint64_t parentRevision = 0;
     mutable std::uint64_t worldRevision = 0;
@@ -101,6 +102,19 @@ public:
     bool Blocks(Vec3 position, float radius = .4f) const;
 
 private:
+    struct CollisionSnapshot
+    {
+        SceneMatrix inverse;
+        ActorCollider collider;
+        float radiusX = 0;
+        float radiusZ = 0;
+        std::size_t examined = 0;
+    };
+
+    void RefreshCollisions() const;
+    std::uint64_t collisionRevision = 1;
+    mutable std::uint64_t cachedCollisionRevision = 0;
+    mutable std::vector<CollisionSnapshot> collisionSnapshots;
     mutable std::uint64_t revision = 1;
     ActorId nextId = 1;
     std::map<ActorId, std::unique_ptr<Actor>> actors;

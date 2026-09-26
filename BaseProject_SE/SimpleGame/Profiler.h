@@ -39,6 +39,7 @@ enum class CpuMetric
     ModelFactory,
     GiraffeMovement,
     NeckAction,
+    CollisionCache,
     Count
 };
 
@@ -93,6 +94,8 @@ enum class PerfCounter
     FactoryMisses,
     NeckTriggers,
     NeckHits,
+    CollisionCacheRebuilds,
+    CollisionCacheEntries,
     Count
 };
 
