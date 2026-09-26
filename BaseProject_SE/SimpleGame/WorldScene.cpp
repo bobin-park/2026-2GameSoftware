@@ -81,6 +81,20 @@ void World::SynchronizeScene(bool readBack)
     };
     bind("player", player, actors);
     heading("player", yaw);
+    if (Actor* actor = scene.Find("player"))
+    {
+        neckAction.ApplyPose(scene, actor->Id());
+        for (int side : {-1, 1})
+        {
+            std::string name = side < 0 ? "player/giraffe/left_leg" : "player/giraffe/right_leg";
+            if (scene.WasDestroyed(name))
+                continue;
+            Actor& leg = scene.Ensure(name, actor->Id());
+            Transform pose;
+            pose.position = {side * .24f, 0, moving ? std::sin(movementPhase) * .19f * side : 0};
+            leg.SetLocalTransform(pose);
+        }
+    }
     auto& people = firstLevel ? firstLevel->residents : residents;
     for (size_t i = 0; i < people.size(); ++i)
         bind("resident/" + std::to_string(i), people[i].position, actors, &people[i].home);
@@ -160,10 +174,56 @@ void World::Update(float dt, Input& input)
         input.Consume();
         return;
     }
+    bool canAct =
+        ActorActive("player") && !paused && dialogue.empty() && (!firstLevel || firstLevel->deathTimer <= 0);
+    if (!canAct)
+        giraffe.Cancel();
+    if (input.pointerCancelled || input.pressed[27] || paused || !ActorActive("player") ||
+        (firstLevel && firstLevel->deathTimer > 0))
+    {
+        giraffe.Cancel();
+        neckAction.Reset();
+    }
+    if (canAct && !input.pressed[27] && (input.pressed['c'] || input.pressed[' '] || input.pressed['j']))
+    {
+        Vec3 aim = input.pointerValid ? input.cursorWorld - player : Vec3{std::sin(yaw), 0, std::cos(yaw)};
+        float facing = Distance(aim, {}) > .001f ? std::atan2(aim.x, aim.z) : yaw;
+        if (neckAction.Start(input.pressed['c'] ? NeckAction::Gather : NeckAction::Attack, facing))
+            yaw = facing;
+    }
     if (ActorActive("player"))
         UpdateGameplay(dt, input);
     else
         input.Consume();
+    bool enabled = ActorActive("player") && !paused && (!firstLevel || firstLevel->deathTimer <= 0);
+    if (!enabled)
+    {
+        giraffe.Cancel();
+        neckAction.Reset();
+    }
+    bool strike = enabled && neckAction.Update(dt);
     SynchronizeScene(false);
+    const Actor* headActor = scene.Find("player/giraffe/head");
+    if (strike && dialogue.empty() && headActor && scene.IsActive(headActor->Id()))
+    {
+        Vec3 head = neckAction.HeadPosition(scene);
+        if (firstLevel)
+            firstLevel->ResolveNeckHit(*this, head, neckAction.Action());
+        else if (neckAction.Action() == NeckAction::Gather)
+        {
+            if (!hasResin && ActorActive("resin") && NeckActionComponent::Overlaps(head, resin) &&
+                GiraffeController::ClearPath(*this, player, resin))
+            {
+                Interact(100);
+                Profiler::Add(PerfCounter::NeckHits);
+            }
+            else if (!hasStone && ActorActive("stone") && NeckActionComponent::Overlaps(head, stone) &&
+                     GiraffeController::ClearPath(*this, player, stone))
+            {
+                Interact(101);
+                Profiler::Add(PerfCounter::NeckHits);
+            }
+        }
+    }
 }
 } // namespace tutorial

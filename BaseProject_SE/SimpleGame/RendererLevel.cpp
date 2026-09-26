@@ -99,6 +99,29 @@ void Renderer::Human(Geometry& mesh, const HumanMonster& monster)
     mesh.Append(humanModel, monster.position, 1, monster.yaw, monster.animationPhase, 2);
 }
 
+void Renderer::Giraffe(const World& world)
+{
+    auto model = modelCache.Get(ModelKind::BipedGiraffe);
+    auto& mesh = dynamic;
+    // Retain the player root in Geometry's lifetime tracking even though only parts draw.
+    {
+        ActorGeometryScope root(mesh, "player", world.player, world.yaw);
+    }
+    mesh.instanceTint =
+        world.firstLevel && world.firstLevel->hurtVisual > 0 ? Color{1, .35f, .3f} : Color{-1, -1, -1};
+    auto part = [&](const char* name, const char* parent, const Geometry& geometry)
+    {
+        ActorGeometryScope actor(mesh, name, {}, 0, parent);
+        mesh.Append(geometry, {});
+    };
+    part("player/giraffe/body", "player", *model->body);
+    part("player/giraffe/left_leg", "player", *model->leg);
+    part("player/giraffe/right_leg", "player", *model->leg);
+    part("player/giraffe/neck", "player", *model->neck);
+    part("player/giraffe/head", "player/giraffe/neck", *model->head);
+    mesh.instanceTint = {-1, -1, -1};
+}
+
 void Renderer::RebuildScenery(World& world)
 {
     CpuScope scope(CpuMetric::StaticGeometry);
@@ -228,26 +251,7 @@ void Renderer::RenderFirstLevelActors(const World& world)
         }
     }
 
-    {
-        ActorGeometryScope actor(mesh, "player", world.player, world.yaw);
-        size_t playerStart = mesh.vertices.size();
-        mesh.instanceTint = level.hurtVisual > 0 ? Color{1, .35f, .3f} : Color{-1, -1, -1};
-        Animal(mesh,
-               world.player,
-               1,
-               2,
-               {.86f, .48f, .25f},
-               {.25f, .47f, .55f},
-               world.moving ? world.movementPhase : 0,
-               world.yaw);
-        mesh.instanceTint = {-1, -1, -1};
-
-        if (level.hurtVisual > 0)
-        {
-            for (size_t i = playerStart; i < mesh.vertices.size(); ++i)
-                mesh.vertices[i].color = {1, .35f, .3f};
-        }
-    }
+    Giraffe(world);
 
     size_t enemyIndex = 0;
     for (const auto& enemy : level.enemies)
@@ -413,7 +417,10 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(44, 679, level.notice, 18);
     }
     Card(24, 710, 1232, 65, {.12f, .2f, .18f});
-    Label(44, 738, "WASD 이동 / Shift 달리기 / E 대화·채집·줍기 / F 선택 의뢰 / Space·J 공격 / Q 회복약", 17);
+    Label(44,
+          738,
+          "좌클릭/WASD 이동 / Shift 달리기 / C 목 채집 / Space·J 목 공격 / E 대화·줍기 / F 의뢰 / Q 회복",
+          17);
     Label(44,
           763,
           "Tab 능력치·가방 / 휠 확대·축소 / ESC 메뉴 / 파랑: 피프 · 빨강: 적 · 노랑: 약초·전리품",

@@ -28,6 +28,9 @@
     <ClInclude Include="GpuProfiler.h" />
     <ClInclude Include="RenderQueue.h" />
     <ClInclude Include="RenderBounds.h" />
+    <ClInclude Include="ModelCache.h" />
+    <ClInclude Include="GiraffeController.h" />
+    <ClInclude Include="NeckActionComponent.h" />
     <ClInclude Include="UIRenderQueue.h" />
     <ClInclude Include="SceneGraph.h" />
     <ClInclude Include="ActorUI.h" />
@@ -41,6 +44,9 @@
     <ClCompile Include="GpuProfiler.cpp" />
     <ClCompile Include="RenderQueue.cpp" />
     <ClCompile Include="RenderBounds.cpp" />
+    <ClCompile Include="ModelCache.cpp" />
+    <ClCompile Include="GiraffeController.cpp" />
+    <ClCompile Include="NeckActionComponent.cpp" />
     <ClCompile Include="UIRenderQueue.cpp" />
     <ClCompile Include="RendererLevel.cpp" />
     <ClInclude Include="KoreanText.h" />

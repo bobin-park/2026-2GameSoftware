@@ -2,6 +2,7 @@
 #include "Dependencies/glew.h"
 #include "TutorialWorld.h"
 #include "RenderQueue.h"
+#include "ModelCache.h"
 #include <array>
 #include <map>
 
@@ -119,6 +120,7 @@ private:
                      float phase,
                      float yaw);
     void Human(Geometry& mesh, const HumanMonster& monster);
+    void Giraffe(const World& world);
     void Animal(Geometry& mesh,
                 Vec3 p,
                 float size,
@@ -153,6 +155,7 @@ private:
     GLint matrixLocation = -1, timeLocation = -1, lightLocation = -1;
     Geometry scenery, dynamic;
     InstanceQueue instances;
+    ModelCache modelCache;
     ChunkQueue chunks;
     GLint instancesLocation = -1, shadowInstancesLocation = -1;
     std::map<std::array<float, 7>, Geometry> animalModels;

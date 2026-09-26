@@ -8,9 +8,9 @@
 
 생활 의뢰 3회 후 피프 앞에서 F를 눌러 선택 숲길 의뢰를 받으면 북서쪽에 인간형 침입자 두 명만 등장한다. 처치 후 피프에게 보고하면 추가 경험치 80·금화 12를 받는다. 자동 출현·재등장은 없으며 이 의뢰는 성장 초기화 전까지 한 번만 완료할 수 있다.
 
-- WASD 이동, Shift 달리기, 마우스 휠 확대·축소.
-- Space/J: 전방 근접 공격. 누르면 0.45초 간격으로 반복한다. 사거리 2.8, 전방 약 160도이며 벽 너머에는 피해를 주지 않는다.
-- E: 주민 대화, 약초 채집, 피프에게 의뢰 수락·보고, 가까운 전리품 회수.
+- 좌클릭 목표 이동(첫 레벨 경로 탐색), WASD 수동 이동, Shift 달리기, 마우스 휠 확대·축소.
+- Space/J: 커서 방향 목 공격. 키를 새로 누를 때 시작하며 최대 확장 순간 머리 트리거 박스로 한 번 판정한다. 약 0.6초 동작이 끝난 뒤 다시 사용할 수 있다. 벽 너머에는 피해를 주지 않는다.
+- C: 커서 방향 목 채집. E: 주민 대화, 피프에게 의뢰 수락·보고, 가까운 전리품 회수. 세부 동작·판정은 `Docs/Giraffe_Player.md`를 따른다.
 - F: 피프 앞에서 선택 숲길 의뢰 수락. 생활 의뢰 3회 완료가 필요하다.
 - Q: 회복약 하나로 체력 45 회복. 체력이 가득 차면 소모하지 않는다.
 - Tab: 능력치·가방. 부적은 개당 공격 +2, 최대 5개까지 자동 적용한다.
@@ -49,7 +49,7 @@
 - 종족·색상별 동물 모델, 인간 모델, 마을 주택·바위·나무·물·모닥불, 전리품·공격 효과 모델을 처음 한 번 생성하고 재사용한다.
 - 구/타원은 분할 수별 단위 구 토폴로지, 원판은 단위 원 좌표를 캐싱한다.
 - 캐릭터는 캐싱한 기본 자세에 이동·회전·팔다리 변형을 적용한다. 매 프레임 도형을 다시 분할하지 않는다.
-- 정적 지형 VBO는 레벨 전환/맵 재생성 시에만 갱신한다. 동적 캐릭터는 CPU 변환 후 한 버퍼에 모아 전송한다. GPU 인스턴싱·스켈레탈 애니메이션까지 구현한 것은 아니다.
+- 정적 지형은 Actor 변환 변경·레벨 전환 시 청크 VBO를 갱신한다. 동적 캐시 모델은 GPU 인스턴싱을 사용한다. 기린은 ModelCache 팩토리에서 몸통/공유 다리/목/머리 메시를 생성하고 재사용하며, 목·머리는 Actor 변환으로 움직인다. 스켈레탈 애니메이션은 아니다.
 - 첫 레벨 물결·불꽃 흔들림·불꽃 색 변화는 `RenderShaders.h`에서 시간 uniform으로 계산한다. 물과 불의 메시를 매 프레임 다시 만들지 않는다.
 - 기존 튜토리얼 이펙트 아틀라스는 호환성을 위해 유지한다.
 
@@ -78,6 +78,6 @@
 `Tests/FirstLevelTests.cpp`에 200개 시드 연결성, 충돌 여유, 성장 임계치, 보상 중복 방지, 회복약, 재생성, 이동 속도, 사망 복귀 검사를 추가했다. **이 테스트도 아직 실행하지 않았다.** 게임 프로젝트에는 포함하지 않았으며 별도 실행 파일로 컴파일한다. Visual Studio 개발자 명령 프롬프트에서 프로젝트 루트 기준:
 
 ```bat
-cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\FirstLevelTests.cpp SimpleGame\FirstLevel.cpp SimpleGame\TutorialWorld.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp /Fe:FirstLevelTests.exe
+cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\FirstLevelTests.cpp SimpleGame\FirstLevel.cpp SimpleGame\TutorialWorld.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp SimpleGame\Profiler.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp /Fe:FirstLevelTests.exe
 FirstLevelTests.exe
 ```

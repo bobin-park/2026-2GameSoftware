@@ -120,3 +120,9 @@ RenderBoundsTests.exe
 ```
 
 SceneGraphTests에는 부모 이동·재부모화 후 자손 변환 회귀를 추가했다. 관련 실행 명령은 Actor_Scene_Graph.md를 따른다.
+
+## 기린 주인공 계측
+
+스키마 v1에 추가된 CPU 구간: model_factory, giraffe_movement, neck_action.
+카운터: model_factory_cache_hits/misses(기린 CPU 모델 캐시), neck_trigger_events(최대 확장 도달), neck_target_hits(유효한 채집/공격 대상 수).
+기존 model_cache_hits/misses는 GPU 인스턴스 메시 캐시이므로 구분한다. 반복 기린 모델 요청에서 CPU 캐시 miss가 증가하지 않는지, 클릭 이동 중 navigation 비용이 과도하지 않은지 확인한다.

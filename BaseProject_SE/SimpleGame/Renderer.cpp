@@ -253,6 +253,7 @@ void Renderer::Shutdown()
         return;
     ready = false;
     instances.Shutdown();
+    modelCache.Clear();
     chunks.Shutdown();
     ui::Shutdown();
     GpuProfiler::Shutdown();
@@ -857,17 +858,7 @@ void Renderer::Render(World& world)
                        world.time * (r.wander ? 5.f : 1.f) + float(i),
                        .35f + std::sin(world.time * .3f + float(i)) * .25f);
             }
-            {
-                ActorGeometryScope actor(g, "player", world.player, world.yaw);
-                Animal(g,
-                       world.player,
-                       1,
-                       2,
-                       {.86f, .48f, .25f},
-                       {.25f, .47f, .55f},
-                       world.moving ? world.movementPhase : 0,
-                       world.yaw);
-            }
+            Giraffe(world);
 
             size_t monsterIndex = 0;
             for (const auto& monster : world.monsters)
@@ -881,7 +872,7 @@ void Renderer::Render(World& world)
             // Visible halo protects player readability when partially occluded by scenery.
             {
                 ActorGeometryScope actor(g, "player/halo", world.player, 0, "player");
-                Vec3 halo = world.player + Vec3{0, 3.3f, 0};
+                Vec3 halo = world.player + Vec3{0, 4.5f, 0};
                 g.Ellipsoid(halo, {.12f, .14f, .12f}, {1, .85f, .4f}, 6, 4, 3);
             }
             if (!world.hasResin)
@@ -1217,7 +1208,7 @@ void Renderer::HUD(const World& w)
     Text(44, 735, w.Prompt(), {.99f, .85f, .47f});
     Text(44,
          759,
-         "WASD 이동    Shift 달리기    E 상호작용    TAB 수첩    휠 확대·축소    ESC 휴식    1 첫 레벨",
+         "좌클릭/WASD 이동  Shift 달리기  C 목 채집  E 대화  TAB 수첩  휠 확대·축소  ESC 휴식",
          {.79f, .85f, .77f},
          GLUT_BITMAP_HELVETICA_12);
     // Compact north-up map with player and current objective: always available.

@@ -20,6 +20,8 @@ void Input::Key(unsigned char key, bool value)
 void Input::Clear()
 {
     sprintHeld = false;
+    moveClicked = pointerValid = false;
+    pointerCancelled = true;
 
     for (int i = 0; i < 256; ++i)
         down[i] = pressed[i] = false;
@@ -27,6 +29,7 @@ void Input::Clear()
 
 void Input::Consume()
 {
+    moveClicked = pointerCancelled = false;
     for (bool& p : pressed)
         p = false;
 }
@@ -289,6 +292,8 @@ void World::StartFirstLevel(std::uint32_t seed)
 
 void World::Reset()
 {
+    giraffe.Cancel();
+    neckAction.Reset();
     ++sceneRevision;
     resin = {-25, 0, -24};
     stone = {17, 0, -19};
@@ -497,9 +502,9 @@ std::string World::Prompt() const
     if (t < 0)
         return "황금빛 길을 따라 다음 목표로 가세요";
     if (t == 100)
-        return "[E] 호박 수지 채집";
+        return "[C] 커서 방향으로 목을 뻗어 수지 채집";
     if (t == 101)
-        return "[E] 햇돌 줍기";
+        return "[C] 커서 방향으로 목을 뻗어 햇돌 채집";
     if (t == 102)
         return "[E] 환영 등불 밝히기";
     return std::string("[E] 대화: ") + residents[t].name;
@@ -650,33 +655,7 @@ void World::UpdateGameplay(float dt, Input& input)
         input.Consume();
         return;
     }
-    float right = float(input.down['d']) - float(input.down['a']);
-    float forward = float(input.down['w']) - float(input.down['s']);
-    Vec3 move{(right - forward) * .70710678f, 0, (-right - forward) * .70710678f};
-    float length = std::sqrt(move.x * move.x + move.z * move.z);
-    moving = length > .01f;
-    running = moving && input.sprintHeld;
-
-    if (moving)
-    {
-        const Vec3 previousPosition = player;
-        const float speed = running ? movement.runSpeed : movement.walkSpeed;
-        move = move * (speed * dt / length);
-        yaw = std::atan2(move.x, move.z);
-        Vec3 p = player;
-        p.x += move.x;
-        if (CanWalk(p))
-            player = p;
-        p = player;
-        p.z += move.z;
-        if (CanWalk(p))
-            player = p;
-
-        const float distanceMoved = Distance(player, previousPosition);
-        moving = distanceMoved > .0001f;
-        running = running && moving;
-        movementPhase += distanceMoved * 3.16f;
-    }
+    giraffe.Update(*this, input, dt);
 
     UpdateMonsters(dt);
 
@@ -708,7 +687,9 @@ void World::UpdateGameplay(float dt, Input& input)
     }
     if (input.pressed['e'])
     {
-        Interact(Target());
+        int target = Target();
+        if (target != 100 && target != 101)
+            Interact(target);
         FindRoute();
         routeCountdown = .5f;
     }

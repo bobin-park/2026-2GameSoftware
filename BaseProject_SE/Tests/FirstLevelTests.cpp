@@ -68,13 +68,16 @@ void TestCombatAndItems()
     level.enemies.clear();
     level.guardActive = true;
     LevelEnemy enemy;
-    enemy.actor.home = enemy.actor.position = {0, 0, 2};
+    enemy.actor.home = enemy.actor.position = {0, 0, 3.6f};
     enemy.nextWaypoint = enemy.actor.position;
     enemy.health = 1;
     level.enemies.push_back(enemy);
     Input input;
     input.Key('j', true);
     world.Update(1.f / 60, input);
+    assert(level.stats.kills == 0);
+    for (int i = 0; i < 16; ++i)
+        world.Update(1.f / 60, input);
     assert(level.stats.kills == 1 && level.stats.totalExperience == 25);
     assert(level.loot.size() == 1);
 
@@ -83,6 +86,7 @@ void TestCombatAndItems()
     assert(level.stats.kills == 1);
 
     input.Clear();
+    world.player = {0, 0, 2};
     input.Key('e', true);
     world.Update(1.f / 60, input);
     assert(level.loot.empty());
@@ -165,7 +169,8 @@ void TestVillageMissions()
         for (Vec3 site : level.herbSites)
         {
             world.player = site;
-            press('e');
+            // Test mission accounting separately from the neck animation timeline.
+            level.ResolveNeckHit(world, site + Vec3{0, 1.65f, 0}, NeckAction::Gather);
         }
         world.player = level.GuidePosition();
         press('e');

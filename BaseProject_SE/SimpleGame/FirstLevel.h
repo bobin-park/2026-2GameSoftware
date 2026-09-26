@@ -60,6 +60,8 @@ public:
     bool CanWalk(Vec3 position) const;
     bool Connected() const;
     bool ClearSegment(Vec3 from, Vec3 to) const;
+    Vec3 NextStep(Vec3 from, Vec3 to) const;
+    void ResolveNeckHit(World& world, Vec3 head, NeckAction action);
     Vec3 CellCenter(int index) const;
     int CellIndex(Vec3 position) const;
     std::string Objective() const;
@@ -91,14 +93,12 @@ public:
 private:
     const SceneGraph* collisionScene = nullptr;
     std::uint64_t nextLootInstance = 1;
-    float attackCooldown = 0;
     float invulnerability = 0;
 
     void Generate(std::uint32_t newSeed);
     void MovePlayer(World& world, const Input& input, float dt);
-    void Attack(World& world);
+    void Attack(World& world, Vec3 head);
     void UpdateEnemies(World& world, float dt);
-    Vec3 NextStep(Vec3 from, Vec3 to) const;
     void Notify(const std::string& message);
     void Interact(World& world);
     void AcceptGuardMission(World& world);

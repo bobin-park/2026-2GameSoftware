@@ -1,5 +1,7 @@
 #pragma once
 #include "SceneGraph.h"
+#include "GiraffeController.h"
+#include "NeckActionComponent.h"
 #include <cmath>
 #include <string>
 #include <vector>
@@ -68,6 +70,8 @@ struct Input
     bool down[256]{};
     bool pressed[256]{};
     bool sprintHeld = false;
+    bool moveClicked = false, pointerValid = false, pointerCancelled = false;
+    Vec3 cursorWorld, moveTarget;
 
     void Key(unsigned char key, bool value);
     void Clear();
@@ -104,6 +108,8 @@ public:
     std::vector<Resident> residents;
     std::vector<HumanMonster> monsters;
     MovementSettings movement;
+    GiraffeController giraffe;
+    NeckActionComponent neckAction;
     std::vector<House> houses;
     std::vector<Tree> trees;
     std::vector<Obstacle> obstacles;

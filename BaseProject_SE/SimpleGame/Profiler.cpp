@@ -52,7 +52,10 @@ const char* cpuNames[] = {"render",
                           "world_generate",
                           "gpu_query_poll",
                           "frustum_culling",
-                          "shader_compile_link"};
+                          "shader_compile_link",
+                          "model_factory",
+                          "giraffe_movement",
+                          "neck_action"};
 const char* counterNames[] = {"draw_calls",
                               "array_draw_calls",
                               "instanced_draw_calls",
@@ -97,7 +100,11 @@ const char* counterNames[] = {"draw_calls",
                               "loot_count",
                               "glyph_atlas_bytes",
                               "render_target_estimated_bytes",
-                              "gpu_timing_enabled"};
+                              "gpu_timing_enabled",
+                              "model_factory_cache_hits",
+                              "model_factory_cache_misses",
+                              "neck_trigger_events",
+                              "neck_target_hits"};
 const char* passNames[] = {"none", "shadow", "world", "particles", "bloom", "composite", "ui"};
 static_assert(sizeof(cpuNames) / sizeof(*cpuNames) == CPUCount, "CPU schema mismatch");
 static_assert(sizeof(counterNames) / sizeof(*counterNames) == CounterCount, "Counter schema mismatch");

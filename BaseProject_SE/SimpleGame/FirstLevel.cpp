@@ -208,13 +208,15 @@ void FirstLevel::Generate(std::uint32_t newSeed)
 
 void FirstLevel::Enter(World& world)
 {
+    world.giraffe.Cancel();
+    world.neckAction.Reset();
     world.player = world.camera = {};
     world.paused = world.journal = world.moving = world.running = false;
     world.movementPhase = world.time = world.elapsed = world.yaw = 0;
     world.dialogue.clear();
     world.speaker.clear();
     ++world.sceneRevision;
-    attackCooldown = attackVisual = hurtVisual = deathTimer = 0;
+    attackVisual = hurtVisual = deathTimer = 0;
     invulnerability = 2.f;
     stats.health = stats.MaxHealth();
     residents = world.residents;
@@ -290,20 +292,6 @@ void FirstLevel::UpdateResidents(World& world)
 void FirstLevel::Interact(World& world)
 {
     CpuScope scope(CpuMetric::Interaction);
-    if (errandActive)
-    {
-        for (size_t i = 0; i < herbSites.size(); ++i)
-        {
-            if (world.ActorActive("herb/" + std::to_string(i)) && !herbsCollected[i] &&
-                Distance(world.player, herbSites[i]) < 2.5f && ClearSegment(world.player, herbSites[i]))
-            {
-                herbsCollected[i] = true;
-                Notify("약초를 모았어요. 세 곳에서 모아 피프에게 전달해 주세요.");
-                return;
-            }
-        }
-    }
-
     if (world.ActorActive("resident/0") && Distance(world.player, GuidePosition()) < 2.8f &&
         ClearSegment(world.player, GuidePosition()))
     {
@@ -437,41 +425,39 @@ Vec3 FirstLevel::NextStep(Vec3 from, Vec3 to) const
 
 void FirstLevel::MovePlayer(World& world, const Input& input, float dt)
 {
-    float right = float(input.down['d']) - float(input.down['a']);
-    float forward = float(input.down['w']) - float(input.down['s']);
-    Vec3 direction{(right - forward) * .70710678f, 0, (-right - forward) * .70710678f};
-    float length = Distance(direction, {});
-    if (length < .001f)
-        return;
-
-    const Vec3 before = world.player;
-    float speed = input.sprintHeld ? world.movement.runSpeed : world.movement.walkSpeed;
-    Vec3 step = direction * (speed * dt / length);
-    world.yaw = std::atan2(direction.x, direction.z);
-    Vec3 next = world.player;
-    next.x += step.x;
-    if (ClearSegment(world.player, next))
-        world.player = next;
-    next = world.player;
-    next.z += step.z;
-    if (ClearSegment(world.player, next))
-        world.player = next;
-
-    float traveled = Distance(before, world.player);
-    world.moving = traveled > .0001f;
-    world.running = world.moving && input.sprintHeld;
-    world.movementPhase += traveled * 3.16f;
+    world.giraffe.Update(world, input, dt);
 }
 
-void FirstLevel::Attack(World& world)
+void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
+{
+    CpuScope scope(CpuMetric::Interaction);
+    if (action == NeckAction::Attack)
+    {
+        Attack(world, head);
+        return;
+    }
+    if (!errandActive)
+        return;
+    for (size_t i = 0; i < herbSites.size(); ++i)
+    {
+        if (!herbsCollected[i] && world.ActorActive("herb/" + std::to_string(i)) &&
+            NeckActionComponent::Overlaps(head, herbSites[i] + Vec3{0, .7f, 0}) &&
+            ClearSegment(world.player, herbSites[i]))
+        {
+            herbsCollected[i] = true;
+            Profiler::Add(PerfCounter::NeckHits);
+            Notify("목으로 약초를 모았어요. 피프에게 가져다주세요.");
+        }
+    }
+}
+
+void FirstLevel::Attack(World& world, Vec3 head)
 {
     CpuScope scope(CpuMetric::Combat);
     if (!guardActive)
         return;
 
-    attackCooldown = .45f;
-    attackVisual = .18f;
-    Vec3 forward{std::sin(world.yaw), 0, std::cos(world.yaw)};
+    attackVisual = 0;
 
     size_t enemyIndex = 0;
     for (auto& enemy : enemies)
@@ -481,14 +467,12 @@ void FirstLevel::Attack(World& world)
         if (enemy.health <= 0)
             continue;
 
-        Vec3 delta = enemy.actor.position - world.player;
-        float distance = Distance(enemy.actor.position, world.player);
-        if (distance > 2.8f ||
-            (distance > .1f && (delta.x * forward.x + delta.z * forward.z) / distance < .15f))
+        if (!NeckActionComponent::Overlaps(head, enemy.actor.position + Vec3{0, 1.3f, 0}))
             continue;
         if (!ClearSegment(world.player, enemy.actor.position))
             continue;
 
+        Profiler::Add(PerfCounter::NeckHits);
         int damage = std::max(1, stats.Attack() - enemy.level);
         enemy.health = std::max(0, enemy.health - damage);
         enemy.hitFlash = .16f;
@@ -607,7 +591,6 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     world.elapsed += dt;
     if (input.pressed['\t'])
         world.journal = !world.journal;
-    attackCooldown = std::max(0.f, attackCooldown - dt);
     attackVisual = std::max(0.f, attackVisual - dt);
     hurtVisual = std::max(0.f, hurtVisual - dt);
     invulnerability = std::max(0.f, invulnerability - dt);
@@ -639,9 +622,6 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     UpdateResidents(world);
     if (input.pressed['f'])
         AcceptGuardMission(world);
-
-    if ((input.down[' '] || input.down['j']) && attackCooldown <= 0)
-        Attack(world);
 
     if (input.pressed['e'])
     {

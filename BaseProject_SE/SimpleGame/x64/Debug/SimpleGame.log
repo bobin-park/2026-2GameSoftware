@@ -1,5 +1,53 @@
 ﻿  stdafx.cpp
   Renderer.cpp
   SimpleGame.cpp
+  TutorialWorld.cpp
+  TutorialView.cpp
+C:\2026-2GameSoftware\2026-2GSG\BaseProject_SE\SimpleGame\TutorialWorld.cpp(56,47): error C3493: 지정된 기본 캡처 모드가 없기 때문에 'cols'을(를) 암시적으로 캡처할 수 없습니다.
+  (소스 파일 '/TutorialWorld.cpp'을(를) 컴파일하는 중)
+  
+C:\2026-2GameSoftware\2026-2GSG\BaseProject_SE\SimpleGame\TutorialWorld.cpp(57,53): error C3493: 지정된 기본 캡처 모드가 없기 때문에 'cols'을(를) 암시적으로 캡처할 수 없습니다.
+  (소스 파일 '/TutorialWorld.cpp'을(를) 컴파일하는 중)
+  
+C:\2026-2GameSoftware\2026-2GSG\BaseProject_SE\SimpleGame\TutorialWorld.cpp(58,35): error C3493: 지정된 기본 캡처 모드가 없기 때문에 'rows'을(를) 암시적으로 캡처할 수 없습니다.
+  (소스 파일 '/TutorialWorld.cpp'을(를) 컴파일하는 중)
+  
+C:\2026-2GameSoftware\2026-2GSG\BaseProject_SE\SimpleGame\TutorialWorld.cpp(60,15): error C2064: 항은 1개의 인수를 받아들이는 함수로 계산되지 않습니다.
+  (소스 파일 '/TutorialWorld.cpp'을(를) 컴파일하는 중)
+  
+C:\2026-2GameSoftware\2026-2GSG\BaseProject_SE\SimpleGame\TutorialWorld.cpp(60,33): error C2064: 항은 1개의 인수를 받아들이는 함수로 계산되지 않습니다.
+  (소스 파일 '/TutorialWorld.cpp'을(를) 컴파일하는 중)
+  
+C:\2026-2GameSoftware\2026-2GSG\BaseProject_SE\SimpleGame\TutorialWorld.cpp(62,94): error C2064: 항은 1개의 인수를 받아들이는 함수로 계산되지 않습니다.
+  (소스 파일 '/TutorialWorld.cpp'을(를) 컴파일하는 중)
+  
+C:\2026-2GameSoftware\2026-2GSG\BaseProject_SE\SimpleGame\TutorialWorld.cpp(64,17): error C2064: 항은 1개의 인수를 받아들이는 함수로 계산되지 않습니다.
+  (소스 파일 '/TutorialWorld.cpp'을(를) 컴파일하는 중)
+  
+C:\2026-2GameSoftware\2026-2GSG\BaseProject_SE\SimpleGame\TutorialWorld.cpp(65,17): error C2064: 항은 1개의 인수를 받아들이는 함수로 계산되지 않습니다.
+  (소스 파일 '/TutorialWorld.cpp'을(를) 컴파일하는 중)
+  
+C:\2026-2GameSoftware\2026-2GSG\BaseProject_SE\SimpleGame\TutorialWorld.cpp(71,38): error C2064: 항은 1개의 인수를 받아들이는 함수로 계산되지 않습니다.
+  (소스 파일 '/TutorialWorld.cpp'을(를) 컴파일하는 중)
+  
+C:\2026-2GameSoftware\2026-2GSG\BaseProject_SE\SimpleGame\TutorialWorld.cpp(72,57): error C2064: 항은 1개의 인수를 받아들이는 함수로 계산되지 않습니다.
+  (소스 파일 '/TutorialWorld.cpp'을(를) 컴파일하는 중)
+  
+C:\2026-2GameSoftware\2026-2GSG\BaseProject_SE\SimpleGame\TutorialWorld.cpp(75,62): error C2064: 항은 1개의 인수를 받아들이는 함수로 계산되지 않습니다.
+  (소스 파일 '/TutorialWorld.cpp'을(를) 컴파일하는 중)
+  
   코드를 생성하고 있습니다...
-  SimpleGame.vcxproj -> C:\Users\User\Downloads\BaseProject_SE\x64\Debug\SimpleGame.exe
+C:\2026-2GameSoftware\2026-2GSG\BaseProject_SE\SimpleGame\SimpleGame.cpp(1,1): error C1083: 컴파일러 생성 파일 파일을 열 수 없습니다. 'C:\2026-2GameSoftware\2026-2GSG\BaseProject_SE\SimpleGame\x64\Debug\SimpleGame.obj': Invalid argument
+C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VC\v170\Microsoft.CppCommon.targets(787,5): error MSB6003: 지정한 작업 실행 파일 "CL.exe"을(를) 실행할 수 없습니다. System.IO.IOException: 요청한 작업은, 사용자가 매핑한 구역이 열려 있는 상태인 파일에서 수행할 수 없습니다.
+C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VC\v170\Microsoft.CppCommon.targets(787,5): error MSB6003: 
+C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VC\v170\Microsoft.CppCommon.targets(787,5): error MSB6003:    위치: System.IO.__Error.WinIOError(Int32 errorCode, String maybeFullPath)
+C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VC\v170\Microsoft.CppCommon.targets(787,5): error MSB6003:    위치: System.IO.FileStream.Init(String path, FileMode mode, FileAccess access, Int32 rights, Boolean useRights, FileShare share, Int32 bufferSize, FileOptions options, SECURITY_ATTRIBUTES secAttrs, String msgPath, Boolean bFromProxy, Boolean useLongPath, Boolean checkHost)
+C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VC\v170\Microsoft.CppCommon.targets(787,5): error MSB6003:    위치: System.IO.FileStream..ctor(String path, FileMode mode, FileAccess access, FileShare share, Int32 bufferSize, FileOptions options, String msgPath, Boolean bFromProxy, Boolean useLongPath, Boolean checkHost)
+C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VC\v170\Microsoft.CppCommon.targets(787,5): error MSB6003:    위치: System.IO.StreamWriter.CreateFile(String path, Boolean append, Boolean checkHost)
+C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VC\v170\Microsoft.CppCommon.targets(787,5): error MSB6003:    위치: System.IO.StreamWriter..ctor(String path, Boolean append, Encoding encoding, Int32 bufferSize, Boolean checkHost)
+C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VC\v170\Microsoft.CppCommon.targets(787,5): error MSB6003:    위치: System.IO.File.InternalWriteAllText(String path, String contents, Encoding encoding, Boolean checkHost)
+C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VC\v170\Microsoft.CppCommon.targets(787,5): error MSB6003:    위치: Microsoft.Build.Utilities.CanonicalTrackedOutputFiles.SaveTlog(DependencyFilter includeInTLog)
+C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VC\v170\Microsoft.CppCommon.targets(787,5): error MSB6003:    위치: Microsoft.Build.CPPTasks.CL.PostExecuteTool(Int32 exitCode)
+C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VC\v170\Microsoft.CppCommon.targets(787,5): error MSB6003:    위치: Microsoft.Build.CPPTasks.TrackedVCToolTask.ExecuteTool(String pathToTool, String responseFileCommands, String commandLineCommands)
+C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VC\v170\Microsoft.CppCommon.targets(787,5): error MSB6003:    위치: Microsoft.Build.CPPTasks.CL.ExecuteTool(String pathToTool, String responseFileCommands, String commandLineCommands)
+C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VC\v170\Microsoft.CppCommon.targets(787,5): error MSB6003:    위치: Microsoft.Build.Utilities.ToolTask.Execute()

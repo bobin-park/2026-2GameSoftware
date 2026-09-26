@@ -36,6 +36,9 @@ enum class CpuMetric
     GPUReadback,
     Culling,
     ShaderCompile,
+    ModelFactory,
+    GiraffeMovement,
+    NeckAction,
     Count
 };
 
@@ -86,6 +89,10 @@ enum class PerfCounter
     AtlasBytes,
     RenderTargetBytes,
     GPUTiming,
+    FactoryHits,
+    FactoryMisses,
+    NeckTriggers,
+    NeckHits,
     Count
 };
 

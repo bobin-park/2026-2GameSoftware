@@ -33,6 +33,9 @@ using Clock = std::chrono::steady_clock;
 Clock::time_point previous;
 double accumulator = 0;
 bool closing = false;
+int clickX = 0, clickY = 0;
+int pointerX = 0, pointerY = 0, viewportWidth = 1280, viewportHeight = 800;
+bool pointerKnown = false;
 
 void Close()
 {
@@ -45,6 +48,8 @@ void Close()
 
 void Resize(int w, int h)
 {
+    viewportWidth = std::max(1, w);
+    viewportHeight = std::max(1, h);
     if (view)
         view->Resize(w, h);
 }
@@ -62,7 +67,28 @@ void KeyUp(unsigned char key, int, int)
 void Entry(int state)
 {
     if (state == GLUT_LEFT)
+    {
+        pointerKnown = false;
         input.Clear();
+    }
+}
+
+void Pointer(int x, int y)
+{
+    pointerX = x;
+    pointerY = y;
+    pointerKnown = true;
+}
+
+void Mouse(int button, int state, int x, int y)
+{
+    Pointer(x, y);
+    if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN)
+    {
+        clickX = x;
+        clickY = y;
+        input.moveClicked = true;
+    }
 }
 
 void Wheel(int, int direction, int, int)
@@ -105,6 +131,8 @@ void Idle(void)
     if (foregroundProcess != GetCurrentProcessId())
     {
         input.Clear();
+        world->giraffe.Cancel();
+        world->neckAction.Reset();
         world->paused = true;
         accumulator = 0;
         glutPostRedisplay();
@@ -122,6 +150,24 @@ void Idle(void)
 
     while (accumulator >= step)
     {
+        input.pointerValid = pointerKnown && pointerX >= 0 && pointerX < viewportWidth && pointerY >= 0 &&
+                             pointerY < viewportHeight;
+        if (input.pointerValid)
+        {
+            input.cursorWorld = tutorial::GiraffeController::GroundPoint(pointerX,
+                                                                         pointerY,
+                                                                         viewportWidth,
+                                                                         viewportHeight,
+                                                                         world->camera,
+                                                                         world->zoom);
+            if (input.moveClicked)
+                input.moveTarget = tutorial::GiraffeController::GroundPoint(clickX,
+                                                                            clickY,
+                                                                            viewportWidth,
+                                                                            viewportHeight,
+                                                                            world->camera,
+                                                                            world->zoom);
+        }
         world->Update(static_cast<float>(step), input);
         accumulator -= step;
     }
@@ -201,6 +247,9 @@ int main(int argc, char** argv)
     glutKeyboardUpFunc(KeyUp);
     glutEntryFunc(Entry);
     glutMouseWheelFunc(Wheel);
+    glutMouseFunc(Mouse);
+    glutMotionFunc(Pointer);
+    glutPassiveMotionFunc(Pointer);
     glutReshapeFunc(Resize);
     glutCloseFunc(Close);
 

@@ -67,8 +67,10 @@ if (house)
 CPU 회귀 테스트는 게임 프로젝트에 포함하지 않는다. Visual Studio 개발자 명령 프롬프트에서 별도로 실행할 수 있다.
 
 ```bat
-cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\SceneGraphTests.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp SimpleGame\FirstLevel.cpp SimpleGame\TutorialWorld.cpp SimpleGame\Profiler.cpp /Fe:SceneGraphTests.exe
+cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\SceneGraphTests.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp SimpleGame\FirstLevel.cpp SimpleGame\TutorialWorld.cpp SimpleGame\Profiler.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp /Fe:SceneGraphTests.exe
 SceneGraphTests.exe
 ```
 
 부모 변환, 비균일 크기와 역행렬, 순환 방지, 비활성화, 재귀 삭제, 충돌 이동, 게임 좌표 동기화, 레벨 전환 후 ID 무효화를 검사한다. 테스트 소스만 작성했으며 아직 실행하지 않았다.
+
+기린 주인공은 player 아래 body/left_leg/right_leg/neck 부품 Actor를 두고, head는 neck의 자식이다. 목과 머리의 월드 행렬은 렌더링과 최대 확장 타격 판정에서 공유한다. 부품의 정점 데이터는 ModelCache가 공유한다. 자세 제어 항목과 제한은 `Docs/Giraffe_Player.md`를 따른다.
