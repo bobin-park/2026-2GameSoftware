@@ -1,0 +1,191 @@
+#include "stdafx.h"
+#include "UIRenderQueue.h"
+#include "ActorUI.h"
+#include "DrawCallCounter.h"
+#include "GpuProfiler.h"
+#include <vector>
+#include <cstddef>
+#include <algorithm>
+
+namespace tutorial
+{
+namespace ui
+{
+namespace
+{
+struct UIVertex
+{
+    float x, y, u, v, r, g, b, a;
+};
+
+struct Command
+{
+    GLuint texture;
+    size_t begin, count;
+};
+
+std::vector<UIVertex> vertices;
+std::vector<Command> commands;
+GLuint buffer = 0, vao = 0, whiteTexture = 0;
+float whiteUV = 0;
+
+void Submit(const UIVertex* data, size_t count, GLuint texture)
+{
+    SceneMatrix matrix = ActorUIScope::Matrix();
+    size_t begin = vertices.size();
+    for (size_t i = 0; i < count; ++i)
+    {
+        UIVertex vertex = data[i];
+        Vec3 p = matrix.Point({vertex.x, vertex.y, 0});
+        vertex.x = p.x;
+        vertex.y = p.y;
+        vertices.push_back(vertex);
+    }
+    if (!commands.empty() && commands.back().texture == texture)
+        commands.back().count += count;
+    else
+        commands.push_back({texture, begin, count});
+}
+} // namespace
+
+void Begin()
+{
+    vertices.clear();
+    commands.clear();
+}
+
+void SetWhite(GLuint texture, float coordinate)
+{
+    whiteTexture = texture;
+    whiteUV = coordinate;
+}
+
+void Quad(float x,
+          float y,
+          float width,
+          float height,
+          Color color,
+          float alpha,
+          GLuint texture,
+          float u0,
+          float v0,
+          float u1,
+          float v1)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    if (!texture)
+    {
+        texture = whiteTexture;
+        u0 = v0 = u1 = v1 = whiteUV;
+    }
+    UIVertex a{x, y, u0, v0, color.r, color.g, color.b, alpha};
+    UIVertex b{x + width, y, u1, v0, color.r, color.g, color.b, alpha};
+    UIVertex c{x + width, y + height, u1, v1, color.r, color.g, color.b, alpha};
+    UIVertex d{x, y + height, u0, v1, color.r, color.g, color.b, alpha};
+    UIVertex quad[] = {a, b, c, a, c, d};
+    Submit(quad, 6, texture);
+    Profiler::Add(PerfCounter::UIQuads);
+}
+
+void Grid(const unsigned char* cells, int side, float x, float y, float tile)
+{
+    static std::vector<unsigned char> previous;
+    static std::vector<UIVertex> mesh;
+    static float previousX = 0, previousY = 0, previousTile = 0;
+    size_t count = static_cast<size_t>(side) * side;
+    if (previous.size() != count || !std::equal(previous.begin(), previous.end(), cells) || previousX != x ||
+        previousY != y || previousTile != tile)
+    {
+        previous.assign(cells, cells + count);
+        previousX = x;
+        previousY = y;
+        previousTile = tile;
+        mesh.clear();
+        const Color colors[] = {{.4f, .52f, .32f}, {.24f, .28f, .23f}, {.2f, .48f, .6f}, {.7f, .4f, .25f}};
+        for (size_t i = 0; i < count; ++i)
+        {
+            Color color = colors[std::min<int>(3, cells[i])];
+            float px = x + (i % side) * tile, py = y + (i / side) * tile;
+            UIVertex a{px, py, whiteUV, whiteUV, color.r, color.g, color.b, 1};
+            UIVertex b{px + tile, py, whiteUV, whiteUV, color.r, color.g, color.b, 1};
+            UIVertex c{px + tile, py + tile, whiteUV, whiteUV, color.r, color.g, color.b, 1};
+            UIVertex d{px, py + tile, whiteUV, whiteUV, color.r, color.g, color.b, 1};
+            mesh.insert(mesh.end(), {a, b, c, a, c, d});
+        }
+    }
+    Submit(mesh.data(), mesh.size(), whiteTexture);
+    Profiler::Add(PerfCounter::UIQuads, count);
+}
+
+void Flush()
+{
+    CpuScope cpu(CpuMetric::UISubmit);
+    GpuScope gpu(RenderPass::UI);
+    if (vertices.empty())
+        return;
+    if (!buffer)
+    {
+        glGenBuffers(1, &buffer);
+        glGenVertexArrays(1, &vao);
+    }
+    glUseProgram(0);
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, buffer);
+    DrawCallCounter::BufferData(GL_ARRAY_BUFFER,
+                                vertices.size() * sizeof(UIVertex),
+                                vertices.data(),
+                                GL_STREAM_DRAW);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0, 1280, 800, 0, -1, 1);
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glActiveTexture(GL_TEXTURE0);
+    glClientActiveTexture(GL_TEXTURE0);
+    glEnable(GL_TEXTURE_2D);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+    glVertexPointer(2, GL_FLOAT, sizeof(UIVertex), nullptr);
+    glTexCoordPointer(2, GL_FLOAT, sizeof(UIVertex), reinterpret_cast<void*>(offsetof(UIVertex, u)));
+    glColorPointer(4, GL_FLOAT, sizeof(UIVertex), reinterpret_cast<void*>(offsetof(UIVertex, r)));
+    for (const auto& command : commands)
+    {
+        glBindTexture(GL_TEXTURE_2D, command.texture);
+        DrawCallCounter::DrawArrays(GL_TRIANGLES,
+                                    static_cast<GLint>(command.begin),
+                                    static_cast<GLsizei>(command.count));
+        Profiler::Add(PerfCounter::UIBatches);
+    }
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_BLEND);
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void Shutdown()
+{
+    if (buffer)
+        glDeleteBuffers(1, &buffer);
+    if (vao)
+        glDeleteVertexArrays(1, &vao);
+    buffer = vao = whiteTexture = 0;
+    vertices.clear();
+    commands.clear();
+}
+} // namespace ui
+} // namespace tutorial
