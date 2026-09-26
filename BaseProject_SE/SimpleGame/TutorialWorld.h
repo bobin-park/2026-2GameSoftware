@@ -1,62 +1,133 @@
 #pragma once
+#include "SceneGraph.h"
 #include <cmath>
 #include <string>
 #include <vector>
+#include <memory>
+#include <cstdint>
 
 // Prototype world data: intentionally independent of GLUT and OpenGL.
-namespace tutorial {
-struct Vec3 {
-    float x, y, z;
-    Vec3(float x=0, float y=0, float z=0) : x(x), y(y), z(z) {}
-    Vec3 operator+(Vec3 b) const { return {x+b.x,y+b.y,z+b.z}; }
-    Vec3 operator-(Vec3 b) const { return {x-b.x,y-b.y,z-b.z}; }
-    Vec3 operator*(float s) const { return {x*s,y*s,z*s}; }
+namespace tutorial
+{
+class FirstLevel;
+
+struct Resident
+{
+    const char* name;
+    const char* line;
+    Vec3 home;
+    Vec3 position;
+    float size;
+    int species;
+    Color coat;
+    Color shirt;
+    bool wander;
 };
-inline float Distance(Vec3 a, Vec3 b) { return std::sqrt((a.x-b.x)*(a.x-b.x)+(a.z-b.z)*(a.z-b.z)); }
-struct Transform { Vec3 position; Vec3 scale{1,1,1}; float yaw=0; };
-struct Color { float r,g,b; Color(float r=1,float g=1,float b=1):r(r),g(g),b(b){} };
-struct Resident {
-    const char* name; const char* line; Vec3 home; Vec3 position;
-    float size; int species; Color coat; Color shirt; bool wander;
+
+// Prototype encounter actors, separate from social residents and quest targets.
+struct HumanMonster
+{
+    Vec3 home;
+    Vec3 position;
+    float patrolRadius = 2.f;
+    float speed = 1.3f;
+    float yaw = 0;
+    float animationPhase = 0;
+    int waypoint = 0;
 };
-struct House { Vec3 position; float width,depth,height; Color roof; };
-struct Tree { Vec3 position; float size; int kind; };
-struct Obstacle { Vec3 center; float x,z; bool circle; };
-struct Input {
-    bool down[256]{}; bool pressed[256]{};
-    void Key(unsigned char key,bool value);
+
+struct MovementSettings
+{
+    float walkSpeed = 3.8f;
+    float runSpeed = 6.5f;
+};
+
+struct House
+{
+    Vec3 position;
+    float width, depth, height;
+    Color roof;
+};
+
+struct Tree
+{
+    Vec3 position;
+    float size;
+    int kind;
+};
+
+struct Obstacle
+{
+    Vec3 center;
+    float x, z;
+    bool circle;
+};
+
+struct Input
+{
+    bool down[256]{};
+    bool pressed[256]{};
+    bool sprintHeld = false;
+
+    void Key(unsigned char key, bool value);
     void Clear();
     void Consume();
 };
-class World {
+
+class World
+{
 public:
     World();
+    ~World();
+    void StartFirstLevel(std::uint32_t seed = 0);
     void Reset();
-    void Update(float dt,Input& input);
+    void Update(float dt, Input& input);
+    void SynchronizeScene(bool readBack);
+    bool ActorActive(const std::string& name) const;
     bool CanWalk(Vec3 p) const;
     Vec3 Goal() const;
     std::string Objective() const;
     std::string Prompt() const;
     std::string Region() const;
     int Target() const;
-    bool QuitRequested() const { return quit; }
-    Vec3 player{0,0,19},camera{0,0,19};
-    const Vec3 resin{-25,0,-24},stone{17,0,-19},lantern{0,0,0};
+
+    bool QuitRequested() const
+    {
+        return quit;
+    }
+
+    Vec3 player{0, 0, 19}, camera{0, 0, 19};
+    SceneGraph scene;
+    std::unique_ptr<FirstLevel> firstLevel;
+    unsigned int sceneRevision = 1;
+    Vec3 resin{-25, 0, -24}, stone{17, 0, -19}, lantern{0, 0, 0};
     std::vector<Resident> residents;
+    std::vector<HumanMonster> monsters;
+    MovementSettings movement;
     std::vector<House> houses;
     std::vector<Tree> trees;
     std::vector<Obstacle> obstacles;
     std::vector<Vec3> route;
-    bool accepted=false,hasResin=false,hasStone=false,repaired=false,complete=false;
-    bool paused=false,journal=false,moving=false;
-    float time=0,elapsed=0,finishedTime=0,yaw=0,zoom=23;
-    std::string speaker,dialogue;
-    int friendships=0;
+    bool accepted = false, hasResin = false, hasStone = false, repaired = false, complete = false;
+    bool paused = false, journal = false, moving = false;
+    bool running = false;
+    float movementPhase = 0;
+    float time = 0, elapsed = 0, finishedTime = 0, yaw = 0, zoom = 23;
+    std::string speaker, dialogue;
+    int friendships = 0;
+
 private:
-    bool quit=false;
-    float routeCountdown=0;
+    void ResetScene();
+    void UpdateGameplay(float dt, Input& input);
+    unsigned int graphRevision = 0;
+    std::map<std::string, Vec3> scenePositions;
+    std::map<std::string, float> sceneYaws;
+    bool quit = false;
+    float routeCountdown = 0;
+
     void FindRoute();
+    void UpdateMonsters(float dt);
     void Interact(int target);
-    void Say(const std::string& name,const std::string& text);
+    void Say(const std::string& name, const std::string& text);
 };
-}
+} // namespace tutorial
