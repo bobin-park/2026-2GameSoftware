@@ -1,0 +1,169 @@
+#include "stdafx.h"
+#include "TutorialWorld.h"
+#include "FirstLevel.h"
+#include "Profiler.h"
+
+namespace tutorial
+{
+void World::ResetScene()
+{
+    scene.Clear();
+    scenePositions.clear();
+    sceneYaws.clear();
+    ActorId root = scene.Create("world").Id();
+    scene.Create("scenery", root);
+    scene.Create("actors", root);
+    scene.Create("effects", root);
+    scene.Create("ui", 0, SceneSpace::Screen);
+    graphRevision = sceneRevision;
+}
+
+bool World::ActorActive(const std::string& name) const
+{
+    const Actor* actor = scene.Find(name);
+    return !scene.WasDestroyed(name) && (!actor || scene.IsActive(actor->Id()));
+}
+
+void World::SynchronizeScene(bool readBack)
+{
+    CpuScope scope(CpuMetric::SceneSync);
+    if (graphRevision != sceneRevision)
+        ResetScene();
+    if (!scene.Find("world") || !scene.Find("actors") || !scene.Find("scenery"))
+        return;
+    const ActorId actors = scene.Find("actors")->Id();
+    const ActorId scenery = scene.Find("scenery")->Id();
+    auto bind = [&](const std::string& name, Vec3& position, ActorId parent, Vec3* home = nullptr)
+    {
+        if (scene.WasDestroyed(name))
+            return;
+        Actor* actor = scene.Find(name);
+        if (!actor)
+        {
+            actor = &scene.Ensure(name, parent);
+            scene.SetWorldPosition(actor->Id(), position);
+            scenePositions[name] = position;
+            return;
+        }
+        if (readBack)
+        {
+            Vec3 previous = scenePositions[name];
+            if (position.x != previous.x || position.y != previous.y || position.z != previous.z)
+            {
+                scene.SetWorldPosition(actor->Id(), position);
+                scenePositions[name] = position;
+                return;
+            }
+            Vec3 next = scene.WorldPosition(actor->Id());
+            if (home)
+                *home = *home + (next - position);
+            position = next;
+        }
+        else
+        {
+            Vec3 previous = scenePositions[name];
+            if (position.x != previous.x || position.y != previous.y || position.z != previous.z)
+                scene.SetWorldPosition(actor->Id(), position);
+        }
+        scenePositions[name] = position;
+    };
+    auto heading = [&](const std::string& name, float& value)
+    {
+        Actor* actor = scene.Find(name);
+        if (!actor)
+            return;
+        auto previous = sceneYaws.find(name);
+        if (previous == sceneYaws.end() || value != previous->second)
+            scene.SetWorldYaw(actor->Id(), value);
+        else if (readBack)
+            value = scene.WorldYaw(actor->Id());
+        sceneYaws[name] = value;
+    };
+    bind("player", player, actors);
+    heading("player", yaw);
+    auto& people = firstLevel ? firstLevel->residents : residents;
+    for (size_t i = 0; i < people.size(); ++i)
+        bind("resident/" + std::to_string(i), people[i].position, actors, &people[i].home);
+    if (firstLevel)
+    {
+        for (size_t i = 0; i < firstLevel->enemies.size(); ++i)
+        {
+            auto& monster = firstLevel->enemies[i].actor;
+            bind("monster/" + std::to_string(i), monster.position, actors, &monster.home);
+            heading("monster/" + std::to_string(i), monster.yaw);
+        }
+        for (size_t i = 0; i < firstLevel->herbSites.size(); ++i)
+            bind("herb/" + std::to_string(i), firstLevel->herbSites[i], actors);
+        for (auto& bag : firstLevel->loot)
+            bind("loot/" + std::to_string(bag.instance), bag.position, actors);
+        for (int i = 0; i < FirstLevel::CellCount; ++i)
+        {
+            if (firstLevel->cells[i] != 1 && firstLevel->cells[i] != 2)
+                continue;
+            if (scene.WasDestroyed("cell/" + std::to_string(i)))
+                continue;
+            Actor& cell = scene.Ensure("cell/" + std::to_string(i), scenery, firstLevel->CellCenter(i));
+            scene.SetCollider(cell.Id(), {2, 2, false});
+        }
+        firstLevel->UseScene(&scene);
+    }
+    else
+    {
+        for (size_t i = 0; i < monsters.size(); ++i)
+        {
+            bind("monster/" + std::to_string(i), monsters[i].position, actors, &monsters[i].home);
+            heading("monster/" + std::to_string(i), monsters[i].yaw);
+        }
+    }
+    // Static mesh placement remains authored data; the graph is its runtime transform authority.
+    auto& buildings = firstLevel ? firstLevel->houses : houses;
+    for (size_t i = 0; i < buildings.size(); ++i)
+    {
+        const auto& house = buildings[i];
+        if (scene.WasDestroyed("house/" + std::to_string(i)))
+            continue;
+        Actor& actor = scene.Ensure("house/" + std::to_string(i), scenery, house.position);
+        scene.SetCollider(
+            actor.Id(),
+            {firstLevel ? 2.f : house.width * .5f + .3f, firstLevel ? 2.f : house.depth * .5f + .3f, false});
+    }
+    if (!firstLevel)
+    {
+        for (size_t i = 0; i < trees.size(); ++i)
+        {
+            if (scene.WasDestroyed("tree/" + std::to_string(i)))
+                continue;
+            Actor& actor = scene.Ensure("tree/" + std::to_string(i), scenery, trees[i].position);
+            const auto& obstacle = obstacles[houses.size() + i];
+            scene.SetCollider(actor.Id(), {obstacle.x, obstacle.z, true});
+        }
+        bind("resin", resin, actors);
+        bind("stone", stone, actors);
+        bind("lantern", lantern, scenery);
+        if (auto actor = scene.Find("lantern"))
+            scene.SetCollider(actor->Id(), {.85f, .85f, true});
+        if (!scene.WasDestroyed("lake"))
+        {
+            Actor& lake = scene.Ensure("lake", scenery, {29, 0, -13});
+            scene.SetCollider(lake.Id(), {10.7f, 15.7f, true});
+        }
+    }
+}
+
+void World::Update(float dt, Input& input)
+{
+    CpuScope scope(CpuMetric::Update);
+    Profiler::Add(PerfCounter::Updates);
+    SynchronizeScene(true);
+    if (!scene.Find("world") || !scene.Find("actors") || !scene.Find("scenery"))
+    {
+        input.Consume();
+        return;
+    }
+    if (ActorActive("player"))
+        UpdateGameplay(dt, input);
+    else
+        input.Consume();
+    SynchronizeScene(false);
+}
+} // namespace tutorial
