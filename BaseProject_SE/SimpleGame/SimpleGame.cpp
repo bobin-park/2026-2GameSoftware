@@ -15,6 +15,8 @@ but WITHOUT ANY WARRANTY.
 
 #include "TutorialWorld.h"
 #include "Renderer.h"
+#include "DrawCallCounter.h"
+#include "GpuProfiler.h"
 #include <chrono>
 #include <algorithm>
 #include <memory>
@@ -22,97 +24,191 @@ but WITHOUT ANY WARRANTY.
 #include <Windows.h>
 #endif
 
-namespace {
+namespace
+{
 std::unique_ptr<tutorial::World> world;
 std::unique_ptr<tutorial::Renderer> view;
 tutorial::Input input;
-using Clock=std::chrono::steady_clock;
+using Clock = std::chrono::steady_clock;
 Clock::time_point previous;
-double accumulator=0;
-bool closing=false;
-void Close() {
-    closing=true;
-    if(view) view->Shutdown();
+double accumulator = 0;
+bool closing = false;
+
+void Close()
+{
+    closing = true;
+    if (view)
+        view->Shutdown();
     input.Clear();
+    tutorial::Profiler::Shutdown();
 }
-void Resize(int w,int h) { if(view)view->Resize(w,h); }
-void KeyDown(unsigned char key,int,int){input.Key(key,true);}
-void KeyUp(unsigned char key,int,int){input.Key(key,false);}
-void Entry(int state){if(state==GLUT_LEFT)input.Clear();}
-void Wheel(int,int direction,int,int){if(world)world->zoom=std::max(16.f,std::min(30.f,world->zoom-direction*1.5f));}
+
+void Resize(int w, int h)
+{
+    if (view)
+        view->Resize(w, h);
 }
+
+void KeyDown(unsigned char key, int, int)
+{
+    input.Key(key, true);
+}
+
+void KeyUp(unsigned char key, int, int)
+{
+    input.Key(key, false);
+}
+
+void Entry(int state)
+{
+    if (state == GLUT_LEFT)
+        input.Clear();
+}
+
+void Wheel(int, int direction, int, int)
+{
+    if (world)
+        world->zoom = std::max(16.f, std::min(30.f, world->zoom - direction * 1.5f));
+}
+} // namespace
 
 void RenderScene(void)
 {
-    if(!closing&&view&&world){view->Render(*world);glutSwapBuffers();}
+    if (!closing && view && world)
+    {
+        tutorial::DrawCallCounter::BeginFrame();
+        tutorial::GpuProfiler::Poll();
+        {
+            tutorial::CpuScope scope(tutorial::CpuMetric::Render);
+            view->Render(*world);
+        }
+        {
+            tutorial::CpuScope scope(tutorial::CpuMetric::Present);
+            glutSwapBuffers();
+        }
+        tutorial::DrawCallCounter::EndFrame();
+    }
 }
 
 void Idle(void)
 {
-    if(closing)return;
-    auto now=Clock::now();double dt=std::chrono::duration<double>(now-previous).count();previous=now;
+    if (closing)
+        return;
+
+    auto now = Clock::now();
+    double dt = std::chrono::duration<double>(now - previous).count();
+    previous = now;
+
 #ifdef _WIN32
-    DWORD foregroundProcess=0;GetWindowThreadProcessId(GetForegroundWindow(),&foregroundProcess);
-    if(foregroundProcess!=GetCurrentProcessId()) {
-        input.Clear();world->paused=true;accumulator=0;glutPostRedisplay();return;
+    DWORD foregroundProcess = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foregroundProcess);
+    if (foregroundProcess != GetCurrentProcessId())
+    {
+        input.Clear();
+        world->paused = true;
+        accumulator = 0;
+        glutPostRedisplay();
+        return;
     }
 #endif
-    accumulator+=std::min(dt,.1);
-    constexpr double step=1.0/60.0;
-    while(accumulator>=step){world->Update(static_cast<float>(step),input);accumulator-=step;}
-    if(world->QuitRequested()){Close();glutLeaveMainLoop();return;}
+
+    accumulator += std::min(dt, .1);
+    // Poll both Shift keys every tick, including Shift pressed after WASD.
+#ifdef _WIN32
+    input.sprintHeld = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+#endif
+
+    constexpr double step = 1.0 / 60.0;
+
+    while (accumulator >= step)
+    {
+        world->Update(static_cast<float>(step), input);
+        accumulator -= step;
+    }
+
+    if (world->QuitRequested())
+    {
+        Close();
+        glutLeaveMainLoop();
+        return;
+    }
+
     glutPostRedisplay();
 }
 
 void Tick(int)
 {
     Idle();
-    if(!closing)glutTimerFunc(16,Tick,0);
+    if (!closing)
+        glutTimerFunc(16, Tick, 0);
 }
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
-	// Initialize GL things
-	glutInit(&argc, argv);
-	glutInitContextVersion(3,3);
-	// Compatibility is intentional: world uses VAO/VBO shaders; GLUT bitmap HUD
-	// is a replaceable prototype-only overlay using the compatibility API.
-	glutInitContextProfile(GLUT_COMPATIBILITY_PROFILE);
-	glutInitDisplayMode(GLUT_DEPTH | GLUT_DOUBLE | GLUT_RGBA);
-	glutInitWindowPosition(0, 0);
-	glutInitWindowSize(1280,800);
-	glutCreateWindow("SimpleGame");
-    SetWindowTextW(WindowFromDC(wglGetCurrentDC()),L"가시울 마을 — 첫 불빛");
+    // Initialize GL things
+    glutInit(&argc, argv);
+    glutInitContextVersion(3, 3);
+    // World rendering uses shaders; the batched HUD still uses compatibility client arrays.
+    glutInitContextProfile(GLUT_COMPATIBILITY_PROFILE);
+    glutInitDisplayMode(GLUT_DEPTH | GLUT_DOUBLE | GLUT_RGBA);
+    glutInitWindowPosition(0, 0);
+    glutInitWindowSize(1280, 800);
+    glutCreateWindow("SimpleGame");
+    SetWindowTextW(WindowFromDC(wglGetCurrentDC()), L"가시울 — 생활 RPG 프로토타입");
     SetConsoleOutputCP(CP_UTF8);
-	glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE,GLUT_ACTION_GLUTMAINLOOP_RETURNS);
+    glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
 
-	const GLenum glewResult = glewInit();
-	if (glewResult != GLEW_OK)
-	{
-		std::cerr << "그래픽 초기화 실패: " << glewGetErrorString(glewResult) << "\n";
-		return 1;
-	}
+    const GLenum glewResult = glewInit();
+    if (glewResult != GLEW_OK)
+    {
+        std::cerr << "그래픽 초기화 실패: " << glewGetErrorString(glewResult) << "\n";
+        return 1;
+    }
 
-	if (!glewIsSupported("GL_VERSION_3_3"))
-	{
-		std::cerr << "OpenGL 3.3 이상을 지원하는 그래픽 환경이 필요합니다.\n";
-		return 1;
-	}
+    if (!glewIsSupported("GL_VERSION_3_3"))
+    {
+        std::cerr << "OpenGL 3.3 이상을 지원하는 그래픽 환경이 필요합니다.\n";
+        return 1;
+    }
 
-    world.reset(new tutorial::World());view.reset(new tutorial::Renderer());
-    if(!view->Initialize(*world)){std::cerr<<"튜토리얼 렌더러 초기화에 실패했습니다.\n";view.reset();return 1;}
-    view->Resize(1280,800);
-    previous=Clock::now();glutIgnoreKeyRepeat(1);
+    std::string graphics = reinterpret_cast<const char*>(glGetString(GL_VENDOR));
+    graphics += " / ";
+    graphics += reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+    graphics += " / ";
+    graphics += reinterpret_cast<const char*>(glGetString(GL_VERSION));
+    tutorial::Profiler::Initialize(graphics);
 
-	glutDisplayFunc(RenderScene);
-    glutTimerFunc(16,Tick,0);
-    glutKeyboardFunc(KeyDown);glutKeyboardUpFunc(KeyUp);
-    glutEntryFunc(Entry);glutMouseWheelFunc(Wheel);glutReshapeFunc(Resize);glutCloseFunc(Close);
+    world.reset(new tutorial::World());
+    world->StartFirstLevel();
+    view.reset(new tutorial::Renderer());
+    if (!view->Initialize(*world))
+    {
+        std::cerr << "튜토리얼 렌더러 초기화에 실패했습니다.\n";
+        view.reset();
+        tutorial::Profiler::Shutdown();
+        return 1;
+    }
+    view->Resize(1280, 800);
+    previous = Clock::now();
+    glutIgnoreKeyRepeat(1);
 
-	glutMainLoop();
+    glutDisplayFunc(RenderScene);
+    if (tutorial::Profiler::Uncapped())
+        glutIdleFunc(Idle);
+    else
+        glutTimerFunc(16, Tick, 0);
+    glutKeyboardFunc(KeyDown);
+    glutKeyboardUpFunc(KeyUp);
+    glutEntryFunc(Entry);
+    glutMouseWheelFunc(Wheel);
+    glutReshapeFunc(Resize);
+    glutCloseFunc(Close);
 
-    view.reset();world.reset();
+    glutMainLoop();
+
+    view.reset();
+    world.reset();
+    tutorial::Profiler::Shutdown();
 
     return 0;
 }
-
