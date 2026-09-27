@@ -469,6 +469,18 @@ void InventorySlotUI(const Inventory& inventory, int index, float x, float y, co
     }
 }
 
+void TemperatureBar(const StatComponent& stats, float x, float y, float width)
+{
+    double temperature = stats.Temperature();
+    Color color = temperature <= 10   ? Color{.2f, .55f, 1.f}
+                  : temperature >= 40 ? Color{1.f, .2f, .15f}
+                                      : Color{1.f, .9f, .1f};
+    float ratio = std::max(0.f, std::min(1.f, float(temperature / 45)));
+    Label(x, y + 8, "체온", 11, color);
+    Card(x + 34, y, width - 34, 8, {.07f, .1f, .08f}, 1);
+    Card(x + 34, y, (width - 34) * ratio, 8, color, 1);
+}
+
 void GiraffePortrait(float x, float y)
 {
     // Original code-native image: a single UI Actor, no extra render target or model creation.
@@ -516,20 +528,27 @@ void Renderer::FirstLevelHUD(const World& world)
     glPushMatrix();
     glLoadIdentity();
 
-    Card(24, 24, 630, 165, {.12f, .2f, .18f});
+    Card(24, 24, 630, 175, {.12f, .2f, .18f});
     Label(44, 57, "첫 레벨 — 이웃과 함께", 26);
     Label(44, 87, level.Objective(), 18);
     Label(44,
           117,
           "레벨 " + std::to_string(stats.level) + "   체력 " + std::to_string(stats.health) + "/" +
               std::to_string(stats.MaxHealth()));
-    Card(44, 130, 280, 12, {.2f, .14f, .12f});
-    Card(44, 130, 280.f * stats.health / stats.MaxHealth(), 12, {.66f, .3f, .22f});
+    Card(44, 124, 280, 10, {.2f, .14f, .12f});
+    Card(44, 124, 280.f * stats.health / stats.MaxHealth(), 10, {.66f, .3f, .22f});
     Label(44,
-          170,
+          155,
           "경험치 " + std::to_string(stats.experience) + "/" + std::to_string(stats.RequiredExperience()) +
               "   생활 의뢰 " + std::to_string(level.errandsCompleted),
           17);
+    float experienceRatio =
+        stats.RequiredExperience() > 0
+            ? std::max(0.f, std::min(1.f, float(stats.experience) / stats.RequiredExperience()))
+            : 1.f;
+    Card(44, 162, 280, 8, {.07f, .1f, .08f}, 1);
+    Card(44, 162, 280 * experienceRatio, 8, {.35f, .85f, .3f}, 1);
+    TemperatureBar(stats, 44, 181, 280);
     Label(360, 132, "공격 " + std::to_string(stats.Attack()) + " / 방어 " + std::to_string(stats.Defense()));
     Label(360, 166, "회복약 " + std::to_string(stats.potions) + " / 금화 " + std::to_string(stats.gold), 17);
 
@@ -647,18 +666,19 @@ void Renderer::FirstLevelHUD(const World& world)
               "레벨 " + std::to_string(stats.level) + " / HP " + std::to_string(stats.health) + "/" +
                   std::to_string(stats.MaxHealth()),
               17);
-        Card(205, 510, 278, 10, {.07f, .1f, .08f}, 1);
+        Card(205, 507, 278, 8, {.07f, .1f, .08f}, 1);
         int requiredExperience = stats.RequiredExperience();
         float xp = requiredExperience > 0
                        ? std::max(0.f, std::min(1.f, float(stats.experience) / requiredExperience))
                        : 1.f;
-        Card(205, 510, 278 * xp, 10, {.35f, .85f, .3f}, 1);
+        Card(205, 507, 278 * xp, 8, {.35f, .85f, .3f}, 1);
         Label(205,
-              543,
+              534,
               requiredExperience > 0
                   ? "EXP " + std::to_string(stats.experience) + "/" + std::to_string(requiredExperience)
                   : "최대 레벨 달성",
               16);
+        TemperatureBar(stats, 205, 546, 278);
         Label(540, 229, "인벤토리 24칸 / 클릭 선택·사용 / Tab·ESC 닫기", 19);
         Label(540, 252, "음식·재료 최대 64개 / 장비 1개 1칸 / 내구도 0이면 파손", 15);
         for (int i = 0; i < Inventory::Capacity; ++i)
@@ -715,15 +735,7 @@ void Renderer::FirstLevelHUD(const World& world)
                              : level.inventory.ProtectsFromRain() ? "우산 착용"
                                                                   : "환경 보호 대기";
     Label(1000, 695, protection, 15);
-    int temperatureTenths = int(level.stats.Temperature() * 10);
     Profiler::Set(PerfCounter::BodyTemperature, static_cast<std::uint64_t>(level.stats.Temperature() * 1000));
-    Label(1000,
-          641,
-          "체온 " + std::to_string(temperatureTenths / 10) + "." + std::to_string(temperatureTenths % 10) +
-              "°C",
-          19,
-          level.stats.TemperatureDangerous() ? Color{1, .35f, .2f} : Color{.8f, .95f, .8f});
-    Label(1000, 666, level.stats.TemperatureDangerous() ? "위험 체온 / 지속 피해" : "체온 안전 범위", 15);
 
     if (level.craftingOpen)
     {
