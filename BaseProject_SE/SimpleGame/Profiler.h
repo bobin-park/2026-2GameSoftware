@@ -47,6 +47,7 @@ enum class CpuMetric
     DayNightShadow,
     StreamUpdate,
     StreamGenerate,
+    Crafting,
     Count
 };
 
@@ -114,6 +115,9 @@ enum class PerfCounter
     StreamUnloaded,
     StreamChunks,
     StreamOverrides,
+    CraftAttempts,
+    CraftSuccess,
+    HarvestToolBlocked,
     Count
 };
 

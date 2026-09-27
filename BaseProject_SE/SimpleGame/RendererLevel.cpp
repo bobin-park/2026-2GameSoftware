@@ -389,6 +389,60 @@ void Label(float x, float y, const std::string& value, int size = 19, Color colo
     if (actor.Visible())
         text::Draw(x, y, value, color, size);
 }
+
+void ItemIcon(float x, float y, ResourceItem item, bool owned)
+{
+    ActorUIScope actor;
+    if (!actor.Visible() || item == ResourceItem::Count)
+        return;
+    float alpha = owned ? 1.f : .3f;
+    auto rect = [&](float dx, float dy, float w, float h, Color color)
+    {
+        ui::Quad(x + dx, y + dy, w, h, color, alpha);
+    };
+    Color metal{.65f, .75f, .78f}, wood{.65f, .4f, .2f};
+    switch (item)
+    {
+    case ResourceItem::Pickaxe:
+    case ResourceItem::Axe:
+        rect(13, 4, 5, 27, wood);
+        rect(item == ResourceItem::Axe ? 15.f : 2.f, 3, item == ResourceItem::Axe ? 15.f : 28.f, 8, metal);
+        break;
+    case ResourceItem::WinterCoat:
+        rect(8, 6, 18, 24, {.65f, .35f, .65f});
+        rect(1, 6, 6, 16, {.65f, .35f, .65f});
+        rect(27, 6, 6, 16, {.65f, .35f, .65f});
+        rect(15, 6, 3, 24, {.95f, .9f, .75f});
+        break;
+    case ResourceItem::Umbrella:
+        rect(14, 10, 3, 21, wood);
+        rect(3, 6, 26, 9, {.3f, .7f, .9f});
+        rect(9, 2, 14, 5, {.3f, .7f, .9f});
+        break;
+    case ResourceItem::IceBag:
+        rect(5, 7, 24, 24, {.25f, .7f, .85f});
+        rect(12, 2, 10, 6, metal);
+        rect(10, 12, 6, 6, {.9f, 1, 1});
+        rect(19, 20, 6, 6, {.9f, 1, 1});
+        break;
+    case ResourceItem::Wood:
+        rect(4, 8, 26, 9, wood);
+        rect(7, 20, 22, 9, wood);
+        break;
+    case ResourceItem::Stone:
+        rect(4, 13, 27, 17, metal);
+        rect(10, 6, 16, 8, metal);
+        break;
+    case ResourceItem::Seaweed:
+        for (int i = 0; i < 3; ++i)
+            rect(5.f + i * 9, 5.f + i * 3, 5, 23.f - i * 3, {.2f, .75f, .4f});
+        break;
+    default:
+        rect(6, 8, 23, 20, item == ResourceItem::Banana ? Color{1, .8f, .15f} : wood);
+        rect(10, 4, 14, 5, item == ResourceItem::Snail ? metal : Color{.3f, .65f, .25f});
+        break;
+    }
+}
 } // namespace
 
 void Renderer::FirstLevelHUD(const World& world)
@@ -563,17 +617,84 @@ void Renderer::FirstLevelHUD(const World& world)
 
     if (level.noticeTimer > 0)
     {
-        Card(24, 650, 990, 44, {.12f, .2f, .18f});
-        Label(44, 679, level.notice, 18);
+        Card(24, 572, 1232, 40, {.12f, .2f, .18f});
+        Label(44, 598, level.notice, 17);
     }
-    Card(24, 710, 1232, 65, {.12f, .2f, .18f});
+    Label(328,
+          640,
+          "1~8 선택·사용 / B 가방 " + std::to_string(level.inventoryPage + 1) +
+              "/2쪽 / C 제작 / 생존용품 1개 착용",
+          15);
+    for (int slot = 0; slot < 8; ++slot)
+    {
+        ResourceItem item = Inventory::Slot(level.inventoryPage, slot);
+        int count = level.inventory.Count(item);
+        float x = float(InventoryUILayout::Left + slot * InventoryUILayout::SlotWidth);
+        bool selected = item != ResourceItem::Count && level.inventory.Selected() == item;
+        Card(x,
+             InventoryUILayout::Top,
+             74,
+             InventoryUILayout::Height,
+             selected ? Color{.7f, .6f, .2f} : Color{.13f, .23f, .2f});
+        ItemIcon(x + 20, 654, item, count > 0);
+        Label(x + 4, 667, std::to_string(slot + 1), 12);
+        if (item != ResourceItem::Count)
+        {
+            Label(x + 4, 701, HarvestableObject::Name(item), 12);
+            Label(x + 40, 681, std::to_string(count), 12);
+            if (level.inventory.Equipped(item) && item >= ResourceItem::WinterCoat)
+                Label(x + 39, 665, "착용", 11);
+        }
+    }
+    const char* protection = level.inventory.ProtectsFromCold(weather.temperatureCelsius) ? "방한 적용"
+                             : level.inventory.ProtectsFromHeat(weather.temperatureCelsius, !weather.isNight)
+                                 ? "더위 보호 적용"
+                             : level.inventory.ProtectsFromRain() ? "우산 착용"
+                                                                  : "환경 보호 대기";
+    Label(1000, 695, protection, 15);
+
+    if (level.craftingOpen)
+    {
+        Card(InventoryUILayout::CraftLeft,
+             InventoryUILayout::CraftTop,
+             InventoryUILayout::CraftWidth,
+             InventoryUILayout::CraftHeight,
+             {.08f, .16f, .14f},
+             1);
+        Label(310, 231, "제작 — 숫자 1~5 또는 행 클릭 / C·ESC 닫기", 21);
+        for (size_t i = 0; i < CraftingSystem::Recipes().size(); ++i)
+        {
+            const auto& recipe = CraftingSystem::Recipes()[i];
+            float y = float(InventoryUILayout::RecipeTop + i * InventoryUILayout::RecipeHeight);
+            bool available = CraftingSystem::CanCraft(level.inventory, recipe);
+            Card(302, y, 676, 48, available ? Color{.22f, .38f, .26f} : Color{.25f, .22f, .2f});
+            ItemIcon(340, y + 5, recipe.output, true);
+            Label(310, y + 28, std::to_string(i + 1), 17);
+            Label(380,
+                  y + 19,
+                  std::string(HarvestableObject::Name(recipe.output)) + " / " + recipe.description,
+                  15);
+            Label(380,
+                  y + 40,
+                  "목재 " + std::to_string(level.inventory.Count(ResourceItem::Wood)) + "/" +
+                      std::to_string(recipe.wood) + "  돌 " +
+                      std::to_string(level.inventory.Count(ResourceItem::Stone)) + "/" +
+                      std::to_string(recipe.stone) + "  미역 " +
+                      std::to_string(level.inventory.Count(ResourceItem::Seaweed)) + "/" +
+                      std::to_string(recipe.seaweed) + (available ? "  [제작 가능]" : "  [제작 불가]"),
+                  14);
+        }
+        Label(310, 535, "시간은 계속 흐릅니다. 안전한 마을에서 제작하세요. 시작 재료: 목재·돌 각 5개", 14);
+    }
+
+    Card(24, 728, 1232, 65, {.12f, .2f, .18f});
     Label(
         44,
-        738,
+        751,
         "땅 클릭: 지정 위치로 이동 / 대상 클릭: 공격·채집 / WASD 이동 / Shift 달리기 / E 대화·줍기 / F 의뢰 / Q 회복",
         17);
     Label(44,
-          763,
+          779,
           "Tab 능력치·가방 / 휠 확대·축소 / ESC 메뉴 / 파랑: 피프 · 빨강: 적 · 노랑: 약초·전리품",
           15);
 

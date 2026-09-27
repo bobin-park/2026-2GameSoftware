@@ -72,6 +72,7 @@ struct Input
     bool sprintHeld = false;
     bool moveClicked = false, pointerValid = false, pointerCancelled = false;
     Vec3 cursorWorld, moveTarget;
+    float clickUIX = -1, clickUIY = -1;
 
     void Key(unsigned char key, bool value);
     void Clear();

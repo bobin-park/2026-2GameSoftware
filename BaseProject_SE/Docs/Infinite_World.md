@@ -23,6 +23,8 @@ InfiniteWorldManager는 FirstLevel의 컴포넌트이며 월드 데이터·생�
 
 ## 자원과 ID
 
+도구 제한과 하단 인벤토리·제작은 `Docs/Crafting_Inventory.md`를 따른다. 바위는 선택된 곡괭이, 목재 나무는 선택된 도끼가 필요하며 기존 목 타격/청크 상태 보존은 유지한다.
+
 - 돌 바위 → 돌, 나무 → 목재, 과일 나무 → 바나나.
 - ID는 `stream/<seed>/<chunk_x>/<chunk_z>/resource/<local_tile_index>`로 결정된다. 음수 좌표도 floor로 처리하며 ID는 해시 충돌에 의존하지 않는다.
 - 각 자원은 HarvestableObject의 내구도/아이템 데이터를 갖는다. 현재 기본 내구도 28, 기존 목 타격과 공격력을 사용하고 완료 시 아이템 2개·EXP 40을 지급한다.

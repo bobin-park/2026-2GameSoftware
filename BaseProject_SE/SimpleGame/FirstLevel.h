@@ -42,6 +42,13 @@ struct LootBag
 };
 
 // A village-centered level with connected random outskirts and optional encounters.
+struct InventoryUILayout
+{
+    static constexpr int Left = 328, Top = 650, SlotWidth = 78, Height = 64;
+    static constexpr int CraftLeft = 290, CraftTop = 200, CraftWidth = 700, CraftHeight = 350;
+    static constexpr int RecipeTop = 252, RecipeHeight = 52;
+};
+
 class FirstLevel
 {
 public:
@@ -53,6 +60,7 @@ public:
     explicit FirstLevel(std::uint32_t seed);
     void Enter(World& world);
     void Update(World& world, Input& input, float dt);
+    void HandleInventoryInput(World& world, Input& input);
     bool CanWalk(Vec3 position) const;
     bool Connected() const;
     bool ClearSegment(Vec3 from, Vec3 to) const;
@@ -82,6 +90,8 @@ public:
     bool guardCompleted = false;
     PlayerStats stats;
     Inventory inventory;
+    bool craftingOpen = false;
+    int inventoryPage = 0;
     InfiniteWorldManager infiniteWorld;
     std::vector<HarvestableObject> resources;
     bool leaveRequested = false;

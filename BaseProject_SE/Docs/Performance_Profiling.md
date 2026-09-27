@@ -1,5 +1,9 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 제작 계측
+
+스키마 v1의 추가 CPU `crafting_transaction`(ms)는 레시피 검사와 Inventory 거래를 포함한다. `craft_attempts`, `craft_successes`, `harvest_tool_blocked`는 프레임당 시도·성공·도구 부족 타격 건수다. 기존 필드의 단위는 바꾸지 않는다. 하단 인벤토리/제작 아이콘은 기존 UI 배칭과 ui_collect/ui_submit/ui_quads/ui_batches/gpu_upload_bytes를 공유한다. 같은 Release 환경에서 창을 닫은 상태와 연 상태의 로그로 비용을 비교한다.
+
 ## 무한 월드 스트리밍 계측
 
 CPU `world_stream_update`는 생성·해제·Actor 동기화를 포함하고 `world_stream_generate`는 후보 청크 데이터 생성만 측정한다(ms, 중복 합산 금지). `stream_chunks_loaded/unloaded`는 프레임당 작업량, `stream_active_chunks`와 `stream_resource_overrides`는 현재 활성 청크와 변경 자원 기록 개수다. 활성 청크 상한은 49이며 생성은 고정 업데이트당 2개까지다(한 렌더 프레임에 여러 고정 업데이트가 있을 수 있다). 변경 기록 수는 실제 수정 자원 수에 비례하므로 활성 청크 수와 분리해서 확인한다. 기존 인스턴스·컬링·업로드·Draw Call 지표도 같은 조건에서 비교한다. 세부 구조는 `Docs/Infinite_World.md`를 따른다.

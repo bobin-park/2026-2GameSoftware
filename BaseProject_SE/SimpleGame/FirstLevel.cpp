@@ -22,6 +22,7 @@ int PlayerStats::Defense() const
 
 FirstLevel::FirstLevel(std::uint32_t initialSeed) : seed(initialSeed)
 {
+    inventory.GiveStarterMaterials();
     Generate(seed);
 }
 
@@ -431,6 +432,8 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
             Notify("자원 내구도가 감소했습니다. 다시 클릭해 채집하세요.");
         else if (result == HarvestResult::InventoryFull)
             Notify("해당 자원의 보관 한도에 도달했습니다.");
+        else if (result == HarvestResult::ToolRequired)
+            Notify("바위는 곡괭이, 목재 나무는 도끼를 선택해야 합니다. C 제작 / 3 곡괭이 / 4 도끼 (1쪽)");
         return;
     }
     for (size_t i = 0; i < resources.size(); ++i)
@@ -455,6 +458,8 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                    std::to_string(resource.Durability()));
         else if (result == HarvestResult::InventoryFull)
             Notify("해당 자원의 보관 한도에 도달했습니다.");
+        else if (result == HarvestResult::ToolRequired)
+            Notify("자원에 맞는 도구를 선택해 주세요.");
         return;
     }
     if (action == NeckAction::Attack)
@@ -589,6 +594,80 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
     }
 }
 
+void FirstLevel::HandleInventoryInput(World& world, Input& input)
+{
+    if (input.pressed[27] && craftingOpen)
+    {
+        craftingOpen = false;
+        input.pressed[27] = false;
+    }
+    if (input.pressed['c'])
+    {
+        craftingOpen = !craftingOpen;
+        world.giraffe.Cancel();
+        world.neckAction.Reset();
+        input.moveClicked = false;
+    }
+    if (input.pressed['b'] && !craftingOpen)
+        inventoryPage = 1 - inventoryPage;
+
+    if (input.moveClicked && input.pointerValid)
+    {
+        if (craftingOpen)
+        {
+            int row = int((input.clickUIY - InventoryUILayout::RecipeTop) / InventoryUILayout::RecipeHeight);
+            if (input.clickUIX >= InventoryUILayout::CraftLeft &&
+                input.clickUIX < InventoryUILayout::CraftLeft + InventoryUILayout::CraftWidth &&
+                input.clickUIY >= InventoryUILayout::RecipeTop && row >= 0 && row < 5)
+                input.pressed['1' + row] = true;
+            input.moveClicked = false;
+        }
+        else if (input.clickUIX >= InventoryUILayout::Left &&
+                 input.clickUIX < InventoryUILayout::Left + 8 * InventoryUILayout::SlotWidth &&
+                 input.clickUIY >= InventoryUILayout::Top &&
+                 input.clickUIY < InventoryUILayout::Top + InventoryUILayout::Height)
+        {
+            int slot = int((input.clickUIX - InventoryUILayout::Left) / InventoryUILayout::SlotWidth);
+            input.pressed['1' + slot] = true;
+            input.moveClicked = false;
+            world.giraffe.Cancel();
+        }
+    }
+
+    for (int slot = 0; slot < 8; ++slot)
+    {
+        if (!input.pressed['1' + slot])
+            continue;
+        if (craftingOpen)
+        {
+            if (slot < 5)
+                Notify(CraftingSystem::Craft(inventory, slot)
+                           ? std::string(HarvestableObject::Name(CraftingSystem::Recipes()[slot].output)) +
+                                 " 제작 완료"
+                           : "재료가 부족하거나 보관 한도에 도달했습니다.");
+            continue;
+        }
+        if (!inventory.Select(inventoryPage, slot))
+        {
+            Notify("빈 슬롯입니다. C로 도구와 생존용품을 제작하세요.");
+            continue;
+        }
+        ResourceItem item = inventory.Selected();
+        bool food =
+            item == ResourceItem::Banana || item == ResourceItem::Coconut || item == ResourceItem::Snail;
+        if (food && stats.health < stats.MaxHealth())
+        {
+            inventory.Remove(item, 1);
+            stats.health = std::min(stats.MaxHealth(), stats.health + 20);
+            Notify("음식 사용: 체력 +20");
+        }
+        else
+            Notify(std::string(HarvestableObject::Name(item)) + " 선택 / 생존용품은 재선택하면 해제");
+    }
+    if (craftingOpen)
+        input.moveClicked = false;
+}
+
 void FirstLevel::Update(World& world, Input& input, float dt)
 {
     world.moving = world.running = false;
@@ -610,10 +689,13 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             {
                 stats = PlayerStats{};
                 inventory = Inventory{};
+                inventory.GiveStarterMaterials();
                 errandsCompleted = 0;
                 guardCompleted = false;
             }
             Generate(seed + 1u);
+            craftingOpen = false;
+            inventoryPage = 0;
             Enter(world);
             input.Clear();
         }
@@ -652,8 +734,15 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         return;
     }
 
-    MovePlayer(world, input, dt);
+    if (!craftingOpen)
+        MovePlayer(world, input, dt);
     UpdateResidents(world);
+    if (craftingOpen)
+    {
+        UpdateEnemies(world, dt);
+        input.Consume();
+        return;
+    }
     if (input.pressed['f'])
         AcceptGuardMission(world);
 

@@ -46,6 +46,12 @@ void TestStreamingAndPersistence()
     Vec3 head = from + Vec3{0, 1.75f, 2.34f};
     StatComponent stats;
     Inventory inventory;
+    inventory.Add(ResourceItem::Pickaxe, 1);
+    inventory.Add(ResourceItem::Axe, 1);
+    if (item == ResourceItem::Stone)
+        inventory.Select(0, 2);
+    else if (item == ResourceItem::Wood)
+        inventory.Select(0, 3);
     assert(manager.Harvest(id, from, head, 1, 14, stats, inventory, graph) == HarvestResult::Damaged);
     Settle(manager, {1000, 0, 1000}, graph, root);
     assert(!graph.Find(id) && !manager.Loaded(origin));
@@ -90,8 +96,44 @@ void TestCoordinatesAndConnections()
     assert(world.firstLevel->ClearSegment({0, 0, -47}, {0, 0, -55}));
 }
 
+void TestCraftingInput()
+{
+    World world;
+    world.StartFirstLevel(42);
+    auto& level = *world.firstLevel;
+    Input input;
+    assert(level.inventory.Count(ResourceItem::Wood) == 5);
+    input.pressed['c'] = true;
+    world.Update(0, input);
+    assert(level.craftingOpen);
+    input.pressed['1'] = true;
+    world.Update(0, input);
+    assert(level.inventory.Count(ResourceItem::Pickaxe) == 1);
+    assert(level.inventory.Count(ResourceItem::Wood) == 3);
+    input.moveClicked = input.pointerValid = true;
+    input.clickUIX = InventoryUILayout::CraftLeft + 20;
+    input.clickUIY = InventoryUILayout::RecipeTop + InventoryUILayout::RecipeHeight + 10;
+    world.Update(0, input);
+    assert(level.inventory.Count(ResourceItem::Axe) == 1);
+    input.pressed[27] = true;
+    world.Update(0, input);
+    assert(!level.craftingOpen && !world.paused);
+    input.pressed['3'] = true;
+    world.Update(0, input);
+    assert(level.inventory.Equipped(ResourceItem::Pickaxe));
+    input.moveClicked = input.pointerValid = true;
+    input.clickUIX = InventoryUILayout::Left + 3 * InventoryUILayout::SlotWidth + 10;
+    input.clickUIY = InventoryUILayout::Top + 10;
+    world.Update(0, input);
+    assert(level.inventory.Equipped(ResourceItem::Axe));
+    input.pressed['b'] = true;
+    world.Update(0, input);
+    assert(level.inventoryPage == 1);
+}
+
 int main()
 {
     TestStreamingAndPersistence();
     TestCoordinatesAndConnections();
+    TestCraftingInput();
 }

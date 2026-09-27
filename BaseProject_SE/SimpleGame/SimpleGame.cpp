@@ -162,12 +162,16 @@ void Idle(void)
                                                                          world->camera,
                                                                          world->zoom);
             if (input.moveClicked)
+            {
+                input.clickUIX = clickX * 1280.f / viewportWidth;
+                input.clickUIY = clickY * 800.f / viewportHeight;
                 input.moveTarget = tutorial::GiraffeController::GroundPoint(clickX,
                                                                             clickY,
                                                                             viewportWidth,
                                                                             viewportHeight,
                                                                             world->camera,
                                                                             world->zoom);
+            }
         }
         tutorial::GameManager::Instance().Update(static_cast<float>(step), input);
         accumulator -= step;

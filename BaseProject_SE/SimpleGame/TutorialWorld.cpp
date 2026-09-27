@@ -21,6 +21,7 @@ void Input::Clear()
 {
     sprintHeld = false;
     moveClicked = pointerValid = false;
+    clickUIX = clickUIY = -1;
     pointerCancelled = true;
 
     for (int i = 0; i < 256; ++i)
