@@ -267,6 +267,8 @@ void Renderer::Shutdown()
     treeModel.vertices.clear();
     campModel.vertices.clear();
     villageHouseModel.vertices.clear();
+    for (auto& model : resourceModels)
+        model.vertices.clear();
     renderedRevision = 0;
     text::Shutdown();
     DeleteTargets();
@@ -327,13 +329,12 @@ void TextureParameters()
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
-void LightCamera(float* m, Vec3 target)
+void LightCamera(float* m, Vec3 target, Vec3 toSun)
 {
     const float span = 48, depth = 180;
     target.x = std::floor(target.x * 2048 / (span * 2)) * (span * 2) / 2048;
     target.z = std::floor(target.z * 2048 / (span * 2)) * (span * 2) / 2048;
-    Vec3 f = Normal({.5f, -1, -.6f}), r = Normal(Cross(f, {0, 1, 0})), u = Cross(r, f),
-         eye = target - f * 110;
+    Vec3 f = Normal(toSun * -1.f), r = Normal(Cross(f, {0, 1, 0})), u = Cross(r, f), eye = target - f * 110;
     for (int i = 0; i < 16; ++i)
         m[i] = 0;
     m[0] = r.x / span;
@@ -421,6 +422,9 @@ bool Renderer::Initialize(World& world)
     timeLocation = glGetUniformLocation(program, "clockTime");
     lightLocation = glGetUniformLocation(program, "lanternLit");
     daylightLocation = glGetUniformLocation(program, "daylight");
+    sunDirectionLocation = glGetUniformLocation(program, "sunDirection");
+    sunIntensityLocation = glGetUniformLocation(program, "sunIntensity");
+    shadowsEnabledLocation = glGetUniformLocation(program, "shadowsEnabled");
     sunLocation = glGetUniformLocation(program, "sunMatrix");
     shadowSampler = glGetUniformLocation(program, "shadowMap");
     shadowMatrixLocation = glGetUniformLocation(shadowProgram, "viewProjection");
@@ -748,6 +752,10 @@ void Renderer::Draw(GLuint buffer, size_t count, const float* matrix, float time
     glUniform1f(timeLocation, time);
     glUniform1f(lightLocation, lit ? 1.f : 0.f);
     glUniform1f(daylightLocation, TimeWeatherManager::Instance().State().daylight);
+    const auto& sun = dayNightShadow.State();
+    glUniform3f(sunDirectionLocation, sun.toSun.x, sun.toSun.y, sun.toSun.z);
+    glUniform1f(sunIntensityLocation, sun.intensity);
+    glUniform1i(shadowsEnabledLocation, sun.shadowsEnabled ? 1 : 0);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, shadowDepth);
     glUniform1i(shadowSampler, 1);
@@ -944,8 +952,12 @@ void Renderer::Render(World& world)
                                 GL_STREAM_DRAW);
     Profiler::Set(PerfCounter::StaticVertices, scenery.vertices.size());
     Profiler::Set(PerfCounter::DynamicVertices, g.vertices.size());
-    LightCamera(sunMatrix, world.camera);
+    dayNightShadow.Update(TimeWeatherManager::Instance().State());
+    const auto& sun = dayNightShadow.State();
+    Profiler::Set(PerfCounter::SunShadowsEnabled, sun.shadowsEnabled ? 1 : 0);
+    if (sun.shadowsEnabled)
     {
+        LightCamera(sunMatrix, world.camera, sun.toSun);
         CpuScope cpu(CpuMetric::ShadowSubmit);
         GpuScope gpu(RenderPass::Shadow);
         glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo);

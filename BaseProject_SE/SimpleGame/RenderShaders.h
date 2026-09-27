@@ -63,14 +63,18 @@ uniform sampler2D shadowMap;
 uniform float clockTime;
 uniform float lanternLit;
 uniform float daylight;
+uniform vec3 sunDirection;
+uniform float sunIntensity;
+uniform bool shadowsEnabled;
 out vec4 outputColor;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);}
 float visibility(vec3 n){
+ if(!shadowsEnabled)return 1.;
  vec3 p=sunPosition.xyz/sunPosition.w*.5+.5;
  if(p.z<=0.||p.z>=1.||any(lessThan(p.xy,vec2(0)))||any(greaterThan(p.xy,vec2(1))))return 1.;
- float bias=max(.00045*(1.-dot(n,normalize(vec3(-.5,1,.6)))),.00012);
+ float bias=max(.00045*(1.-dot(n,normalize(sunDirection))),.00012);
  vec2 texel=1./vec2(textureSize(shadowMap,0));float light=0.;
  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)
   light+=p.z-bias<=texture(shadowMap,p.xy+vec2(x,y)*texel*1.25).r?1.:0.;
@@ -97,7 +101,7 @@ void main(){
   base*=.82+.23*hash(floor(q));base*=mix(.68,1.,smoothstep(.02,.09,min(f.x,f.y)));
  }
  if(m==9)base*=.77+.35*noise(uv*3.);
- float diffuse=max(dot(n,normalize(vec3(-.5,1,.6))),0.);
+ float diffuse=max(dot(n,normalize(sunDirection)),0.)*sunIntensity;
  float shade=visibility(n);
  vec3 c=base*(vec3(.30,.37,.34)+vec3(.88,.73,.50)*diffuse*shade);
  if(m==1){

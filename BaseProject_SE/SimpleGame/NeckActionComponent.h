@@ -14,6 +14,7 @@ class NeckActionComponent
 public:
     bool Start(NeckAction action, float yaw, const std::string& target = "");
     const std::string& Target() const;
+    std::uint64_t StrikeId() const;
     static Vec3 PeakOffset();
     bool Update(float dt);
     void Reset();
@@ -31,5 +32,6 @@ private:
     bool active = false, fired = false;
     NeckAction action = NeckAction::Gather;
     std::string target;
+    std::uint64_t strikeId = 0;
 };
 } // namespace tutorial

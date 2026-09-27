@@ -214,6 +214,15 @@ void Renderer::BuildFirstLevel(const FirstLevel& level)
         scenery.Append(villageHouseModel, house.position);
     }
     scenery.Append(campModel, {-4, 0, 0});
+    for (size_t i = 0; i < level.resources.size(); ++i)
+    {
+        if (level.resources[i].Aquatic())
+            continue;
+        Vec3 base = level.resources[i].position;
+        base.y = 0;
+        ActorGeometryScope tree(scenery, "resource_tree/" + std::to_string(i), base);
+        scenery.Append(treeModel, base);
+    }
 }
 
 void Renderer::RenderFirstLevelActors(const World& world)
@@ -224,6 +233,20 @@ void Renderer::RenderFirstLevelActors(const World& world)
     Profiler::Set(PerfCounter::Enemies, level.enemies.size());
     Profiler::Set(PerfCounter::Loot, level.loot.size());
     auto& mesh = dynamic;
+    if (resourceModels[0].vertices.empty())
+    {
+        resourceModels[0].Ellipsoid({}, {.65f, .2f, .25f}, {1, .85f, .12f}, 10, 6);
+        resourceModels[1].Ellipsoid({}, {.42f, .42f, .42f}, {.65f, .39f, .17f}, 10, 6);
+        resourceModels[2].Ellipsoid({0, .45f, 0}, {.25f, .7f, .25f}, {.18f, .65f, .35f}, 10, 6);
+        resourceModels[3].Ellipsoid({0, .4f, 0}, {.4f, .6f, .4f}, {.38f, .3f, .16f}, 10, 6);
+    }
+    for (size_t i = 0; i < level.resources.size(); ++i)
+    {
+        const auto& resource = level.resources[i];
+        ActorGeometryScope actor(mesh, "resource/" + std::to_string(i), resource.position);
+        if (!resource.Depleted())
+            mesh.Append(resourceModels[static_cast<size_t>(resource.Item())], resource.position);
+    }
     size_t residentIndex = 0;
     for (const auto& resident : level.residents)
     {
@@ -398,6 +421,9 @@ void Renderer::FirstLevelHUD(const World& world)
     for (const auto& bag : level.loot)
         marker(bag.position, {1, .8f, .15f}, 3);
     marker(world.player, {1, 1, 1}, 5);
+    for (const auto& resource : level.resources)
+        if (!resource.Depleted())
+            marker(resource.position, {.4f, 1, .5f}, 5);
     Label(1032, 278, "씨앗 " + std::to_string(level.seed), 14);
     const auto& weather = TimeWeatherManager::Instance().State();
     Card(665, 24, 343, 106, {.12f, .2f, .18f});
@@ -423,7 +449,13 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(44, 270, "레벨당: 최대 체력 +12 / 공격 +4 / 방어 +1");
         Label(44, 302, "누적 경험치: " + std::to_string(stats.totalExperience));
         Label(44, 334, "부적: " + std::to_string(stats.charms) + "/5 (개당 공격 +2, 자동 적용)");
-        Label(44, 366, "회복약: 체력 45 회복 / 금화는 수집용");
+        Label(44,
+              366,
+              "바나나 " + std::to_string(level.inventory.Count(ResourceItem::Banana)) + " / 코코넛 " +
+                  std::to_string(level.inventory.Count(ResourceItem::Coconut)) + " / 미역 " +
+                  std::to_string(level.inventory.Count(ResourceItem::Seaweed)) + " / 다슬기 " +
+                  std::to_string(level.inventory.Count(ResourceItem::Snail)),
+              17);
         Label(44, 398, "마을은 안전 구역 / 생활 의뢰만으로도 레벨 상승 가능", 17);
         Label(44, 423, "최대 레벨 30 / 현재 진행은 종료 시 저장되지 않습니다.", 15);
     }
@@ -432,7 +464,7 @@ void Renderer::FirstLevelHUD(const World& world)
     {
         Card(24, 205, 720, 65, {.12f, .2f, .18f});
         Label(44, 231, "피프: E 생활 의뢰 / F 선택 숲길 의뢰 (생활 의뢰 3회 후)", 17);
-        Label(44, 255, "전투 의뢰는 선택 사항이며, 수락 전에는 몬스터가 등장하지 않습니다.", 16);
+        Label(44, 255, "초록 지도 표식: 나무·수중 자원 / 가까이서 자원 클릭 → 목 채집·경험치", 16);
     }
 
     if (level.noticeTimer > 0)

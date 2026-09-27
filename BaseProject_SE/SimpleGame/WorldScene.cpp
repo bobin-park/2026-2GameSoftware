@@ -111,6 +111,8 @@ void World::SynchronizeScene(bool readBack)
             bind("herb/" + std::to_string(i), firstLevel->herbSites[i], actors);
         for (auto& bag : firstLevel->loot)
             bind("loot/" + std::to_string(bag.instance), bag.position, actors);
+        for (size_t i = 0; i < firstLevel->resources.size(); ++i)
+            bind("resource/" + std::to_string(i), firstLevel->resources[i].position, actors);
         for (int i = 0; i < FirstLevel::CellCount; ++i)
         {
             if (firstLevel->cells[i] != 1 && firstLevel->cells[i] != 2)
@@ -211,6 +213,12 @@ void World::Update(float dt, Input& input)
         };
         if (firstLevel)
         {
+            for (size_t i = 0; i < firstLevel->resources.size(); ++i)
+                if (!firstLevel->resources[i].Depleted())
+                    consider("resource/" + std::to_string(i),
+                             firstLevel->resources[i].position,
+                             .6f,
+                             NeckAction::Gather);
             if (firstLevel->guardActive)
                 for (size_t i = 0; i < firstLevel->enemies.size(); ++i)
                     if (firstLevel->enemies[i].health > 0)
@@ -243,9 +251,21 @@ void World::Update(float dt, Input& input)
             predicted.position = player;
             predicted.yaw = facing;
             Vec3 head = SceneMatrix::FromTransform(predicted).Point(NeckActionComponent::PeakOffset());
-            if (NeckActionComponent::Overlaps(head,
-                                              target + Vec3{0, kind == NeckAction::Attack ? 1.3f : .7f, 0}) &&
-                GiraffeController::ClearPath(*this, player, target) &&
+            bool resourceSelected = false;
+            bool resourceReachable = false;
+            if (firstLevel)
+                for (size_t i = 0; i < firstLevel->resources.size(); ++i)
+                    if (selected == "resource/" + std::to_string(i))
+                    {
+                        resourceSelected = true;
+                        resourceReachable = firstLevel->CanHarvest(firstLevel->resources[i], player, head);
+                        break;
+                    }
+            if ((resourceSelected ? resourceReachable
+                                  : (NeckActionComponent::Overlaps(
+                                         head,
+                                         target + Vec3{0, kind == NeckAction::Attack ? 1.3f : .7f, 0}) &&
+                                     GiraffeController::ClearPath(*this, player, target))) &&
                 neckAction.Start(kind, facing, selected))
                 yaw = facing;
         }

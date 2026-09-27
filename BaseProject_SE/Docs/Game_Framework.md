@@ -10,7 +10,7 @@ GameManager::Initialize 전 GetWorld는 예외를 발생시킨다. 재초기화�
 
 ## 시간과 계절
 
-기본값은 현실 120초/하루, 3일/계절, 봄 1일 08:00 시작이다. `Configure(TimeWeatherSettings)`로 조절하며 설정 성공 시 달력을 초기화한다. 06~18시 낮, 나머지는 밤이다. 낮밤 밝기를 셰이더 uniform으로 전달하며 밤에도 조작 가능한 밝기를 유지한다. 하늘·태양 궤도/그림자 방향을 회전시키는 천체 시스템은 이번 범위가 아니다.
+기본값은 현실 120초/하루, 3일/계절, 봄 1일 08:00 시작이다. `Configure(TimeWeatherSettings)`로 조절하며 설정 성공 시 달력을 초기화한다. 06~18시 낮, 나머지는 밤이다. 낮밤 밝기를 셰이더 uniform으로 전달하며 밤에도 조작 가능한 밝기를 유지한다. 태양 방향과 그림자 카메라는 DayNightShadowController로 연동하며 밤에는 그림자 패스를 생략한다. 자세한 내용은 Docs/Harvest_Progression_Shadows.md를 따른다.
 
 | 계절 | 상태 | 기준 기온 |
 |---|---|---:|
@@ -48,7 +48,7 @@ GameManager::Initialize 전 GetWorld는 예외를 발생시킨다. 재초기화�
 FrameworkTests.cpp는 128개 seed의 연결성·재현성·세 레이어·경계/건물 보존, 강제 고립 수리, 계절 순환·큰 dt·잘못된 입력, 싱글톤 수명·일시정지를 다룬다. VS 개발자 명령 프롬프트에서 선택적으로 실행한다:
 
 ```bat
-cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\FrameworkTests.cpp SimpleGame\GameManager.cpp SimpleGame\TimeWeatherManager.cpp SimpleGame\WorldManager.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp SimpleGame\FirstLevel.cpp SimpleGame\TutorialWorld.cpp SimpleGame\Profiler.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp /Fe:FrameworkTests.exe
+cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\FrameworkTests.cpp SimpleGame\GameManager.cpp SimpleGame\TimeWeatherManager.cpp SimpleGame\WorldManager.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp SimpleGame\FirstLevel.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\TutorialWorld.cpp SimpleGame\Profiler.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp /Fe:FrameworkTests.exe
 FrameworkTests.exe
 ```
 

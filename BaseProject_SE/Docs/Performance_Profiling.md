@@ -1,5 +1,9 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 목 채집·성장·태양 그림자 계측
+
+스키마 v1에 CPU `stat_progression`, `harvest_resolve`, `day_night_shadow_update`(ms), 카운터 `player_level_ups`, `harvest_neck_hits`, `harvest_rewards`, `sun_shadows_enabled`(0/1)를 추가한다. 자원 피해/보상은 기존 interaction에 포함되므로 CPU 시간을 합산하지 않는다. 18:00~06:00에는 shadow GPU 패스와 Draw Call을 생략한다. 야간 GPU coverage 감소는 의도된 생략일 수 있으므로 sun_shadows_enabled와 함께 해석한다. 상세 구조와 사용자 확인은 `Docs/Harvest_Progression_Shadows.md`를 따른다.
+
 ## 프레임워크 계측 추가 (2026-09-27)
 
 스키마 v1의 추가 CPU 필드는 `time_weather_update`, `world_connectivity_repair`(ms)다. `world_generate`는 새 WorldManager의 후보 생성·검증 전체를 포함하므로 복구 구간과 합산하지 않는다. 카운터 `world_generation_attempts`는 후보 시도 수, `world_generation_bfs_nodes`는 방문 노드 처리 횟수(반복 검증 포함), `world_generation_carved_cells`는 연결 복구로 변경한 타일 수다. 기본 시작 시 생성은 첫 렌더 프레임 이전이므로 프레임 로그에 남지 않을 수 있다. 메뉴 N/R 재생성을 통해 생성 비용을 수집한다. 일반 FPS 비교에서는 재생성 프레임을 별도로 구분한다.

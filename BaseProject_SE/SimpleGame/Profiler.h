@@ -42,6 +42,9 @@ enum class CpuMetric
     CollisionCache,
     TimeWeather,
     ConnectivityRepair,
+    StatProgression,
+    Harvest,
+    DayNightShadow,
     Count
 };
 
@@ -101,6 +104,10 @@ enum class PerfCounter
     GenerationAttempts,
     GenerationNodes,
     GenerationCarved,
+    LevelUps,
+    HarvestHits,
+    HarvestRewards,
+    SunShadowsEnabled,
     Count
 };
 

@@ -3,6 +3,7 @@
 #include "TutorialWorld.h"
 #include "RenderQueue.h"
 #include "ModelCache.h"
+#include "DayNightShadowController.h"
 #include <array>
 #include <map>
 
@@ -154,6 +155,8 @@ private:
     GLuint program = 0, vao = 0, staticBuffer = 0, dynamicBuffer = 0;
     GLint matrixLocation = -1, timeLocation = -1, lightLocation = -1;
     GLint daylightLocation = -1;
+    GLint sunDirectionLocation = -1, sunIntensityLocation = -1, shadowsEnabledLocation = -1;
+    DayNightShadowController dayNightShadow;
     Geometry scenery, dynamic;
     InstanceQueue instances;
     ModelCache modelCache;
@@ -164,6 +167,7 @@ private:
     Geometry lootModel;
     Geometry attackModel;
     Geometry rockModel, waterModel, treeModel, campModel, villageHouseModel;
+    std::array<Geometry, 4> resourceModels;
     unsigned int renderedRevision = 0;
     int width = 1280, height = 800;
 };

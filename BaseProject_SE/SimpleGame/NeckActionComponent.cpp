@@ -11,6 +11,7 @@ bool NeckActionComponent::Start(NeckAction kind, float yaw, const std::string& t
     if (active)
         return false;
     action = kind;
+    ++strikeId;
     target = targetName;
     facing = yaw;
     elapsed = 0;
@@ -89,6 +90,11 @@ void NeckActionComponent::ApplyPose(SceneGraph& graph, ActorId player) const
 const std::string& NeckActionComponent::Target() const
 {
     return target;
+}
+
+std::uint64_t NeckActionComponent::StrikeId() const
+{
+    return strikeId;
 }
 
 Vec3 NeckActionComponent::PeakOffset()

@@ -10,46 +10,14 @@ namespace tutorial
 constexpr float FirstLevel::CellSize;
 constexpr float FirstLevel::HalfSize;
 
-int PlayerStats::MaxHealth() const
-{
-    return 100 + (level - 1) * 12;
-}
-
 int PlayerStats::Attack() const
 {
-    return 14 + (level - 1) * 4 + charms * 2;
+    return StatComponent::Attack() + charms * 2;
 }
 
 int PlayerStats::Defense() const
 {
     return 2 + level - 1;
-}
-
-int PlayerStats::RequiredExperience() const
-{
-    return level < 30 ? 60 + (level - 1) * 40 : 0;
-}
-
-bool PlayerStats::AddExperience(int amount)
-{
-    totalExperience = std::min(100000000, totalExperience + amount);
-    if (level >= 30)
-        return false;
-
-    experience += amount;
-    bool leveledUp = false;
-    while (level < 30 && experience >= RequiredExperience())
-    {
-        experience -= RequiredExperience();
-        ++level;
-        health = MaxHealth();
-        leveledUp = true;
-    }
-
-    if (level == 30)
-        experience = 0;
-
-    return leveledUp;
 }
 
 FirstLevel::FirstLevel(std::uint32_t initialSeed) : seed(initialSeed)
@@ -127,6 +95,31 @@ void FirstLevel::Generate(std::uint32_t newSeed)
     cells = generated.cells;
     layers = generated.layers;
     std::mt19937 random(seed);
+
+    resources.clear();
+    for (int kind = 0; kind < 4; ++kind)
+    {
+        bool aquatic = kind >= 2;
+        for (int i = 0; i < CellCount; ++i)
+        {
+            if (cells[i] != (aquatic ? 2 : 1) || i % Side < 2 || i % Side >= Side - 2 || i / Side < 2 ||
+                i / Side >= Side - 2)
+                continue;
+            bool used = false;
+            for (const auto& resource : resources)
+                used = used || CellIndex(resource.position) == i;
+            if (used)
+                continue;
+            bool accessible = false;
+            for (int neighbor : {i - 1, i + 1, i - Side, i + Side})
+                accessible = accessible || cells[neighbor] == 0;
+            if (!accessible)
+                continue;
+            resources.emplace_back(static_cast<ResourceItem>(kind),
+                                   CellCenter(i) + Vec3{0, aquatic ? -.25f : 3.4f, 0});
+            break;
+        }
+    }
 
     houses.clear();
     for (int cell : generated.houseCells)
@@ -372,9 +365,53 @@ void FirstLevel::MovePlayer(World& world, const Input& input, float dt)
     world.giraffe.Update(world, input, dt);
 }
 
+bool FirstLevel::CanHarvest(const HarvestableObject& resource, Vec3 from, Vec3 head) const
+{
+    if (resource.Depleted() || !resource.InNeckRange(head))
+        return false;
+    const int targetCell = CellIndex(resource.position);
+    int steps = std::max(1, int(std::ceil(Distance(from, resource.position) / .2f)));
+    for (int step = 0; step <= steps; ++step)
+    {
+        int cell = CellIndex(from + (resource.position - from) * (float(step) / steps));
+        if (cell < 0 || cells[cell] == 3)
+            return false;
+        // The target tree's support is allowed; other solid terrain blocks the neck.
+        if (cells[cell] == 1 && cell != targetCell)
+            return false;
+        if (cells[cell] == 2 && !resource.Aquatic())
+            return false;
+    }
+    return true;
+}
+
 void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
 {
     CpuScope scope(CpuMetric::Interaction);
+    for (size_t i = 0; i < resources.size(); ++i)
+    {
+        std::string name = "resource/" + std::to_string(i);
+        auto& resource = resources[i];
+        if (world.neckAction.Target() != name || !world.ActorActive(name) ||
+            !CanHarvest(resource, world.player, head))
+            continue;
+        int previousLevel = stats.level;
+        auto result = resource.ApplyHit(HitSource::Neck,
+                                        world.neckAction.StrikeId(),
+                                        head,
+                                        stats.Attack(),
+                                        stats,
+                                        inventory);
+        if (result == HarvestResult::Collected)
+            Notify(std::string(HarvestableObject::Name(resource.Item())) + " +2 / 경험치 +40" +
+                   (stats.level > previousLevel ? " / 레벨 상승! 체력 완전 회복" : ""));
+        else if (result == HarvestResult::Damaged)
+            Notify(std::string(HarvestableObject::Name(resource.Item())) + " 내구도 " +
+                   std::to_string(resource.Durability()));
+        else if (result == HarvestResult::InventoryFull)
+            Notify("해당 자원의 보관 한도에 도달했습니다.");
+        return;
+    }
     if (action == NeckAction::Attack)
     {
         Attack(world, head);
@@ -527,6 +564,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             if (restart)
             {
                 stats = PlayerStats{};
+                inventory = Inventory{};
                 errandsCompleted = 0;
                 guardCompleted = false;
             }

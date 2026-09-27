@@ -58,7 +58,10 @@ const char* cpuNames[] = {"render",
                           "neck_action",
                           "collision_cache_refresh",
                           "time_weather_update",
-                          "world_connectivity_repair"};
+                          "world_connectivity_repair",
+                          "stat_progression",
+                          "harvest_resolve",
+                          "day_night_shadow_update"};
 const char* counterNames[] = {"draw_calls",
                               "array_draw_calls",
                               "instanced_draw_calls",
@@ -112,7 +115,11 @@ const char* counterNames[] = {"draw_calls",
                               "collision_cache_entries_refreshed",
                               "world_generation_attempts",
                               "world_generation_bfs_nodes",
-                              "world_generation_carved_cells"};
+                              "world_generation_carved_cells",
+                              "player_level_ups",
+                              "harvest_neck_hits",
+                              "harvest_rewards",
+                              "sun_shadows_enabled"};
 const char* passNames[] = {"none", "shadow", "world", "particles", "bloom", "composite", "ui"};
 static_assert(sizeof(cpuNames) / sizeof(*cpuNames) == CPUCount, "CPU schema mismatch");
 static_assert(sizeof(counterNames) / sizeof(*counterNames) == CounterCount, "Counter schema mismatch");

@@ -78,6 +78,6 @@
 `Tests/FirstLevelTests.cpp`에 200개 시드 연결성, 충돌 여유, 성장 임계치, 보상 중복 방지, 회복약, 재생성, 이동 속도, 사망 복귀 검사를 추가했다. **이 테스트도 아직 실행하지 않았다.** 게임 프로젝트에는 포함하지 않았으며 별도 실행 파일로 컴파일한다. Visual Studio 개발자 명령 프롬프트에서 프로젝트 루트 기준:
 
 ```bat
-cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\FirstLevelTests.cpp SimpleGame\FirstLevel.cpp SimpleGame\WorldManager.cpp SimpleGame\TutorialWorld.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp SimpleGame\Profiler.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp /Fe:FirstLevelTests.exe
+cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\FirstLevelTests.cpp SimpleGame\FirstLevel.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\WorldManager.cpp SimpleGame\TutorialWorld.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp SimpleGame\Profiler.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp /Fe:FirstLevelTests.exe
 FirstLevelTests.exe
 ```

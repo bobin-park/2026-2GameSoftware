@@ -1,27 +1,21 @@
 #pragma once
 #include "TutorialWorld.h"
 #include "WorldManager.h"
+#include "HarvestableObject.h"
 #include <array>
 #include <cstdint>
 
 namespace tutorial
 {
-struct PlayerStats
+struct PlayerStats : StatComponent
 {
-    int level = 1;
-    int experience = 0;
-    int totalExperience = 0;
-    int health = 100;
     int gold = 0;
     int potions = 3;
     int charms = 0;
     int kills = 0;
 
-    int MaxHealth() const;
     int Attack() const;
     int Defense() const;
-    int RequiredExperience() const;
-    bool AddExperience(int amount);
 };
 
 struct LevelEnemy
@@ -69,6 +63,7 @@ public:
     Vec3 GuidePosition() const;
     bool GuardCleared() const;
     void UseScene(const SceneGraph* graph);
+    bool CanHarvest(const HarvestableObject& resource, Vec3 from, Vec3 head) const;
 
     std::uint32_t seed;
     // 0: ground, 1: rock, 2: water, 3: house. All ground cells remain connected.
@@ -85,6 +80,8 @@ public:
     bool guardActive = false;
     bool guardCompleted = false;
     PlayerStats stats;
+    Inventory inventory;
+    std::vector<HarvestableObject> resources;
     bool leaveRequested = false;
     float attackVisual = 0;
     float hurtVisual = 0;
