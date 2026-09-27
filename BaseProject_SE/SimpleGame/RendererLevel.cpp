@@ -6,6 +6,7 @@
 #include "ActorUI.h"
 #include "UIRenderQueue.h"
 #include "GpuProfiler.h"
+#include "TimeWeatherManager.h"
 #include <algorithm>
 
 namespace tutorial
@@ -178,11 +179,18 @@ void Renderer::BuildFirstLevel(const FirstLevel& level)
     scenery.Box({0, -.6f, 0}, {120, 1, 120}, {.35f, .5f, .28f}, 4);
     for (int i = 0; i < FirstLevel::CellCount; ++i)
     {
-        if (level.cells[i] == 0 || level.cells[i] == 3)
+        if (level.cells[i] == 3)
             continue;
         Vec3 center = level.CellCenter(i);
         ActorGeometryScope actor(scenery, "cell/" + std::to_string(i), center);
-        if (level.cells[i] == 1)
+        if (level.cells[i] == 0)
+        {
+            Color ground = level.layers[i] == WorldLayer::Village     ? Color{.52f, .57f, .34f}
+                           : level.layers[i] == WorldLayer::Riverside ? Color{.61f, .58f, .40f}
+                                                                      : Color{.29f, .42f, .27f};
+            scenery.Box(center + Vec3{0, -.04f, 0}, {4, .04f, 4}, ground, 4);
+        }
+        else if (level.cells[i] == 1)
         {
             scenery.Append(rockModel, center);
             if (i % 3 == 0)
@@ -363,7 +371,7 @@ void Renderer::FirstLevelHUD(const World& world)
     Label(360, 166, "회복약 " + std::to_string(stats.potions) + " / 금화 " + std::to_string(stats.gold), 17);
 
     Card(1020, 24, 236, 262, {.12f, .2f, .18f});
-    Label(1032, 48, "마을과 주변 숲", 15);
+    Label(1032, 48, "마을 · 강가 · 탐험지", 15);
     constexpr float tile = 8.f;
     {
         ActorUIScope actor;
@@ -391,6 +399,22 @@ void Renderer::FirstLevelHUD(const World& world)
         marker(bag.position, {1, .8f, .15f}, 3);
     marker(world.player, {1, 1, 1}, 5);
     Label(1032, 278, "씨앗 " + std::to_string(level.seed), 14);
+    const auto& weather = TimeWeatherManager::Instance().State();
+    Card(665, 24, 343, 106, {.12f, .2f, .18f});
+    Label(679, 50, world.Region(), 17);
+    Label(679,
+          78,
+          std::string(TimeWeatherManager::SeasonName(weather.season)) + " · " +
+              TimeWeatherManager::WeatherName(weather.weather) + " · " +
+              std::to_string(static_cast<int>(weather.temperatureCelsius)) + "°C",
+          17);
+    int hour = static_cast<int>(weather.hour);
+    int minute = static_cast<int>((weather.hour - hour) * 60);
+    Label(679,
+          106,
+          std::to_string(weather.dayOfYear + 1) + "일 " + std::to_string(hour) + ":" +
+              (minute < 10 ? "0" : "") + std::to_string(minute) + (weather.isNight ? " 밤" : " 낮"),
+          17);
 
     if (world.journal)
     {
@@ -434,7 +458,7 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(382, 282, "첫 레벨 — 휴식", 26);
         Label(382, 327, "ESC  계속하기");
         Label(382, 368, "N  새 지도 생성 (경험치·아이템 유지)");
-        Label(382, 409, "R  성장 초기화 (같은 지도에서 다시 시작)");
+        Label(382, 409, "R  성장 초기화 및 새 지도 생성");
         Label(382, 450, "T  튜토리얼 다시 시작 (현재 성장 초기화)");
         Label(382, 491, "Q  게임 종료 (저장되지 않음)");
     }

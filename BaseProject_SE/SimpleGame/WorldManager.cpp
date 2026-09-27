@@ -1,0 +1,202 @@
+#include "stdafx.h"
+#include "WorldManager.h"
+#include "Profiler.h"
+#include <algorithm>
+#include <queue>
+#include <random>
+#include <stdexcept>
+
+namespace tutorial
+{
+constexpr float GeneratedWorld::CellSize;
+constexpr float GeneratedWorld::HalfSize;
+
+namespace
+{
+bool Interior(int index)
+{
+    return index >= 0 && index < GeneratedWorld::CellCount && index % GeneratedWorld::Side > 0 &&
+           index % GeneratedWorld::Side < GeneratedWorld::Side - 1 && index / GeneratedWorld::Side > 0 &&
+           index / GeneratedWorld::Side < GeneratedWorld::Side - 1;
+}
+} // namespace
+
+Vec3 WorldManager::CellCenter(int index)
+{
+    return {-GeneratedWorld::HalfSize + (index % GeneratedWorld::Side + .5f) * GeneratedWorld::CellSize,
+            0,
+            -GeneratedWorld::HalfSize + (index / GeneratedWorld::Side + .5f) * GeneratedWorld::CellSize};
+}
+
+int WorldManager::CellIndex(Vec3 position)
+{
+    if (!std::isfinite(position.x) || !std::isfinite(position.z) ||
+        std::abs(position.x) >= GeneratedWorld::HalfSize || std::abs(position.z) >= GeneratedWorld::HalfSize)
+        return -1;
+    int x = int(std::floor((position.x + GeneratedWorld::HalfSize) / GeneratedWorld::CellSize));
+    int z = int(std::floor((position.z + GeneratedWorld::HalfSize) / GeneratedWorld::CellSize));
+    return z * GeneratedWorld::Side + x;
+}
+
+std::array<bool, GeneratedWorld::CellCount> WorldManager::Reachable(
+    const std::array<unsigned char, GeneratedWorld::CellCount>& cells)
+{
+    std::array<bool, GeneratedWorld::CellCount> visited{};
+    const int start = GeneratedWorld::CellCount / 2;
+    if (cells[start] != 0)
+        return visited;
+    std::queue<int> open;
+    visited[start] = true;
+    open.push(start);
+    while (!open.empty())
+    {
+        int at = open.front();
+        open.pop();
+        Profiler::Add(PerfCounter::GenerationNodes);
+        for (int next : {at - 1, at + 1, at - GeneratedWorld::Side, at + GeneratedWorld::Side})
+        {
+            if (!Interior(next) || visited[next] || cells[next] != 0)
+                continue;
+            visited[next] = true;
+            open.push(next);
+        }
+    }
+    return visited;
+}
+
+bool WorldManager::Connected(const std::array<unsigned char, GeneratedWorld::CellCount>& cells)
+{
+    const auto visited = Reachable(cells);
+    if (!visited[GeneratedWorld::CellCount / 2])
+        return false;
+    for (int i = 0; i < GeneratedWorld::CellCount; ++i)
+        if (cells[i] == 0 && !visited[i])
+            return false;
+    return true;
+}
+
+bool WorldManager::RepairConnectivity(GeneratedWorld& map)
+{
+    CpuScope scope(CpuMetric::ConnectivityRepair);
+    // Bounded repair: every iteration connects at least one previously isolated ground cell.
+    for (int pass = 0; pass < GeneratedWorld::CellCount; ++pass)
+    {
+        auto reachable = Reachable(map.cells);
+        if (!reachable[GeneratedWorld::CellCount / 2])
+            return false;
+        int isolated = -1;
+        for (int i = 0; i < GeneratedWorld::CellCount; ++i)
+            if (map.cells[i] == 0 && !reachable[i])
+            {
+                isolated = i;
+                break;
+            }
+        if (isolated < 0)
+            return true;
+        if (!Interior(isolated))
+            return false;
+
+        std::array<int, GeneratedWorld::CellCount> previous;
+        previous.fill(-1);
+        std::queue<int> open;
+        open.push(isolated);
+        previous[isolated] = isolated;
+        int joined = -1;
+        while (!open.empty() && joined < 0)
+        {
+            int at = open.front();
+            open.pop();
+            Profiler::Add(PerfCounter::GenerationNodes);
+            for (int next : {at - 1, at + 1, at - GeneratedWorld::Side, at + GeneratedWorld::Side})
+            {
+                if (!Interior(next) || previous[next] >= 0 || map.cells[next] == 3)
+                    continue;
+                previous[next] = at;
+                if (reachable[next])
+                {
+                    joined = next;
+                    break;
+                }
+                open.push(next);
+            }
+        }
+        if (joined < 0)
+            return false; // Never demolish a house or open the map boundary.
+        for (int at = joined; at != isolated; at = previous[at])
+            if (map.cells[at] != 0)
+            {
+                map.cells[at] = 0;
+                ++map.carvedCells;
+                Profiler::Add(PerfCounter::GenerationCarved);
+            }
+    }
+    return Connected(map.cells);
+}
+
+GeneratedWorld WorldManager::Generate(std::uint32_t seed) const
+{
+    CpuScope scope(CpuMetric::WorldGenerate);
+    // Retries are deterministic and bounded; failed candidates never enter the live scene.
+    for (unsigned int attempt = 0; attempt < 8; ++attempt)
+    {
+        Profiler::Add(PerfCounter::GenerationAttempts);
+        GeneratedWorld map;
+        map.seed = seed;
+        std::mt19937 random(seed + attempt * 7919u);
+        const int riverRadius = 7 + int(random() % 2);
+        for (int i = 0; i < GeneratedWorld::CellCount; ++i)
+        {
+            int x = i % GeneratedWorld::Side - GeneratedWorld::Side / 2;
+            int z = i / GeneratedWorld::Side - GeneratedWorld::Side / 2;
+            int radius = std::max(std::abs(x), std::abs(z));
+            map.layers[i] = radius <= 5   ? WorldLayer::Village
+                            : radius <= 8 ? WorldLayer::Riverside
+                                          : WorldLayer::Wilderness;
+            if (!Interior(i))
+                map.cells[i] = 1;
+            else if (radius == riverRadius)
+                map.cells[i] = 2;
+            else if (radius > 5 && random() % 100 < 28)
+                map.cells[i] = 1;
+            // Preserve wide radial approaches and the legacy optional encounter clearing.
+            bool mission = x <= -6 && x >= -9 && z <= -5 && z >= -9;
+            if (mission)
+                map.layers[i] = WorldLayer::Wilderness;
+            if (Interior(i) && (std::abs(x) <= 1 || std::abs(z) <= 1 || mission))
+                map.cells[i] = 0;
+        }
+        std::vector<Vec3> slots = {{-12, 0, -8},
+                                   {12, 0, -8},
+                                   {-12, 0, 8},
+                                   {12, 0, 8},
+                                   {-4, 0, 16},
+                                   {8, 0, 16},
+                                   {-16, 0, -16},
+                                   {16, 0, -16}};
+        std::shuffle(slots.begin(), slots.end(), random);
+        for (size_t i = 0; i < 6; ++i)
+        {
+            int index = CellIndex(slots[i]);
+            map.cells[index] = 3;
+            map.houseCells.push_back(index);
+        }
+        if (RepairConnectivity(map) && Connected(map.cells))
+            return map;
+    }
+    throw std::runtime_error("Unable to generate a connected world after 8 attempts");
+}
+
+const char* WorldManager::LayerName(WorldLayer value)
+{
+    switch (value)
+    {
+    case WorldLayer::Village:
+        return "안전 구역 · 마을";
+    case WorldLayer::Riverside:
+        return "강가 영역";
+    case WorldLayer::Wilderness:
+        return "위험 구역 · 탐험지";
+    }
+    return "알 수 없음";
+}
+} // namespace tutorial

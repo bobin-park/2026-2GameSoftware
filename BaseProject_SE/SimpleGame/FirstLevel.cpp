@@ -74,37 +74,7 @@ int FirstLevel::CellIndex(Vec3 position) const
 
 bool FirstLevel::Connected() const
 {
-    const int start = CellCount / 2;
-    if (cells[start] != 0)
-        return false;
-
-    std::array<bool, CellCount> visited{};
-    std::queue<int> open;
-    open.push(start);
-    visited[start] = true;
-    while (!open.empty())
-    {
-        int at = open.front();
-        open.pop();
-        for (int next : {at - 1, at + 1, at - Side, at + Side})
-        {
-            if (next < 0 || next >= CellCount || std::abs(at % Side - next % Side) > 1)
-                continue;
-            if (cells[next] != 0 || visited[next])
-                continue;
-
-            visited[next] = true;
-            open.push(next);
-        }
-    }
-
-    for (int i = 0; i < CellCount; ++i)
-    {
-        if (cells[i] == 0 && !visited[i])
-            return false;
-    }
-
-    return true;
+    return WorldManager::Connected(cells);
 }
 
 bool FirstLevel::CanWalk(Vec3 p) const
@@ -151,42 +121,16 @@ bool FirstLevel::ClearSegment(Vec3 from, Vec3 to) const
 
 void FirstLevel::Generate(std::uint32_t newSeed)
 {
-    CpuScope scope(CpuMetric::WorldGenerate);
     collisionScene = nullptr;
-    seed = newSeed;
+    GeneratedWorld generated = worldManager.Generate(newSeed);
+    seed = generated.seed;
+    cells = generated.cells;
+    layers = generated.layers;
     std::mt19937 random(seed);
-    cells.fill(0);
-    for (int i = 0; i < CellCount; ++i)
-    {
-        if (i % Side == 0 || i % Side == Side - 1 || i / Side == 0 || i / Side == Side - 1)
-            cells[i] = 1;
-    }
 
     houses.clear();
-    for (Vec3 center : {Vec3{-12, 0, -8},
-                        Vec3{12, 0, -8},
-                        Vec3{-12, 0, 8},
-                        Vec3{12, 0, 8},
-                        Vec3{-4, 0, 16},
-                        Vec3{8, 0, 16}})
-    {
-        houses.push_back({center, 3.8f, 3.8f, 3.2f, {.65f, .38f, .26f}});
-        cells[CellIndex(center)] = 3;
-    }
-
-    // The village and the optional mission clearing are authored safe spaces.
-    for (int attempt = 0; attempt < 110; ++attempt)
-    {
-        int cell = int(random() % CellCount);
-        Vec3 center = CellCenter(cell);
-        bool missionClearing = center.x <= -24 && center.x >= -36 && center.z <= -20 && center.z >= -36;
-        if (cells[cell] != 0 || Distance(center, {}) < 24.f || missionClearing)
-            continue;
-
-        cells[cell] = random() % 4 == 0 ? 2 : 1;
-        if (!Connected())
-            cells[cell] = 0;
-    }
+    for (int cell : generated.houseCells)
+        houses.push_back({CellCenter(cell), 3.8f, 3.8f, 3.2f, {.65f, .38f, .26f}});
 
     std::vector<int> candidates;
     for (int i = 0; i < CellCount; ++i)
@@ -517,7 +461,8 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
         }
 
         float distance = Distance(world.player, enemy.actor.position);
-        bool chase = distance < 15.f && Distance(world.player, {}) > 24.f;
+        int playerCell = CellIndex(world.player);
+        bool chase = distance < 15.f && playerCell >= 0 && layers[playerCell] != WorldLayer::Village;
         Vec3 goal = chase ? world.player : enemy.actor.home;
         enemy.routeTimer -= dt;
         if (enemy.routeTimer <= 0 || Distance(enemy.actor.position, enemy.nextWaypoint) < .12f)
@@ -534,7 +479,9 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
             {
                 Vec3 next =
                     enemy.actor.position + direction * (std::min(length, enemy.actor.speed * dt) / length);
-                if (Distance(next, {}) > 24.f && ClearSegment(enemy.actor.position, next))
+                int nextCell = CellIndex(next);
+                if (nextCell >= 0 && layers[nextCell] != WorldLayer::Village &&
+                    ClearSegment(enemy.actor.position, next))
                 {
                     enemy.actor.animationPhase += Distance(next, enemy.actor.position) * 4.f;
                     enemy.actor.position = next;
@@ -583,7 +530,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                 errandsCompleted = 0;
                 guardCompleted = false;
             }
-            Generate(restart ? seed : seed + 1u);
+            Generate(seed + 1u);
             Enter(world);
             input.Clear();
         }

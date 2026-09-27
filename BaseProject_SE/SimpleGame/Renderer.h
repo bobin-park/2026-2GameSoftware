@@ -153,6 +153,7 @@ private:
     static constexpr int ShadowSize = 2048;
     GLuint program = 0, vao = 0, staticBuffer = 0, dynamicBuffer = 0;
     GLint matrixLocation = -1, timeLocation = -1, lightLocation = -1;
+    GLint daylightLocation = -1;
     Geometry scenery, dynamic;
     InstanceQueue instances;
     ModelCache modelCache;

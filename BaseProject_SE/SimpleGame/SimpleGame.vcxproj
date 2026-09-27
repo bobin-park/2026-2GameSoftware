@@ -176,6 +176,9 @@
     <ClInclude Include="SceneGraph.h" />
     <ClInclude Include="ActorUI.h" />
     <ClInclude Include="FirstLevel.h" />
+    <ClInclude Include="GameManager.h" />
+    <ClInclude Include="TimeWeatherManager.h" />
+    <ClInclude Include="WorldManager.h" />
     <ClInclude Include="TutorialView.h" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="targetver.h" />
@@ -188,6 +191,9 @@
     <ClCompile Include="KoreanText.cpp" />
     <ClCompile Include="TutorialWorld.cpp" />
     <ClCompile Include="FirstLevel.cpp" />
+    <ClCompile Include="GameManager.cpp" />
+    <ClCompile Include="TimeWeatherManager.cpp" />
+    <ClCompile Include="WorldManager.cpp" />
     <ClCompile Include="SceneGraph.cpp" />
     <ClCompile Include="WorldScene.cpp" />
     <ClCompile Include="ActorGeometry.cpp" />

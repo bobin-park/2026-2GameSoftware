@@ -1,5 +1,11 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 프레임워크 계측 추가 (2026-09-27)
+
+스키마 v1의 추가 CPU 필드는 `time_weather_update`, `world_connectivity_repair`(ms)다. `world_generate`는 새 WorldManager의 후보 생성·검증 전체를 포함하므로 복구 구간과 합산하지 않는다. 카운터 `world_generation_attempts`는 후보 시도 수, `world_generation_bfs_nodes`는 방문 노드 처리 횟수(반복 검증 포함), `world_generation_carved_cells`는 연결 복구로 변경한 타일 수다. 기본 시작 시 생성은 첫 렌더 프레임 이전이므로 프레임 로그에 남지 않을 수 있다. 메뉴 N/R 재생성을 통해 생성 비용을 수집한다. 일반 FPS 비교에서는 재생성 프레임을 별도로 구분한다.
+
+상태 API·시간 설정·생성 알고리즘과 테스트는 `Docs/Game_Framework.md`를 따른다. 낮밤은 캐시된 uniform 위치로 밝기만 전달하고, 타일 레이어 지면은 기존 정적 청크에 포함한다. 새로운 프레임별 모델 생성이나 즉시 모드 Draw Call은 추가하지 않는다.
+
 ## 적용 구조
 
 - UI: Actor 변환을 CPU에서 수집하고, **연속한 동일 텍스처 명령만** 합친다. 반투명 패널/문자의 출력 순서를 보존한다. 패널의 흰 픽셀도 글자 아틀라스를 사용한다.

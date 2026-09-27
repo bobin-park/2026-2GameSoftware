@@ -40,6 +40,8 @@ enum class CpuMetric
     GiraffeMovement,
     NeckAction,
     CollisionCache,
+    TimeWeather,
+    ConnectivityRepair,
     Count
 };
 
@@ -96,6 +98,9 @@ enum class PerfCounter
     NeckHits,
     CollisionCacheRebuilds,
     CollisionCacheEntries,
+    GenerationAttempts,
+    GenerationNodes,
+    GenerationCarved,
     Count
 };
 

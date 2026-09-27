@@ -1,5 +1,6 @@
 #pragma once
 #include "TutorialWorld.h"
+#include "WorldManager.h"
 #include <array>
 #include <cstdint>
 
@@ -49,10 +50,10 @@ struct LootBag
 class FirstLevel
 {
 public:
-    static constexpr int Side = 25;
+    static constexpr int Side = GeneratedWorld::Side;
     static constexpr int CellCount = Side * Side;
-    static constexpr float CellSize = 4.f;
-    static constexpr float HalfSize = 50.f;
+    static constexpr float CellSize = GeneratedWorld::CellSize;
+    static constexpr float HalfSize = GeneratedWorld::HalfSize;
 
     explicit FirstLevel(std::uint32_t seed);
     void Enter(World& world);
@@ -72,6 +73,7 @@ public:
     std::uint32_t seed;
     // 0: ground, 1: rock, 2: water, 3: house. All ground cells remain connected.
     std::array<unsigned char, CellCount> cells{};
+    std::array<WorldLayer, CellCount> layers{};
     std::vector<LevelEnemy> enemies;
     std::vector<LootBag> loot;
     std::vector<House> houses;
@@ -91,6 +93,7 @@ public:
     float noticeTimer = 0;
 
 private:
+    WorldManager worldManager;
     const SceneGraph* collisionScene = nullptr;
     std::uint64_t nextLootInstance = 1;
     float invulnerability = 0;

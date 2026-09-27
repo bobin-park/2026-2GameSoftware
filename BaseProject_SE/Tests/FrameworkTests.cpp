@@ -1,0 +1,105 @@
+#include "../SimpleGame/GameManager.h"
+#include "../SimpleGame/TimeWeatherManager.h"
+#include "../SimpleGame/WorldManager.h"
+#include "../SimpleGame/TutorialWorld.h"
+#include <cassert>
+#include <cmath>
+#include <limits>
+
+using namespace tutorial;
+
+void TestWeather()
+{
+    auto& clock = TimeWeatherManager::Instance();
+    assert(&clock == &TimeWeatherManager::Instance());
+    assert(clock.Configure({24, 1}));
+    assert(clock.State().hour == 8 && clock.State().season == Season::Spring);
+    clock.Update(10);
+    assert(clock.State().isNight && clock.State().hour == 18);
+    clock.Update(6);
+    assert(clock.State().season == Season::Summer);
+    assert(clock.State().weather == SeasonalWeather::HeatWave);
+    clock.Update(24);
+    assert(clock.State().season == Season::Autumn);
+    clock.Update(24);
+    assert(clock.State().season == Season::Winter && clock.State().temperatureCelsius < 0);
+    clock.Update(24);
+    assert(clock.State().season == Season::Spring && clock.State().dayOfYear == 0);
+    auto before = clock.State();
+    clock.Update(-1);
+    clock.Update(std::numeric_limits<double>::infinity());
+    assert(clock.State().revision == before.revision);
+    assert(!clock.Configure({0, 0}));
+    clock.Update(96 * 1000);
+    assert(std::abs(clock.State().hour - before.hour) < .0001);
+    assert(clock.Configure(TimeWeatherSettings{}));
+}
+
+void TestGeneration()
+{
+    WorldManager manager;
+    for (std::uint32_t seed = 0; seed < 128; ++seed)
+    {
+        auto map = manager.Generate(seed);
+        auto duplicate = manager.Generate(seed);
+        assert(map.cells == duplicate.cells && map.layers == duplicate.layers);
+        assert(WorldManager::Connected(map.cells));
+        bool layers[3]{};
+        for (int i = 0; i < GeneratedWorld::CellCount; ++i)
+        {
+            if (map.cells[i] == 0)
+                layers[static_cast<int>(map.layers[i])] = true;
+            int x = i % GeneratedWorld::Side, z = i / GeneratedWorld::Side;
+            if (x == 0 || z == 0 || x == 24 || z == 24)
+                assert(map.cells[i] == 1);
+        }
+        assert(layers[0] && layers[1] && layers[2]);
+        assert(map.houseCells.size() == 6);
+        for (int house : map.houseCells)
+            assert(map.cells[house] == 3 && map.layers[house] == WorldLayer::Village);
+    }
+    assert(manager.Generate(1).cells != manager.Generate(2).cells);
+}
+
+void TestRepair()
+{
+    GeneratedWorld map;
+    map.cells.fill(1);
+    map.cells[GeneratedWorld::CellCount / 2] = 0;
+    map.cells[26] = 0;
+    map.cells[27] = 3;
+    assert(!WorldManager::Connected(map.cells));
+    assert(WorldManager::RepairConnectivity(map));
+    assert(WorldManager::Connected(map.cells) && map.carvedCells > 0);
+    assert(map.cells[27] == 3);
+    map.cells[GeneratedWorld::CellCount / 2] = 3;
+    assert(!WorldManager::RepairConnectivity(map));
+}
+
+void TestGameLifecycle()
+{
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    assert(&game == &GameManager::Instance());
+    auto& clock = TimeWeatherManager::Instance();
+    Input input;
+    game.GetWorld().paused = true;
+    auto revision = clock.State().revision;
+    game.Update(1.f / 60, input);
+    assert(clock.State().revision == revision);
+    game.GetWorld().paused = false;
+    game.Update(1.f / 60, input);
+    assert(clock.State().revision > revision);
+    game.Shutdown();
+    game.Initialize(43);
+    assert(clock.State().hour == 8);
+    game.Shutdown();
+}
+
+int main()
+{
+    TestWeather();
+    TestGeneration();
+    TestRepair();
+    TestGameLifecycle();
+}

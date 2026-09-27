@@ -1,5 +1,11 @@
 # 프로젝트 개발 지침
 
+## 현재 프레임워크 기준 (2026-09-27)
+
+- `Docs/Game_Framework.md`의 GameManager/TimeWeatherManager/WorldManager 책임과 수명 규칙을 따른다. 달력 업데이트는 GameManager에서 한 번만 수행한다.
+- 절차적 맵 변경 시 세 레이어와 BFS 연결성 검사·복구를 유지한다. 건물·외곽 경계를 보존하고 실패한 맵을 정상 맵으로 사용하지 않는다.
+- 기본 진입은 새 맵, 명시적 seed는 재현용이다. 지도 내부 레이어 경계를 넘는 것만으로 맵을 재생성하지 않는다.
+
 ## 코드 컨벤션
 
 - 이후 모든 코드 변경은 루트 `.clang-format`과 `Docs/Code_Convention.md`를 따른다.

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "TimeWeatherManager.h"
 #include "DrawCallCounter.h"
 #include "Renderer.h"
 #include "FirstLevel.h"
@@ -419,6 +420,7 @@ bool Renderer::Initialize(World& world)
     matrixLocation = glGetUniformLocation(program, "viewProjection");
     timeLocation = glGetUniformLocation(program, "clockTime");
     lightLocation = glGetUniformLocation(program, "lanternLit");
+    daylightLocation = glGetUniformLocation(program, "daylight");
     sunLocation = glGetUniformLocation(program, "sunMatrix");
     shadowSampler = glGetUniformLocation(program, "shadowMap");
     shadowMatrixLocation = glGetUniformLocation(shadowProgram, "viewProjection");
@@ -745,6 +747,7 @@ void Renderer::Draw(GLuint buffer, size_t count, const float* matrix, float time
     glUniformMatrix4fv(sunLocation, 1, GL_FALSE, sunMatrix);
     glUniform1f(timeLocation, time);
     glUniform1f(lightLocation, lit ? 1.f : 0.f);
+    glUniform1f(daylightLocation, TimeWeatherManager::Instance().State().daylight);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, shadowDepth);
     glUniform1i(shadowSampler, 1);

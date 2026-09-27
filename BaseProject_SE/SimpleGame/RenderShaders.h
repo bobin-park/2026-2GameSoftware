@@ -62,6 +62,7 @@ in vec3 worldPosition;in vec3 surfaceNormal;in vec3 tint;in float kind;in vec4 s
 uniform sampler2D shadowMap;
 uniform float clockTime;
 uniform float lanternLit;
+uniform float daylight;
 out vec4 outputColor;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -122,6 +123,7 @@ void main(){
      float flicker = noise(vec2(p.x*7.,p.y*5.-clockTime*4.));
      c = mix(vec3(2.8,.35,.025),vec3(3.8,2.5,.4),clamp(1.-p.y*.5+flicker*.3,0.,1.));
  }
+ if(m!=3&&m!=10&&m!=12)c*=mix(vec3(.20,.27,.43),vec3(1.),daylight);
  float glow=exp(-dot(p.xz,p.xz)*.045)*lanternLit;
  c+=vec3(.52,.22,.025)*glow;
  float fog=smoothstep(45.,125.,length(p.xz))*.30;

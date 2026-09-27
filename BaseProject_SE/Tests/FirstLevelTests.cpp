@@ -114,7 +114,7 @@ void TestCombatAndItems()
     input.Key('r', true);
     world.Update(1.f / 60, input);
     assert(level.stats.level == 1 && level.stats.totalExperience == 0);
-    assert(level.seed == 8 && level.stats.gold == 0);
+    assert(level.seed == 9 && level.stats.gold == 0);
 }
 
 void TestMovementAndRecovery()

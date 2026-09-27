@@ -14,6 +14,7 @@ but WITHOUT ANY WARRANTY.
 #include "Dependencies\freeglut.h"
 
 #include "TutorialWorld.h"
+#include "GameManager.h"
 #include "Renderer.h"
 #include "DrawCallCounter.h"
 #include "GpuProfiler.h"
@@ -26,7 +27,7 @@ but WITHOUT ANY WARRANTY.
 
 namespace
 {
-std::unique_ptr<tutorial::World> world;
+tutorial::World* world = nullptr; // Non-owning; GameManager owns the gameplay world.
 std::unique_ptr<tutorial::Renderer> view;
 tutorial::Input input;
 using Clock = std::chrono::steady_clock;
@@ -168,7 +169,7 @@ void Idle(void)
                                                                             world->camera,
                                                                             world->zoom);
         }
-        world->Update(static_cast<float>(step), input);
+        tutorial::GameManager::Instance().Update(static_cast<float>(step), input);
         accumulator -= step;
     }
 
@@ -224,8 +225,8 @@ int main(int argc, char** argv)
     graphics += reinterpret_cast<const char*>(glGetString(GL_VERSION));
     tutorial::Profiler::Initialize(graphics);
 
-    world.reset(new tutorial::World());
-    world->StartFirstLevel();
+    tutorial::GameManager::Instance().Initialize();
+    world = &tutorial::GameManager::Instance().GetWorld();
     view.reset(new tutorial::Renderer());
     if (!view->Initialize(*world))
     {
@@ -256,7 +257,8 @@ int main(int argc, char** argv)
     glutMainLoop();
 
     view.reset();
-    world.reset();
+    world = nullptr;
+    tutorial::GameManager::Instance().Shutdown();
     tutorial::Profiler::Shutdown();
 
     return 0;
