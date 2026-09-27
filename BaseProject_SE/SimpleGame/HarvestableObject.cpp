@@ -92,6 +92,10 @@ const char* HarvestableObject::Name(ResourceItem value)
         return "미역";
     case ResourceItem::Snail:
         return "다슬기";
+    case ResourceItem::Stone:
+        return "돌";
+    case ResourceItem::Wood:
+        return "목재";
     default:
         return "알 수 없음";
     }

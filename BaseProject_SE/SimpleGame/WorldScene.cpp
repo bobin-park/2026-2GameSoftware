@@ -172,6 +172,8 @@ void World::Update(float dt, Input& input)
     CpuScope scope(CpuMetric::Update);
     Profiler::Add(PerfCounter::Updates);
     SynchronizeScene(true);
+    if (firstLevel && scene.Find("actors"))
+        firstLevel->infiniteWorld.Update(player, scene, scene.Find("actors")->Id());
     if (!scene.Find("world") || !scene.Find("actors") || !scene.Find("scenery"))
     {
         input.Consume();
@@ -213,6 +215,10 @@ void World::Update(float dt, Input& input)
         };
         if (firstLevel)
         {
+            for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
+                for (const auto& resource : chunk.second.resources)
+                    if (!resource.harvest.Depleted())
+                        consider(resource.id, resource.harvest.position, 1.f, NeckAction::Gather);
             for (size_t i = 0; i < firstLevel->resources.size(); ++i)
                 if (!firstLevel->resources[i].Depleted())
                     consider("resource/" + std::to_string(i),
@@ -253,6 +259,15 @@ void World::Update(float dt, Input& input)
             Vec3 head = SceneMatrix::FromTransform(predicted).Point(NeckActionComponent::PeakOffset());
             bool resourceSelected = false;
             bool resourceReachable = false;
+            if (firstLevel)
+                for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
+                    for (const auto& resource : chunk.second.resources)
+                        if (selected == resource.id)
+                        {
+                            resourceSelected = true;
+                            resourceReachable =
+                                firstLevel->infiniteWorld.CanHarvest(resource, player, head, scene);
+                        }
             if (firstLevel)
                 for (size_t i = 0; i < firstLevel->resources.size(); ++i)
                     if (selected == "resource/" + std::to_string(i))

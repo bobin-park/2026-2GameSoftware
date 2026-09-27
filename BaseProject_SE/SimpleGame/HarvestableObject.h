@@ -13,6 +13,8 @@ enum class ResourceItem
     Coconut,
     Seaweed,
     Snail,
+    Stone,
+    Wood,
     Count
 };
 enum class HitSource

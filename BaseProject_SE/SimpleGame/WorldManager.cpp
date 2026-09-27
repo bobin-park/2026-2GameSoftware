@@ -55,7 +55,9 @@ std::array<bool, GeneratedWorld::CellCount> WorldManager::Reachable(
         Profiler::Add(PerfCounter::GenerationNodes);
         for (int next : {at - 1, at + 1, at - GeneratedWorld::Side, at + GeneratedWorld::Side})
         {
-            if (!Interior(next) || visited[next] || cells[next] != 0)
+            if (next < 0 || next >= GeneratedWorld::CellCount ||
+                std::abs(next % GeneratedWorld::Side - at % GeneratedWorld::Side) > 1 || visited[next] ||
+                cells[next] != 0)
                 continue;
             visited[next] = true;
             open.push(next);

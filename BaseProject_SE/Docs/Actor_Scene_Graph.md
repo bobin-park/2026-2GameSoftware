@@ -67,7 +67,7 @@ if (house)
 CPU 회귀 테스트는 게임 프로젝트에 포함하지 않는다. Visual Studio 개발자 명령 프롬프트에서 별도로 실행할 수 있다.
 
 ```bat
-cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\SceneGraphTests.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp SimpleGame\FirstLevel.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\WorldManager.cpp SimpleGame\TutorialWorld.cpp SimpleGame\Profiler.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp /Fe:SceneGraphTests.exe
+cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\SceneGraphTests.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp SimpleGame\FirstLevel.cpp SimpleGame\InfiniteWorldManager.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\WorldManager.cpp SimpleGame\TutorialWorld.cpp SimpleGame\Profiler.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp /Fe:SceneGraphTests.exe
 SceneGraphTests.exe
 ```
 

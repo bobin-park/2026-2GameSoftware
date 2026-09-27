@@ -492,7 +492,7 @@ std::string World::Region() const
     if (firstLevel)
     {
         int index = firstLevel->CellIndex(player);
-        return index >= 0 ? WorldManager::LayerName(firstLevel->layers[index]) : "월드 경계";
+        return index >= 0 ? WorldManager::LayerName(firstLevel->layers[index]) : "무한 탐험지 · 위험 구역";
     }
     if (player.x > 14 && player.x < 44 && player.z > -32 && player.z < 5)
         return "햇거울 호수";

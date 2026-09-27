@@ -1,5 +1,7 @@
 # 프로젝트 개발 지침
 
+- 무한 탐험지 수정 시 `Docs/Infinite_World.md`를 따른다. seed/청크 좌표 기반 자원 ID, 청크 해제 시 Actor·충돌 제거, 변경된 채집 상태 보존, 연결 통로와 생성 예산을 유지한다. 외부 타일/자원은 공유 모델 인스턴싱을 사용하고 개별 청크 GPU 캐시가 무제한 증가하지 않게 한다.
+
 ## 현재 프레임워크 기준 (2026-09-27)
 
 - `Docs/Game_Framework.md`의 GameManager/TimeWeatherManager/WorldManager 책임과 수명 규칙을 따른다. 달력 업데이트는 GameManager에서 한 번만 수행한다.

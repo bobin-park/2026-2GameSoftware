@@ -1,0 +1,97 @@
+#include "../SimpleGame/InfiniteWorldManager.h"
+#include "../SimpleGame/FirstLevel.h"
+#include <cassert>
+#include <set>
+
+using namespace tutorial;
+
+void Settle(InfiniteWorldManager& manager, Vec3 position, SceneGraph& graph, ActorId root)
+{
+    for (int i = 0; i < 32; ++i)
+        manager.Update(position, graph, root);
+}
+
+void TestStreamingAndPersistence()
+{
+    SceneGraph graph;
+    ActorId root = graph.Create("actors").Id();
+    InfiniteWorldManager manager;
+    manager.Reset(42);
+    Vec3 origin{-100, 0, -100};
+    manager.Update(origin, graph, root);
+    assert(manager.Chunks().size() <= 2);
+    Settle(manager, origin, graph, root);
+    assert(manager.Chunks().size() <= 49 && manager.Loaded(origin));
+    std::set<std::string> ids;
+    bool kinds[3]{};
+    const StreamResource* selected = nullptr;
+    for (const auto& entry : manager.Chunks())
+    {
+        for (Vec3 tile : entry.second.tiles)
+            assert(InfiniteWorldManager::OutsideVillageMap(tile));
+        for (const auto& resource : entry.second.resources)
+        {
+            assert(ids.insert(resource.id).second);
+            assert(graph.Find(resource.id));
+            kinds[static_cast<int>(resource.kind)] = true;
+            if (!selected)
+                selected = &resource;
+        }
+    }
+    assert(selected && kinds[0] && kinds[1] && kinds[2]);
+    std::string id = selected->id;
+    Vec3 position = selected->harvest.position;
+    ResourceItem item = selected->harvest.Item();
+    Vec3 from = position + Vec3{0, -position.y, -3};
+    Vec3 head = from + Vec3{0, 1.75f, 2.34f};
+    StatComponent stats;
+    Inventory inventory;
+    assert(manager.Harvest(id, from, head, 1, 14, stats, inventory, graph) == HarvestResult::Damaged);
+    Settle(manager, {1000, 0, 1000}, graph, root);
+    assert(!graph.Find(id) && !manager.Loaded(origin));
+    assert(manager.Chunks().size() <= 49);
+    Settle(manager, origin, graph, root);
+    assert(graph.Find(id));
+    assert(manager.Harvest(id, from, head, 2, 14, stats, inventory, graph) == HarvestResult::Collected);
+    assert(inventory.Count(item) == 2 && stats.totalExperience == 40);
+    Settle(manager, {1000, 0, 1000}, graph, root);
+    Settle(manager, origin, graph, root);
+    assert(!graph.IsActive(graph.Find(id)->Id()));
+    assert(manager.Harvest(id, from, head, 3, 99, stats, inventory, graph) == HarvestResult::Miss);
+    assert(inventory.Count(item) == 2);
+}
+
+void TestCoordinatesAndConnections()
+{
+    assert(InfiniteWorldManager::Coordinate({-50.01f, 0, -50.01f}).x == -1);
+    assert(InfiniteWorldManager::Coordinate({-50, 0, -50}).x == 0);
+    SceneGraph graph;
+    ActorId root = graph.Create("actors").Id();
+    InfiniteWorldManager manager;
+    manager.Reset(77);
+    Settle(manager, {100, 0, 100}, graph, root);
+    // Every even row/column is clear, including seams and negative coordinates.
+    for (const auto& entry : manager.Chunks())
+        for (Vec3 tile : entry.second.tiles)
+        {
+            int x = int(std::round((tile.x + 48) / 4));
+            int z = int(std::round((tile.z + 48) / 4));
+            if (x % 2 == 0 || z % 2 == 0)
+                assert(manager.CanWalk(tile));
+        }
+    World world;
+    world.StartFirstLevel(42);
+    Input input;
+    for (int i = 0; i < 32; ++i)
+        world.Update(0, input);
+    assert(world.firstLevel->Connected());
+    assert(world.CanWalk({0, 0, -49}));
+    assert(world.CanWalk({0, 0, -51}));
+    assert(world.firstLevel->ClearSegment({0, 0, -47}, {0, 0, -55}));
+}
+
+int main()
+{
+    TestStreamingAndPersistence();
+    TestCoordinatesAndConnections();
+}

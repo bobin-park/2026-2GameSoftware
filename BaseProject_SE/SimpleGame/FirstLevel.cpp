@@ -32,6 +32,9 @@ Vec3 FirstLevel::CellCenter(int index) const
 
 int FirstLevel::CellIndex(Vec3 position) const
 {
+    if (!std::isfinite(position.x) || !std::isfinite(position.z) || position.x < -HalfSize ||
+        position.x >= HalfSize || position.z < -HalfSize || position.z >= HalfSize)
+        return -1;
     int x = int(std::floor((position.x + HalfSize) / CellSize));
     int z = int(std::floor((position.z + HalfSize) / CellSize));
     if (x < 0 || x >= Side || z < 0 || z >= Side)
@@ -47,8 +50,15 @@ bool FirstLevel::Connected() const
 
 bool FirstLevel::CanWalk(Vec3 p) const
 {
+    if (!std::isfinite(p.x) || !std::isfinite(p.z))
+        return false;
+    bool outside = InfiniteWorldManager::OutsideVillageMap(p);
+    if (outside && !infiniteWorld.Loaded(p))
+        return false;
     if (collisionScene)
-        return std::abs(p.x) < HalfSize - .4f && std::abs(p.z) < HalfSize - .4f && !collisionScene->Blocks(p);
+        return !collisionScene->Blocks(p);
+    if (outside)
+        return infiniteWorld.CanWalk(p);
     constexpr float radius = .4f;
     int index = CellIndex(p);
     if (index < 0 || cells[index] != 0)
@@ -60,7 +70,7 @@ bool FirstLevel::CanWalk(Vec3 p) const
         for (int x = index % Side - 1; x <= index % Side + 1; ++x)
         {
             if (x < 0 || x >= Side || z < 0 || z >= Side)
-                return false;
+                continue;
             if (cells[z * Side + x] == 0)
                 continue;
 
@@ -94,6 +104,14 @@ void FirstLevel::Generate(std::uint32_t newSeed)
     seed = generated.seed;
     cells = generated.cells;
     layers = generated.layers;
+    infiniteWorld.Reset(seed);
+    // Three-tile-wide exits join the core map to the open streamed wilderness.
+    for (int offset = -1; offset <= 1; ++offset)
+    {
+        int middle = Side / 2 + offset;
+        cells[middle] = cells[(Side - 1) * Side + middle] = 0;
+        cells[middle * Side] = cells[middle * Side + Side - 1] = 0;
+    }
     std::mt19937 random(seed);
 
     resources.clear();
@@ -321,6 +339,13 @@ Vec3 FirstLevel::NextStep(Vec3 from, Vec3 to) const
 {
     CpuScope scope(CpuMetric::Navigation);
     int start = CellIndex(from), end = CellIndex(to);
+    if (start < 0 || end < 0)
+        return InfiniteWorldManager::NextStep(from,
+                                              to,
+                                              [&](Vec3 p)
+                                              {
+                                                  return CanWalk(p);
+                                              });
     if (start < 0 || end < 0 || !CanWalk(from) || !CanWalk(to))
         return from;
     if (start == end)
@@ -388,6 +413,26 @@ bool FirstLevel::CanHarvest(const HarvestableObject& resource, Vec3 from, Vec3 h
 void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
 {
     CpuScope scope(CpuMetric::Interaction);
+    if (world.neckAction.Target().compare(0, 7, "stream/") == 0)
+    {
+        int previousLevel = stats.level;
+        auto result = infiniteWorld.Harvest(world.neckAction.Target(),
+                                            world.player,
+                                            head,
+                                            world.neckAction.StrikeId(),
+                                            stats.Attack(),
+                                            stats,
+                                            inventory,
+                                            world.scene);
+        if (result == HarvestResult::Collected)
+            Notify(stats.level > previousLevel ? "자원 +2 / 경험치 +40 / 레벨 상승! 체력 회복"
+                                               : "자원 +2 / 경험치 +40 (Tab 가방)");
+        else if (result == HarvestResult::Damaged)
+            Notify("자원 내구도가 감소했습니다. 다시 클릭해 채집하세요.");
+        else if (result == HarvestResult::InventoryFull)
+            Notify("해당 자원의 보관 한도에 도달했습니다.");
+        return;
+    }
     for (size_t i = 0; i < resources.size(); ++i)
     {
         std::string name = "resource/" + std::to_string(i);

@@ -1,5 +1,9 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 무한 월드 스트리밍 계측
+
+CPU `world_stream_update`는 생성·해제·Actor 동기화를 포함하고 `world_stream_generate`는 후보 청크 데이터 생성만 측정한다(ms, 중복 합산 금지). `stream_chunks_loaded/unloaded`는 프레임당 작업량, `stream_active_chunks`와 `stream_resource_overrides`는 현재 활성 청크와 변경 자원 기록 개수다. 활성 청크 상한은 49이며 생성은 고정 업데이트당 2개까지다(한 렌더 프레임에 여러 고정 업데이트가 있을 수 있다). 변경 기록 수는 실제 수정 자원 수에 비례하므로 활성 청크 수와 분리해서 확인한다. 기존 인스턴스·컬링·업로드·Draw Call 지표도 같은 조건에서 비교한다. 세부 구조는 `Docs/Infinite_World.md`를 따른다.
+
 ## 목 채집·성장·태양 그림자 계측
 
 스키마 v1에 CPU `stat_progression`, `harvest_resolve`, `day_night_shadow_update`(ms), 카운터 `player_level_ups`, `harvest_neck_hits`, `harvest_rewards`, `sun_shadows_enabled`(0/1)를 추가한다. 자원 피해/보상은 기존 interaction에 포함되므로 CPU 시간을 합산하지 않는다. 18:00~06:00에는 shadow GPU 패스와 Draw Call을 생략한다. 야간 GPU coverage 감소는 의도된 생략일 수 있으므로 sun_shadows_enabled와 함께 해석한다. 상세 구조와 사용자 확인은 `Docs/Harvest_Progression_Shadows.md`를 따른다.

@@ -45,6 +45,8 @@ enum class CpuMetric
     StatProgression,
     Harvest,
     DayNightShadow,
+    StreamUpdate,
+    StreamGenerate,
     Count
 };
 
@@ -108,6 +110,10 @@ enum class PerfCounter
     HarvestHits,
     HarvestRewards,
     SunShadowsEnabled,
+    StreamLoaded,
+    StreamUnloaded,
+    StreamChunks,
+    StreamOverrides,
     Count
 };
 

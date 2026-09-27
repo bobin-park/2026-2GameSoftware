@@ -1,5 +1,7 @@
 # 초기 게임 기획서
 
+> 무한 탐험지: 기존 마을 맵 바깥을 InfiniteWorldManager로 생성·해제하며 돌/나무/과일 나무와 목 채집을 연결한다. 출구·스트리밍·ID/상태 보존의 구현 범위는 `Docs/Infinite_World.md`를 따른다.
+
 > 목 전용 자원 채집 → 인벤토리·EXP → 레벨업 HP 회복, 시간대별 태양 회전·야간 그림자 패스 생략은 `Docs/Harvest_Progression_Shadows.md`를 따른다. 기존 고개 숙이기 모션을 유지하며 자원별 세로 판정 범위를 사용한다.
 
 > 2026-09-27 프레임워크 전환: GameManager/TimeWeatherManager 싱글톤, 마을·강가·탐험지 절차적 생성과 BFS 연결성 복구를 도입한다. 현재 구현·기본 시간 설정·진입 정책은 `Docs/Game_Framework.md`를 따른다. 기존 생활 RPG와 클릭 이동·고개 숙이기 상호작용은 유지한다.

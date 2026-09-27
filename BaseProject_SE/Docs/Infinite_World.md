@@ -1,0 +1,46 @@
+# 무한 탐험지와 기초 자원
+
+## 구현 범위
+
+현재 C++/OpenGL 첫 레벨에 통합한다. 기존 100×100 마을·강가 맵은 유지하고 동서남북의 3타일 너비 출구로 탐험지에 연결한다. 바깥은 위험 구역으로 표시되지만 추가 적 종류/생존 규칙은 이번 범위가 아니다. 원작의 아트나 설정은 복제하지 않는다.
+
+InfiniteWorldManager는 FirstLevel의 컴포넌트이며 월드 데이터·생성·로드/해제를 담당한다. SceneGraph는 Actor와 충돌을, Renderer는 공유 메시와 인스턴싱을, HarvestableObject는 내구도·보상을 담당한다.
+
+## 생성과 해제
+
+- 한 청크는 8×8 타일, 타일 폭 4, 청크 폭 32다. 기존 맵과 타일 좌표를 정렬하고 마을 영역과 겹치는 스트리밍 타일은 생성하지 않는다.
+- 플레이어 주변 반경 2청크와 진행 방향 2청크 앞의 반경 1청크를 요청한다. 현재 위치에서 가까운 곳을 먼저, 같은 거리에서는 진행 방향을 우선한다.
+- 업데이트당 최대 2개 청크를 생성한다. 반경 3청크 바깥의 불필요한 청크는 Actor·Collider·CPU 타일/자원 데이터를 제거한다. 유지 영역은 최대 7×7청크로 제한된다.
+- 초기 로드·텔레포트 직후 로딩되지 않은 지면에는 진입하지 못한다. 다음 업데이트에서 가까운 청크부터 준비된다. 일반 이동은 주변 영역이 미리 생성된다.
+- 지면·바위·나무·과일 모델은 공유하고 InstanceQueue로 제출한다. 청크마다 고유 GPU 메시를 영구 캐싱하지 않는다. 고정 마을은 계속 보관되며 기존 청크/인스턴스 컬링을 사용한다.
+- 생성된 배경은 평지 타일과 seed 기반 지면 색/자원 분포의 초기 버전이다. 고도·동굴·다양한 생물군계는 아직 구현하지 않았다.
+
+## 연결성과 이동
+
+자원은 각 청크의 홀수 행·홀수 열 일부에만 생성한다. 짝수 행·열 전체가 빈 길로 남으며 청크 폭이 짝수여서 이 길이 인접 청크와 이어진다. 반경 0.65의 자원 Collider와 플레이어 반경 0.4를 고려해 통로 폭을 확보한다. 이 구조로 외부 평지에는 자원 때문에 고립된 타일이 생기지 않는다. 기존 중심 맵은 BFS 검사·복구를 유지한다.
+
+외부 클릭 이동은 최대 41×41 타일의 로컬 BFS를 사용하며 현재 로딩된 영역에서만 탐색한다. 기존 경로 갱신 간격을 유지한다. 커서를 움직이는 것만으로 이동 목표가 바뀌지 않는다.
+
+## 자원과 ID
+
+- 돌 바위 → 돌, 나무 → 목재, 과일 나무 → 바나나.
+- ID는 `stream/<seed>/<chunk_x>/<chunk_z>/resource/<local_tile_index>`로 결정된다. 음수 좌표도 floor로 처리하며 ID는 해시 충돌에 의존하지 않는다.
+- 각 자원은 HarvestableObject의 내구도/아이템 데이터를 갖는다. 현재 기본 내구도 28, 기존 목 타격과 공격력을 사용하고 완료 시 아이템 2개·EXP 40을 지급한다.
+- 고갈 시 자원 Actor를 비활성화해 렌더링·충돌을 없앤다. 인벤토리 Tab에 돌/목재 수량을 추가한다.
+- 청크가 제거되어도 **변경된 자원 데이터만** 세션 내에서 보관한다. 부분 손상·고갈 상태를 재방문 시 복원하며 보상을 다시 지급하지 않는다. 손대지 않은 자원은 seed로 재생성한다.
+- N/R 새 맵 생성은 다른 seed의 새 월드이므로 변경 기록을 비운다. 게임 종료 후 복원하는 디스크 저장은 아직 없다. 변경 기록의 메모리는 실제 변경한 자원 수에 비례해 증가하며 지형/Actor 활성 메모리 상한과는 별개다.
+
+Reset은 레벨 재생성과 SceneGraph 초기화와 함께 사용한다. 외부 코드가 스트리밍 청크를 영구 편집하거나 옮기는 편집기는 지원하지 않는다. float 좌표와 int 청크 인덱스를 쓰므로 수학적 무한/초장거리 정밀도를 보장하지 않는다. 대규모 장거리 탐험에는 추후 floating origin과 저장 청크 캐시가 필요하다.
+
+## 성능 계측과 확인
+
+CPU: `world_stream_update`, `world_stream_generate`(포함 시간, ms). 카운터: `stream_chunks_loaded`, `stream_chunks_unloaded`(프레임 작업량), `stream_active_chunks`, `stream_resource_overrides`(현재 개수). 타일과 자원은 기존 인스턴스/컬링/업로드/Draw Call 계측을 공유한다. 이동 시 활성 청크 수가 계속 증가하지 않는지, 재방문 시 모델 GPU 캐시 수가 증가하지 않는지 확인한다.
+
+빌드·실행·테스트 실행은 하지 않았다. x64 Debug에서 네 출구 이동, 음수 좌표, 여러 청크 이동/귀환, 부분 채집 후 귀환, 고갈 자원 재보상 방지를 확인한다. 미니맵은 기존 마을 개요이며 바깥 좌표를 UI 영역 밖으로 그리지 않는다. 외부에서는 좌표·청크 수 HUD를 참고한다. 성능은 x64 Release 로그로 확인한다.
+
+```bat
+cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\InfiniteWorldTests.cpp SimpleGame\InfiniteWorldManager.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\FirstLevel.cpp SimpleGame\WorldManager.cpp SimpleGame\WorldScene.cpp SimpleGame\TutorialWorld.cpp SimpleGame\SceneGraph.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp SimpleGame\Profiler.cpp /Fe:InfiniteWorldTests.exe
+InfiniteWorldTests.exe
+```
+
+기존 FirstLevel 연결 CPU 테스트도 InfiniteWorldManager.cpp를 추가 링크한다.

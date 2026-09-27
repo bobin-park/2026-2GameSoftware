@@ -67,7 +67,7 @@ NeckActionComponent는 약 0.25초 숙이기 → 최대점 1회 판정 → 약 0
 CPU 테스트 소스 GiraffeTests.cpp는 최대점 이벤트/머리 크기/복귀/취소, 클릭 이동/낮밤 속도, 채집 타이밍을 다룬다. 다음 명령은 사용자가 실행한다.
 
 ```bat
-cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\GiraffeTests.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp SimpleGame\FirstLevel.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\WorldManager.cpp SimpleGame\TutorialWorld.cpp SimpleGame\Profiler.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp /Fe:GiraffeTests.exe
+cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\GiraffeTests.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp SimpleGame\FirstLevel.cpp SimpleGame\InfiniteWorldManager.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\WorldManager.cpp SimpleGame\TutorialWorld.cpp SimpleGame\Profiler.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp /Fe:GiraffeTests.exe
 GiraffeTests.exe
 ```
 

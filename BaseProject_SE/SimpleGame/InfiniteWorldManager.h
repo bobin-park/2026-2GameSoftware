@@ -1,0 +1,74 @@
+#pragma once
+#include "HarvestableObject.h"
+#include "SceneGraph.h"
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace tutorial
+{
+enum class BasicResourceKind
+{
+    Rock,
+    Tree,
+    FruitTree
+};
+
+struct ChunkCoordinate
+{
+    int x = 0, z = 0;
+    bool operator<(const ChunkCoordinate& other) const;
+};
+
+struct StreamResource
+{
+    std::string id;
+    BasicResourceKind kind;
+    HarvestableObject harvest;
+};
+
+struct WorldChunk
+{
+    ChunkCoordinate coordinate;
+    std::string id;
+    std::vector<Vec3> tiles;
+    Color groundColor;
+    std::vector<StreamResource> resources;
+};
+
+class InfiniteWorldManager
+{
+public:
+    static constexpr int TilesPerChunk = 8;
+    static constexpr float TileSize = 4;
+    static constexpr float ChunkSize = 32;
+    void Reset(std::uint32_t seed);
+    void Update(Vec3 player, SceneGraph& scene, ActorId root);
+    bool Loaded(Vec3 position) const;
+    bool CanWalk(Vec3 position) const;
+    bool CanHarvest(const StreamResource& resource, Vec3 from, Vec3 head, const SceneGraph& scene) const;
+    HarvestResult Harvest(const std::string& id,
+                          Vec3 from,
+                          Vec3 head,
+                          std::uint64_t strike,
+                          int damage,
+                          StatComponent& stats,
+                          Inventory& inventory,
+                          SceneGraph& scene);
+    const std::map<ChunkCoordinate, WorldChunk>& Chunks() const;
+    static ChunkCoordinate Coordinate(Vec3 position);
+    static bool OutsideVillageMap(Vec3 position);
+    static Vec3 NextStep(Vec3 from, Vec3 to, const std::function<bool(Vec3)>& canWalk);
+
+private:
+    WorldChunk Generate(ChunkCoordinate coordinate) const;
+    void Attach(WorldChunk& chunk, SceneGraph& scene, ActorId root);
+    std::uint32_t seed = 0;
+    Vec3 previousPlayer;
+    Vec3 direction;
+    std::map<ChunkCoordinate, WorldChunk> active;
+    // Only modified resources survive unload; geometry and untouched resources do not.
+    std::map<std::string, HarvestableObject> changed;
+};
+} // namespace tutorial

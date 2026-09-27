@@ -2,6 +2,7 @@
 #include "TutorialWorld.h"
 #include "WorldManager.h"
 #include "HarvestableObject.h"
+#include "InfiniteWorldManager.h"
 #include <array>
 #include <cstdint>
 
@@ -81,6 +82,7 @@ public:
     bool guardCompleted = false;
     PlayerStats stats;
     Inventory inventory;
+    InfiniteWorldManager infiniteWorld;
     std::vector<HarvestableObject> resources;
     bool leaveRequested = false;
     float attackVisual = 0;

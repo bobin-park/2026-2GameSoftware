@@ -267,6 +267,7 @@ void Renderer::Shutdown()
     treeModel.vertices.clear();
     campModel.vertices.clear();
     villageHouseModel.vertices.clear();
+    streamGroundModel.vertices.clear();
     for (auto& model : resourceModels)
         model.vertices.clear();
     renderedRevision = 0;

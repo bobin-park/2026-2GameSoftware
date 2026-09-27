@@ -233,12 +233,41 @@ void Renderer::RenderFirstLevelActors(const World& world)
     Profiler::Set(PerfCounter::Enemies, level.enemies.size());
     Profiler::Set(PerfCounter::Loot, level.loot.size());
     auto& mesh = dynamic;
+    if (streamGroundModel.vertices.empty())
+        streamGroundModel.Box({0, -.04f, 0}, {4, .04f, 4}, {.31f, .43f, .28f}, 4);
     if (resourceModels[0].vertices.empty())
     {
         resourceModels[0].Ellipsoid({}, {.65f, .2f, .25f}, {1, .85f, .12f}, 10, 6);
         resourceModels[1].Ellipsoid({}, {.42f, .42f, .42f}, {.65f, .39f, .17f}, 10, 6);
         resourceModels[2].Ellipsoid({0, .45f, 0}, {.25f, .7f, .25f}, {.18f, .65f, .35f}, 10, 6);
         resourceModels[3].Ellipsoid({0, .4f, 0}, {.4f, .6f, .4f}, {.38f, .3f, .16f}, 10, 6);
+    }
+    for (const auto& entry : level.infiniteWorld.Chunks())
+    {
+        const auto& chunk = entry.second;
+        {
+            ActorGeometryScope ground(mesh, chunk.id, {});
+            mesh.instanceTint = chunk.groundColor;
+            for (Vec3 tile : chunk.tiles)
+                mesh.Append(streamGroundModel, tile);
+            mesh.instanceTint = {-1, -1, -1};
+        }
+        for (const auto& resource : chunk.resources)
+        {
+            ActorGeometryScope actor(mesh, resource.id, resource.harvest.position, 0, chunk.id);
+            if (resource.harvest.Depleted())
+                continue;
+            Vec3 base = resource.harvest.position;
+            base.y = 0;
+            if (resource.kind == BasicResourceKind::Rock)
+                mesh.Append(rockModel, base, .35f);
+            else
+            {
+                mesh.Append(treeModel, base, .65f);
+                if (resource.kind == BasicResourceKind::FruitTree)
+                    mesh.Append(resourceModels[0], resource.harvest.position);
+            }
+        }
     }
     for (size_t i = 0; i < level.resources.size(); ++i)
     {
@@ -404,6 +433,8 @@ void Renderer::FirstLevelHUD(const World& world)
 
     auto marker = [](Vec3 p, Color color, float size)
     {
+        if (InfiniteWorldManager::OutsideVillageMap(p))
+            return; // This minimap remains the village overview, not an unbounded projection.
         float x = 1038 + (p.x + FirstLevel::HalfSize) * 2;
         float y = 60 + (p.z + FirstLevel::HalfSize) * 2;
         Card(x - size * .5f, y - size * .5f, size, size, color, 1);
@@ -456,7 +487,11 @@ void Renderer::FirstLevelHUD(const World& world)
                   std::to_string(level.inventory.Count(ResourceItem::Seaweed)) + " / 다슬기 " +
                   std::to_string(level.inventory.Count(ResourceItem::Snail)),
               17);
-        Label(44, 398, "마을은 안전 구역 / 생활 의뢰만으로도 레벨 상승 가능", 17);
+        Label(44,
+              398,
+              "돌 " + std::to_string(level.inventory.Count(ResourceItem::Stone)) + " / 목재 " +
+                  std::to_string(level.inventory.Count(ResourceItem::Wood)),
+              17);
         Label(44, 423, "최대 레벨 30 / 현재 진행은 종료 시 저장되지 않습니다.", 15);
     }
 
@@ -466,6 +501,12 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(44, 231, "피프: E 생활 의뢰 / F 선택 숲길 의뢰 (생활 의뢰 3회 후)", 17);
         Label(44, 255, "초록 지도 표식: 나무·수중 자원 / 가까이서 자원 클릭 → 목 채집·경험치", 16);
     }
+    Card(665, 137, 343, 48, {.12f, .2f, .18f});
+    Label(679,
+          167,
+          "좌표 " + std::to_string(int(world.player.x)) + ", " + std::to_string(int(world.player.z)) +
+              " / 청크 " + std::to_string(level.infiniteWorld.Chunks().size()),
+          15);
 
     if (level.noticeTimer > 0)
     {

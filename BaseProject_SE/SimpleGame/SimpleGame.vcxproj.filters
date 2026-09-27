@@ -38,6 +38,7 @@
     <ClInclude Include="GameManager.h" />
     <ClInclude Include="TimeWeatherManager.h" />
     <ClInclude Include="WorldManager.h" />
+    <ClInclude Include="InfiniteWorldManager.h" />
     <ClInclude Include="StatComponent.h" />
     <ClInclude Include="HarvestableObject.h" />
     <ClInclude Include="DayNightShadowController.h" />
@@ -45,6 +46,7 @@
     <ClCompile Include="GameManager.cpp" />
     <ClCompile Include="TimeWeatherManager.cpp" />
     <ClCompile Include="WorldManager.cpp" />
+    <ClCompile Include="InfiniteWorldManager.cpp" />
     <ClCompile Include="StatComponent.cpp" />
     <ClCompile Include="HarvestableObject.cpp" />
     <ClCompile Include="DayNightShadowController.cpp" />
