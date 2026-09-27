@@ -36,7 +36,7 @@ Reset은 레벨 재생성과 SceneGraph 초기화와 함께 사용한다. 외부
 
 CPU: `world_stream_update`, `world_stream_generate`(포함 시간, ms). 카운터: `stream_chunks_loaded`, `stream_chunks_unloaded`(프레임 작업량), `stream_active_chunks`, `stream_resource_overrides`(현재 개수). 타일과 자원은 기존 인스턴스/컬링/업로드/Draw Call 계측을 공유한다. 이동 시 활성 청크 수가 계속 증가하지 않는지, 재방문 시 모델 GPU 캐시 수가 증가하지 않는지 확인한다.
 
-빌드·실행·테스트 실행은 하지 않았다. x64 Debug에서 네 출구 이동, 음수 좌표, 여러 청크 이동/귀환, 부분 채집 후 귀환, 고갈 자원 재보상 방지를 확인한다. 미니맵은 기존 마을 개요이며 바깥 좌표를 UI 영역 밖으로 그리지 않는다. 외부에서는 좌표·청크 수 HUD를 참고한다. 성능은 x64 Release 로그로 확인한다.
+빌드·실행·테스트 실행은 하지 않았다. x64 Debug에서 네 출구 이동, 음수 좌표, 여러 청크 이동/귀환, 부분 채집 후 귀환, 고갈 자원 재보상 방지를 확인한다. 미니맵은 플레이어를 중앙에 고정하고 주변 100×100 월드 영역을 연속적으로 따라간다. 마을 지형과 로딩된 외부 청크, 주민·의뢰·적·전리품·미고갈 자원을 표시하며 미로드 영역은 어둡게 표시한다. 지도 밖 지형과 표식은 UI 좌표에서 잘라내며 플레이어 표식은 마지막에 그린다. 이동/음수 좌표/마을 경계에서 지형과 표식이 함께 움직이고 UI 밖으로 넘치지 않는지 확인한다. 성능은 x64 Release 로그로 확인한다.
 
 ```bat
 cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\InfiniteWorldTests.cpp SimpleGame\InfiniteWorldManager.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\FirstLevel.cpp SimpleGame\WorldManager.cpp SimpleGame\WorldScene.cpp SimpleGame\TutorialWorld.cpp SimpleGame\SceneGraph.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp SimpleGame\Profiler.cpp /Fe:InfiniteWorldTests.exe

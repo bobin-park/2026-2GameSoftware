@@ -8,6 +8,7 @@
 #include "GpuProfiler.h"
 #include "TimeWeatherManager.h"
 #include <algorithm>
+#include <cmath>
 
 namespace tutorial
 {
@@ -423,21 +424,69 @@ void Renderer::FirstLevelHUD(const World& world)
     Label(360, 166, "회복약 " + std::to_string(stats.potions) + " / 금화 " + std::to_string(stats.gold), 17);
 
     Card(1020, 24, 236, 262, {.12f, .2f, .18f});
-    Label(1032, 48, "마을 · 강가 · 탐험지", 15);
-    constexpr float tile = 8.f;
+    Label(1032, 48, "주변 지도 · 플레이어 중심", 15);
+    constexpr float mapX = 1038, mapY = 60, mapSize = 200, mapScale = 2;
+    const float left = world.player.x - mapSize / (2 * mapScale);
+    const float top = world.player.z - mapSize / (2 * mapScale);
+
+    // Clip in logical UI coordinates before batching; no extra GL scissor/draw passes.
+    auto mapQuad = [&](float x, float y, float width, float height, Color color)
+    {
+        float x0 = std::max(mapX, x);
+        float y0 = std::max(mapY, y);
+        float x1 = std::min(mapX + mapSize, x + width);
+        float y1 = std::min(mapY + mapSize, y + height);
+        ui::Quad(x0, y0, x1 - x0, y1 - y0, color);
+    };
     {
         ActorUIScope actor;
         if (actor.Visible())
-            ui::Grid(level.cells.data(), FirstLevel::Side, 1038, 60, tile);
+        {
+            const Color colors[] = {{.4f, .52f, .32f},
+                                    {.24f, .28f, .23f},
+                                    {.2f, .48f, .6f},
+                                    {.7f, .4f, .25f}};
+            int firstX = int(std::floor((left + FirstLevel::HalfSize) / FirstLevel::CellSize));
+            int firstZ = int(std::floor((top + FirstLevel::HalfSize) / FirstLevel::CellSize));
+            // At most 26x26 visible cells regardless of the explored world size.
+            constexpr int visibleSide = 26;
+            for (int z = 0; z < visibleSide; ++z)
+            {
+                for (int x = 0; x < visibleSide; ++x)
+                {
+                    Vec3 center{-FirstLevel::HalfSize + (firstX + x + .5f) * FirstLevel::CellSize,
+                                0,
+                                -FirstLevel::HalfSize + (firstZ + z + .5f) * FirstLevel::CellSize};
+                    Color color{.09f, .13f, .12f}; // Unloaded terrain stays unknown.
+                    int index = level.CellIndex(center);
+                    if (index >= 0)
+                        color = colors[std::min<int>(3, level.cells[index])];
+                    else
+                    {
+                        const auto& chunks = level.infiniteWorld.Chunks();
+                        auto chunk = chunks.find(InfiniteWorldManager::Coordinate(center));
+                        if (chunk != chunks.end())
+                            color = chunk->second.groundColor;
+                    }
+                    mapQuad(mapX + (center.x - FirstLevel::CellSize * .5f - left) * mapScale,
+                            mapY + (center.z - FirstLevel::CellSize * .5f - top) * mapScale,
+                            FirstLevel::CellSize * mapScale,
+                            FirstLevel::CellSize * mapScale,
+                            color);
+                }
+            }
+        }
     }
 
-    auto marker = [](Vec3 p, Color color, float size)
+    auto marker = [&](Vec3 p, Color color, float size)
     {
-        if (InfiniteWorldManager::OutsideVillageMap(p))
-            return; // This minimap remains the village overview, not an unbounded projection.
-        float x = 1038 + (p.x + FirstLevel::HalfSize) * 2;
-        float y = 60 + (p.z + FirstLevel::HalfSize) * 2;
-        Card(x - size * .5f, y - size * .5f, size, size, color, 1);
+        ActorUIScope actor;
+        if (actor.Visible())
+            mapQuad(mapX + (p.x - left) * mapScale - size * .5f,
+                    mapY + (p.z - top) * mapScale - size * .5f,
+                    size,
+                    size,
+                    color);
     };
     for (const auto& resident : level.residents)
         marker(resident.position, {.9f, .8f, .65f}, 3);
@@ -451,10 +500,14 @@ void Renderer::FirstLevelHUD(const World& world)
             marker(enemy.actor.position, {1, .3f, .2f}, 4);
     for (const auto& bag : level.loot)
         marker(bag.position, {1, .8f, .15f}, 3);
-    marker(world.player, {1, 1, 1}, 5);
     for (const auto& resource : level.resources)
         if (!resource.Depleted())
             marker(resource.position, {.4f, 1, .5f}, 5);
+    for (const auto& chunk : level.infiniteWorld.Chunks())
+        for (const auto& resource : chunk.second.resources)
+            if (!resource.harvest.Depleted())
+                marker(resource.harvest.position, {.4f, 1, .5f}, 4);
+    marker(world.player, {1, 1, 1}, 5);
     Label(1032, 278, "씨앗 " + std::to_string(level.seed), 14);
     const auto& weather = TimeWeatherManager::Instance().State();
     Card(665, 24, 343, 106, {.12f, .2f, .18f});
