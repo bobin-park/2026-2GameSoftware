@@ -1,5 +1,6 @@
 #include "../SimpleGame/InfiniteWorldManager.h"
 #include "../SimpleGame/FirstLevel.h"
+#include "../SimpleGame/TimeWeatherManager.h"
 #include <cassert>
 #include <set>
 
@@ -142,9 +143,36 @@ void TestCraftingInput()
     assert(!world.journal && !world.paused);
 }
 
+void TestTemperatureLifecycle()
+{
+    auto& clock = TimeWeatherManager::Instance();
+    clock.Configure(TimeWeatherSettings{});
+    clock.Update(360); // Summer, with the default 120 seconds/day and 3 days/season.
+    World world;
+    world.StartFirstLevel(42);
+    auto& level = *world.firstLevel;
+    level.stats.UpdateTemperature(20, clock.State(), false, false);
+    assert(level.stats.health == 75);
+    Input input;
+    world.paused = true;
+    world.Update(1, input);
+    assert(level.stats.health == 75 && level.stats.Temperature() == 41);
+    world.paused = false;
+    world.journal = true;
+    world.Update(1, input);
+    assert(level.stats.health == 70); // Inventory is not a pause menu.
+    level.stats.health = 1;
+    world.Update(1, input);
+    assert(level.stats.health == 0 && level.deathTimer > 0);
+    world.Update(2, input);
+    assert(level.stats.health == level.stats.MaxHealth() && level.stats.Temperature() == 37);
+    clock.Reset();
+}
+
 int main()
 {
     TestStreamingAndPersistence();
     TestCoordinatesAndConnections();
     TestCraftingInput();
+    TestTemperatureLifecycle();
 }

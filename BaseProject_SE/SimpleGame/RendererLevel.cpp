@@ -715,6 +715,15 @@ void Renderer::FirstLevelHUD(const World& world)
                              : level.inventory.ProtectsFromRain() ? "우산 착용"
                                                                   : "환경 보호 대기";
     Label(1000, 695, protection, 15);
+    int temperatureTenths = int(level.stats.Temperature() * 10);
+    Profiler::Set(PerfCounter::BodyTemperature, static_cast<std::uint64_t>(level.stats.Temperature() * 1000));
+    Label(1000,
+          641,
+          "체온 " + std::to_string(temperatureTenths / 10) + "." + std::to_string(temperatureTenths % 10) +
+              "°C",
+          19,
+          level.stats.TemperatureDangerous() ? Color{1, .35f, .2f} : Color{.8f, .95f, .8f});
+    Label(1000, 666, level.stats.TemperatureDangerous() ? "위험 체온 / 지속 피해" : "체온 안전 범위", 15);
 
     if (level.craftingOpen)
     {

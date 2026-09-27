@@ -49,6 +49,7 @@ enum class CpuMetric
     StreamGenerate,
     Crafting,
     InventoryMutation,
+    Temperature,
     Count
 };
 
@@ -121,6 +122,8 @@ enum class PerfCounter
     HarvestToolBlocked,
     ItemWear,
     ItemBroken,
+    ThermalDamage,
+    BodyTemperature,
     Count
 };
 

@@ -21,7 +21,7 @@ GameManager::Initialize 전 GetWorld는 예외를 발생시킨다. 재초기화�
 
 기온은 시간대에 따라 기준 ±4°C로 순환한다. `State()`는 season/weather/dayOfYear/hour/temperatureCelsius/daylight/isNight/revision을 제공한다. revision은 상태 갱신 식별자이며 이벤트 큐가 아니다. 큰 시간 간격도 연 단위 나머지 계산으로 처리한다. 음수·비유한 dt, 잘못된 설정은 거부한다. 게임 메뉴·포커스 이탈의 일시정지 동안 달력도 멈춘다. 지역 재생성은 달력을 유지하고 새 GameManager 초기화는 달력을 리셋한다.
 
-황사 입자, 폭염 피해, 단풍 메시 교체, 혹한 생존 수치는 아직 구현하지 않았다. 외부 시스템이 상태를 소비할 수 있는 프레임워크 단계다. No Sleep 이동속도에는 영향을 주지 않는다.
+황사 입자와 단풍 메시 교체는 아직 구현하지 않았다. 폭염·혹한 체온 생존은 StatComponent가 상태를 소비하며 `Docs/Temperature_Survival.md`를 따른다. No Sleep 이동속도에는 영향을 주지 않는다.
 
 ## 세 레이어와 진입 정책
 

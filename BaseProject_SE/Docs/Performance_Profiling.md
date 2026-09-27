@@ -1,5 +1,9 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 체온 계측
+
+`temperature_survival_update` CPU ms, `thermal_damage_hp` 프레임당 실제 감소 HP, `body_temperature_millicelsius` 렌더 시 체온 × 1000 정수(37000 = 37°C)를 추가한다. 기존 스키마 v1 필드 의미는 유지한다. 세부 정책은 Docs/Temperature_Survival.md를 따른다.
+
 ## 제작 계측
 
 슬롯 인벤토리의 `inventory_mutation`(CPU ms)은 Add/Remove/DamageSlot 및 제작 가능 여부를 위한 복사본 검사 비용을 포함한다. `item_durability_lost`는 프레임당 감소한 내구도 포인트 합계, `item_broken`은 파손 개수다. 기존 스키마 v1 필드에 추가하며 기존 의미·단위는 유지한다. 제작 CPU는 내부 inventory_mutation 시간을 포함하므로 합산하지 않는다. Tab 창의 단순 기린 이미지와 내구도 바는 UI 배칭을 공유한다.

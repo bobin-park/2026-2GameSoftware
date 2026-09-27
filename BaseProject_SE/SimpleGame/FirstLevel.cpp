@@ -176,6 +176,7 @@ void FirstLevel::Enter(World& world)
     attackVisual = hurtVisual = deathTimer = 0;
     invulnerability = 2.f;
     stats.health = stats.MaxHealth();
+    stats.ResetTemperature();
     residents = world.residents;
     std::vector<Vec3> homes;
     for (int i = 0; i < CellCount; ++i)
@@ -750,6 +751,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         {
             world.player = world.camera = {};
             stats.health = stats.MaxHealth();
+            stats.ResetTemperature();
             invulnerability = 3.f;
         }
         input.Consume();
@@ -757,7 +759,23 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     }
 
     const auto& weather = TimeWeatherManager::Instance().State();
+    int thermalDamage =
+        stats.UpdateTemperature(dt,
+                                weather,
+                                inventory.ProtectsFromHeat(weather.temperatureCelsius, !weather.isNight),
+                                inventory.ProtectsFromCold(weather.temperatureCelsius));
     inventory.UpdateProtection(dt, weather.temperatureCelsius, !weather.isNight);
+    if (thermalDamage > 0)
+        hurtVisual = .25f;
+    if (stats.health <= 0)
+    {
+        deathTimer = 2.f;
+        world.giraffe.Cancel();
+        world.neckAction.Reset();
+        Notify("위험 체온으로 쓰러졌습니다. 마을에서 체력과 체온을 회복합니다.");
+        input.Consume();
+        return;
+    }
     if (!craftingOpen && !world.journal)
         MovePlayer(world, input, dt);
     UpdateResidents(world);
