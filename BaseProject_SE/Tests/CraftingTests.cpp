@@ -4,6 +4,14 @@
 
 using namespace tutorial;
 
+bool SelectItem(Inventory& inventory, ResourceItem item)
+{
+    for (int i = 0; i < Inventory::Capacity; ++i)
+        if (inventory.At(i).item == item)
+            return inventory.Select(i / 8, i % 8);
+    return false;
+}
+
 void TestRecipes()
 {
     Inventory inventory;
@@ -20,14 +28,14 @@ void TestRecipes()
 
     Inventory full;
     full.GiveStarterMaterials();
-    assert(full.Add(ResourceItem::Pickaxe, 9999));
+    assert(full.Add(ResourceItem::Pickaxe, 22));
     assert(!CraftingSystem::Craft(full, 0));
     assert(full.Count(ResourceItem::Wood) == 5 && full.Count(ResourceItem::Stone) == 5);
     assert(!full.Remove(ResourceItem::Wood, 6));
     assert(!full.Remove(ResourceItem::Wood, -1));
     assert(!full.Remove(ResourceItem::Count, 1));
-    assert(Inventory::Slot(std::numeric_limits<int>::max(), 0) == ResourceItem::Count);
-    assert(!full.Select(1, 7));
+    assert(full.Slot(std::numeric_limits<int>::max(), 0) == ResourceItem::Count);
+    assert(!full.Select(3, 7));
 
     for (size_t i = 2; i < CraftingSystem::Recipes().size(); ++i)
     {
@@ -54,34 +62,73 @@ void TestToolGateAndEquipment()
     assert(rock.Durability() == 28 && stats.totalExperience == 0);
     inventory.Add(ResourceItem::Pickaxe, 1);
     inventory.Add(ResourceItem::Axe, 1);
-    assert(inventory.Select(0, 3));
+    assert(SelectItem(inventory, ResourceItem::Axe));
     assert(rock.ApplyHit(HitSource::Neck, 1, head, 99, stats, inventory) == HarvestResult::ToolRequired);
-    assert(inventory.Select(0, 2));
+    assert(SelectItem(inventory, ResourceItem::Pickaxe));
     assert(rock.ApplyHit(HitSource::Neck, 1, head, 99, stats, inventory) == HarvestResult::Collected);
     assert(inventory.Count(ResourceItem::Stone) == 2 && stats.totalExperience == 40);
     HarvestableObject tree(ResourceItem::Wood, head);
     assert(tree.ApplyHit(HitSource::Neck, 2, head, 99, stats, inventory) == HarvestResult::ToolRequired);
-    inventory.Select(0, 3);
+    SelectItem(inventory, ResourceItem::Axe);
     assert(tree.ApplyHit(HitSource::Neck, 2, head, 99, stats, inventory) == HarvestResult::Collected);
 
     inventory.Add(ResourceItem::WinterCoat, 1);
-    inventory.Select(0, 4);
+    SelectItem(inventory, ResourceItem::WinterCoat);
     assert(inventory.ProtectsFromCold(-10) && !inventory.ProtectsFromCold(15));
-    inventory.Select(0, 3);
+    SelectItem(inventory, ResourceItem::Axe);
     assert(inventory.Equipped(ResourceItem::Axe) && inventory.Equipped(ResourceItem::WinterCoat));
     inventory.Add(ResourceItem::Umbrella, 1);
-    inventory.Select(0, 5);
+    SelectItem(inventory, ResourceItem::Umbrella);
     assert(!inventory.ProtectsFromCold(-10) && inventory.ProtectsFromRain());
     assert(inventory.ProtectsFromHeat(35, true) && !inventory.ProtectsFromHeat(35, false));
     inventory.Add(ResourceItem::IceBag, 1);
-    inventory.Select(0, 6);
+    SelectItem(inventory, ResourceItem::IceBag);
     assert(inventory.ProtectsFromHeat(35, false) && !inventory.ProtectsFromRain());
-    inventory.Select(0, 6);
+    SelectItem(inventory, ResourceItem::IceBag);
     assert(!inventory.ProtectsFromHeat(35, false));
+}
+
+void TestStacksAndDurability()
+{
+    Inventory inventory;
+    assert(inventory.Add(ResourceItem::Banana, 65));
+    assert(inventory.At(0).count == 64 && inventory.At(1).count == 1);
+    assert(inventory.Add(ResourceItem::Axe, 2));
+    assert(inventory.At(2).count == 1 && inventory.At(3).count == 1);
+    assert(inventory.At(2).durability == 64);
+    inventory.Select(0, 2);
+    assert(inventory.DamageSlot(2, 40));
+    assert(inventory.At(2).durability == 24 && inventory.At(3).durability == 64);
+    inventory.DamageSlot(2, 24);
+    assert(inventory.At(2).count == 0 && inventory.SelectedIndex() == -1);
+    inventory.Select(0, 1);
+    assert(inventory.RemoveSelected());
+    assert(inventory.At(0).count == 64 && inventory.At(1).count == 0);
+    assert(!inventory.Add(ResourceItem::Axe, 25));
+    assert(inventory.Count(ResourceItem::Axe) == 1);
+    inventory.Add(ResourceItem::WinterCoat, 1);
+    SelectItem(inventory, ResourceItem::WinterCoat);
+    int worn = inventory.WornIndex();
+    inventory.UpdateProtection(9, -10, false);
+    assert(inventory.At(worn).durability == 120);
+    inventory.UpdateProtection(1, -10, false);
+    assert(inventory.At(worn).durability == 119);
+    inventory.UpdateProtection(100, 20, true);
+    assert(inventory.At(worn).durability == 119);
+    inventory.DamageSlot(worn, 119);
+    assert(inventory.WornIndex() == -1 && !inventory.ProtectsFromCold(-10));
+
+    Inventory packed;
+    packed.Add(ResourceItem::Wood, 2);
+    packed.Add(ResourceItem::Stone, 3);
+    packed.Add(ResourceItem::Axe, 22);
+    assert(CraftingSystem::CanCraft(packed, CraftingSystem::Recipes()[0]));
+    assert(CraftingSystem::Craft(packed, 0)); // Consumed stacks free output space.
 }
 
 int main()
 {
+    TestStacksAndDurability();
     TestRecipes();
     TestToolGateAndEquipment();
 }

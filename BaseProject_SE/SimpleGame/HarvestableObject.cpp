@@ -2,29 +2,114 @@
 #include "HarvestableObject.h"
 #include "Profiler.h"
 #include <algorithm>
+#include <cmath>
 
 namespace tutorial
 {
+int Inventory::StackLimit(ResourceItem item)
+{
+    return item >= ResourceItem::Pickaxe && item < ResourceItem::Count ? 1 : 64;
+}
+
+int Inventory::MaxDurability(ResourceItem item)
+{
+    switch (item)
+    {
+    case ResourceItem::Pickaxe:
+    case ResourceItem::Axe:
+        return 64;
+    case ResourceItem::WinterCoat:
+    case ResourceItem::Umbrella:
+    case ResourceItem::IceBag:
+        return 120;
+    default:
+        return 0;
+    }
+}
+
+const ItemSlot& Inventory::At(int index) const
+{
+    static const ItemSlot empty;
+    return index >= 0 && index < Capacity ? items[index] : empty;
+}
+
 bool Inventory::Add(ResourceItem item, int count)
 {
-    size_t index = static_cast<size_t>(item);
-    if (index >= items.size() || count <= 0 || count > 9999 - items[index])
+    CpuScope scope(CpuMetric::InventoryMutation);
+    if (item < ResourceItem::Banana || item >= ResourceItem::Count || count <= 0)
         return false;
-    items[index] += count;
+    auto next = items;
+    int remaining = count;
+    int limit = StackLimit(item);
+    for (auto& slot : next)
+    {
+        if (slot.item != item || slot.count >= limit)
+            continue;
+        int amount = std::min(remaining, limit - slot.count);
+        slot.count += amount;
+        remaining -= amount;
+    }
+    for (auto& slot : next)
+    {
+        if (remaining == 0)
+            break;
+        if (slot.count != 0)
+            continue;
+        int amount = std::min(remaining, limit);
+        slot = {item, amount, MaxDurability(item)};
+        remaining -= amount;
+    }
+    if (remaining != 0)
+        return false;
+    items = next;
     return true;
 }
 
 int Inventory::Count(ResourceItem item) const
 {
-    size_t index = static_cast<size_t>(item);
-    return index < items.size() ? items[index] : 0;
+    int result = 0;
+    for (const auto& slot : items)
+        if (slot.item == item)
+            result += slot.count;
+    return result;
+}
+
+void Inventory::ClearSlot(int index)
+{
+    items[index] = {};
+    if (selected == index)
+        selected = -1;
+    if (worn == index)
+    {
+        worn = -1;
+        protectionSeconds = 0;
+    }
 }
 
 bool Inventory::Remove(ResourceItem item, int count)
 {
+    CpuScope scope(CpuMetric::InventoryMutation);
     if (count <= 0 || Count(item) < count)
         return false;
-    items[static_cast<size_t>(item)] -= count;
+    for (int i = 0; i < Capacity && count > 0; ++i)
+    {
+        if (items[i].item != item)
+            continue;
+        int amount = std::min(count, items[i].count);
+        items[i].count -= amount;
+        count -= amount;
+        if (items[i].count == 0)
+            ClearSlot(i);
+    }
+    return true;
+}
+
+bool Inventory::RemoveSelected()
+{
+    if (At(selected).count == 0)
+        return false;
+    if (--items[selected].count == 0)
+        ClearSlot(selected);
     return true;
 }
 
@@ -34,48 +119,85 @@ void Inventory::GiveStarterMaterials()
     Add(ResourceItem::Stone, 5);
 }
 
-ResourceItem Inventory::Slot(int page, int slot)
+ResourceItem Inventory::Slot(int page, int slot) const
 {
-    static const ResourceItem slots[] = {ResourceItem::Wood,
-                                         ResourceItem::Stone,
-                                         ResourceItem::Pickaxe,
-                                         ResourceItem::Axe,
-                                         ResourceItem::WinterCoat,
-                                         ResourceItem::Umbrella,
-                                         ResourceItem::IceBag,
-                                         ResourceItem::Banana,
-                                         ResourceItem::Coconut,
-                                         ResourceItem::Seaweed,
-                                         ResourceItem::Snail};
-    if (page < 0 || page > 1 || slot < 0 || slot >= 8)
+    if (page < 0 || page >= PageCount || slot < 0 || slot >= 8)
         return ResourceItem::Count;
-    int index = page * 8 + slot;
-    if (index >= 11)
-        return ResourceItem::Count;
-    return slots[index];
+    return At(page * 8 + slot).item;
 }
 
 bool Inventory::Select(int page, int slot)
 {
     ResourceItem item = Slot(page, slot);
-    if (Count(item) == 0)
+    if (item == ResourceItem::Count)
         return false;
-    selected = item;
+    selected = page * 8 + slot;
     if (item == ResourceItem::WinterCoat || item == ResourceItem::Umbrella || item == ResourceItem::IceBag)
-        worn = worn == item ? ResourceItem::Count : item;
+    {
+        worn = worn == selected ? -1 : selected;
+        protectionSeconds = 0;
+    }
     return true;
 }
 
 ResourceItem Inventory::Selected() const
 {
-    return Count(selected) > 0 ? selected : ResourceItem::Count;
+    return At(selected).item;
+}
+
+int Inventory::SelectedIndex() const
+{
+    return selected;
+}
+
+int Inventory::WornIndex() const
+{
+    return worn;
 }
 
 bool Inventory::Equipped(ResourceItem item) const
 {
     bool protection =
         item == ResourceItem::WinterCoat || item == ResourceItem::Umbrella || item == ResourceItem::IceBag;
-    return Count(item) > 0 && (protection ? worn == item : selected == item);
+    const auto& slot = At(protection ? worn : selected);
+    return slot.count > 0 && slot.item == item && (MaxDurability(item) == 0 || slot.durability > 0);
+}
+
+bool Inventory::DamageSlot(int index, int amount)
+{
+    CpuScope scope(CpuMetric::InventoryMutation);
+    if (index < 0 || index >= Capacity || amount <= 0 || MaxDurability(items[index].item) == 0)
+        return false;
+    int lost = std::min(items[index].durability, amount);
+    Profiler::Add(PerfCounter::ItemWear, lost);
+    items[index].durability -= lost;
+    if (items[index].durability == 0)
+    {
+        Profiler::Add(PerfCounter::ItemBroken);
+        ClearSlot(index);
+    }
+    return true;
+}
+
+void Inventory::WearTool(ResourceItem resource)
+{
+    if (resource == ResourceItem::Stone || resource == ResourceItem::Wood)
+        DamageSlot(selected, 1);
+}
+
+void Inventory::UpdateProtection(float seconds, float temperature, bool sunlight)
+{
+    if (!std::isfinite(seconds) || seconds <= 0 ||
+        !(ProtectsFromCold(temperature) || ProtectsFromHeat(temperature, sunlight)))
+        return;
+    protectionSeconds += seconds;
+    // Ten seconds of effective environmental protection consumes one durability point.
+    if (protectionSeconds >= 10 && worn >= 0)
+    {
+        int amount = int(std::min(float(At(worn).durability), std::floor(protectionSeconds / 10)));
+        protectionSeconds = std::fmod(protectionSeconds, 10.f);
+        DamageSlot(worn, amount);
+    }
 }
 
 bool Inventory::CanHarvest(ResourceItem resource) const
@@ -114,9 +236,13 @@ const std::array<CraftRecipe, 5>& CraftingSystem::Recipes()
 
 bool CraftingSystem::CanCraft(const Inventory& inventory, const CraftRecipe& recipe)
 {
-    return inventory.Count(ResourceItem::Wood) >= recipe.wood &&
-           inventory.Count(ResourceItem::Stone) >= recipe.stone &&
-           inventory.Count(ResourceItem::Seaweed) >= recipe.seaweed && inventory.Count(recipe.output) < 9999;
+    Inventory next = inventory;
+    if (recipe.wood < 0 || recipe.stone < 0 || recipe.seaweed < 0)
+        return false;
+    return (recipe.wood == 0 || next.Remove(ResourceItem::Wood, recipe.wood)) &&
+           (recipe.stone == 0 || next.Remove(ResourceItem::Stone, recipe.stone)) &&
+           (recipe.seaweed == 0 || next.Remove(ResourceItem::Seaweed, recipe.seaweed)) &&
+           next.Add(recipe.output, 1);
 }
 
 bool CraftingSystem::Craft(Inventory& inventory, std::size_t recipeIndex)
@@ -193,6 +319,7 @@ HarvestResult HarvestableObject::ApplyHit(HitSource source,
     if (damage < durability)
     {
         durability -= damage;
+        inventory.WearTool(item);
         Profiler::Add(PerfCounter::HarvestHits);
         return HarvestResult::Damaged;
     }
@@ -200,6 +327,7 @@ HarvestResult HarvestableObject::ApplyHit(HitSource source,
     if (!inventory.Add(item, 2))
         return HarvestResult::InventoryFull;
     durability = 0;
+    inventory.WearTool(item);
     stats.AddExperience(40);
     Profiler::Add(PerfCounter::HarvestHits);
     Profiler::Add(PerfCounter::HarvestRewards);

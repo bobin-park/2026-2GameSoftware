@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "FirstLevel.h"
 #include "Profiler.h"
+#include "TimeWeatherManager.h"
 #include <algorithm>
 #include <queue>
 #include <random>
@@ -433,7 +434,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
         else if (result == HarvestResult::InventoryFull)
             Notify("해당 자원의 보관 한도에 도달했습니다.");
         else if (result == HarvestResult::ToolRequired)
-            Notify("바위는 곡괭이, 목재 나무는 도끼를 선택해야 합니다. C 제작 / 3 곡괭이 / 4 도끼 (1쪽)");
+            Notify("바위는 곡괭이, 목재 나무는 도끼가 필요합니다. Tab에서 도구 슬롯을 선택하세요.");
         return;
     }
     for (size_t i = 0; i < resources.size(); ++i)
@@ -596,20 +597,31 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
 
 void FirstLevel::HandleInventoryInput(World& world, Input& input)
 {
-    if (input.pressed[27] && craftingOpen)
+    if (input.pressed[27] && (craftingOpen || world.journal))
     {
         craftingOpen = false;
+        world.journal = false;
         input.pressed[27] = false;
+        input.moveClicked = false;
+    }
+    if (input.pressed['\t'])
+    {
+        world.journal = !world.journal;
+        craftingOpen = false;
+        world.giraffe.Cancel();
+        world.neckAction.Reset();
+        input.moveClicked = false;
     }
     if (input.pressed['c'])
     {
         craftingOpen = !craftingOpen;
+        world.journal = false;
         world.giraffe.Cancel();
         world.neckAction.Reset();
         input.moveClicked = false;
     }
     if (input.pressed['b'] && !craftingOpen)
-        inventoryPage = 1 - inventoryPage;
+        inventoryPage = (inventoryPage + 1) % Inventory::PageCount;
 
     if (input.moveClicked && input.pointerValid)
     {
@@ -620,6 +632,18 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
                 input.clickUIX < InventoryUILayout::CraftLeft + InventoryUILayout::CraftWidth &&
                 input.clickUIY >= InventoryUILayout::RecipeTop && row >= 0 && row < 5)
                 input.pressed['1' + row] = true;
+            input.moveClicked = false;
+        }
+        else if (world.journal)
+        {
+            int x = int((input.clickUIX - InventoryUILayout::GridLeft) / InventoryUILayout::GridCell);
+            int y = int((input.clickUIY - InventoryUILayout::GridTop) / InventoryUILayout::GridCell);
+            if (input.clickUIX >= InventoryUILayout::GridLeft &&
+                input.clickUIY >= InventoryUILayout::GridTop && x >= 0 && x < 8 && y >= 0 && y < 3)
+            {
+                inventoryPage = y;
+                input.pressed['1' + x] = true;
+            }
             input.moveClicked = false;
         }
         else if (input.clickUIX >= InventoryUILayout::Left &&
@@ -657,14 +681,14 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             item == ResourceItem::Banana || item == ResourceItem::Coconut || item == ResourceItem::Snail;
         if (food && stats.health < stats.MaxHealth())
         {
-            inventory.Remove(item, 1);
+            inventory.RemoveSelected();
             stats.health = std::min(stats.MaxHealth(), stats.health + 20);
             Notify("음식 사용: 체력 +20");
         }
         else
             Notify(std::string(HarvestableObject::Name(item)) + " 선택 / 생존용품은 재선택하면 해제");
     }
-    if (craftingOpen)
+    if (craftingOpen || world.journal)
         input.moveClicked = false;
 }
 
@@ -705,8 +729,6 @@ void FirstLevel::Update(World& world, Input& input, float dt)
 
     world.time += dt;
     world.elapsed += dt;
-    if (input.pressed['\t'])
-        world.journal = !world.journal;
     attackVisual = std::max(0.f, attackVisual - dt);
     hurtVisual = std::max(0.f, hurtVisual - dt);
     invulnerability = std::max(0.f, invulnerability - dt);
@@ -734,10 +756,12 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         return;
     }
 
-    if (!craftingOpen)
+    const auto& weather = TimeWeatherManager::Instance().State();
+    inventory.UpdateProtection(dt, weather.temperatureCelsius, !weather.isNight);
+    if (!craftingOpen && !world.journal)
         MovePlayer(world, input, dt);
     UpdateResidents(world);
-    if (craftingOpen)
+    if (craftingOpen || world.journal)
     {
         UpdateEnemies(world, dt);
         input.Consume();

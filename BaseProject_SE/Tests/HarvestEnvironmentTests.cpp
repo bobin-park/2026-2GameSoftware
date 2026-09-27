@@ -44,7 +44,7 @@ void TestHarvest()
     assert(inventory.Count(ResourceItem::Seaweed) == 2);
 
     HarvestableObject full(ResourceItem::Snail, {0, -.25f, 2.4f});
-    assert(inventory.Add(ResourceItem::Snail, 9999));
+    assert(inventory.Add(ResourceItem::Snail, 22 * 64));
     int exp = stats.totalExperience;
     assert(full.ApplyHit(HitSource::Neck, 5, head, 99, stats, inventory) == HarvestResult::InventoryFull);
     assert(!full.Depleted() && stats.totalExperience == exp);

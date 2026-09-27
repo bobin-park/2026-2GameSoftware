@@ -36,6 +36,13 @@ enum class HarvestResult
     ToolRequired
 };
 
+struct ItemSlot
+{
+    ResourceItem item = ResourceItem::Count;
+    int count = 0;
+    int durability = 0;
+};
+
 class Inventory
 {
 public:
@@ -43,7 +50,18 @@ public:
     int Count(ResourceItem item) const;
     bool Remove(ResourceItem item, int count);
     void GiveStarterMaterials();
-    static ResourceItem Slot(int page, int slot);
+    static constexpr int Capacity = 24;
+    static constexpr int PageCount = 3;
+    static int StackLimit(ResourceItem item);
+    static int MaxDurability(ResourceItem item);
+    const ItemSlot& At(int index) const;
+    ResourceItem Slot(int page, int slot) const;
+    int SelectedIndex() const;
+    int WornIndex() const;
+    bool RemoveSelected();
+    bool DamageSlot(int index, int amount);
+    void WearTool(ResourceItem resource);
+    void UpdateProtection(float seconds, float temperature, bool sunlight);
     bool Select(int page, int slot);
     ResourceItem Selected() const;
     bool Equipped(ResourceItem item) const;
@@ -53,9 +71,11 @@ public:
     bool ProtectsFromRain() const;
 
 private:
-    std::array<int, static_cast<std::size_t>(ResourceItem::Count)> items{};
-    ResourceItem selected = ResourceItem::Count;
-    ResourceItem worn = ResourceItem::Count;
+    void ClearSlot(int index);
+    std::array<ItemSlot, Capacity> items{};
+    int selected = -1;
+    int worn = -1;
+    float protectionSeconds = 0;
 };
 
 struct CraftRecipe

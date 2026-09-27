@@ -47,6 +47,7 @@ struct InventoryUILayout
     static constexpr int Left = 328, Top = 650, SlotWidth = 78, Height = 64;
     static constexpr int CraftLeft = 290, CraftTop = 200, CraftWidth = 700, CraftHeight = 350;
     static constexpr int RecipeTop = 252, RecipeHeight = 52;
+    static constexpr int GridLeft = 540, GridTop = 270, GridCell = 78;
 };
 
 class FirstLevel

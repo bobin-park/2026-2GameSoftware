@@ -49,9 +49,9 @@ void TestStreamingAndPersistence()
     inventory.Add(ResourceItem::Pickaxe, 1);
     inventory.Add(ResourceItem::Axe, 1);
     if (item == ResourceItem::Stone)
-        inventory.Select(0, 2);
+        inventory.Select(0, 0);
     else if (item == ResourceItem::Wood)
-        inventory.Select(0, 3);
+        inventory.Select(0, 1);
     assert(manager.Harvest(id, from, head, 1, 14, stats, inventory, graph) == HarvestResult::Damaged);
     Settle(manager, {1000, 0, 1000}, graph, root);
     assert(!graph.Find(id) && !manager.Loaded(origin));
@@ -122,13 +122,24 @@ void TestCraftingInput()
     world.Update(0, input);
     assert(level.inventory.Equipped(ResourceItem::Pickaxe));
     input.moveClicked = input.pointerValid = true;
-    input.clickUIX = InventoryUILayout::Left + 3 * InventoryUILayout::SlotWidth + 10;
+    input.clickUIX = InventoryUILayout::Left + 10;
     input.clickUIY = InventoryUILayout::Top + 10;
     world.Update(0, input);
     assert(level.inventory.Equipped(ResourceItem::Axe));
     input.pressed['b'] = true;
     world.Update(0, input);
     assert(level.inventoryPage == 1);
+    input.pressed['\t'] = true;
+    world.Update(0, input);
+    assert(world.journal && !level.craftingOpen);
+    input.moveClicked = input.pointerValid = true;
+    input.clickUIX = InventoryUILayout::GridLeft + 2 * InventoryUILayout::GridCell + 10;
+    input.clickUIY = InventoryUILayout::GridTop + 10;
+    world.Update(0, input);
+    assert(level.inventory.SelectedIndex() == 2);
+    input.pressed[27] = true;
+    world.Update(0, input);
+    assert(!world.journal && !world.paused);
 }
 
 int main()

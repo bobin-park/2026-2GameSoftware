@@ -2,6 +2,8 @@
 
 ## 제작 계측
 
+슬롯 인벤토리의 `inventory_mutation`(CPU ms)은 Add/Remove/DamageSlot 및 제작 가능 여부를 위한 복사본 검사 비용을 포함한다. `item_durability_lost`는 프레임당 감소한 내구도 포인트 합계, `item_broken`은 파손 개수다. 기존 스키마 v1 필드에 추가하며 기존 의미·단위는 유지한다. 제작 CPU는 내부 inventory_mutation 시간을 포함하므로 합산하지 않는다. Tab 창의 단순 기린 이미지와 내구도 바는 UI 배칭을 공유한다.
+
 스키마 v1의 추가 CPU `crafting_transaction`(ms)는 레시피 검사와 Inventory 거래를 포함한다. `craft_attempts`, `craft_successes`, `harvest_tool_blocked`는 프레임당 시도·성공·도구 부족 타격 건수다. 기존 필드의 단위는 바꾸지 않는다. 하단 인벤토리/제작 아이콘은 기존 UI 배칭과 ui_collect/ui_submit/ui_quads/ui_batches/gpu_upload_bytes를 공유한다. 같은 Release 환경에서 창을 닫은 상태와 연 상태의 로그로 비용을 비교한다.
 
 ## 무한 월드 스트리밍 계측

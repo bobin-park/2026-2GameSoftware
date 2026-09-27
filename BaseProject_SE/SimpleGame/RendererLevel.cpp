@@ -443,6 +443,62 @@ void ItemIcon(float x, float y, ResourceItem item, bool owned)
         break;
     }
 }
+
+void InventorySlotUI(const Inventory& inventory, int index, float x, float y, const std::string& key)
+{
+    const auto& slot = inventory.At(index);
+    Card(x, y, 74, 64, inventory.SelectedIndex() == index ? Color{.7f, .6f, .2f} : Color{.13f, .23f, .2f});
+    ItemIcon(x + 20, y + 2, slot.item, slot.count > 0);
+    Label(x + 3, y + 14, key, 11);
+    if (slot.count == 0)
+        return;
+    Label(x + 4, y + 55, HarvestableObject::Name(slot.item), 12);
+    if (Inventory::StackLimit(slot.item) > 1)
+        Label(x + 49, y + 29, std::to_string(slot.count), 12);
+    if (inventory.WornIndex() == index)
+        Label(x + 39, y + 14, "착용", 11);
+    int maximum = Inventory::MaxDurability(slot.item);
+    if (maximum > 0)
+    {
+        float ratio = std::max(0.f, std::min(1.f, float(slot.durability) / maximum));
+        Color color = ratio > .5f    ? Color{.25f, .85f, .3f}
+                      : ratio > .25f ? Color{1, .8f, .15f}
+                                     : Color{.95f, .2f, .15f};
+        Card(x + 9, y + 35, 56, 4, {.06f, .07f, .05f}, 1);
+        Card(x + 9, y + 35, 56 * ratio, 4, color, 1);
+    }
+}
+
+void GiraffePortrait(float x, float y)
+{
+    // Original code-native image: a single UI Actor, no extra render target or model creation.
+    ActorUIScope actor;
+    if (!actor.Visible())
+        return;
+    auto rect = [&](float dx, float dy, float w, float h, Color color)
+    {
+        ui::Quad(x + dx, y + dy, w, h, color);
+    };
+    Color gold{.9f, .67f, .3f}, brown{.42f, .25f, .13f};
+    rect(32, 120, 53, 54, gold);
+    rect(45, 39, 22, 87, gold);
+    rect(33, 20, 52, 29, gold);
+    rect(76, 31, 23, 19, {.96f, .79f, .47f});
+    rect(28, 16, 14, 9, gold);
+    rect(46, 2, 5, 20, brown);
+    rect(64, 2, 5, 20, brown);
+    rect(71, 26, 5, 5, {.06f, .08f, .07f});
+    rect(35, 174, 16, 41, gold);
+    rect(67, 174, 16, 41, gold);
+    rect(31, 211, 21, 8, brown);
+    rect(65, 211, 21, 8, brown);
+    rect(21, 124, 11, 40, gold);
+    rect(85, 124, 11, 40, gold);
+    for (int i = 0; i < 4; ++i)
+        rect(47 + (i % 2) * 9.f, 54 + i * 17.f, 9, 9, brown);
+    rect(41, 132, 12, 12, brown);
+    rect(66, 149, 12, 12, brown);
+}
 } // namespace
 
 void Renderer::FirstLevelHUD(const World& world)
@@ -582,24 +638,46 @@ void Renderer::FirstLevelHUD(const World& world)
 
     if (world.journal)
     {
-        Card(24, 205, 630, 230, {.12f, .2f, .18f});
-        Label(44, 236, "능력치와 가방", 24);
-        Label(44, 270, "레벨당: 최대 체력 +12 / 공격 +4 / 방어 +1");
-        Label(44, 302, "누적 경험치: " + std::to_string(stats.totalExperience));
-        Label(44, 334, "부적: " + std::to_string(stats.charms) + "/5 (개당 공격 +2, 자동 적용)");
-        Label(44,
-              366,
-              "바나나 " + std::to_string(level.inventory.Count(ResourceItem::Banana)) + " / 코코넛 " +
-                  std::to_string(level.inventory.Count(ResourceItem::Coconut)) + " / 미역 " +
-                  std::to_string(level.inventory.Count(ResourceItem::Seaweed)) + " / 다슬기 " +
-                  std::to_string(level.inventory.Count(ResourceItem::Snail)),
+        Card(170, 195, 1010, 367, {.08f, .16f, .14f}, 1);
+        Label(194, 229, "플레이어 정보", 23);
+        Card(195, 244, 300, 232, {.15f, .24f, .22f}, 1);
+        GiraffePortrait(290, 250);
+        Label(205,
+              499,
+              "레벨 " + std::to_string(stats.level) + " / HP " + std::to_string(stats.health) + "/" +
+                  std::to_string(stats.MaxHealth()),
               17);
-        Label(44,
-              398,
-              "돌 " + std::to_string(level.inventory.Count(ResourceItem::Stone)) + " / 목재 " +
-                  std::to_string(level.inventory.Count(ResourceItem::Wood)),
-              17);
-        Label(44, 423, "최대 레벨 30 / 현재 진행은 종료 시 저장되지 않습니다.", 15);
+        Card(205, 510, 278, 10, {.07f, .1f, .08f}, 1);
+        int requiredExperience = stats.RequiredExperience();
+        float xp = requiredExperience > 0
+                       ? std::max(0.f, std::min(1.f, float(stats.experience) / requiredExperience))
+                       : 1.f;
+        Card(205, 510, 278 * xp, 10, {.35f, .85f, .3f}, 1);
+        Label(205,
+              543,
+              requiredExperience > 0
+                  ? "EXP " + std::to_string(stats.experience) + "/" + std::to_string(requiredExperience)
+                  : "최대 레벨 달성",
+              16);
+        Label(540, 229, "인벤토리 24칸 / 클릭 선택·사용 / Tab·ESC 닫기", 19);
+        Label(540, 252, "음식·재료 최대 64개 / 장비 1개 1칸 / 내구도 0이면 파손", 15);
+        for (int i = 0; i < Inventory::Capacity; ++i)
+            InventorySlotUI(level.inventory,
+                            i,
+                            float(InventoryUILayout::GridLeft + (i % 8) * InventoryUILayout::GridCell),
+                            float(InventoryUILayout::GridTop + (i / 8) * InventoryUILayout::GridCell),
+                            std::to_string(i + 1));
+        int selectedIndex = level.inventory.SelectedIndex();
+        const auto& selectedSlot = level.inventory.At(selectedIndex);
+        if (selectedSlot.count > 0)
+            Label(540,
+                  531,
+                  std::string("선택: ") + HarvestableObject::Name(selectedSlot.item) + " / 수량 " +
+                      std::to_string(selectedSlot.count) + " / 내구도 " +
+                      std::to_string(selectedSlot.durability) + "/" +
+                      std::to_string(Inventory::MaxDurability(selectedSlot.item)),
+                  15);
+        Label(540, 552, "시간은 계속 흐릅니다 / B: 하단 8칸 페이지 전환 / C: 제작", 14);
     }
 
     if (!world.journal)
@@ -623,29 +701,14 @@ void Renderer::FirstLevelHUD(const World& world)
     Label(328,
           640,
           "1~8 선택·사용 / B 가방 " + std::to_string(level.inventoryPage + 1) +
-              "/2쪽 / C 제작 / 생존용품 1개 착용",
+              "/3쪽 / C 제작 / 생존용품 1개 착용",
           15);
     for (int slot = 0; slot < 8; ++slot)
-    {
-        ResourceItem item = Inventory::Slot(level.inventoryPage, slot);
-        int count = level.inventory.Count(item);
-        float x = float(InventoryUILayout::Left + slot * InventoryUILayout::SlotWidth);
-        bool selected = item != ResourceItem::Count && level.inventory.Selected() == item;
-        Card(x,
-             InventoryUILayout::Top,
-             74,
-             InventoryUILayout::Height,
-             selected ? Color{.7f, .6f, .2f} : Color{.13f, .23f, .2f});
-        ItemIcon(x + 20, 654, item, count > 0);
-        Label(x + 4, 667, std::to_string(slot + 1), 12);
-        if (item != ResourceItem::Count)
-        {
-            Label(x + 4, 701, HarvestableObject::Name(item), 12);
-            Label(x + 40, 681, std::to_string(count), 12);
-            if (level.inventory.Equipped(item) && item >= ResourceItem::WinterCoat)
-                Label(x + 39, 665, "착용", 11);
-        }
-    }
+        InventorySlotUI(level.inventory,
+                        level.inventoryPage * 8 + slot,
+                        float(InventoryUILayout::Left + slot * InventoryUILayout::SlotWidth),
+                        float(InventoryUILayout::Top),
+                        std::to_string(slot + 1));
     const char* protection = level.inventory.ProtectsFromCold(weather.temperatureCelsius) ? "방한 적용"
                              : level.inventory.ProtectsFromHeat(weather.temperatureCelsius, !weather.isNight)
                                  ? "더위 보호 적용"

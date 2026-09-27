@@ -183,7 +183,7 @@ void World::Update(float dt, Input& input)
         firstLevel->HandleInventoryInput(*this, input);
     bool canAct =
         ActorActive("player") && !paused && dialogue.empty() && (!firstLevel || firstLevel->deathTimer <= 0);
-    canAct = canAct && (!firstLevel || !firstLevel->craftingOpen);
+    canAct = canAct && (!firstLevel || (!firstLevel->craftingOpen && !journal));
     if (!canAct)
         giraffe.Cancel();
     if (input.pointerCancelled || input.pressed[27] || paused || !ActorActive("player") ||
@@ -293,7 +293,7 @@ void World::Update(float dt, Input& input)
     else
         input.Consume();
     bool enabled = ActorActive("player") && !paused &&
-                   (!firstLevel || (firstLevel->deathTimer <= 0 && !firstLevel->craftingOpen));
+                   (!firstLevel || (firstLevel->deathTimer <= 0 && !firstLevel->craftingOpen && !journal));
     if (!enabled)
     {
         giraffe.Cancel();

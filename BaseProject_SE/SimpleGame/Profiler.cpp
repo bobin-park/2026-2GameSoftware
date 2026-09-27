@@ -64,7 +64,8 @@ const char* cpuNames[] = {"render",
                           "day_night_shadow_update",
                           "world_stream_update",
                           "world_stream_generate",
-                          "crafting_transaction"};
+                          "crafting_transaction",
+                          "inventory_mutation"};
 const char* counterNames[] = {"draw_calls",
                               "array_draw_calls",
                               "instanced_draw_calls",
@@ -129,7 +130,9 @@ const char* counterNames[] = {"draw_calls",
                               "stream_resource_overrides",
                               "craft_attempts",
                               "craft_successes",
-                              "harvest_tool_blocked"};
+                              "harvest_tool_blocked",
+                              "item_durability_lost",
+                              "item_broken"};
 const char* passNames[] = {"none", "shadow", "world", "particles", "bloom", "composite", "ui"};
 static_assert(sizeof(cpuNames) / sizeof(*cpuNames) == CPUCount, "CPU schema mismatch");
 static_assert(sizeof(counterNames) / sizeof(*counterNames) == CounterCount, "Counter schema mismatch");

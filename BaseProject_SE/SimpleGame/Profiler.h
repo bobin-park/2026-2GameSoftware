@@ -48,6 +48,7 @@ enum class CpuMetric
     StreamUpdate,
     StreamGenerate,
     Crafting,
+    InventoryMutation,
     Count
 };
 
@@ -118,6 +119,8 @@ enum class PerfCounter
     CraftAttempts,
     CraftSuccess,
     HarvestToolBlocked,
+    ItemWear,
+    ItemBroken,
     Count
 };
 
