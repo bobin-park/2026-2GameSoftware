@@ -73,4 +73,4 @@ SceneGraphTests.exe
 
 부모 변환, 비균일 크기와 역행렬, 순환 방지, 비활성화, 재귀 삭제, 충돌 이동, 게임 좌표 동기화, 레벨 전환 후 ID 무효화를 검사한다. 테스트 소스만 작성했으며 아직 실행하지 않았다.
 
-기린 주인공은 player 아래 body/left_leg/right_leg/neck 부품 Actor를 두고, head는 neck의 자식이다. 목과 머리의 월드 행렬은 렌더링과 최대 확장 타격 판정에서 공유한다. 부품의 정점 데이터는 ModelCache가 공유한다. 자세 제어 항목과 제한은 `Docs/Giraffe_Player.md`를 따른다.
+기린 주인공은 player 아래 body/left_leg/right_leg/neck 부품 Actor를 두고, head는 neck의 자식이다. 목과 머리의 월드 행렬은 렌더링과 최대 숙임 타격 판정에서 공유한다. 월드 Transform은 로컬 Pitch를 지원하며 T * R_yaw * R_pitch * Scale로 합성한다. 화면 공간 회전은 기존 Z축 규칙을 유지한다. Pitch는 기린 비충돌 부품의 자세 제어에 사용하며 지면 충돌체의 기울이기는 현재 지원 범위가 아니다. 부품 정점은 ModelCache가 공유한다. 세부 항목은 `Docs/Giraffe_Player.md`를 따른다.

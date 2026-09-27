@@ -37,6 +37,7 @@ struct Transform
     Vec3 position;
     Vec3 scale{1, 1, 1};
     float yaw = 0;
+    float pitch = 0;
 };
 
 struct Color

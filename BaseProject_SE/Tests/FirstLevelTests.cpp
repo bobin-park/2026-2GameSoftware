@@ -68,12 +68,13 @@ void TestCombatAndItems()
     level.enemies.clear();
     level.guardActive = true;
     LevelEnemy enemy;
-    enemy.actor.home = enemy.actor.position = {0, 0, 3.6f};
+    enemy.actor.home = enemy.actor.position = {0, 0, NeckActionComponent::PeakOffset().z};
     enemy.nextWaypoint = enemy.actor.position;
     enemy.health = 1;
     level.enemies.push_back(enemy);
     Input input;
-    input.Key('j', true);
+    input.pointerValid = input.moveClicked = true;
+    input.cursorWorld = input.moveTarget = enemy.actor.position;
     world.Update(1.f / 60, input);
     assert(level.stats.kills == 0);
     for (int i = 0; i < 16; ++i)

@@ -266,7 +266,7 @@ std::string FirstLevel::Objective() const
     {
         int count = int(std::count(herbsCollected.begin(), herbsCollected.end(), true));
         return count == 3 ? "약초를 모았어요! 피프에게 전달하기 [E]"
-                          : "이웃을 위한 약초 모으기 [E] " + std::to_string(count) + "/3";
+                          : "이웃을 위한 약초 모으기 [좌클릭] " + std::to_string(count) + "/3";
     }
     if (guardActive)
         return "선택 의뢰: 북서쪽 숲길의 침입자 두 명 정리";
@@ -440,6 +440,8 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
         return;
     for (size_t i = 0; i < herbSites.size(); ++i)
     {
+        if (!world.neckAction.Target().empty() && world.neckAction.Target() != "herb/" + std::to_string(i))
+            continue;
         if (!herbsCollected[i] && world.ActorActive("herb/" + std::to_string(i)) &&
             NeckActionComponent::Overlaps(head, herbSites[i] + Vec3{0, .7f, 0}) &&
             ClearSegment(world.player, herbSites[i]))
@@ -462,7 +464,9 @@ void FirstLevel::Attack(World& world, Vec3 head)
     size_t enemyIndex = 0;
     for (auto& enemy : enemies)
     {
-        if (!world.ActorActive("monster/" + std::to_string(enemyIndex++)))
+        std::string name = "monster/" + std::to_string(enemyIndex++);
+        if ((!world.neckAction.Target().empty() && world.neckAction.Target() != name) ||
+            !world.ActorActive(name))
             continue;
         if (enemy.health <= 0)
             continue;

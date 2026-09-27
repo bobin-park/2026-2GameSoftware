@@ -417,10 +417,11 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(44, 679, level.notice, 18);
     }
     Card(24, 710, 1232, 65, {.12f, .2f, .18f});
-    Label(44,
-          738,
-          "좌클릭/WASD 이동 / Shift 달리기 / C 목 채집 / Space·J 목 공격 / E 대화·줍기 / F 의뢰 / Q 회복",
-          17);
+    Label(
+        44,
+        738,
+        "땅 클릭: 지정 위치로 이동 / 대상 클릭: 공격·채집 / WASD 이동 / Shift 달리기 / E 대화·줍기 / F 의뢰 / Q 회복",
+        17);
     Label(44,
           763,
           "Tab 능력치·가방 / 휠 확대·축소 / ESC 메뉴 / 파랑: 피프 · 빨강: 적 · 노랑: 약초·전리품",

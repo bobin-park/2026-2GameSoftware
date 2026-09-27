@@ -19,5 +19,6 @@ private:
     Vec3 destination, waypoint;
     float routeTimer = 0;
     bool hasDestination = false;
+    bool directRoute = true;
 };
 } // namespace tutorial

@@ -1208,7 +1208,7 @@ void Renderer::HUD(const World& w)
     Text(44, 735, w.Prompt(), {.99f, .85f, .47f});
     Text(44,
          759,
-         "좌클릭/WASD 이동  Shift 달리기  C 목 채집  E 대화  TAB 수첩  휠 확대·축소  ESC 휴식",
+         "땅 클릭: 지정 위치로 이동  대상 클릭: 채집  WASD 이동  Shift 달리기  E 대화  TAB 수첩  ESC 휴식",
          {.79f, .85f, .77f},
          GLUT_BITMAP_HELVETICA_12);
     // Compact north-up map with player and current objective: always available.

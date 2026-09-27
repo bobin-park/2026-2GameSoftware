@@ -502,9 +502,9 @@ std::string World::Prompt() const
     if (t < 0)
         return "황금빛 길을 따라 다음 목표로 가세요";
     if (t == 100)
-        return "[C] 커서 방향으로 목을 뻗어 수지 채집";
+        return "[좌클릭] 수지를 클릭해 고개 숙여 채집";
     if (t == 101)
-        return "[C] 커서 방향으로 목을 뻗어 햇돌 채집";
+        return "[좌클릭] 햇돌을 클릭해 고개 숙여 채집";
     if (t == 102)
         return "[E] 환영 등불 밝히기";
     return std::string("[E] 대화: ") + residents[t].name;

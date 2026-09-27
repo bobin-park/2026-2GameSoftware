@@ -25,12 +25,19 @@ void TestNeck()
             ++triggers;
             assert(std::abs(action.Amount() - 1) < .001f);
             Vec3 head = action.HeadPosition(graph);
-            assert(std::abs(head.z - 3.6f) < .001f);
-            assert(NeckActionComponent::Overlaps(head, {0, 1, 3.6f}));
-            assert(!NeckActionComponent::Overlaps(head, {4, 1, 3.6f}));
+            assert(std::abs(head.z - NeckActionComponent::PeakOffset().z) < .001f);
+            assert(head.z > 0 && head.y < rest.y);
+            assert(NeckActionComponent::Overlaps(head, {0, 1, head.z}));
+            assert(!NeckActionComponent::Overlaps(head, {4, 1, head.z}));
             auto matrix = graph.WorldMatrix(graph.Find("player/giraffe/head")->Id());
-            assert(std::abs(matrix.m[5] - 1) < .001f);
-            assert(std::abs(matrix.m[10] - 1) < .001f);
+            for (int col = 0; col < 3; ++col)
+            {
+                int at = col * 4;
+                float length = matrix.m[at] * matrix.m[at] + matrix.m[at + 1] * matrix.m[at + 1] +
+                               matrix.m[at + 2] * matrix.m[at + 2];
+                assert(std::abs(length - 1) < .001f);
+            }
+            assert(!action.Start(NeckAction::Attack, 1));
         }
     }
     assert(triggers == 1 && !action.Busy());
@@ -38,6 +45,16 @@ void TestNeck()
     action.Start(NeckAction::Gather, 0);
     action.Reset();
     assert(!action.Update(1));
+    for (float yaw : {0.f, 1.5707963f, 3.1415927f, -1.5707963f})
+    {
+        graph.SetWorldYaw(player.Id(), yaw);
+        action.Start(NeckAction::Attack, yaw);
+        assert(action.Update(.25f));
+        action.ApplyPose(graph, player.Id());
+        Vec3 head = action.HeadPosition(graph);
+        assert(head.x * std::sin(yaw) + head.z * std::cos(yaw) > 2.f);
+        action.Reset();
+    }
 }
 
 void TestClickAndSpeed()
@@ -46,11 +63,11 @@ void TestClickAndSpeed()
     world.StartFirstLevel(42);
     Input input;
     input.pointerValid = input.moveClicked = true;
-    input.moveTarget = {2, 0, 0};
+    input.cursorWorld = input.moveTarget = {2, 0, 0};
     float dt = 1.f / 60;
     world.Update(dt, input);
     assert(world.player.x > 0);
-    assert(std::abs(world.yaw - 1.5707963f) < .001f);
+    assert(world.yaw > 0 && world.yaw < 1.5707963f);
     float dayDistance = Distance(world.player, {});
     world.player = {};
     world.time = 50000;
@@ -58,13 +75,23 @@ void TestClickAndSpeed()
     input.moveClicked = true;
     world.Update(dt, input);
     assert(std::abs(Distance(world.player, {}) - dayDistance) < .001f);
+    // Motion during travel does not replace the captured click destination.
+    input.cursorWorld = {0, 0, 4};
     for (int i = 0; i < 100; ++i)
         world.Update(dt, input);
     assert(Distance(world.player, {2, 0, 0}) < .08f);
+    // Motion after arrival must not restart movement either.
+    input.cursorWorld = {2, 0, 2};
+    Vec3 tracked = world.player;
+    world.Update(dt, input);
+    assert(Distance(world.player, tracked) < .001f);
     Vec3 before = world.player;
     input.moveClicked = true;
     input.moveTarget = {4, 0, 0};
+    input.cursorWorld = {0, 0, 4};
     world.Update(dt, input);
+    assert(world.player.x > before.x);
+    assert(std::abs(world.player.z - before.z) < .001f);
     input.Clear();
     before = world.player;
     world.Update(dt, input);
@@ -79,11 +106,12 @@ void TestHarvestPeak()
     world.StartFirstLevel(42);
     auto& level = *world.firstLevel;
     level.errandActive = true;
-    level.herbSites[0] = {0, 0, 3.6f};
+    level.herbSites[0] = {0, 0, NeckActionComponent::PeakOffset().z};
     level.herbSites[1] = {30, 0, 30};
     level.herbSites[2] = {-30, 0, -30};
     Input input;
-    input.Key('c', true);
+    input.pointerValid = input.moveClicked = true;
+    input.cursorWorld = input.moveTarget = level.herbSites[0];
     world.Update(1.f / 60, input);
     assert(!level.herbsCollected[0]);
     for (int i = 0; i < 16; ++i)
@@ -92,9 +120,32 @@ void TestHarvestPeak()
     assert(!level.herbsCollected[1] && !level.herbsCollected[2]);
 }
 
+void TestRejectedAttacks()
+{
+    World world;
+    world.StartFirstLevel(42);
+    Input input;
+    input.Key('j', true);
+    world.Update(1.f / 60, input);
+    assert(!world.neckAction.Busy());
+    input.Key('c', true);
+    input.Key(' ', true);
+    world.Update(1.f / 60, input);
+    assert(!world.neckAction.Busy());
+
+    world.firstLevel->errandActive = true;
+    world.firstLevel->herbSites[0] = {0, 0, 12};
+    input.pointerValid = input.moveClicked = true;
+    input.moveTarget = input.cursorWorld = {0, 0, 12};
+    world.Update(1.f / 60, input);
+    assert(!world.neckAction.Busy());
+    assert(!world.firstLevel->herbsCollected[0]);
+}
+
 int main()
 {
     TestNeck();
     TestClickAndSpeed();
     TestHarvestPeak();
+    TestRejectedAttacks();
 }

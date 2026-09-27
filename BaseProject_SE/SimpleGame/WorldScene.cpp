@@ -2,6 +2,7 @@
 #include "TutorialWorld.h"
 #include "FirstLevel.h"
 #include "Profiler.h"
+#include <algorithm>
 
 namespace tutorial
 {
@@ -184,12 +185,70 @@ void World::Update(float dt, Input& input)
         giraffe.Cancel();
         neckAction.Reset();
     }
-    if (canAct && !input.pressed[27] && (input.pressed['c'] || input.pressed[' '] || input.pressed['j']))
+    if (canAct && !input.pressed[27] && input.moveClicked && input.pointerValid)
     {
-        Vec3 aim = input.pointerValid ? input.cursorWorld - player : Vec3{std::sin(yaw), 0, std::cos(yaw)};
-        float facing = Distance(aim, {}) > .001f ? std::atan2(aim.x, aim.z) : yaw;
-        if (neckAction.Start(input.pressed['c'] ? NeckAction::Gather : NeckAction::Attack, facing))
-            yaw = facing;
+        CpuScope targeting(CpuMetric::Interaction);
+        std::string selected;
+        Vec3 target;
+        NeckAction kind = NeckAction::Gather;
+        float best = 1.f;
+        auto consider = [&](const std::string& name, Vec3 position, float height, NeckAction action)
+        {
+            const Actor* actor = scene.Find(name);
+            if (!actor || !scene.IsVisible(actor->Id()))
+                return;
+            // Fixed camera ray (-1,-1,-1): project the target's vertical body onto Y=0.
+            Vec3 base = position - Vec3{position.y, position.y, position.y};
+            Vec3 delta = input.moveTarget - base;
+            float along = std::max(0.f, std::min(height, -(delta.x + delta.z) * .5f));
+            float distance = Distance(input.moveTarget, base - Vec3{along, 0, along});
+            if (distance >= best)
+                return;
+            best = distance;
+            selected = name;
+            target = position;
+            kind = action;
+        };
+        if (firstLevel)
+        {
+            if (firstLevel->guardActive)
+                for (size_t i = 0; i < firstLevel->enemies.size(); ++i)
+                    if (firstLevel->enemies[i].health > 0)
+                        consider("monster/" + std::to_string(i),
+                                 firstLevel->enemies[i].actor.position,
+                                 2.f,
+                                 NeckAction::Attack);
+            if (firstLevel->errandActive)
+                for (size_t i = 0; i < firstLevel->herbSites.size(); ++i)
+                    if (!firstLevel->herbsCollected[i])
+                        consider("herb/" + std::to_string(i),
+                                 firstLevel->herbSites[i],
+                                 .7f,
+                                 NeckAction::Gather);
+        }
+        else
+        {
+            if (!hasResin)
+                consider("resin", resin, .7f, NeckAction::Gather);
+            if (!hasStone)
+                consider("stone", stone, .7f, NeckAction::Gather);
+        }
+        if (!selected.empty())
+        {
+            input.moveClicked = false;
+            giraffe.Cancel();
+            Vec3 aim = target - player;
+            float facing = Distance(aim, {}) > .001f ? std::atan2(aim.x, aim.z) : yaw;
+            Transform predicted;
+            predicted.position = player;
+            predicted.yaw = facing;
+            Vec3 head = SceneMatrix::FromTransform(predicted).Point(NeckActionComponent::PeakOffset());
+            if (NeckActionComponent::Overlaps(head,
+                                              target + Vec3{0, kind == NeckAction::Attack ? 1.3f : .7f, 0}) &&
+                GiraffeController::ClearPath(*this, player, target) &&
+                neckAction.Start(kind, facing, selected))
+                yaw = facing;
+        }
     }
     if (ActorActive("player"))
         UpdateGameplay(dt, input);
@@ -211,13 +270,15 @@ void World::Update(float dt, Input& input)
             firstLevel->ResolveNeckHit(*this, head, neckAction.Action());
         else if (neckAction.Action() == NeckAction::Gather)
         {
-            if (!hasResin && ActorActive("resin") && NeckActionComponent::Overlaps(head, resin) &&
+            if (neckAction.Target() == "resin" && !hasResin && ActorActive("resin") &&
+                NeckActionComponent::Overlaps(head, resin) &&
                 GiraffeController::ClearPath(*this, player, resin))
             {
                 Interact(100);
                 Profiler::Add(PerfCounter::NeckHits);
             }
-            else if (!hasStone && ActorActive("stone") && NeckActionComponent::Overlaps(head, stone) &&
+            else if (neckAction.Target() == "stone" && !hasStone && ActorActive("stone") &&
+                     NeckActionComponent::Overlaps(head, stone) &&
                      GiraffeController::ClearPath(*this, player, stone))
             {
                 Interact(101);

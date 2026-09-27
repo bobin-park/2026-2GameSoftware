@@ -49,13 +49,11 @@ void GiraffeController::Update(World& world, const Input& input, float dt)
     }
     if (input.moveClicked && input.pointerValid)
     {
+        // Capture the click position once; later pointer motion must not retarget movement.
         destination = input.moveTarget;
         waypoint = world.player;
         routeTimer = 0;
-        hasDestination = world.CanWalk(destination);
-        Vec3 facing = destination - world.player;
-        if (Distance(facing, {}) > .001f)
-            world.yaw = std::atan2(facing.x, facing.z);
+        hasDestination = true;
     }
     float right = float(input.down['d']) - float(input.down['a']);
     float forward = float(input.down['w']) - float(input.down['s']);
@@ -74,11 +72,12 @@ void GiraffeController::Update(World& world, const Input& input, float dt)
         if (routeTimer <= 0 || Distance(world.player, waypoint) < .08f)
         {
             waypoint = destination;
-            if (world.firstLevel && !ClearPath(world, world.player, destination))
+            directRoute = !world.firstLevel || ClearPath(world, world.player, destination);
+            if (!directRoute)
                 waypoint = world.firstLevel->NextStep(world.player, destination);
             routeTimer = .25f;
         }
-        direction = waypoint - world.player;
+        direction = (directRoute ? destination : waypoint) - world.player;
     }
     float distance = Distance(direction, {});
     if (distance < .001f)
@@ -87,7 +86,10 @@ void GiraffeController::Update(World& world, const Input& input, float dt)
     float speed = input.sprintHeld ? world.movement.runSpeed : world.movement.walkSpeed;
     Vec3 step = direction * (std::min(distance, speed * std::max(0.f, dt)) / distance);
     Vec3 before = world.player, next = before;
-    world.yaw = std::atan2(direction.x, direction.z);
+    Vec3 look = keyboard ? direction : destination - world.player;
+    float targetYaw = std::atan2(look.x, look.z);
+    float angle = std::atan2(std::sin(targetYaw - world.yaw), std::cos(targetYaw - world.yaw));
+    world.yaw += angle * (1 - std::exp(-14.f * std::max(0.f, dt)));
     next.x += step.x;
     if (ClearPath(world, world.player, next))
         world.player = next;
@@ -99,7 +101,5 @@ void GiraffeController::Update(World& world, const Input& input, float dt)
     world.moving = traveled > .0001f;
     world.running = world.moving && input.sprintHeld;
     world.movementPhase += traveled * 3.16f;
-    if (!world.moving)
-        Cancel();
 }
 } // namespace tutorial

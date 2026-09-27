@@ -25,6 +25,17 @@ SceneMatrix SceneMatrix::FromTransform(const Transform& t, bool screen)
     result.m[12] = t.position.x;
     result.m[13] = t.position.y;
     result.m[14] = t.position.z;
+    if (!screen)
+    {
+        // R_yaw * R_pitch * Scale: positive local pitch bends +Y toward local +Z.
+        float cp = std::cos(t.pitch), sp = std::sin(t.pitch);
+        result.m[4] = s * sp * t.scale.y;
+        result.m[5] = cp * t.scale.y;
+        result.m[6] = c * sp * t.scale.y;
+        result.m[8] = s * cp * t.scale.z;
+        result.m[9] = -sp * t.scale.z;
+        result.m[10] = c * cp * t.scale.z;
+    }
     if (screen)
     {
         result.m[1] = s * t.scale.x;
@@ -113,7 +124,8 @@ void Actor::SetLocalTransform(const Transform& value)
 {
     if (local.position.x == value.position.x && local.position.y == value.position.y &&
         local.position.z == value.position.z && local.scale.x == value.scale.x &&
-        local.scale.y == value.scale.y && local.scale.z == value.scale.z && local.yaw == value.yaw)
+        local.scale.y == value.scale.y && local.scale.z == value.scale.z && local.yaw == value.yaw &&
+        local.pitch == value.pitch)
         return;
     local = value;
     ++localRevision;

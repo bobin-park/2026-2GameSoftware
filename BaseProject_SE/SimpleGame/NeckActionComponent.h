@@ -12,7 +12,9 @@ enum class NeckAction
 class NeckActionComponent
 {
 public:
-    bool Start(NeckAction action, float yaw);
+    bool Start(NeckAction action, float yaw, const std::string& target = "");
+    const std::string& Target() const;
+    static Vec3 PeakOffset();
     bool Update(float dt);
     void Reset();
     bool Busy() const;
@@ -28,5 +30,6 @@ private:
     float facing = 0;
     bool active = false, fired = false;
     NeckAction action = NeckAction::Gather;
+    std::string target;
 };
 } // namespace tutorial

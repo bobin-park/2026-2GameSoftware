@@ -40,7 +40,7 @@ struct HumanMonster
 
 struct MovementSettings
 {
-    float walkSpeed = 3.8f;
+    float walkSpeed = 5.f;
     float runSpeed = 6.5f;
 };
 

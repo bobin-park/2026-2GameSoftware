@@ -6,11 +6,12 @@
 
 namespace tutorial
 {
-bool NeckActionComponent::Start(NeckAction kind, float yaw)
+bool NeckActionComponent::Start(NeckAction kind, float yaw, const std::string& targetName)
 {
     if (active)
         return false;
     action = kind;
+    target = targetName;
     facing = yaw;
     elapsed = 0;
     active = true;
@@ -41,6 +42,7 @@ void NeckActionComponent::Reset()
 {
     elapsed = 0;
     active = fired = false;
+    target.clear();
 }
 
 bool NeckActionComponent::Busy() const
@@ -72,17 +74,29 @@ void NeckActionComponent::ApplyPose(SceneGraph& graph, ActorId player) const
     if (!graph.Find(player) || graph.WasDestroyed("player/giraffe/neck"))
         return;
     Actor& neck = graph.Ensure("player/giraffe/neck", player);
-    float amount = Amount();
     Transform pose;
     pose.position = {0, 1.1f, 0};
-    pose.scale = {1, 1 - .77f * amount, 1 + 8 * amount};
+    pose.pitch = Amount() * 1.13446401f; // 65 degrees, always toward player's local +Z.
     neck.SetLocalTransform(pose);
     if (graph.WasDestroyed("player/giraffe/head"))
         return;
     Actor& head = graph.Ensure("player/giraffe/head", neck.Id());
+    pose = Transform{};
     pose.position = {0, 2.4f, .4f};
-    pose.scale = {1, 1 / pose.scale.y, 1 / pose.scale.z};
     head.SetLocalTransform(pose);
+}
+
+const std::string& NeckActionComponent::Target() const
+{
+    return target;
+}
+
+Vec3 NeckActionComponent::PeakOffset()
+{
+    Transform pose;
+    pose.position = {0, 1.1f, 0};
+    pose.pitch = 1.13446401f;
+    return SceneMatrix::FromTransform(pose).Point({0, 2.4f, .4f});
 }
 
 Vec3 NeckActionComponent::HeadPosition(const SceneGraph& graph) const
