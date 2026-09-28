@@ -20,6 +20,7 @@ enum class ResourceItem
     WinterCoat,
     Umbrella,
     IceBag,
+    ClimateHerb,
     Count
 };
 enum class HitSource
@@ -69,6 +70,8 @@ public:
     bool ProtectsFromCold(float temperature) const;
     bool ProtectsFromHeat(float temperature, bool sunlight) const;
     bool ProtectsFromRain() const;
+    bool UseClimateHerb();
+    float ClimateProtectionRemaining() const;
 
 private:
     void ClearSlot(int index);
@@ -76,6 +79,7 @@ private:
     int selected = -1;
     int worn = -1;
     float protectionSeconds = 0;
+    float climateProtectionSeconds = 0;
 };
 
 struct CraftRecipe

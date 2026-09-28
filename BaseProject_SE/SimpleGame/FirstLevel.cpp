@@ -165,6 +165,7 @@ void FirstLevel::Generate(std::uint32_t newSeed)
 
 void FirstLevel::Enter(World& world)
 {
+    humanInteractionTarget.clear();
     world.giraffe.Cancel();
     world.neckAction.Reset();
     world.player = world.camera = {};
@@ -250,6 +251,13 @@ void FirstLevel::UpdateResidents(World& world)
 void FirstLevel::Interact(World& world)
 {
     CpuScope scope(CpuMetric::Interaction);
+    humanInteractionTarget = infiniteWorld.NearestCivilian(world.player, world.scene);
+    if (!humanInteractionTarget.empty())
+    {
+        world.giraffe.Cancel();
+        world.neckAction.Reset();
+        return;
+    }
     if (world.ActorActive("resident/0") && Distance(world.player, GuidePosition()) < 2.8f &&
         ClearSegment(world.player, GuidePosition()))
     {
@@ -416,6 +424,18 @@ bool FirstLevel::CanHarvest(const HarvestableObject& resource, Vec3 from, Vec3 h
 void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
 {
     CpuScope scope(CpuMetric::Interaction);
+    if (infiniteWorld.FindHuman(world.neckAction.Target()))
+    {
+        if (infiniteWorld.HitHuman(world.neckAction.Target(),
+                                   world.player,
+                                   head,
+                                   world.neckAction.StrikeId(),
+                                   stats.Attack(),
+                                   stats,
+                                   world.scene))
+            Notify("목 타격 적중. 비선공 주민은 공격하면 도망치고 친밀도가 내려갑니다.");
+        return;
+    }
     if (world.neckAction.Target().compare(0, 7, "stream/") == 0)
     {
         int previousLevel = stats.level;
@@ -598,6 +618,26 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
 
 void FirstLevel::HandleInventoryInput(World& world, Input& input)
 {
+    if (!humanInteractionTarget.empty())
+    {
+        const auto* npc = infiniteWorld.FindHuman(humanInteractionTarget);
+        if (!npc || npc->health <= 0 || Distance(world.player, npc->position) >= 3 || input.pressed['c'] ||
+            input.pressed['\t'])
+            humanInteractionTarget.clear();
+        else
+        {
+            if (input.pressed[27] || input.pressed['e'] || input.pressed['2'])
+                humanInteractionTarget.clear();
+            else if (input.pressed['1'])
+                Notify(infiniteWorld.InteractHuman(humanInteractionTarget,
+                                                   world.player,
+                                                   inventory,
+                                                   world.scene));
+            input.pressed[27] = input.pressed['e'] = input.pressed['1'] = input.pressed['2'] = false;
+            input.moveClicked = false;
+            return;
+        }
+    }
     if (input.pressed[27] && (craftingOpen || world.journal))
     {
         craftingOpen = false;
@@ -678,6 +718,11 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             continue;
         }
         ResourceItem item = inventory.Selected();
+        if (item == ResourceItem::ClimateHerb && inventory.UseClimateHerb())
+        {
+            Notify("기후 약초 사용: 60초 동안 폭염·혹한 보호 (체온은 서서히 회복)");
+            continue;
+        }
         bool food =
             item == ResourceItem::Banana || item == ResourceItem::Coconut || item == ResourceItem::Snail;
         if (food && stats.health < stats.MaxHealth())
@@ -769,6 +814,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         hurtVisual = .25f;
     if (stats.health <= 0)
     {
+        humanInteractionTarget.clear();
         deathTimer = 2.f;
         world.giraffe.Cancel();
         world.neckAction.Reset();
@@ -776,10 +822,25 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         input.Consume();
         return;
     }
-    if (!craftingOpen && !world.journal)
+    if (!craftingOpen && !world.journal && humanInteractionTarget.empty())
         MovePlayer(world, input, dt);
     UpdateResidents(world);
-    if (craftingOpen || world.journal)
+    int humanDamage = infiniteWorld.UpdateHumans(dt, world.player, stats.health > 0, world.scene);
+    if (humanDamage > 0 && invulnerability <= 0)
+    {
+        stats.health = std::max(0, stats.health - std::max(1, humanDamage - stats.Defense()));
+        invulnerability = .55f;
+        hurtVisual = .25f;
+        if (stats.health == 0)
+        {
+            deathTimer = 2;
+            humanInteractionTarget.clear();
+            Notify("사냥꾼에게 쓰러졌습니다. 마을에서 회복합니다.");
+            input.Consume();
+            return;
+        }
+    }
+    if (craftingOpen || world.journal || !humanInteractionTarget.empty())
     {
         UpdateEnemies(world, dt);
         input.Consume();

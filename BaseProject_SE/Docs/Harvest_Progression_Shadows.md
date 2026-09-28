@@ -49,7 +49,7 @@ CPU: stat_progression, harvest_resolve, day_night_shadow_update. 카운터: play
 CPU 회귀 테스트(사용자가 선택 실행):
 
 ```bat
-cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\HarvestEnvironmentTests.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\DayNightShadowController.cpp SimpleGame\FirstLevel.cpp SimpleGame\TimeWeatherManager.cpp SimpleGame\InfiniteWorldManager.cpp SimpleGame\WorldManager.cpp SimpleGame\WorldScene.cpp SimpleGame\TutorialWorld.cpp SimpleGame\SceneGraph.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp SimpleGame\Profiler.cpp /Fe:HarvestEnvironmentTests.exe
+cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\HarvestEnvironmentTests.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\DayNightShadowController.cpp SimpleGame\FirstLevel.cpp SimpleGame\TimeWeatherManager.cpp SimpleGame\InfiniteWorldManager.cpp SimpleGame\HumanNPC.cpp SimpleGame\WorldManager.cpp SimpleGame\WorldScene.cpp SimpleGame\TutorialWorld.cpp SimpleGame\SceneGraph.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp SimpleGame\Profiler.cpp /Fe:HarvestEnvironmentTests.exe
 HarvestEnvironmentTests.exe
 ```
 

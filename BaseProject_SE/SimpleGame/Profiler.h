@@ -50,6 +50,7 @@ enum class CpuMetric
     Crafting,
     InventoryMutation,
     Temperature,
+    HumanAI,
     Count
 };
 
@@ -124,6 +125,12 @@ enum class PerfCounter
     ItemBroken,
     ThermalDamage,
     BodyTemperature,
+    HumanActive,
+    HumanSimulated,
+    HumanRoutes,
+    HumanAttacks,
+    HumanRewards,
+    HumanRecords,
     Count
 };
 

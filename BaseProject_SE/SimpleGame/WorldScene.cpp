@@ -183,7 +183,8 @@ void World::Update(float dt, Input& input)
         firstLevel->HandleInventoryInput(*this, input);
     bool canAct =
         ActorActive("player") && !paused && dialogue.empty() && (!firstLevel || firstLevel->deathTimer <= 0);
-    canAct = canAct && (!firstLevel || (!firstLevel->craftingOpen && !journal));
+    canAct = canAct && (!firstLevel || (!firstLevel->craftingOpen && !journal &&
+                                        firstLevel->humanInteractionTarget.empty()));
     if (!canAct)
         giraffe.Cancel();
     if (input.pointerCancelled || input.pressed[27] || paused || !ActorActive("player") ||
@@ -218,6 +219,10 @@ void World::Update(float dt, Input& input)
         };
         if (firstLevel)
         {
+            for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
+                for (const auto& npc : chunk.second.humans)
+                    if (npc.health > 0)
+                        consider(npc.id, npc.position, 2.f, NeckAction::Attack);
             for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
                 for (const auto& resource : chunk.second.resources)
                     if (!resource.harvest.Depleted())
@@ -293,7 +298,8 @@ void World::Update(float dt, Input& input)
     else
         input.Consume();
     bool enabled = ActorActive("player") && !paused &&
-                   (!firstLevel || (firstLevel->deathTimer <= 0 && !firstLevel->craftingOpen && !journal));
+                   (!firstLevel || (firstLevel->deathTimer <= 0 && !firstLevel->craftingOpen && !journal &&
+                                    firstLevel->humanInteractionTarget.empty()));
     if (!enabled)
     {
         giraffe.Cancel();

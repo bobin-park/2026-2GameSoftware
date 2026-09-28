@@ -66,7 +66,8 @@ const char* cpuNames[] = {"render",
                           "world_stream_generate",
                           "crafting_transaction",
                           "inventory_mutation",
-                          "temperature_survival_update"};
+                          "temperature_survival_update",
+                          "human_npc_update"};
 const char* counterNames[] = {"draw_calls",
                               "array_draw_calls",
                               "instanced_draw_calls",
@@ -135,7 +136,13 @@ const char* counterNames[] = {"draw_calls",
                               "item_durability_lost",
                               "item_broken",
                               "thermal_damage_hp",
-                              "body_temperature_millicelsius"};
+                              "body_temperature_millicelsius",
+                              "human_npc_active",
+                              "human_npc_simulated",
+                              "human_npc_route_requests",
+                              "human_npc_attacks",
+                              "human_npc_rewards",
+                              "human_npc_changed_records"};
 const char* passNames[] = {"none", "shadow", "world", "particles", "bloom", "composite", "ui"};
 static_assert(sizeof(cpuNames) / sizeof(*cpuNames) == CPUCount, "CPU schema mismatch");
 static_assert(sizeof(counterNames) / sizeof(*counterNames) == CounterCount, "Counter schema mismatch");

@@ -1,5 +1,9 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 인간 NPC 계측
+
+CPU human_npc_update(ms), 프레임당 human_npc_route_requests/attacks/rewards, 상태값 human_npc_active/simulated/changed_records를 스키마 v1에 추가한다. 기존 필드 의미는 유지한다. 외부 청크당 최대 1명, 가까운 48단위에서만 AI 처리, 경로 요청은 고정 업데이트당 최대 2건이다. 공유 인간 모델의 인스턴싱·컬링·GPU 캐시, SceneGraph 충돌 스냅샷 비용도 같이 비교한다. 세부 정책은 Docs/Human_Ecosystem.md를 따른다.
+
 ## 체온 계측
 
 `temperature_survival_update` CPU ms, `thermal_damage_hp` 프레임당 실제 감소 HP, `body_temperature_millicelsius` 렌더 시 체온 × 1000 정수(37000 = 37°C)를 추가한다. 기존 스키마 v1 필드 의미는 유지한다. 세부 정책은 Docs/Temperature_Survival.md를 따른다.

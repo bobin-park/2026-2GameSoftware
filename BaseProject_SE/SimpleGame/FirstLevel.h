@@ -93,6 +93,7 @@ public:
     Inventory inventory;
     bool craftingOpen = false;
     int inventoryPage = 0;
+    std::string humanInteractionTarget;
     InfiniteWorldManager infiniteWorld;
     std::vector<HarvestableObject> resources;
     bool leaveRequested = false;

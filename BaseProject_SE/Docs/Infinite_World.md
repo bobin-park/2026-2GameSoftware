@@ -2,7 +2,7 @@
 
 ## 구현 범위
 
-현재 C++/OpenGL 첫 레벨에 통합한다. 기존 100×100 마을·강가 맵은 유지하고 동서남북의 3타일 너비 출구로 탐험지에 연결한다. 바깥은 위험 구역으로 표시되지만 추가 적 종류/생존 규칙은 이번 범위가 아니다. 원작의 아트나 설정은 복제하지 않는다.
+현재 C++/OpenGL 첫 레벨에 통합한다. 기존 100×100 마을·강가 맵은 유지하고 동서남북의 3타일 너비 출구로 탐험지에 연결한다. 바깥 위험 구역의 인간 NPC 생성·해제·교감은 Docs/Human_Ecosystem.md, 체온 생존은 Docs/Temperature_Survival.md를 따른다. 원작의 아트나 설정은 복제하지 않는다.
 
 InfiniteWorldManager는 FirstLevel의 컴포넌트이며 월드 데이터·생성·로드/해제를 담당한다. SceneGraph는 Actor와 충돌을, Renderer는 공유 메시와 인스턴싱을, HarvestableObject는 내구도·보상을 담당한다.
 
@@ -41,7 +41,7 @@ CPU: `world_stream_update`, `world_stream_generate`(포함 시간, ms). 카운�
 빌드·실행·테스트 실행은 하지 않았다. x64 Debug에서 네 출구 이동, 음수 좌표, 여러 청크 이동/귀환, 부분 채집 후 귀환, 고갈 자원 재보상 방지를 확인한다. 미니맵은 플레이어를 중앙에 고정하고 주변 100×100 월드 영역을 연속적으로 따라간다. 마을 지형과 로딩된 외부 청크, 주민·의뢰·적·전리품·미고갈 자원을 표시하며 미로드 영역은 어둡게 표시한다. 지도 밖 지형과 표식은 UI 좌표에서 잘라내며 플레이어 표식은 마지막에 그린다. 이동/음수 좌표/마을 경계에서 지형과 표식이 함께 움직이고 UI 밖으로 넘치지 않는지 확인한다. 성능은 x64 Release 로그로 확인한다.
 
 ```bat
-cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\InfiniteWorldTests.cpp SimpleGame\InfiniteWorldManager.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\FirstLevel.cpp SimpleGame\TimeWeatherManager.cpp SimpleGame\WorldManager.cpp SimpleGame\WorldScene.cpp SimpleGame\TutorialWorld.cpp SimpleGame\SceneGraph.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp SimpleGame\Profiler.cpp /Fe:InfiniteWorldTests.exe
+cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\InfiniteWorldTests.cpp SimpleGame\InfiniteWorldManager.cpp SimpleGame\HumanNPC.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\FirstLevel.cpp SimpleGame\TimeWeatherManager.cpp SimpleGame\WorldManager.cpp SimpleGame\WorldScene.cpp SimpleGame\TutorialWorld.cpp SimpleGame\SceneGraph.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp SimpleGame\Profiler.cpp /Fe:InfiniteWorldTests.exe
 InfiniteWorldTests.exe
 ```
 

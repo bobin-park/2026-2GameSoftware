@@ -34,6 +34,8 @@ UI (기존 SceneGraph 화면 공간 루트)
 
 ## 데이터와 거래 API
 
+인간 주민 교감 보상인 ClimateHerb(기후 약초)는 64개 중첩 희귀 자원이다. 슬롯 선택 시 1개를 소비하여 60초 기후 보호를 제공한다. 일반 채집/제작으로 얻지 않으며 Docs/Human_Ecosystem.md를 따른다.
+
 HarvestableObject.h/.cpp에 다음 책임을 분리했다.
 
 - ItemSlot: item(종류), count(슬롯 수량), durability(개별 남은 내구도).

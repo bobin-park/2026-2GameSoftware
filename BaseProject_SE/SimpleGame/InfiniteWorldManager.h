@@ -1,6 +1,7 @@
 #pragma once
 #include "HarvestableObject.h"
 #include "SceneGraph.h"
+#include "HumanNPC.h"
 #include <functional>
 #include <map>
 #include <string>
@@ -35,6 +36,7 @@ struct WorldChunk
     std::vector<Vec3> tiles;
     Color groundColor;
     std::vector<StreamResource> resources;
+    std::vector<HumanNPC> humans;
 };
 
 class InfiniteWorldManager
@@ -57,6 +59,21 @@ public:
                           Inventory& inventory,
                           SceneGraph& scene);
     const std::map<ChunkCoordinate, WorldChunk>& Chunks() const;
+    int UpdateHumans(float seconds, Vec3 player, bool playerAlive, SceneGraph& scene);
+    HumanNPC* FindHuman(const std::string& id);
+    const HumanNPC* FindHuman(const std::string& id) const;
+    std::string NearestCivilian(Vec3 player, const SceneGraph& scene) const;
+    std::string InteractHuman(const std::string& id,
+                              Vec3 player,
+                              Inventory& inventory,
+                              const SceneGraph& scene);
+    bool HitHuman(const std::string& id,
+                  Vec3 player,
+                  Vec3 head,
+                  std::uint64_t strike,
+                  int damage,
+                  StatComponent& stats,
+                  SceneGraph& scene);
     static ChunkCoordinate Coordinate(Vec3 position);
     static bool OutsideVillageMap(Vec3 position);
     static Vec3 NextStep(Vec3 from, Vec3 to, const std::function<bool(Vec3)>& canWalk);
@@ -70,5 +87,6 @@ private:
     std::map<ChunkCoordinate, WorldChunk> active;
     // Only modified resources survive unload; geometry and untouched resources do not.
     std::map<std::string, HarvestableObject> changed;
+    std::map<std::string, HumanNPC> changedHumans;
 };
 } // namespace tutorial

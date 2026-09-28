@@ -8,7 +8,7 @@ namespace tutorial
 {
 int Inventory::StackLimit(ResourceItem item)
 {
-    return item >= ResourceItem::Pickaxe && item < ResourceItem::Count ? 1 : 64;
+    return MaxDurability(item) > 0 ? 1 : 64;
 }
 
 int Inventory::MaxDurability(ResourceItem item)
@@ -187,8 +187,13 @@ void Inventory::WearTool(ResourceItem resource)
 
 void Inventory::UpdateProtection(float seconds, float temperature, bool sunlight)
 {
-    if (!std::isfinite(seconds) || seconds <= 0 ||
-        !(ProtectsFromCold(temperature) || ProtectsFromHeat(temperature, sunlight)))
+    if (!std::isfinite(seconds) || seconds <= 0)
+        return;
+    climateProtectionSeconds = std::max(0.f, climateProtectionSeconds - seconds);
+    bool clothingActive = (temperature < 0 && Equipped(ResourceItem::WinterCoat)) ||
+                          (temperature >= 30 && (Equipped(ResourceItem::IceBag) ||
+                                                 (sunlight && Equipped(ResourceItem::Umbrella))));
+    if (!clothingActive)
         return;
     protectionSeconds += seconds;
     // Ten seconds of effective environmental protection consumes one durability point.
@@ -209,13 +214,26 @@ bool Inventory::CanHarvest(ResourceItem resource) const
 
 bool Inventory::ProtectsFromCold(float temperature) const
 {
-    return temperature < 0 && Equipped(ResourceItem::WinterCoat);
+    return temperature < 0 && (climateProtectionSeconds > 0 || Equipped(ResourceItem::WinterCoat));
 }
 
 bool Inventory::ProtectsFromHeat(float temperature, bool sunlight) const
 {
-    return temperature >= 30 &&
-           (Equipped(ResourceItem::IceBag) || (sunlight && Equipped(ResourceItem::Umbrella)));
+    return temperature >= 30 && (climateProtectionSeconds > 0 || Equipped(ResourceItem::IceBag) ||
+                                 (sunlight && Equipped(ResourceItem::Umbrella)));
+}
+
+bool Inventory::UseClimateHerb()
+{
+    if (Selected() != ResourceItem::ClimateHerb || !RemoveSelected())
+        return false;
+    climateProtectionSeconds = 60;
+    return true;
+}
+
+float Inventory::ClimateProtectionRemaining() const
+{
+    return climateProtectionSeconds;
 }
 
 bool Inventory::ProtectsFromRain() const
@@ -360,6 +378,8 @@ const char* HarvestableObject::Name(ResourceItem value)
         return "우산";
     case ResourceItem::IceBag:
         return "얼음주머니";
+    case ResourceItem::ClimateHerb:
+        return "기후 약초";
     default:
         return "알 수 없음";
     }

@@ -253,6 +253,21 @@ void Renderer::RenderFirstLevelActors(const World& world)
                 mesh.Append(streamGroundModel, tile);
             mesh.instanceTint = {-1, -1, -1};
         }
+        for (const auto& npc : chunk.humans)
+        {
+            ActorGeometryScope actor(mesh, npc.id, npc.position, npc.yaw, chunk.id);
+            if (npc.health <= 0)
+                continue;
+            HumanMonster appearance;
+            appearance.position = npc.position;
+            appearance.yaw = npc.yaw;
+            appearance.animationPhase = npc.animationPhase;
+            mesh.instanceTint = npc.state == HumanState::Flee   ? Color{1, .8f, .25f}
+                                : npc.role == HumanRole::Hunter ? Color{.9f, .45f, .35f}
+                                                                : Color{.4f, .8f, .65f};
+            Human(mesh, appearance);
+            mesh.instanceTint = {-1, -1, -1};
+        }
         for (const auto& resource : chunk.resources)
         {
             ActorGeometryScope actor(mesh, resource.id, resource.harvest.position, 0, chunk.id);
@@ -433,6 +448,7 @@ void ItemIcon(float x, float y, ResourceItem item, bool owned)
         rect(4, 13, 27, 17, metal);
         rect(10, 6, 16, 8, metal);
         break;
+    case ResourceItem::ClimateHerb:
     case ResourceItem::Seaweed:
         for (int i = 0; i < 3; ++i)
             rect(5.f + i * 9, 5.f + i * 3, 5, 23.f - i * 3, {.2f, .75f, .4f});
@@ -637,6 +653,12 @@ void Renderer::FirstLevelHUD(const World& world)
             if (!resource.harvest.Depleted())
                 marker(resource.harvest.position, {.4f, 1, .5f}, 4);
     marker(world.player, {1, 1, 1}, 5);
+    for (const auto& chunk : level.infiniteWorld.Chunks())
+        for (const auto& npc : chunk.second.humans)
+            if (npc.health > 0)
+                marker(npc.position,
+                       npc.role == HumanRole::Hunter ? Color{1, .3f, .2f} : Color{.3f, .85f, 1},
+                       4);
     Label(1032, 278, "씨앗 " + std::to_string(level.seed), 14);
     const auto& weather = TimeWeatherManager::Instance().State();
     Card(665, 24, 343, 106, {.12f, .2f, .18f});
@@ -735,8 +757,35 @@ void Renderer::FirstLevelHUD(const World& world)
                              : level.inventory.ProtectsFromRain() ? "우산 착용"
                                                                   : "환경 보호 대기";
     Label(1000, 695, protection, 15);
+    if (level.inventory.ClimateProtectionRemaining() > 0)
+        Label(1000,
+              668,
+              "기후 약초 " + std::to_string(int(level.inventory.ClimateProtectionRemaining())) + "초",
+              15);
     Profiler::Set(PerfCounter::BodyTemperature, static_cast<std::uint64_t>(level.stats.Temperature() * 1000));
 
+    if (!level.humanInteractionTarget.empty())
+    {
+        const HumanNPC* npc = level.infiniteWorld.FindHuman(level.humanInteractionTarget);
+        if (npc)
+        {
+            Card(365, 285, 550, 195, {.08f, .18f, .17f}, 1);
+            Label(390, 321, "탐험지 인간 주민 — 교감", 24);
+            Label(390,
+                  351,
+                  "친밀도 " + std::to_string(npc->amity) + "/30" +
+                      (npc->rewarded ? " / 보상 수령 완료" : " / 보상: 기후 약초 2개"),
+                  18);
+            Label(390,
+                  382,
+                  npc->fear > 0             ? "공포 상태: 잠시 거리를 두어 주세요."
+                  : npc->socialCooldown > 0 ? "다음 교감까지 잠시 기다려 주세요."
+                                            : "1  교감하기 (친밀도 +10)",
+                  17);
+            Label(390, 414, "2 / E / ESC  닫기 · 클릭 공격은 친밀도 감소", 16);
+            Label(390, 450, "교감 중에도 시간과 사냥꾼은 멈추지 않습니다.", 16);
+        }
+    }
     if (level.craftingOpen)
     {
         Card(InventoryUILayout::CraftLeft,
@@ -775,7 +824,7 @@ void Renderer::FirstLevelHUD(const World& world)
     Label(
         44,
         751,
-        "땅 클릭: 지정 위치로 이동 / 대상 클릭: 공격·채집 / WASD 이동 / Shift 달리기 / E 대화·줍기 / F 의뢰 / Q 회복",
+        "땅 클릭: 이동 / 대상 클릭: 공격·채집 / WASD 이동 / Shift 달리기 / E 대화·교감·줍기 / F 의뢰 / Q 회복",
         17);
     Label(44,
           779,

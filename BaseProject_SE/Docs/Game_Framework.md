@@ -48,7 +48,7 @@ GameManager::Initialize 전 GetWorld는 예외를 발생시킨다. 재초기화�
 FrameworkTests.cpp는 128개 seed의 연결성·재현성·세 레이어·경계/건물 보존, 강제 고립 수리, 계절 순환·큰 dt·잘못된 입력, 싱글톤 수명·일시정지를 다룬다. VS 개발자 명령 프롬프트에서 선택적으로 실행한다:
 
 ```bat
-cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\FrameworkTests.cpp SimpleGame\GameManager.cpp SimpleGame\TimeWeatherManager.cpp SimpleGame\WorldManager.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp SimpleGame\FirstLevel.cpp SimpleGame\InfiniteWorldManager.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\TutorialWorld.cpp SimpleGame\Profiler.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp /Fe:FrameworkTests.exe
+cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /I SimpleGame Tests\FrameworkTests.cpp SimpleGame\GameManager.cpp SimpleGame\TimeWeatherManager.cpp SimpleGame\WorldManager.cpp SimpleGame\SceneGraph.cpp SimpleGame\WorldScene.cpp SimpleGame\FirstLevel.cpp SimpleGame\InfiniteWorldManager.cpp SimpleGame\HumanNPC.cpp SimpleGame\StatComponent.cpp SimpleGame\HarvestableObject.cpp SimpleGame\TutorialWorld.cpp SimpleGame\Profiler.cpp SimpleGame\GiraffeController.cpp SimpleGame\NeckActionComponent.cpp /Fe:FrameworkTests.exe
 FrameworkTests.exe
 ```
 

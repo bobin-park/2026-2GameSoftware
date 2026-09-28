@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "InfiniteWorldManager.h"
 #include "Profiler.h"
+#include "NeckActionComponent.h"
 #include <algorithm>
 #include <cmath>
 #include <queue>
@@ -26,6 +27,15 @@ int ChunkDistance(ChunkCoordinate a, ChunkCoordinate b)
 {
     return std::max(std::abs(a.x - b.x), std::abs(a.z - b.z));
 }
+
+bool ClearHumanPath(Vec3 from, Vec3 to, const SceneGraph& scene)
+{
+    int steps = std::max(1, int(std::ceil(Distance(from, to) / .35f)));
+    for (int i = 0; i <= steps; ++i)
+        if (scene.Blocks(from + (to - from) * (float(i) / steps)))
+            return false;
+    return true;
+}
 } // namespace
 
 bool ChunkCoordinate::operator<(const ChunkCoordinate& other) const
@@ -49,6 +59,7 @@ void InfiniteWorldManager::Reset(std::uint32_t value)
     seed = value;
     active.clear();
     changed.clear();
+    changedHumans.clear();
     previousPlayer = direction = {};
 }
 
@@ -84,6 +95,30 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate) const
             chunk.resources.push_back(
                 {id, kind, saved == changed.end() ? HarvestableObject(item, target) : saved->second});
         }
+    std::vector<Vec3> humanSites;
+    for (Vec3 tile : chunk.tiles)
+        if ((std::abs(tile.x) >= 58 || std::abs(tile.z) >= 58) &&
+            int(std::round((tile.x + 48) / TileSize)) % 2 == 0 &&
+            int(std::round((tile.z + 48) / TileSize)) % 2 == 0)
+            humanSites.push_back(tile);
+    if (!humanSites.empty())
+    {
+        HumanNPC npc;
+        npc.id = chunk.id + "/human/0";
+        npc.random = TileHash(seed ^ 0x17a9u, coordinate.x, coordinate.z);
+        npc.role = npc.random % 3 == 0 ? HumanRole::Hunter : HumanRole::Civilian;
+        npc.home = npc.position = npc.goal = npc.waypoint = humanSites[npc.random % humanSites.size()];
+        auto saved = changedHumans.find(npc.id);
+        if (saved != changedHumans.end())
+        {
+            Vec3 home = npc.home;
+            npc = saved->second;
+            npc.home = npc.position = npc.goal = npc.waypoint = home;
+            npc.state = npc.fear > 0 ? HumanState::Flee : HumanState::Wander;
+            npc.routeTimer = 0;
+        }
+        chunk.humans.push_back(npc);
+    }
     Profiler::Add(PerfCounter::StreamLoaded);
     return chunk;
 }
@@ -93,6 +128,20 @@ void InfiniteWorldManager::Attach(WorldChunk& chunk, SceneGraph& scene, ActorId 
     if (scene.WasDestroyed(chunk.id))
         return;
     Actor& parent = scene.Ensure(chunk.id, root);
+    for (auto& npc : chunk.humans)
+    {
+        if (scene.WasDestroyed(npc.id))
+            continue;
+        Actor* actor = scene.Find(npc.id);
+        if (!actor)
+        {
+            actor = &scene.Ensure(npc.id, parent.Id());
+            scene.SetWorldPosition(actor->Id(), npc.position);
+            scene.SetWorldYaw(actor->Id(), npc.yaw);
+            actor->SetActive(npc.health > 0);
+        }
+        npc.position = scene.WorldPosition(actor->Id());
+    }
     for (auto& resource : chunk.resources)
     {
         if (scene.WasDestroyed(resource.id))
@@ -232,6 +281,204 @@ HarvestResult InfiniteWorldManager::Harvest(const std::string& id,
 const std::map<ChunkCoordinate, WorldChunk>& InfiniteWorldManager::Chunks() const
 {
     return active;
+}
+
+HumanNPC* InfiniteWorldManager::FindHuman(const std::string& id)
+{
+    for (auto& chunk : active)
+        for (auto& npc : chunk.second.humans)
+            if (npc.id == id)
+                return &npc;
+    return nullptr;
+}
+
+const HumanNPC* InfiniteWorldManager::FindHuman(const std::string& id) const
+{
+    for (const auto& chunk : active)
+        for (const auto& npc : chunk.second.humans)
+            if (npc.id == id)
+                return &npc;
+    return nullptr;
+}
+
+int InfiniteWorldManager::UpdateHumans(float seconds, Vec3 player, bool playerAlive, SceneGraph& scene)
+{
+    CpuScope scope(CpuMetric::HumanAI);
+    if (!std::isfinite(seconds) || seconds <= 0)
+        return 0;
+    int damage = 0, routes = 2, count = 0, simulated = 0;
+    bool playerInDanger = playerAlive && OutsideVillageMap(player);
+    for (auto& chunk : active)
+        for (auto& npc : chunk.second.humans)
+        {
+            if (npc.health > 0)
+                ++count;
+            Actor* actor = scene.Find(npc.id);
+            if (!actor || !scene.IsActive(actor->Id()) || npc.health <= 0 ||
+                Distance(player, npc.position) > 48)
+                continue;
+            ++simulated;
+            npc.fear = std::max(0.f, npc.fear - seconds);
+            npc.socialCooldown = std::max(0.f, npc.socialCooldown - seconds);
+            npc.attackCooldown = std::max(0.f, npc.attackCooldown - seconds);
+            npc.decisionTimer -= seconds;
+            npc.routeTimer -= seconds;
+            bool visible = npc.role == HumanRole::Hunter && playerInDanger &&
+                           Distance(player, npc.position) <= 24 &&
+                           ClearHumanPath(npc.position, player, scene);
+            if (npc.role == HumanRole::Hunter)
+                HunterNPC::Think(npc, player, playerInDanger, visible);
+            else
+                CivilianNPC::Think(npc, player);
+            Vec3 fromHome = npc.goal - npc.home;
+            float homeDistance = Distance(fromHome, {});
+            if (homeDistance > 25)
+                npc.goal = npc.home + fromHome * (25.f / homeDistance);
+
+            auto walkable = [&](Vec3 point)
+            {
+                return OutsideVillageMap(point) && Loaded(point) && Distance(point, npc.home) <= 26 &&
+                       !scene.Blocks(point);
+            };
+            auto clearRoute = [&](Vec3 from, Vec3 to)
+            {
+                int steps = std::max(1, int(std::ceil(Distance(from, to) / .25f)));
+                for (int i = 0; i <= steps; ++i)
+                    if (!walkable(from + (to - from) * (float(i) / steps)))
+                        return false;
+                return true;
+            };
+            if (npc.routeTimer <= 0 && routes > 0)
+            {
+                --routes;
+                Profiler::Add(PerfCounter::HumanRoutes);
+                npc.routeTimer = .5f;
+                if (clearRoute(npc.position, npc.goal))
+                    npc.waypoint = npc.goal;
+                else
+                    npc.waypoint = NextStep(npc.position, npc.goal, walkable);
+            }
+            Vec3 delta = npc.waypoint - npc.position;
+            float length = Distance(delta, {});
+            bool attacking = npc.role == HumanRole::Hunter && npc.state == HumanState::Chase && visible &&
+                             Distance(player, npc.position) <= 1.8f;
+            if (!attacking && length > .01f)
+            {
+                Vec3 next = npc.position + delta * (std::min(length, npc.speed * seconds) / length);
+                // Check the whole segment as well as the endpoint: no boundary shortcuts.
+                if (clearRoute(npc.position, next))
+                {
+                    npc.animationPhase += Distance(npc.position, next) * 4;
+                    npc.position = next;
+                    npc.yaw = std::atan2(delta.x, delta.z);
+                    scene.SetWorldPosition(actor->Id(), next);
+                    scene.SetWorldYaw(actor->Id(), npc.yaw);
+                }
+                else
+                    npc.waypoint = npc.position;
+            }
+            if (attacking && npc.attackCooldown <= 0)
+            {
+                damage += 8;
+                npc.attackCooldown = 1.2f;
+                Profiler::Add(PerfCounter::HumanAttacks);
+            }
+            if (changedHumans.count(npc.id))
+                changedHumans[npc.id] = npc;
+        }
+    Profiler::Set(PerfCounter::HumanActive, count);
+    Profiler::Set(PerfCounter::HumanSimulated, simulated);
+    Profiler::Set(PerfCounter::HumanRecords, changedHumans.size());
+    return damage;
+}
+
+std::string InfiniteWorldManager::NearestCivilian(Vec3 player, const SceneGraph& scene) const
+{
+    if (!OutsideVillageMap(player))
+        return {};
+    float nearest = 3.f;
+    std::string result;
+    for (const auto& chunk : active)
+        for (const auto& npc : chunk.second.humans)
+        {
+            const Actor* actor = scene.Find(npc.id);
+            float distance = Distance(player, npc.position);
+            if (npc.role == HumanRole::Civilian && npc.health > 0 && actor && scene.IsActive(actor->Id()) &&
+                distance < nearest && ClearHumanPath(player, npc.position, scene))
+            {
+                nearest = distance;
+                result = npc.id;
+            }
+        }
+    return result;
+}
+
+std::string InfiniteWorldManager::InteractHuman(const std::string& id,
+                                                Vec3 player,
+                                                Inventory& inventory,
+                                                const SceneGraph& scene)
+{
+    CpuScope scope(CpuMetric::Interaction);
+    HumanNPC* npc = FindHuman(id);
+    const Actor* actor = scene.Find(id);
+    if (!npc || npc->role != HumanRole::Civilian || npc->health <= 0 || !actor ||
+        !scene.IsActive(actor->Id()) || !OutsideVillageMap(player) || Distance(player, npc->position) >= 3 ||
+        !ClearHumanPath(player, npc->position, scene))
+        return "주민에게 가까이 다가가 주세요.";
+    if (npc->fear > 0)
+        return "주민이 두려워하고 있습니다. 잠시 거리를 두어 주세요.";
+    if (npc->socialCooldown > 0)
+        return "잠시 기다린 뒤 다시 교감해 주세요.";
+    npc->amity = std::min(30, npc->amity + 10);
+    npc->socialCooldown = 5;
+    std::string result = "교감 성공! 친밀도 " + std::to_string(npc->amity) + "/30";
+    if (npc->amity >= 30 && !npc->rewarded)
+    {
+        if (inventory.Add(ResourceItem::ClimateHerb, 2))
+        {
+            npc->rewarded = true;
+            result += " / 기후 약초 +2 (선택하면 60초 기후 보호)";
+            Profiler::Add(PerfCounter::HumanRewards);
+        }
+        else
+            result += " / 가방 공간을 비우고 다시 교감하면 보상을 받습니다.";
+    }
+    changedHumans[id] = *npc;
+    return result;
+}
+
+bool InfiniteWorldManager::HitHuman(const std::string& id,
+                                    Vec3 player,
+                                    Vec3 head,
+                                    std::uint64_t strike,
+                                    int damage,
+                                    StatComponent& stats,
+                                    SceneGraph& scene)
+{
+    HumanNPC* npc = FindHuman(id);
+    Actor* actor = scene.Find(id);
+    if (!npc || !actor || !scene.IsActive(actor->Id()) || npc->health <= 0 || strike == 0 ||
+        strike == npc->lastStrike || damage <= 0 || !OutsideVillageMap(player) ||
+        !NeckActionComponent::Overlaps(head, npc->position + Vec3{0, 1.3f, 0}) ||
+        !ClearHumanPath(player, npc->position, scene))
+        return false;
+    npc->lastStrike = strike;
+    npc->health = std::max(0, npc->health - damage);
+    if (npc->role == HumanRole::Civilian)
+    {
+        npc->fear = 8;
+        npc->amity = std::max(0, npc->amity - 10);
+        npc->state = HumanState::Flee;
+        npc->routeTimer = 0;
+    }
+    if (npc->health == 0)
+    {
+        actor->SetActive(false);
+        if (npc->role == HumanRole::Hunter)
+            stats.AddExperience(25);
+    }
+    changedHumans[id] = *npc;
+    return true;
 }
 
 Vec3 InfiniteWorldManager::NextStep(Vec3 from, Vec3 to, const std::function<bool(Vec3)>& canWalk)
