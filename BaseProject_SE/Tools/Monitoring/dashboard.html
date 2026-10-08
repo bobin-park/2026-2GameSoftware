@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>로컬 월드 모니터</title>
+<style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0e1622; color: #e6edf7; }
+    body { max-width: 1180px; margin: auto; padding: 28px; }
+    h1 { margin-bottom: 6px; }
+    p, small { color: #aabbd0; }
+    .controls, .cards { display: flex; flex-wrap: wrap; gap: 14px; margin: 22px 0; }
+    label { display: grid; gap: 6px; }
+    input, button { background: #1a293e; color: inherit; border: 1px solid #48607c; border-radius: 7px; padding: 10px; }
+    button { cursor: pointer; align-self: end; }
+    button:focus-visible, input:focus-visible { outline: 2px solid #7fe0bf; }
+    .card { flex: 1; min-width: 160px; border: 1px solid #314660; padding: 18px; border-radius: 10px; }
+    .card strong { display: block; font-size: 26px; margin-top: 8px; overflow-wrap: anywhere; }
+    #status { padding: 14px; background: #233249; border-left: 4px solid #f0ba60; }
+    #status[data-ok="true"] { border-color: #70dcaf; }
+    .table-wrap { overflow: auto; max-height: 450px; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 12px; border-bottom: 1px solid #2b3e55; overflow-wrap: anywhere; max-width: 350px; }
+    th { position: sticky; top: 0; background: #18263a; }
+    #data.stale { opacity: .5; }
+</style>
+</head>
+<body>
+<h1>로컬 월드 모니터</h1>
+<p>읽기 전용 · 0.5초 주기 · 현재 로드된 생존 개체 기준</p>
+<div class="controls">
+    <label>서버 포트<input id="port" type="number" min="1" max="65535" value="8765"></label>
+    <label>접근 토큰<input id="token" type="password" autocomplete="off" placeholder="C++ 송신기의 토큰"></label>
+    <button id="connect">연결</button>
+    <button id="disconnect">중지</button>
+</div>
+<p id="status" role="status" aria-live="polite">서버 실행 후 토큰을 입력하세요. 표시된 숫자는 연결 전까지 미확인입니다.</p>
+<div id="data" class="stale">
+    <div class="cards">
+        <div class="card">World ID<strong id="world">—</strong></div>
+        <div class="card">Channel ID<strong id="channel">—</strong></div>
+        <div class="card">NPC 수<strong id="npcs">—</strong></div>
+        <div class="card">몬스터 수<strong id="monsters">—</strong></div>
+    </div>
+    <small id="updated">수신 기록 없음</small>
+    <h2>마을 요약</h2>
+    <div class="table-wrap"><table>
+        <thead><tr><th>ID</th><th>마을</th><th>현재 상태</th><th>NPC</th><th>몬스터</th></tr></thead>
+        <tbody id="villages"></tbody>
+    </table></div>
+    <h2>NPC · 몬스터 상태</h2>
+    <label>이름 / ID / 상태 검색<input id="filter" type="search" placeholder="예: chasing, 곰, resident-01"></label>
+    <p id="shown"></p>
+    <div class="table-wrap"><table>
+        <thead><tr><th>ID</th><th>이름</th><th>종류</th><th>현재 상태</th><th>마을 ID</th></tr></thead>
+        <tbody id="entities"></tbody>
+    </table></div>
+</div>
+<p>파일 직접 열기가 브라우저 정책으로 차단되면 같은 C++ 서버의
+    <code>http://127.0.0.1:포트/</code>에서 여세요. 브라우저 보안 기능은 끄지 마세요.</p>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let generation = 0;
+let timer;
+let pending;
+let snapshot = null;
+let lastSequence = null;
+let lastProgress = 0;
+if (location.protocol === "http:" && location.hostname === "127.0.0.1")
+{
+    $("port").value = location.port || "80";
+}
+
+function status(message, ok = false)
+{
+    $("status").textContent = message;
+    $("status").dataset.ok = String(ok);
+    $("data").classList.toggle("stale", !ok);
+}
+
+function rows(id, values)
+{
+    const fragment = document.createDocumentFragment();
+    for (const valuesInRow of values)
+    {
+        const row = document.createElement("tr");
+        for (const value of valuesInRow)
+        {
+            const cell = document.createElement("td");
+            cell.textContent = String(value); // Never interpret names or states as HTML.
+            row.appendChild(cell);
+        }
+        fragment.appendChild(row);
+    }
+    $(id).replaceChildren(fragment);
+}
+
+function renderEntities()
+{
+    if (!snapshot)
+    {
+        return;
+    }
+    const query = $("filter").value.toLocaleLowerCase();
+    const matches = snapshot.entities.filter(entity =>
+        [entity.id, entity.name, entity.state, entity.village_id].join(" ").toLocaleLowerCase().includes(query));
+    rows("entities", matches.slice(0, 500).map(entity =>
+        [entity.id, entity.name, entity.kind === "monster" ? "몬스터" : "NPC", entity.state,
+         entity.village_id || "탐험지 / 미소속"]));
+    $("shown").textContent = `${matches.length}개 검색 결과 중 최대 500개 표시 · 상단 합계는 전체 수신 개체`;
+}
+
+function validate(data)
+{
+    const text = value => typeof value === "string" && value.length <= 1024;
+    const count = value => Number.isSafeInteger(value) && value >= 0;
+    if (data.schema_version !== 1 || data.count_scope !== "loaded_alive" ||
+        !text(data.world_id) || !text(data.channel_id) || !count(data.sequence) ||
+        !count(data.timestamp_ms) || !data.counts || !count(data.counts.npc) ||
+        !count(data.counts.monster) || !Array.isArray(data.entities) || data.entities.length > 10000 ||
+        !Array.isArray(data.villages) || data.villages.length > 1000 ||
+        !data.entities.every(e => e && [e.id, e.name, e.state, e.village_id].every(text) &&
+            ["npc", "monster"].includes(e.kind)) ||
+        !data.villages.every(v => v && [v.id, v.name, v.state].every(text) &&
+            count(v.npc_count) && count(v.monster_count)))
+    {
+        throw new Error("지원하지 않는 JSON 스키마 또는 잘못된 데이터");
+    }
+}
+
+function stop()
+{
+    ++generation;
+    clearTimeout(timer);
+    pending?.abort();
+    status("연결 중지 · 기존 표는 마지막 수신 기록입니다.");
+}
+
+async function poll(session, endpoint, token)
+{
+    if (session !== generation)
+    {
+        return;
+    }
+    const controller = new AbortController();
+    pending = controller;
+    const timeout = setTimeout(() => controller.abort(), 2500);
+    try
+    {
+        const response = await fetch(endpoint, {
+            headers: {"X-Monitor-Token": token},
+            credentials: "omit",
+            cache: "no-store",
+            signal: controller.signal
+        });
+        if (!response.ok)
+        {
+            throw new Error(response.status === 403 ? "토큰 또는 접근 설정 확인 (403)" :
+                response.status === 503 ? "게임 스냅샷 미발행 또는 3초 이상 갱신 중단 (503)" :
+                `HTTP ${response.status}`);
+        }
+        const data = await response.json();
+        validate(data);
+        if (session !== generation)
+        {
+            return;
+        }
+        if (lastSequence !== data.sequence)
+        {
+            lastProgress = performance.now();
+            lastSequence = data.sequence;
+        }
+        snapshot = data;
+        $("world").textContent = data.world_id;
+        $("channel").textContent = data.channel_id;
+        $("npcs").textContent = data.counts.npc;
+        $("monsters").textContent = data.counts.monster;
+        $("updated").textContent = `발행: ${new Date(data.timestamp_ms).toLocaleString()} · 순번 ${data.sequence}`;
+        rows("villages", data.villages.map(v => [v.id, v.name, v.state, v.npc_count, v.monster_count]));
+        renderEntities();
+        const fresh = performance.now() - lastProgress < 3000;
+        status(fresh ? "연결됨 · 실시간 스냅샷 수신 중" : "갱신 중단 · 마지막 수신 기록", fresh);
+    }
+    catch (error)
+    {
+        if (session === generation)
+        {
+            status(`연결 실패 / 데이터 오래됨: ${error.message} · 자동 재시도합니다.`);
+        }
+    }
+    finally
+    {
+        clearTimeout(timeout);
+        if (session === generation)
+        {
+            timer = setTimeout(() => poll(session, endpoint, token), 500);
+        }
+    }
+}
+
+$("connect").addEventListener("click", () =>
+{
+    stop();
+    const port = Number($("port").value);
+    const token = $("token").value.trim();
+    if (!Number.isInteger(port) || port < 1 || port > 65535 || !/^[0-9a-f]{32}$/.test(token))
+    {
+        status("포트(1~65535)와 서버가 출력한 32자리 토큰을 확인하세요.");
+        return;
+    }
+    lastSequence = null;
+    status("연결 중…");
+    poll(generation, `http://127.0.0.1:${port}/state`, token);
+});
+$("disconnect").addEventListener("click", stop);
+$("filter").addEventListener("input", renderEntities);
+window.addEventListener("beforeunload", stop);
+</script>
+</body>
+</html>

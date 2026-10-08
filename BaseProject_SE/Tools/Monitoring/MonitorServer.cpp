@@ -1,0 +1,473 @@
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include "MonitorServer.h"
+#include <atomic>
+#include <chrono>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <mutex>
+#include <random>
+#include <set>
+#include <sstream>
+#include <thread>
+#include <algorithm>
+#include <cctype>
+
+#pragma comment(lib, "Ws2_32.lib")
+
+namespace monitoring
+{
+namespace
+{
+using Clock = std::chrono::steady_clock;
+constexpr std::size_t MaxEntities = 10000;
+constexpr std::size_t MaxBytes = 4 * 1024 * 1024;
+
+std::string Quote(const std::string& value)
+{
+    const char* hex = "0123456789abcdef";
+    std::string result = "\"";
+    for (unsigned char c : value)
+    {
+        if (c == '"' || c == '\\')
+        {
+            result += '\\';
+            result += static_cast<char>(c);
+        }
+        else if (c < 0x20)
+        {
+            result += "\\u00";
+            result += hex[c >> 4];
+            result += hex[c & 15];
+        }
+        else
+        {
+            result += static_cast<char>(c);
+        }
+    }
+    return result + '"';
+}
+
+bool Nonblocking(SOCKET socket)
+{
+    u_long enabled = 1;
+    return ioctlsocket(socket, FIONBIO, &enabled) == 0;
+}
+
+bool Wait(SOCKET socket, bool writing)
+{
+    fd_set set;
+    FD_ZERO(&set);
+    FD_SET(socket, &set);
+    timeval timeout = {0, 50000};
+    return select(0, writing ? nullptr : &set, writing ? &set : nullptr, nullptr, &timeout) > 0;
+}
+
+std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
+{
+    if (snapshot.worldId.empty() || snapshot.channelId.empty() || snapshot.entities.size() > MaxEntities ||
+        snapshot.villages.size() > 1000)
+    {
+        return {};
+    }
+    std::set<std::string> ids;
+    std::map<std::string, std::pair<unsigned, unsigned>> counts;
+    auto valid = [](const std::string& text)
+    {
+        return text.size() <= 1024;
+    };
+    if (!valid(snapshot.worldId) || !valid(snapshot.channelId))
+    {
+        return {};
+    }
+    for (const auto& village : snapshot.villages)
+    {
+        if (village.id.empty() || !valid(village.id) || !valid(village.name) || !valid(village.state) ||
+            !counts.emplace(village.id, std::make_pair(0u, 0u)).second)
+        {
+            return {};
+        }
+    }
+    unsigned npcs = 0;
+    unsigned monsters = 0;
+    for (const auto& entity : snapshot.entities)
+    {
+        if (entity.id.empty() || !valid(entity.id) || !valid(entity.name) || !valid(entity.state) ||
+            !valid(entity.villageId) || !ids.insert(entity.id).second ||
+            (!entity.villageId.empty() && counts.find(entity.villageId) == counts.end()))
+        {
+            return {};
+        }
+        entity.monster ? ++monsters : ++npcs;
+        if (!entity.villageId.empty())
+        {
+            auto& count = counts.at(entity.villageId);
+            entity.monster ? ++count.second : ++count.first;
+        }
+    }
+
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+    std::string json = "{\"schema_version\":1,\"world_id\":" + Quote(snapshot.worldId) +
+                       ",\"channel_id\":" + Quote(snapshot.channelId) +
+                       ",\"sequence\":" + std::to_string(sequence) +
+                       ",\"timestamp_ms\":" + std::to_string(timestamp) +
+                       ",\"count_scope\":\"loaded_alive\",\"counts\":{\"npc\":" + std::to_string(npcs) +
+                       ",\"monster\":" + std::to_string(monsters) + "},\"villages\":[";
+    bool first = true;
+    for (const auto& village : snapshot.villages)
+    {
+        const auto& count = counts.at(village.id);
+        json += first ? "" : ",";
+        first = false;
+        json += "{\"id\":" + Quote(village.id) + ",\"name\":" + Quote(village.name) +
+                ",\"state\":" + Quote(village.state) + ",\"npc_count\":" + std::to_string(count.first) +
+                ",\"monster_count\":" + std::to_string(count.second) + "}";
+    }
+    json += "],\"entities\":[";
+    first = true;
+    for (const auto& entity : snapshot.entities)
+    {
+        json += first ? "" : ",";
+        first = false;
+        json += "{\"id\":" + Quote(entity.id) + ",\"name\":" + Quote(entity.name) +
+                ",\"state\":" + Quote(entity.state) + ",\"village_id\":" + Quote(entity.villageId) +
+                ",\"kind\":" + Quote(entity.monster ? "monster" : "npc") + "}";
+        if (json.size() > MaxBytes)
+        {
+            return {};
+        }
+    }
+    json += "]}";
+    return json.size() <= MaxBytes ? json : std::string();
+}
+} // namespace
+
+struct MonitorServer::Impl
+{
+    SOCKET listener = INVALID_SOCKET;
+    bool winsock = false;
+    std::atomic<bool> running{false};
+    std::thread worker;
+    std::mutex mutex;
+    std::shared_ptr<const std::string> latest;
+    Clock::time_point published;
+    std::uint64_t sequence = 0;
+    std::string token;
+    std::string error;
+    std::string html;
+    std::string host;
+
+    void Handle(SOCKET client)
+    {
+        const auto deadline = Clock::now() + std::chrono::seconds(2);
+        std::string request;
+        char buffer[2048];
+        while (running && Clock::now() < deadline && request.find("\r\n\r\n") == std::string::npos)
+        {
+            if (!Wait(client, false))
+            {
+                continue;
+            }
+            const int received = recv(client, buffer, sizeof(buffer), 0);
+            if (received <= 0)
+            {
+                if (received < 0 && WSAGetLastError() == WSAEWOULDBLOCK)
+                {
+                    continue;
+                }
+                return;
+            }
+            request.append(buffer, received);
+            if (request.size() > 8192)
+            {
+                return;
+            }
+        }
+        const auto end = request.find("\r\n\r\n");
+        if (end == std::string::npos)
+        {
+            return;
+        }
+        std::istringstream input(request.substr(0, end));
+        std::string line;
+        std::getline(input, line);
+        std::istringstream start(line);
+        std::string method, path, version;
+        start >> method >> path >> version;
+        std::map<std::string, std::string> headers;
+        while (std::getline(input, line))
+        {
+            const auto colon = line.find(':');
+            if (colon == std::string::npos)
+            {
+                return;
+            }
+            std::string key = line.substr(0, colon);
+            std::transform(key.begin(),
+                           key.end(),
+                           key.begin(),
+                           [](unsigned char c)
+                           {
+                               return static_cast<char>(std::tolower(c));
+                           });
+            std::string value = line.substr(colon + 1);
+            const auto begin = value.find_first_not_of(" \t");
+            const auto last = value.find_last_not_of(" \t\r");
+            value = begin == std::string::npos || last == std::string::npos
+                        ? ""
+                        : value.substr(begin, last - begin + 1);
+            if (!headers.emplace(key, value).second)
+            {
+                return;
+            }
+        }
+
+        const std::string origin = headers["origin"];
+        const bool allowed = origin.empty() || origin == "null" || origin == "http://" + host;
+        std::string status = "403 Forbidden";
+        std::string body = "{\"error\":\"access_denied\"}";
+        std::string contentType = "application/json; charset=utf-8";
+        if (headers["host"] == host && allowed && version == "HTTP/1.1")
+        {
+            if (method == "OPTIONS" && path == "/state")
+            {
+                status = "204 No Content";
+                body.clear();
+            }
+            else if (method == "GET" && path == "/" && !html.empty())
+            {
+                status = "200 OK";
+                body = html;
+                contentType = "text/html; charset=utf-8";
+            }
+            else if (method == "GET" && path == "/state" && headers["x-monitor-token"] == token)
+            {
+                std::shared_ptr<const std::string> snapshot;
+                Clock::time_point updated;
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    snapshot = latest;
+                    updated = published;
+                }
+                if (snapshot && Clock::now() - updated < std::chrono::seconds(3))
+                {
+                    status = "200 OK";
+                    body = *snapshot;
+                }
+                else
+                {
+                    status = "503 Service Unavailable";
+                    body = "{\"error\":\"snapshot_unavailable_or_stale\"}";
+                }
+            }
+        }
+        std::string response = "HTTP/1.1 " + status + "\r\nContent-Type: " + contentType +
+                               "\r\nContent-Length: " + std::to_string(body.size()) +
+                               "\r\nConnection: close\r\nCache-Control: no-store\r\n"
+                               "X-Content-Type-Options: nosniff\r\nVary: Origin\r\n";
+        if (allowed && !origin.empty())
+        {
+            response += "Access-Control-Allow-Origin: " + origin +
+                        "\r\nAccess-Control-Allow-Methods: GET, OPTIONS\r\n"
+                        "Access-Control-Allow-Headers: X-Monitor-Token\r\n"
+                        "Access-Control-Allow-Private-Network: true\r\n";
+        }
+        response += "\r\n" + body;
+        std::size_t offset = 0;
+        while (running && offset < response.size() && Clock::now() < deadline)
+        {
+            if (!Wait(client, true))
+            {
+                continue;
+            }
+            const int sent =
+                send(client, response.data() + offset, static_cast<int>(response.size() - offset), 0);
+            if (sent <= 0)
+            {
+                if (sent < 0 && WSAGetLastError() == WSAEWOULDBLOCK)
+                {
+                    continue;
+                }
+                return;
+            }
+            offset += sent;
+        }
+    }
+
+    void Run()
+    {
+        while (running)
+        {
+            if (!Wait(listener, false))
+            {
+                continue;
+            }
+            const SOCKET client = accept(listener, nullptr, nullptr);
+            if (client == INVALID_SOCKET)
+            {
+                continue;
+            }
+            if (Nonblocking(client))
+            {
+                try
+                {
+                    Handle(client);
+                }
+                catch (...)
+                {
+                    // A failed monitoring request must not terminate the game.
+                }
+            }
+            closesocket(client);
+        }
+    }
+};
+
+MonitorServer::MonitorServer() : impl(new Impl)
+{
+}
+
+MonitorServer::~MonitorServer()
+{
+    Stop();
+}
+
+bool MonitorServer::Start(std::uint16_t port, const std::string& dashboardPath)
+{
+    Stop();
+    impl->error.clear();
+    impl->sequence = 0;
+    impl->latest.reset();
+    impl->html.clear();
+    auto fail = [this](const std::string& message)
+    {
+        impl->error = message;
+        Stop();
+        return false;
+    };
+    if (port == 0)
+    {
+        return fail("Port must be nonzero.");
+    }
+    if (!dashboardPath.empty())
+    {
+        std::ifstream file(dashboardPath, std::ios::binary | std::ios::ate);
+        if (!file || file.tellg() < 0 || file.tellg() > static_cast<std::streamoff>(MaxBytes))
+        {
+            return fail("Cannot read dashboard HTML (limit: 4 MiB).");
+        }
+        file.seekg(0);
+        impl->html.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    }
+    WSADATA data{};
+    const int startup = WSAStartup(MAKEWORD(2, 2), &data);
+    if (startup != 0)
+    {
+        return fail("WSAStartup: " + std::to_string(startup));
+    }
+    impl->winsock = true;
+    impl->listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (impl->listener == INVALID_SOCKET)
+    {
+        return fail("socket: " + std::to_string(WSAGetLastError()));
+    }
+    const BOOL exclusive = TRUE;
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (setsockopt(impl->listener,
+                   SOL_SOCKET,
+                   SO_EXCLUSIVEADDRUSE,
+                   reinterpret_cast<const char*>(&exclusive),
+                   sizeof(exclusive)) != 0 ||
+        bind(impl->listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 ||
+        listen(impl->listener, 8) != 0 || !Nonblocking(impl->listener))
+    {
+        return fail("listen/bind: " + std::to_string(WSAGetLastError()));
+    }
+    try
+    {
+        std::random_device random;
+        const char* hex = "0123456789abcdef";
+        impl->token.clear();
+        for (int index = 0; index < 32; ++index)
+        {
+            impl->token += hex[random() & 15];
+        }
+        impl->host = "127.0.0.1:" + std::to_string(port);
+        impl->running = true;
+        impl->worker = std::thread(
+            [this]
+            {
+                impl->Run();
+            });
+    }
+    catch (const std::exception& exception)
+    {
+        return fail(exception.what());
+    }
+    return true;
+}
+
+bool MonitorServer::Publish(const Snapshot& snapshot)
+{
+    if (!impl->running)
+    {
+        impl->error = "Server is not running.";
+        return false;
+    }
+    auto json = Serialize(snapshot, impl->sequence + 1);
+    if (json.empty())
+    {
+        impl->error = "Invalid IDs, village reference, text length or snapshot size.";
+        return false;
+    }
+    auto next = std::make_shared<const std::string>(std::move(json));
+    {
+        std::lock_guard<std::mutex> lock(impl->mutex);
+        impl->latest.swap(next);
+        impl->published = Clock::now();
+    }
+    ++impl->sequence;
+    impl->error.clear();
+    return true;
+}
+
+void MonitorServer::Stop()
+{
+    impl->running = false;
+    if (impl->worker.joinable())
+    {
+        impl->worker.join();
+    }
+    if (impl->listener != INVALID_SOCKET)
+    {
+        closesocket(impl->listener);
+        impl->listener = INVALID_SOCKET;
+    }
+    if (impl->winsock)
+    {
+        WSACleanup();
+        impl->winsock = false;
+    }
+}
+
+std::string MonitorServer::Token() const
+{
+    return impl->token;
+}
+
+std::string MonitorServer::LastError() const
+{
+    return impl->error;
+}
+} // namespace monitoring

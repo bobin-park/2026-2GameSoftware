@@ -18,9 +18,11 @@ but WITHOUT ANY WARRANTY.
 #include "Renderer.h"
 #include "DrawCallCounter.h"
 #include "GpuProfiler.h"
+#include "GameMonitor.h"
 #include <chrono>
 #include <algorithm>
 #include <memory>
+#include <exception>
 #ifdef _WIN32
 #include <Windows.h>
 #endif
@@ -30,6 +32,7 @@ namespace
 tutorial::World* world = nullptr; // Non-owning; GameManager owns the gameplay world.
 std::unique_ptr<tutorial::Renderer> view;
 tutorial::Input input;
+tutorial::GameMonitor monitor;
 using Clock = std::chrono::steady_clock;
 Clock::time_point previous;
 double accumulator = 0;
@@ -41,6 +44,7 @@ bool pointerKnown = false;
 void Close()
 {
     closing = true;
+    monitor.Stop();
     if (view)
         view->Shutdown();
     input.Clear();
@@ -136,6 +140,7 @@ void Idle(void)
         world->neckAction.Reset();
         world->paused = true;
         accumulator = 0;
+        monitor.Update(*world);
         glutPostRedisplay();
         return;
     }
@@ -184,6 +189,7 @@ void Idle(void)
         return;
     }
 
+    monitor.Update(*world);
     glutPostRedisplay();
 }
 
@@ -240,6 +246,16 @@ int main(int argc, char** argv)
         return 1;
     }
     view->Resize(1280, 800);
+    try
+    {
+        monitor.Start();
+    }
+    catch (const std::exception& error)
+    {
+        monitor.Stop();
+        std::cerr << "[monitor] Startup disabled: " << error.what() << '\n';
+    }
+    monitor.Update(*world);
     previous = Clock::now();
     glutIgnoreKeyRepeat(1);
 
@@ -260,6 +276,7 @@ int main(int argc, char** argv)
 
     glutMainLoop();
 
+    monitor.Stop();
     view.reset();
     world = nullptr;
     tutorial::GameManager::Instance().Shutdown();

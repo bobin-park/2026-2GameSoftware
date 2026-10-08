@@ -1,5 +1,19 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 로컬 대시보드 계측 (2026-10-08)
+
+SimpleGame의 GameMonitor가 500ms 실시간 간격으로 현재 상태를 읽고 기존 WinSock 송신 모듈에 발행한다. 시뮬레이션 일시정지와 별개로 발행하며 게임 객체는 메인 스레드에서만 읽는다. 렌더링이나 AI 동작을 추가하지 않는다. 사용법은 `Tools/Monitoring/README.md`를 따른다.
+
+기존 스키마 v1에 다음 필드를 추가하며 기존 필드 의미는 유지한다.
+
+- CPU `monitor_snapshot_collect` (ms): 현재 개체/마을 상태를 DTO로 복사하는 시간.
+- CPU `monitor_snapshot_publish` (ms): 유효성 검사, JSON 직렬화 및 최신 스냅샷 교체 시간. 네트워크 전송 시간은 포함하지 않는다.
+- `monitor_snapshot_entities`: 발행 시도 프레임의 수집 개체 수. 발행 없는 프레임은 0이며 상주 총계로 해석하지 않는다.
+- `monitor_publications`: 프레임의 성공 발행 횟수.
+- `monitor_publish_failures`: 프레임의 수집/발행 실패 횟수. 시작 실패는 콘솔에서 확인한다.
+
+CpuScope 및 Profiler::Set/Add는 메인 스레드에서만 사용한다. 토큰·NPC 이름·대사는 성능 로그에 기록하지 않는다. 소켓 작업 스레드의 CPU/송신 bytes는 이번 범위에서 계측하지 않는다. 같은 Release·seed·해상도·이동 조건에서 `SG_MONITOR=0`, 서버만 실행, 대시보드 연결 조건을 비교한다. 브라우저 전환 시 기존 포커스 일시정지가 발생하므로 실행 중 비교는 게임 포커스를 유지한 조건으로 맞춘다. 빌드·실행·성능 측정은 수행하지 않았다.
+
 ## 인간 NPC 계측
 
 CPU human_npc_update(ms), 프레임당 human_npc_route_requests/attacks/rewards, 상태값 human_npc_active/simulated/changed_records를 스키마 v1에 추가한다. 기존 필드 의미는 유지한다. 외부 청크당 최대 1명, 가까운 48단위에서만 AI 처리, 경로 요청은 고정 업데이트당 최대 2건이다. 공유 인간 모델의 인스턴싱·컬링·GPU 캐시, SceneGraph 충돌 스냅샷 비용도 같이 비교한다. 세부 정책은 Docs/Human_Ecosystem.md를 따른다.

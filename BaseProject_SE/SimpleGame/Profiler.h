@@ -51,6 +51,8 @@ enum class CpuMetric
     InventoryMutation,
     Temperature,
     HumanAI,
+    MonitorCollect,
+    MonitorPublish,
     Count
 };
 
@@ -131,6 +133,9 @@ enum class PerfCounter
     HumanAttacks,
     HumanRewards,
     HumanRecords,
+    MonitorEntities,
+    MonitorPublications,
+    MonitorFailures,
     Count
 };
 

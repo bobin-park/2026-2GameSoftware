@@ -160,6 +160,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Renderer.h" />
+    <ClInclude Include="GameMonitor.h" />
+    <ClInclude Include="..\Tools\Monitoring\MonitorServer.h" />
     <ClInclude Include="KoreanText.h" />
     <ClInclude Include="RenderShaders.h" />
     <ClInclude Include="TutorialWorld.h" />
@@ -193,6 +195,10 @@
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="SimpleGame.cpp" />
+    <ClCompile Include="GameMonitor.cpp" />
+    <ClCompile Include="..\Tools\Monitoring\MonitorServer.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="KoreanText.cpp" />
     <ClCompile Include="TutorialWorld.cpp" />
     <ClCompile Include="FirstLevel.cpp" />
@@ -235,6 +241,10 @@
     </Content>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="CopyMonitoringDashboard" AfterTargets="Build">
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\dashboard.html"
+          DestinationFiles="$(TargetDir)dashboard.html" SkipUnchangedFiles="true" />
+  </Target>
   <ItemDefinitionGroup>
     <ClCompile><PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions><AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions></ClCompile>
     <Link><AdditionalDependencies>opengl32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>

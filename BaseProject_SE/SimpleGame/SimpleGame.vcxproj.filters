@@ -22,6 +22,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TutorialWorld.h" />
+    <ClInclude Include="GameMonitor.h" />
+    <ClInclude Include="..\Tools\Monitoring\MonitorServer.h" />
     <ClInclude Include="SceneTypes.h" />
     <ClInclude Include="DrawCallCounter.h" />
     <ClInclude Include="Profiler.h" />
@@ -44,6 +46,8 @@
     <ClInclude Include="HarvestableObject.h" />
     <ClInclude Include="DayNightShadowController.h" />
     <ClCompile Include="FirstLevel.cpp" />
+    <ClCompile Include="GameMonitor.cpp" />
+    <ClCompile Include="..\Tools\Monitoring\MonitorServer.cpp" />
     <ClCompile Include="GameManager.cpp" />
     <ClCompile Include="TimeWeatherManager.cpp" />
     <ClCompile Include="WorldManager.cpp" />
