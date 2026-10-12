@@ -23,6 +23,14 @@
     th, td { padding: 12px; border-bottom: 1px solid #2b3e55; overflow-wrap: anywhere; max-width: 350px; }
     th { position: sticky; top: 0; background: #18263a; }
     #data.stale { opacity: .5; }
+    .panels { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-top: 20px; }
+    .panel { background: #142135; padding: 18px; border-radius: 12px; min-width: 0; }
+    canvas { width: 100%; height: 380px; background: #0c1826; border-radius: 8px; }
+    meter { width: 100%; height: 24px; }
+    .thermal { height: 16px; background: #26374b; border-radius: 8px; overflow: hidden; }
+    #temperatureBar { height: 100%; width: 0; background: #f4d35e; }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; }
+    @media (max-width: 750px) { .panels { grid-template-columns: 1fr; } body { padding: 14px; } }
 </style>
 </head>
 <body>
@@ -43,6 +51,28 @@
         <div class="card">몬스터 수<strong id="monsters">—</strong></div>
     </div>
     <small id="updated">수신 기록 없음</small>
+    <div class="panels">
+        <section class="panel">
+            <h2>실시간 위치 지도</h2>
+            <div class="legend"><span style="color:#68caff">▲ 플레이어</span>
+                <span style="color:#75e4aa">● NPC</span><span style="color:#ff7e8a">◆ 적</span></div>
+            <div class="controls">
+                <label>표시 범위 (플레이어 중심)<input id="range" type="range" min="30" max="400" value="120"></label>
+            </div>
+            <canvas id="map" aria-label="플레이어 중심 XZ 평면 위치 지도"></canvas>
+            <p id="mapInfo">위치 수신 대기</p>
+            <small>위쪽 −Z · 오른쪽 +X · 배경은 좌표 격자이며 지형/장애물 지도는 아닙니다.</small>
+        </section>
+        <section class="panel">
+            <h2>플레이어 상태</h2>
+            <p id="playerStats">상태 수신 대기</p>
+            <label>HP <span id="hpText">—</span><meter id="hp" min="0" max="1" value="0"></meter></label>
+            <label>경험치 <span id="xpText">—</span><meter id="xp" min="0" max="1" value="0"></meter></label>
+            <p>체온 · <span id="temperatureText">—</span></p>
+            <div class="thermal" id="thermal" role="img" aria-label="체온 미확인"><div id="temperatureBar"></div></div>
+            <p id="playerPosition">좌표 미확인</p>
+        </section>
+    </div>
     <h2>마을 요약</h2>
     <div class="table-wrap"><table>
         <thead><tr><th>ID</th><th>마을</th><th>현재 상태</th><th>NPC</th><th>몬스터</th></tr></thead>
@@ -115,18 +145,115 @@ function validate(data)
 {
     const text = value => typeof value === "string" && value.length <= 1024;
     const count = value => Number.isSafeInteger(value) && value >= 0;
-    if (data.schema_version !== 1 || data.count_scope !== "loaded_alive" ||
+    const position = p => p && [p.x, p.y, p.z].every(Number.isFinite);
+    const stats = data.player?.stats;
+    if (data.schema_version !== 2 || !position(data.player?.position) ||
+        !(stats === null || (stats && [stats.hp, stats.max_hp, stats.level, stats.exp,
+            stats.required_exp, stats.attack, stats.defense].every(count) && stats.max_hp > 0 &&
+            stats.hp <= stats.max_hp && stats.level > 0 && stats.required_exp > 0 &&
+            Number.isFinite(stats.temperature_celsius))) || data.count_scope !== "loaded_alive" ||
         !text(data.world_id) || !text(data.channel_id) || !count(data.sequence) ||
         !count(data.timestamp_ms) || !data.counts || !count(data.counts.npc) ||
         !count(data.counts.monster) || !Array.isArray(data.entities) || data.entities.length > 10000 ||
         !Array.isArray(data.villages) || data.villages.length > 1000 ||
         !data.entities.every(e => e && [e.id, e.name, e.state, e.village_id].every(text) &&
-            ["npc", "monster"].includes(e.kind)) ||
+            ["npc", "monster"].includes(e.kind) && position(e.position)) ||
         !data.villages.every(v => v && [v.id, v.name, v.state].every(text) &&
             count(v.npc_count) && count(v.monster_count)))
     {
         throw new Error("지원하지 않는 JSON 스키마 또는 잘못된 데이터");
     }
+}
+
+function renderPlayer()
+{
+    const player = snapshot.player;
+    const stats = player.stats;
+    $("playerPosition").textContent = `X ${player.position.x.toFixed(1)} / Y ${player.position.y.toFixed(1)} / Z ${player.position.z.toFixed(1)}`;
+    $("playerStats").textContent = stats ? `레벨 ${stats.level} · 공격력 ${stats.attack} · 방어력 ${stats.defense}` :
+        "이 모드에서는 RPG 스탯을 제공하지 않습니다.";
+    $("hpText").textContent = stats ? `${stats.hp} / ${stats.max_hp}` : "—";
+    $("hp").max = stats?.max_hp || 1;
+    $("hp").value = stats?.hp || 0;
+    $("xpText").textContent = stats ? `${stats.exp} / ${stats.required_exp}` : "—";
+    $("xp").max = stats?.required_exp || 1;
+    $("xp").value = stats?.exp || 0;
+    const temperature = stats?.temperature_celsius;
+    const label = !stats ? "미제공" : temperature <= 10 ? "저온 위험" : temperature >= 40 ? "고온 위험" : "적정";
+    $("temperatureText").textContent = label;
+    $("thermal").setAttribute("aria-label", `체온 ${label}`);
+    $("temperatureBar").style.width = stats ? `${Math.max(0, Math.min(100, temperature / 45 * 100))}%` : "0%";
+    $("temperatureBar").style.background = temperature <= 10 ? "#68baff" : temperature >= 40 ? "#ff6d7c" : "#f4d35e";
+}
+
+function renderMap()
+{
+    if (!snapshot)
+    {
+        return;
+    }
+    const canvas = $("map");
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const radius = Number($("range").value);
+    const scale = Math.min(width, height) / (radius * 2);
+    const center = snapshot.player.position;
+    ctx.strokeStyle = "#253b50";
+    ctx.lineWidth = 1;
+    // Bound loop count independently of world position, including negative coordinates.
+    const step = radius / 4;
+    for (let i = -8; i <= 8; ++i)
+    {
+        const x = width / 2 + (i * step - ((center.x % step) + step) % step) * scale;
+        const y = height / 2 + (i * step - ((center.z % step) + step) % step) * scale;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+    }
+    let shown = 0;
+    for (const entity of snapshot.entities)
+    {
+        const x = width / 2 + (entity.position.x - center.x) * scale;
+        const y = height / 2 + (entity.position.z - center.z) * scale;
+        if (x < 6 || x > width - 6 || y < 6 || y > height - 6)
+        {
+            continue;
+        }
+        ++shown;
+        ctx.fillStyle = entity.kind === "monster" ? "#ff7e8a" : "#75e4aa";
+        ctx.beginPath();
+        if (entity.kind === "monster")
+        {
+            ctx.moveTo(x, y - 6);
+            ctx.lineTo(x + 6, y);
+            ctx.lineTo(x, y + 6);
+            ctx.lineTo(x - 6, y);
+            ctx.closePath();
+        }
+        else
+        {
+            ctx.arc(x, y, 4, 0, Math.PI * 2);
+        }
+        ctx.fill();
+    }
+    ctx.fillStyle = "#68caff";
+    ctx.strokeStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(width / 2, height / 2 - 10);
+    ctx.lineTo(width / 2 + 8, height / 2 + 7);
+    ctx.lineTo(width / 2 - 8, height / 2 + 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    $("mapInfo").textContent = `세로/가로 중 짧은 축 ±${radius} 월드 단위 · 표시 ${shown} / ${snapshot.entities.length}개 · ▲는 방향이 아닌 위치 표식`;
 }
 
 function stop()
@@ -179,6 +306,8 @@ async function poll(session, endpoint, token)
         $("updated").textContent = `발행: ${new Date(data.timestamp_ms).toLocaleString()} · 순번 ${data.sequence}`;
         rows("villages", data.villages.map(v => [v.id, v.name, v.state, v.npc_count, v.monster_count]));
         renderEntities();
+        renderPlayer();
+        renderMap();
         const fresh = performance.now() - lastProgress < 3000;
         status(fresh ? "연결됨 · 실시간 스냅샷 수신 중" : "갱신 중단 · 마지막 수신 기록", fresh);
     }
@@ -215,6 +344,8 @@ $("connect").addEventListener("click", () =>
 });
 $("disconnect").addEventListener("click", stop);
 $("filter").addEventListener("input", renderEntities);
+$("range").addEventListener("input", renderMap);
+window.addEventListener("resize", renderMap);
 window.addEventListener("beforeunload", stop);
 </script>
 </body>

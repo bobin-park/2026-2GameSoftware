@@ -31,6 +31,21 @@ monitoring::Snapshot Collect(const World& world)
     CpuScope scope(CpuMetric::MonitorCollect);
     monitoring::Snapshot snapshot;
     const auto* level = world.firstLevel.get();
+    snapshot.player.position = {world.player.x, world.player.y, world.player.z};
+    if (level)
+    {
+        const auto& stats = level->stats;
+        auto& player = snapshot.player;
+        player.statsAvailable = true;
+        player.health = stats.health;
+        player.maxHealth = stats.MaxHealth();
+        player.level = stats.level;
+        player.experience = stats.experience;
+        player.requiredExperience = stats.RequiredExperience();
+        player.attack = stats.Attack();
+        player.defense = stats.Defense();
+        player.temperature = stats.Temperature();
+    }
     snapshot.worldId = level ? "first-level/" + std::to_string(level->seed) : "tutorial";
     snapshot.channelId = "single-player-local";
     const std::string revision = "scene/" + std::to_string(world.sceneRevision) + "/";
@@ -48,7 +63,8 @@ monitoring::Snapshot Collect(const World& world)
                                      resident.name ? resident.name : "resident",
                                      world.paused ? "paused" : (resident.wander ? "wandering" : "idle"),
                                      "central-village",
-                                     false});
+                                     false,
+                                     {resident.position.x, resident.position.y, resident.position.z}});
     }
     if (level)
     {
@@ -60,7 +76,12 @@ monitoring::Snapshot Collect(const World& world)
             {
                 // Legacy encounters have no explicit AI state; do not invent one.
                 snapshot.entities.push_back(
-                    {revision + id, u8"의뢰 몬스터", world.paused ? "paused" : "alive", "", true});
+                    {revision + id,
+                     u8"의뢰 몬스터",
+                     world.paused ? "paused" : "alive",
+                     "",
+                     true,
+                     {enemy.actor.position.x, enemy.actor.position.y, enemy.actor.position.z}});
             }
         }
         for (const auto& entry : level->infiniteWorld.Chunks())
@@ -76,7 +97,8 @@ monitoring::Snapshot Collect(const World& world)
                                              hunter ? u8"사냥꾼" : u8"탐험지 인간 주민",
                                              world.paused ? "paused" : HumanStateName(human.state),
                                              "",
-                                             hunter});
+                                             hunter,
+                                             {human.position.x, human.position.y, human.position.z}});
             }
         }
     }
@@ -87,8 +109,14 @@ monitoring::Snapshot Collect(const World& world)
             const std::string id = "monster/" + std::to_string(index);
             if (world.ActorActive(id))
             {
-                snapshot.entities.push_back(
-                    {revision + id, u8"튜토리얼 몬스터", world.paused ? "paused" : "alive", "", true});
+                snapshot.entities.push_back({revision + id,
+                                             u8"튜토리얼 몬스터",
+                                             world.paused ? "paused" : "alive",
+                                             "",
+                                             true,
+                                             {world.monsters[index].position.x,
+                                              world.monsters[index].position.y,
+                                              world.monsters[index].position.z}});
             }
         }
     }

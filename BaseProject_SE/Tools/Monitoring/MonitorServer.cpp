@@ -19,6 +19,9 @@
 #include <thread>
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <locale>
+#include <iomanip>
 
 #pragma comment(lib, "Ws2_32.lib")
 
@@ -70,10 +73,38 @@ bool Wait(SOCKET socket, bool writing)
     return select(0, writing ? nullptr : &set, writing ? &set : nullptr, nullptr, &timeout) > 0;
 }
 
+bool ValidPosition(const Position& position)
+{
+    return std::isfinite(position.x) && std::isfinite(position.y) && std::isfinite(position.z);
+}
+
+std::string Number(double value)
+{
+    std::ostringstream stream;
+    stream.imbue(std::locale::classic());
+    stream << std::setprecision(12) << value;
+    return stream.str();
+}
+
+std::string PositionJson(const Position& position)
+{
+    return "{\"x\":" + Number(position.x) + ",\"y\":" + Number(position.y) + ",\"z\":" + Number(position.z) +
+           "}";
+}
+
 std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
 {
     if (snapshot.worldId.empty() || snapshot.channelId.empty() || snapshot.entities.size() > MaxEntities ||
         snapshot.villages.size() > 1000)
+    {
+        return {};
+    }
+    const auto& player = snapshot.player;
+    if (!ValidPosition(player.position) || !std::isfinite(player.temperature) ||
+        (player.statsAvailable &&
+         (player.maxHealth <= 0 || player.health < 0 || player.health > player.maxHealth ||
+          player.level < 1 || player.experience < 0 || player.requiredExperience <= 0 || player.attack < 0 ||
+          player.defense < 0)))
     {
         return {};
     }
@@ -99,8 +130,9 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
     unsigned monsters = 0;
     for (const auto& entity : snapshot.entities)
     {
-        if (entity.id.empty() || !valid(entity.id) || !valid(entity.name) || !valid(entity.state) ||
-            !valid(entity.villageId) || !ids.insert(entity.id).second ||
+        if (!ValidPosition(entity.position) || entity.id.empty() || !valid(entity.id) ||
+            !valid(entity.name) || !valid(entity.state) || !valid(entity.villageId) ||
+            !ids.insert(entity.id).second ||
             (!entity.villageId.empty() && counts.find(entity.villageId) == counts.end()))
         {
             return {};
@@ -115,7 +147,7 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
 
     const auto now = std::chrono::system_clock::now().time_since_epoch();
     const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
-    std::string json = "{\"schema_version\":1,\"world_id\":" + Quote(snapshot.worldId) +
+    std::string json = "{\"schema_version\":2,\"world_id\":" + Quote(snapshot.worldId) +
                        ",\"channel_id\":" + Quote(snapshot.channelId) +
                        ",\"sequence\":" + std::to_string(sequence) +
                        ",\"timestamp_ms\":" + std::to_string(timestamp) +
@@ -139,13 +171,29 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
         first = false;
         json += "{\"id\":" + Quote(entity.id) + ",\"name\":" + Quote(entity.name) +
                 ",\"state\":" + Quote(entity.state) + ",\"village_id\":" + Quote(entity.villageId) +
-                ",\"kind\":" + Quote(entity.monster ? "monster" : "npc") + "}";
+                ",\"kind\":" + Quote(entity.monster ? "monster" : "npc") +
+                ",\"position\":" + PositionJson(entity.position) + "}";
         if (json.size() > MaxBytes)
         {
             return {};
         }
     }
-    json += "]}";
+    json += "],\"player\":{\"position\":" + PositionJson(player.position) + ",\"stats\":";
+    if (player.statsAvailable)
+    {
+        json +=
+            "{\"hp\":" + std::to_string(player.health) + ",\"max_hp\":" + std::to_string(player.maxHealth) +
+            ",\"level\":" + std::to_string(player.level) + ",\"exp\":" + std::to_string(player.experience) +
+            ",\"required_exp\":" + std::to_string(player.requiredExperience) +
+            ",\"attack\":" + std::to_string(player.attack) +
+            ",\"defense\":" + std::to_string(player.defense) +
+            ",\"temperature_celsius\":" + Number(player.temperature) + "}";
+    }
+    else
+    {
+        json += "null";
+    }
+    json += "}}";
     return json.size() <= MaxBytes ? json : std::string();
 }
 } // namespace

@@ -26,6 +26,17 @@ int main()
                          {"resident-03", u8"비버 주민", "wandering", "village-02", false},
                          {"human-42", u8"탐험지 사냥꾼", "wandering", "", true}};
     unsigned tick = 0;
+    snapshot.player.statsAvailable = true;
+    snapshot.player.health = 80;
+    snapshot.player.maxHealth = 100;
+    snapshot.player.level = 1;
+    snapshot.player.requiredExperience = 100;
+    snapshot.player.attack = 10;
+    snapshot.player.defense = 2;
+    for (std::size_t index = 0; index < snapshot.entities.size(); ++index)
+    {
+        snapshot.entities[index].position = {static_cast<double>(index) * 15 - 20, 0, 15};
+    }
     while (true)
     {
         if (_kbhit() && (_getch() | 32) == 'q')
@@ -33,6 +44,7 @@ int main()
             break;
         }
         snapshot.entities.back().state = (tick++ / 6) % 2 == 0 ? "wandering" : "chasing";
+        snapshot.player.position.x = static_cast<double>(tick % 40) - 20;
         if (!server.Publish(snapshot))
         {
             std::cerr << server.LastError() << '\n';

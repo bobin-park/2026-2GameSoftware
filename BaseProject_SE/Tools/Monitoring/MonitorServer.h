@@ -7,6 +7,20 @@
 
 namespace monitoring
 {
+struct Position
+{
+    double x = 0, y = 0, z = 0;
+};
+
+struct Player
+{
+    Position position;
+    bool statsAvailable = false;
+    int health = 0, maxHealth = 0, level = 0, experience = 0, requiredExperience = 0;
+    int attack = 0, defense = 0;
+    double temperature = 37;
+};
+
 struct Entity
 {
     std::string id;
@@ -14,6 +28,7 @@ struct Entity
     std::string state;
     std::string villageId; // Empty for wilderness entities.
     bool monster = false;  // NPC and monster counts are mutually exclusive.
+    Position position;
 };
 
 struct Village
@@ -29,6 +44,7 @@ struct Snapshot
     std::string channelId;
     std::vector<Village> villages;
     std::vector<Entity> entities; // Loaded, living entities only; IDs must be unique.
+    Player player;
 };
 
 // Owner thread: Start/Publish/Stop. Worker never reads game objects.
