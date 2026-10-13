@@ -243,6 +243,8 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyMonitoringDashboard" AfterTargets="Build">
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\Game_Summary.md"
+          DestinationFiles="$(TargetDir)Game_Summary.md" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\dashboard.html"
           DestinationFiles="$(TargetDir)dashboard.html" SkipUnchangedFiles="true" />
   </Target>

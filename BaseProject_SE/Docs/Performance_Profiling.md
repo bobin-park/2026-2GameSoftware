@@ -1,5 +1,9 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 모니터링 관리 요약 문서
+
+Game_Summary.md는 모니터 서버 시작 때 한 번 읽고 대시보드 연결 때 인증 /summary로 요청한다. 500ms 상태 수집에 포함하지 않으며 게임 스레드의 새 프레임별 작업/GL 호출은 없다. 서버 작업 스레드에서 기존 Profiler를 호출하지 않는다. 문서 파일 로드/네트워크 전송은 현재 별도 계측하지 않는다. 기존 monitor_snapshot_collect/publish의 의미는 유지한다.
+
 ## 동물 선물 (2026-10-13)
 
 AnimalNPC 선물 확인·거래는 기존 interaction CpuScope, 수량 차감은 inventory_mutation에 포함한다. 새 로그 필드나 GL 패스는 없다. 부엉이 야간 관측 범위 확대는 기존 컬링·인스턴싱을 사용하며 visible_instance_submissions 및 CPU/GPU 제출 시간을 같은 Release·시간대 조건에서 비교한다. 빌드/실행 측정은 하지 않았다.

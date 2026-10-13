@@ -252,6 +252,7 @@ struct MonitorServer::Impl
     std::string token;
     std::string error;
     std::string html;
+    std::string summary;
     std::string host;
 
     void Handle(SOCKET client)
@@ -326,7 +327,7 @@ struct MonitorServer::Impl
         std::string contentType = "application/json; charset=utf-8";
         if (headers["host"] == host && allowed && version == "HTTP/1.1")
         {
-            if (method == "OPTIONS" && path == "/state")
+            if (method == "OPTIONS" && (path == "/state" || path == "/summary"))
             {
                 status = "204 No Content";
                 body.clear();
@@ -336,6 +337,12 @@ struct MonitorServer::Impl
                 status = "200 OK";
                 body = html;
                 contentType = "text/html; charset=utf-8";
+            }
+            else if (method == "GET" && path == "/summary" && headers["x-monitor-token"] == token)
+            {
+                status = summary.empty() ? "404 Not Found" : "200 OK";
+                body = summary.empty() ? "Summary document unavailable." : summary;
+                contentType = "text/plain; charset=utf-8";
             }
             else if (method == "GET" && path == "/state" && headers["x-monitor-token"] == token)
             {
@@ -436,6 +443,7 @@ bool MonitorServer::Start(std::uint16_t port, const std::string& dashboardPath)
     impl->sequence = 0;
     impl->latest.reset();
     impl->html.clear();
+    impl->summary.clear();
     auto fail = [this](const std::string& message)
     {
         impl->error = message;
@@ -455,6 +463,16 @@ bool MonitorServer::Start(std::uint16_t port, const std::string& dashboardPath)
         }
         file.seekg(0);
         impl->html.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+        const auto slash = dashboardPath.find_last_of("\\/");
+        const std::string folder = slash == std::string::npos ? "" : dashboardPath.substr(0, slash + 1);
+        std::ifstream summaryFile(folder + "Game_Summary.md", std::ios::binary | std::ios::ate);
+        if (summaryFile && summaryFile.tellg() > 0 &&
+            summaryFile.tellg() <= static_cast<std::streamoff>(MaxBytes))
+        {
+            summaryFile.seekg(0);
+            impl->summary.assign(std::istreambuf_iterator<char>(summaryFile),
+                                 std::istreambuf_iterator<char>());
+        }
     }
     WSADATA data{};
     const int startup = WSAStartup(MAKEWORD(2, 2), &data);

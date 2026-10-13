@@ -59,6 +59,12 @@
     .player-panel label { margin: 20px 0 12px; font-size: 13px; }
     .player-panel #playerStats { padding: 12px; background: #f1f6fc; border-radius: 8px; }
     .detail-block { background: #fff; border: 1px solid #dce5ee; border-radius: 12px; padding: 18px; }
+    #summaryContent h2 { margin-top: 28px; padding-bottom: 10px; border-bottom: 2px solid #e5edf5; }
+    #summaryContent li { margin: 8px 0; line-height: 1.7; }
+    .status-tag { display: inline-block; padding: 2px 7px; border-radius: 5px; background: #eaf1fa; color: #31587c; font-size: 12px; white-space: nowrap; }
+    .status-tag.done { background: #e6f6ed; color: #236c49; }
+    .status-tag.pending { background: #fff3d9; color: #885e12; }
+    #summaryContent .table-wrap { max-height: 540px; margin-bottom: 18px; }
     summary { cursor: pointer; font-size: 16px; font-weight: 600; color: #334e6c; }
     details[open] > summary { margin-bottom: 16px; }
     #storyboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
@@ -123,7 +129,12 @@
             <p id="playerPosition">좌표 미확인</p>
         </section>
     </div>
-    <details class="detail-block"><summary>게임 정보 전체 보기</summary>
+    <details class="detail-block" open><summary>전체 게임 데이터 요약 · 기획/개발 현황</summary>
+    <p id="summaryStatus" role="status">서버 연결 후 요약 문서를 불러옵니다.</p>
+    <nav id="summaryNav" class="controls" aria-label="요약 분야 이동"></nav>
+    <div id="summaryContent"></div>
+    </details>
+    <details class="detail-block"><summary>게임 정보 빠른 보기</summary>
     <label>정보 검색<input id="infoFilter" type="search" placeholder="세계관, 지역, 생존, 스토리 등"></label>
     <p>현재 구현과 기획을 함께 확인합니다. 출처는 프로젝트 문서/코드 기준이며 웹 페이지에서 파일을 실행하지 않습니다.</p>
     <div class="table-wrap"><table><thead><tr><th>항목</th><th>설명</th><th>구현 상태</th><th>출처</th></tr></thead>
@@ -185,6 +196,162 @@ let lastProgress = 0;
 let observedQuests = new Map();
 let questHistory = [];
 let observedWorld = "";
+let summaryController;
+
+function inlineSummary(element, value)
+{
+    // Restricted Markdown: text, bold and status tags only. No HTML interpretation.
+    const pattern = /(\*\*[^*]+\*\*|\[(?:구현 완료|부분 구현|기획 완료|검토 중|미구현)\])/g;
+    for (const part of value.split(pattern))
+    {
+        if (part.startsWith("**") && part.endsWith("**"))
+        {
+            const strong = document.createElement("strong");
+            strong.textContent = part.slice(2, -2);
+            element.appendChild(strong);
+        }
+        else if (/^\[.*\]$/.test(part))
+        {
+            const tag = document.createElement("span");
+            tag.className = `status-tag${part === "[구현 완료]" ? " done" : ["[미구현]", "[부분 구현]"].includes(part) ? " pending" : ""}`;
+            tag.textContent = part.slice(1, -1);
+            element.appendChild(tag);
+        }
+        else
+        {
+            element.appendChild(document.createTextNode(part));
+        }
+    }
+}
+
+function renderSummary(markdown)
+{
+    const fragment = document.createDocumentFragment();
+    const navigation = document.createDocumentFragment();
+    const lines = markdown.replace(/\r/g, "").split("\n");
+    let table;
+    let list;
+    let section = 0;
+    for (const line of lines)
+    {
+        if (/^\|[\s:|\-]+\|$/.test(line))
+        {
+            continue;
+        }
+        if (line.startsWith("|"))
+        {
+            const cells = line.split("|").slice(1, -1);
+            if (!table)
+            {
+                const wrap = document.createElement("div");
+                wrap.className = "table-wrap";
+                table = document.createElement("table");
+                const head = document.createElement("thead");
+                const row = document.createElement("tr");
+                for (const value of cells)
+                {
+                    const cell = document.createElement("th");
+                    inlineSummary(cell, value.trim());
+                    row.appendChild(cell);
+                }
+                head.appendChild(row);
+                table.appendChild(head);
+                table.appendChild(document.createElement("tbody"));
+                wrap.appendChild(table);
+                fragment.appendChild(wrap);
+            }
+            else
+            {
+                const row = document.createElement("tr");
+                for (const value of cells)
+                {
+                    const cell = document.createElement("td");
+                    inlineSummary(cell, value.trim());
+                    row.appendChild(cell);
+                }
+                table.tBodies[0].appendChild(row);
+            }
+            continue;
+        }
+        table = null;
+        if (!line.trim())
+        {
+            list = null;
+            continue;
+        }
+        const heading = /^(#{1,3}) (.*)$/.exec(line);
+        let element;
+        if (heading)
+        {
+            element = document.createElement(`h${Math.min(3, heading[1].length + 1)}`);
+            inlineSummary(element, heading[2]);
+            if (heading[1].length === 2)
+            {
+                element.id = `summary-section-${section++}`;
+                const button = document.createElement("button");
+                button.textContent = heading[2];
+                button.addEventListener("click", () => element.scrollIntoView({behavior: "smooth"}));
+                navigation.appendChild(button);
+            }
+        }
+        else if (line.startsWith("- "))
+        {
+            if (!list)
+            {
+                list = document.createElement("ul");
+                fragment.appendChild(list);
+            }
+            element = document.createElement("li");
+            inlineSummary(element, line.slice(2));
+            list.appendChild(element);
+            continue;
+        }
+        else
+        {
+            element = document.createElement("p");
+            inlineSummary(element, line);
+        }
+        list = null;
+        fragment.appendChild(element);
+    }
+    $("summaryContent").replaceChildren(fragment);
+    $("summaryNav").replaceChildren(navigation);
+}
+
+async function loadSummary(session, endpoint, token)
+{
+    const controller = new AbortController();
+    summaryController = controller;
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try
+    {
+        const response = await fetch(endpoint.replace(/\/state$/, "/summary"), {
+            headers: {"X-Monitor-Token": token}, credentials: "omit", cache: "no-store", signal: controller.signal
+        });
+        if (!response.ok)
+        {
+            throw new Error(`HTTP ${response.status}`);
+        }
+        const markdown = await response.text();
+        if (session !== generation)
+        {
+            return;
+        }
+        renderSummary(markdown);
+        $("summaryStatus").textContent = "관리 요약 · 코드와 기획의 정적 대조 결과입니다. 실시간 상태는 지도/퀘스트/관계 패널을 참조하세요.";
+    }
+    catch (error)
+    {
+        if (session === generation)
+        {
+            $("summaryStatus").textContent = `요약 로드 실패 (${error.message}). Game_Summary.md 복사·게임 재시작 후 다시 연결하세요.`;
+        }
+    }
+    finally
+    {
+        clearTimeout(timeout);
+    }
+}
 if (location.protocol === "http:" && location.hostname === "127.0.0.1")
 {
     $("port").value = location.port || "80";
@@ -434,6 +601,7 @@ function stop()
     ++generation;
     clearTimeout(timer);
     pending?.abort();
+    summaryController?.abort();
     status("연결 중지 · 기존 표는 마지막 수신 기록입니다.");
 }
 
@@ -524,6 +692,10 @@ $("connect").addEventListener("click", () =>
     observedQuests.clear();
     questHistory = [];
     status("연결 중…");
+    $("summaryContent").replaceChildren();
+    $("summaryNav").replaceChildren();
+    $("summaryStatus").textContent = "게임 데이터 요약을 불러오는 중…";
+    loadSummary(generation, `http://127.0.0.1:${port}/state`, token);
     poll(generation, `http://127.0.0.1:${port}/state`, token);
 });
 $("disconnect").addEventListener("click", stop);
