@@ -48,6 +48,8 @@ struct Snapshot
     // UI-ready read-only summaries; empty means this mode does not provide them.
     std::vector<std::vector<std::string>> relationships;
     std::vector<std::vector<std::string>> story;
+    std::vector<std::vector<std::string>> gameInfo;
+    std::vector<std::vector<std::string>> quests;
 };
 
 // Owner thread: Start/Publish/Stop. Worker never reads game objects.

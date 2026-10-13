@@ -51,6 +51,98 @@ monitoring::Snapshot Collect(const World& world)
     snapshot.channelId = "single-player-local";
     const std::string revision = "scene/" + std::to_string(world.sceneRevision) + "/";
     const auto& residents = level ? level->residents : world.residents;
+    snapshot.gameInfo = {
+        {"게임 개요",
+         "동물 주민 공동체에서 생활·관계·탐험을 즐기는 싱글 플레이 2.5D RPG",
+         "기획",
+         "Docs/Initial_Game_Design.md"},
+        {"플레이어",
+         "이족보행 기린 · 클릭 이동 · 목 고개 숙이기 채집/공격 · 피로도 없음",
+         "구현",
+         "Docs/Harvest_Progression_Shadows.md"},
+        {"지역", "중앙 마을 / 강가 / 탐험지 · 외부 위험 청크 생성과 해제", "구현", "Docs/Infinite_World.md"},
+        {"생활", "자원 채집 · 슬롯 인벤토리 · 도구/계절 생존용품 제작", "구현", "Docs/Crafting_Inventory.md"},
+        {"생존",
+         "계절 기후와 체온 · 위험 체온 HP 피해 · 장비/약초 보호",
+         "구현",
+         "Docs/Temperature_Survival.md"},
+        {"주민 관계",
+         "기존 4종 · 일반 선물 +5 / 계절 선물 +25 · 호감도 100 종족 특성",
+         "구현",
+         "Docs/Animal_Gifts.md"},
+        {"향후 마을",
+         "8종 구성 · 비활동 주택 잠금 · 신규 선물 아이템",
+         "미구현 기획",
+         "Docs/Initial_Game_Design.md"},
+        {"인간",
+         "위험 구역 사냥꾼 추적/귀환 · 비선공 주민 교감/기후 약초 보상",
+         "구현",
+         "Docs/Human_Ecosystem.md"},
+        {"장기 콘텐츠",
+         "농경·낚시·요리·공동체 성장·영속 저장은 후속 범위",
+         "기획",
+         "Docs/Initial_Game_Design.md"},
+        {"튜토리얼 이야기",
+         "꺼진 환영등을 위해 피프의 부탁 수락 → 숲의 수지·호숫가 햇돌 수집 → 브루노 수리 → 광장 점등과 주민 신뢰",
+         "구현",
+         "World::Interact / Docs/Initial_Game_Design.md"},
+        {"첫 레벨 이야기",
+         "이웃의 차에 쓸 약초 의뢰 반복 → 생활 의뢰 3회 후 선택 숲길 의뢰 → 침입자 처치와 보고 · 레벨 5 성장 목표",
+         "구현",
+         "FirstLevel::Interact / Docs/First_Level.md"}};
+    if (level)
+    {
+        const int herbs =
+            static_cast<int>(std::count(level->herbsCollected.begin(), level->herbsCollected.end(), true));
+        const int herbStage = level->errandActive ? (herbs == 3 ? 2 : 1) : 0;
+        snapshot.quests.push_back({"herb-errand",
+                                   "이웃을 위한 약초",
+                                   level->errandActive ? "진행 중" : "수락 가능",
+                                   std::to_string(herbStage),
+                                   "피프에게 수락|약초 3곳 수집|피프에게 보고",
+                                   "활성 의뢰 약초 " + std::to_string(level->errandActive ? herbs : 0) +
+                                       "/3 · 완료 " + std::to_string(level->errandsCompleted) + "회",
+                                   "보고 시 EXP 80 / 금화 6 / 회복약 1 · 3회마다 부적 (한도 5)",
+                                   "FirstLevel::Interact",
+                                   "반복 의뢰"});
+        const int guardStage = level->guardCompleted          ? 4
+                               : level->GuardCleared()        ? 3
+                               : level->guardActive           ? 2
+                               : level->errandsCompleted >= 3 ? 1
+                                                              : 0;
+        snapshot.quests.push_back(
+            {"forest-guard",
+             "선택 숲길 의뢰",
+             level->guardCompleted   ? "완료·보상 지급"
+             : level->GuardCleared() ? "보고 대기"
+             : level->guardActive    ? "진행 중"
+                                     : "미수락",
+             std::to_string(guardStage),
+             "생활 의뢰 3회|피프 앞에서 F 수락|침입자 2명 처치|피프에게 E 보고|완료·보상 지급",
+             "생활 의뢰 3회 이후 선택 가능",
+             "보고 시 EXP 80 / 금화 12 · 처치 보상 별도",
+             "FirstLevel::Interact / AcceptGuardMission",
+             "일회성 의뢰"});
+    }
+    else
+    {
+        const int stage = world.complete                     ? 4
+                          : world.repaired                   ? 3
+                          : world.hasResin && world.hasStone ? 2
+                          : world.accepted                   ? 1
+                                                             : 0;
+        snapshot.quests.push_back({"welcome-light",
+                                   "마을의 첫 불빛",
+                                   world.complete   ? "완료"
+                                   : world.accepted ? "진행 중"
+                                                    : "미수락",
+                                   std::to_string(stage),
+                                   "피프에게 수락|수지·햇돌 수집|브루노에게 수리|등불 E 점등|완료",
+                                   "수지와 햇돌 수집 후 브루노에게 전달",
+                                   "등불 점등 / 신뢰 관계 / 완료 연출",
+                                   "World::Interact",
+                                   "튜토리얼 의뢰"});
+    }
     snapshot.story.push_back({"현재 모드", level ? "첫 레벨" : "튜토리얼"});
     snapshot.story.push_back({"현재 목표", level ? level->Objective() : world.Objective()});
     snapshot.story.push_back({"게임 상태", world.paused ? "일시정지" : "진행 중"});

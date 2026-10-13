@@ -147,7 +147,7 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
 
     const auto now = std::chrono::system_clock::now().time_since_epoch();
     const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
-    std::string json = "{\"schema_version\":3,\"world_id\":" + Quote(snapshot.worldId) +
+    std::string json = "{\"schema_version\":4,\"world_id\":" + Quote(snapshot.worldId) +
                        ",\"channel_id\":" + Quote(snapshot.channelId) +
                        ",\"sequence\":" + std::to_string(sequence) +
                        ",\"timestamp_ms\":" + std::to_string(timestamp) +
@@ -228,7 +228,8 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
         json += "]";
         return true;
     };
-    if (!appendRows("relationships", snapshot.relationships, 8) || !appendRows("story", snapshot.story, 2))
+    if (!appendRows("relationships", snapshot.relationships, 8) || !appendRows("story", snapshot.story, 2) ||
+        !appendRows("game_info", snapshot.gameInfo, 4) || !appendRows("quests", snapshot.quests, 9))
     {
         return {};
     }
