@@ -122,7 +122,7 @@ private:
     void Attack(World& world, Vec3 head);
     void UpdateEnemies(World& world, float dt);
     void Notify(const std::string& message);
-    void Interact(World& world);
+    void Interact(World& world, bool developerCompletion = false);
     void AcceptGuardMission(World& world);
     void UpdateResidents(World& world);
 };

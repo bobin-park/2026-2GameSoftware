@@ -323,18 +323,20 @@ void FirstLevel::UpdateResidents(World& world)
     }
 }
 
-void FirstLevel::Interact(World& world)
+void FirstLevel::Interact(World& world, bool developerCompletion)
 {
     CpuScope scope(CpuMetric::Interaction);
-    humanInteractionTarget = infiniteWorld.NearestCivilian(world.player, world.scene);
+    humanInteractionTarget =
+        developerCompletion ? "" : infiniteWorld.NearestCivilian(world.player, world.scene);
     if (!humanInteractionTarget.empty())
     {
         world.giraffe.Cancel();
         world.neckAction.Reset();
         return;
     }
-    if (world.ActorActive("resident/0") && Distance(world.player, GuidePosition()) < 2.8f &&
-        ClearSegment(world.player, GuidePosition()))
+    if (developerCompletion ||
+        (world.ActorActive("resident/0") && Distance(world.player, GuidePosition()) < 2.8f &&
+         ClearSegment(world.player, GuidePosition())))
     {
         if (GuardCleared())
         {
@@ -933,6 +935,32 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         input.Consume();
         return;
     }
+#ifndef NDEBUG
+    // Debug-only, edge-triggered shortcut. Reuse quest turn-in rewards, never kill/loot rewards.
+    if (input.pressed['k'])
+    {
+        CpuScope scope(CpuMetric::Interaction);
+        if (guardActive)
+        {
+            for (auto& enemy : enemies)
+            {
+                enemy.health = 0;
+            }
+            Interact(world, true);
+        }
+        else if (errandActive)
+        {
+            herbsCollected.fill(true);
+            Interact(world, true);
+        }
+        else
+        {
+            Notify("[개발자] 수락한 퀘스트가 없습니다. E 또는 F로 먼저 수락하세요.");
+        }
+        input.Consume();
+        return;
+    }
+#endif
     if (input.pressed['f'])
         AcceptGuardMission(world);
 

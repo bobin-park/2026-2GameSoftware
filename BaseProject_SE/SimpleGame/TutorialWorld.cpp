@@ -639,6 +639,26 @@ void World::UpdateGameplay(float dt, Input& input)
         input.Consume();
         return;
     }
+#ifndef NDEBUG
+    if (input.pressed['k'])
+    {
+        if (accepted && !complete)
+        {
+            hasResin = hasStone = true;
+            if (!repaired)
+            {
+                Interact(1);
+            }
+            Interact(102);
+        }
+        else
+        {
+            Say("개발자", "진행 중인 퀘스트가 없습니다. 먼저 의뢰를 수락하세요.");
+        }
+        input.Consume();
+        return;
+    }
+#endif
     if (input.pressed['\t'])
         journal = !journal;
     if (!complete)
