@@ -32,6 +32,7 @@ monitoring::Snapshot Collect(const World& world)
     CpuScope scope(CpuMetric::MonitorCollect);
     monitoring::Snapshot snapshot;
     const auto* level = world.firstLevel.get();
+    const auto* learning = level ? level : world.trainingProgress.get();
     snapshot.player.position = {world.player.x, world.player.y, world.player.z};
     if (level)
     {
@@ -68,7 +69,7 @@ monitoring::Snapshot Collect(const World& world)
         "도입용 한기 사건에서 체온 바 확인. 목재2+미역4로 방한복 제작·착용하여 실제 냉기 보호를 확인한다.",
         "활동 중인 주민 E 대화 후 목재1개를 같은 주민에게 G 확인/확정으로 선물. 첫 대화 +5, 일반 선물 +5.",
         "마을 밖 지정 비선공 인간을 발견해 E→1 교감하고 귀환. 사냥꾼은 회피하며 필수 전투는 없다.",
-        "박박사의 마무리 설명을 E로 확인. 시작 튜토리얼 완료 후 자유 생활·선택 의뢰로 이어진다."};
+        "박박사의 마무리 설명을 E로 확인하면 피프의 마을의 첫 불빛 의뢰가 자동으로 이어진다."};
     const char* durations[] = {"20초", "30초", "45초", "40초", "45초", "40초", "40초", "20초"};
     for (size_t i = 0; i < 8; ++i)
     {
@@ -76,10 +77,10 @@ monitoring::Snapshot Collect(const World& world)
                                        sceneTitles[i],
                                        sceneDescriptions[i],
                                        durations[i],
-                                       !level                                     ? "첫 레벨에서 진행"
-                                       : level->intro.stage > static_cast<int>(i) ? "완료"
-                                       : level->intro.stage == static_cast<int>(i)
-                                           ? (level->intro.speaking ? "박박사 설명 중" : "진행 중")
+                                       !learning                                     ? "첫 레벨에서 진행"
+                                       : learning->intro.stage > static_cast<int>(i) ? "완료"
+                                       : learning->intro.stage == static_cast<int>(i)
+                                           ? (learning->intro.speaking ? "박박사 설명 중" : "진행 중")
                                            : "대기",
                                        "Docs/Starting_Tutorial_Storyboard.md"});
     }
@@ -184,6 +185,11 @@ monitoring::Snapshot Collect(const World& world)
     snapshot.story.push_back({"현재 모드", level ? "첫 레벨" : "튜토리얼"});
     snapshot.story.push_back({"현재 목표", level ? level->Objective() : world.Objective()});
     snapshot.story.push_back({"게임 상태", world.paused ? "일시정지" : "진행 중"});
+    if (!level && learning)
+    {
+        snapshot.story.push_back({"이전 학습 과정", learning->intro.Active() ? "중단·보관" : "8단계 완료"});
+        snapshot.story.push_back({"성장·가방", "세션에 보관 중 · 1로 돌아가면 복원"});
+    }
     if (level)
     {
         snapshot.quests.insert(

@@ -73,4 +73,16 @@ int main()
     const auto* human = level.infiniteWorld.FindHuman(id);
     assert(human && human->role == HumanRole::Civilian);
     assert(InfiniteWorldManager::OutsideVillageMap(human->position));
+    level.intro.stage = 7;
+    level.intro.speaking = true;
+    const int savedWood = level.inventory.Count(ResourceItem::Wood);
+    Press(world, input, 'e');
+    assert(!world.firstLevel && world.trainingProgress);
+    assert(world.accepted && !world.complete && !world.dialogue.empty());
+    assert(world.trainingProgress->inventory.Count(ResourceItem::Wood) == savedWood);
+    assert(world.trainingProgress->intro.stage == 8);
+    Press(world, input, '1');
+    assert(world.firstLevel && !world.trainingProgress);
+    assert(!world.firstLevel->intro.Active() && !world.firstLevel->leaveRequested);
+    assert(world.firstLevel->inventory.Count(ResourceItem::Wood) == savedWood);
 }
