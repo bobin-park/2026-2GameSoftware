@@ -894,7 +894,10 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(44, 517, explanation.substr(0, split), 17);
         Label(44, 544, explanation.substr(split), 17);
         Label(44, 575, "E / Space / Enter  확인하고 계속 · H  현재 설명 다시 듣기", 17);
-        Label(44, 603, "박박사는 화면에 등장하지 않는 안내자입니다. 안내 중에는 게임이 잠시 멈춥니다.", 15);
+        Label(44,
+              603,
+              "안내 중에도 WASD·땅 클릭·Shift로 이동할 수 있습니다. E로 확인하면 학습을 계속합니다.",
+              15);
     }
     if (world.paused)
     {

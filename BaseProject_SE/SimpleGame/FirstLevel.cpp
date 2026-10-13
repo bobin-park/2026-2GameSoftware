@@ -963,6 +963,10 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
 {
     if (intro.Active() && intro.speaking)
     {
+        if (input.moveClicked && input.clickUIY >= 450)
+        {
+            input.moveClicked = false;
+        }
         return;
     }
     if (!humanInteractionTarget.empty())
@@ -1158,8 +1162,9 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     {
         CpuScope tutorialScope(CpuMetric::StartingTutorial);
         intro.speaking = true;
-        world.giraffe.Cancel();
         world.neckAction.Reset();
+        MovePlayer(world, input, dt);
+        world.camera = world.camera + (world.player - world.camera) * (1 - std::exp(-5.f * dt));
         if (input.pressed['e'] || input.pressed[' '] || input.pressed[13])
         {
             const int previousStage = intro.stage;
