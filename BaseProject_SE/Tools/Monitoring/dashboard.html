@@ -73,6 +73,18 @@
             <p id="playerPosition">좌표 미확인</p>
         </section>
     </div>
+    <h2>퀘스트 · 스토리 진행</h2>
+    <p>현재 게임 상태 기준입니다. 과거 이벤트 기록이나 미구현 스토리는 포함하지 않습니다.</p>
+    <div class="table-wrap"><table>
+        <thead><tr><th>항목</th><th>진행 내용</th></tr></thead><tbody id="story"></tbody>
+    </table></div>
+    <h2>동물 주민 호감도 · 패시브</h2>
+    <p id="relationshipInfo">수신 대기</p>
+    <div class="table-wrap"><table>
+        <thead><tr><th>ID</th><th>주민</th><th>종</th><th>거주지</th><th>호감도</th>
+        <th>선물 시간</th><th>보상 특성</th><th>해금 여부</th></tr></thead>
+        <tbody id="relationships"></tbody>
+    </table></div>
     <h2>마을 요약</h2>
     <div class="table-wrap"><table>
         <thead><tr><th>ID</th><th>마을</th><th>현재 상태</th><th>NPC</th><th>몬스터</th></tr></thead>
@@ -147,10 +159,14 @@ function validate(data)
     const count = value => Number.isSafeInteger(value) && value >= 0;
     const position = p => p && [p.x, p.y, p.z].every(Number.isFinite);
     const stats = data.player?.stats;
-    if (data.schema_version !== 2 || !position(data.player?.position) ||
+    const summaryRows = (value, columns) => Array.isArray(value) && value.length <= 10000 &&
+        value.every(row => Array.isArray(row) && row.length === columns &&
+            row.every(cell => typeof cell === "string" && cell.length <= 4096));
+    if (data.schema_version !== 3 || !summaryRows(data.relationships, 8) || !summaryRows(data.story, 2) ||
+        !position(data.player?.position) ||
         !(stats === null || (stats && [stats.hp, stats.max_hp, stats.level, stats.exp,
             stats.required_exp, stats.attack, stats.defense].every(count) && stats.max_hp > 0 &&
-            stats.hp <= stats.max_hp && stats.level > 0 && stats.required_exp > 0 &&
+            stats.hp <= stats.max_hp && stats.level > 0 && stats.required_exp >= 0 &&
             Number.isFinite(stats.temperature_celsius))) || data.count_scope !== "loaded_alive" ||
         !text(data.world_id) || !text(data.channel_id) || !count(data.sequence) ||
         !count(data.timestamp_ms) || !data.counts || !count(data.counts.npc) ||
@@ -175,7 +191,7 @@ function renderPlayer()
     $("hpText").textContent = stats ? `${stats.hp} / ${stats.max_hp}` : "—";
     $("hp").max = stats?.max_hp || 1;
     $("hp").value = stats?.hp || 0;
-    $("xpText").textContent = stats ? `${stats.exp} / ${stats.required_exp}` : "—";
+    $("xpText").textContent = stats ? (stats.required_exp === 0 ? "최대 레벨" : `${stats.exp} / ${stats.required_exp}`) : "—";
     $("xp").max = stats?.required_exp || 1;
     $("xp").value = stats?.exp || 0;
     const temperature = stats?.temperature_celsius;
@@ -307,6 +323,11 @@ async function poll(session, endpoint, token)
         rows("villages", data.villages.map(v => [v.id, v.name, v.state, v.npc_count, v.monster_count]));
         renderEntities();
         renderPlayer();
+        rows("story", data.story);
+        rows("relationships", data.relationships);
+        $("relationshipInfo").textContent = data.relationships.length ?
+            `${data.relationships.length}명 · 개인 호감도와 종족 공유 패시브를 구분합니다. 선물에는 거리·아이템 조건도 필요합니다.` :
+            "이 모드는 동물 호감도 데이터를 제공하지 않습니다.";
         renderMap();
         const fresh = performance.now() - lastProgress < 3000;
         status(fresh ? "연결됨 · 실시간 스냅샷 수신 중" : "갱신 중단 · 마지막 수신 기록", fresh);

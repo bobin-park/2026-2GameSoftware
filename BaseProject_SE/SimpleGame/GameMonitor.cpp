@@ -5,6 +5,7 @@
 #include <Windows.h>
 #include <exception>
 #include <iostream>
+#include <algorithm>
 
 namespace tutorial
 {
@@ -50,6 +51,63 @@ monitoring::Snapshot Collect(const World& world)
     snapshot.channelId = "single-player-local";
     const std::string revision = "scene/" + std::to_string(world.sceneRevision) + "/";
     const auto& residents = level ? level->residents : world.residents;
+    snapshot.story.push_back({"현재 모드", level ? "첫 레벨" : "튜토리얼"});
+    snapshot.story.push_back({"현재 목표", level ? level->Objective() : world.Objective()});
+    snapshot.story.push_back({"게임 상태", world.paused ? "일시정지" : "진행 중"});
+    if (level)
+    {
+        snapshot.story.push_back({"생활 의뢰 완료", std::to_string(level->errandsCompleted) + "회"});
+        snapshot.story.push_back({"약초 의뢰", level->errandActive ? "진행 중" : "미수락"});
+        snapshot.story.push_back(
+            {"현재 의뢰 약초",
+             level->errandActive
+                 ? std::to_string(
+                       std::count(level->herbsCollected.begin(), level->herbsCollected.end(), true)) +
+                       "/3"
+                 : "—"});
+        snapshot.story.push_back({"숲길 의뢰",
+                                  level->guardCompleted          ? "보고 완료"
+                                  : level->GuardCleared()        ? "처치 완료 / 보고 대기"
+                                  : level->guardActive           ? "진행 중"
+                                  : level->errandsCompleted >= 3 ? "수락 가능"
+                                                                 : "생활 의뢰 3회 필요"});
+        snapshot.story.push_back({"성장 목표",
+                                  level->stats.level >= 5
+                                      ? "레벨 5 달성"
+                                      : "레벨 " + std::to_string(level->stats.level) + " / 목표 5"});
+        snapshot.story.push_back({"현재 안내", level->noticeTimer > 0 ? level->notice : "—"});
+        const char* names[] = {"토끼", "곰", "여우", "부엉이"};
+        const auto& time = TimeWeatherManager::Instance().State();
+        snapshot.story.push_back({"계절", TimeWeatherManager::SeasonName(time.season)});
+        for (size_t i = 0; i < residents.size() && i < level->animals.size(); ++i)
+        {
+            const auto& animal = level->animals[i];
+            const unsigned species = static_cast<unsigned>(animal.species);
+            snapshot.relationships.push_back(
+                {revision + "resident/" + std::to_string(i),
+                 residents[i].name ? residents[i].name : "주민",
+                 species < 4 ? names[species] : "미확인",
+                 animal.house >= 0 ? "집 " + std::to_string(animal.house + 1) : "미배정",
+                 std::to_string(animal.affection) + "/100",
+                 animal.affection >= 100 ? "최대 호감도"
+                 : animal.Active(time)   ? "선물 활동 시간"
+                                         : "비활동 시간",
+                 animal.RewardName(),
+                 level->stats.HasAnimalTrait(species) ? "해금됨 (종족 공유)" : "미해금"});
+        }
+    }
+    else
+    {
+        snapshot.story.push_back({"환영등 의뢰",
+                                  world.complete   ? "완료"
+                                  : world.repaired ? "수리 완료"
+                                  : world.accepted ? "수락 / 재료 수집"
+                                                   : "미수락"});
+        snapshot.story.push_back({"수지", world.hasResin ? "획득" : "미획득"});
+        snapshot.story.push_back({"돌", world.hasStone ? "획득" : "미획득"});
+        snapshot.story.push_back({"대화 상대", world.dialogue.empty() ? "—" : world.speaker});
+        snapshot.story.push_back({"현재 대화", world.dialogue.empty() ? "—" : world.dialogue});
+    }
     snapshot.villages.push_back({"central-village", u8"중앙 마을", world.paused ? "paused" : "running"});
     for (std::size_t index = 0; index < residents.size(); ++index)
     {

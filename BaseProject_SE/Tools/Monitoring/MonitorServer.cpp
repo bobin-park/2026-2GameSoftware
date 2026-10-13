@@ -103,7 +103,7 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
     if (!ValidPosition(player.position) || !std::isfinite(player.temperature) ||
         (player.statsAvailable &&
          (player.maxHealth <= 0 || player.health < 0 || player.health > player.maxHealth ||
-          player.level < 1 || player.experience < 0 || player.requiredExperience <= 0 || player.attack < 0 ||
+          player.level < 1 || player.experience < 0 || player.requiredExperience < 0 || player.attack < 0 ||
           player.defense < 0)))
     {
         return {};
@@ -147,7 +147,7 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
 
     const auto now = std::chrono::system_clock::now().time_since_epoch();
     const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
-    std::string json = "{\"schema_version\":2,\"world_id\":" + Quote(snapshot.worldId) +
+    std::string json = "{\"schema_version\":3,\"world_id\":" + Quote(snapshot.worldId) +
                        ",\"channel_id\":" + Quote(snapshot.channelId) +
                        ",\"sequence\":" + std::to_string(sequence) +
                        ",\"timestamp_ms\":" + std::to_string(timestamp) +
@@ -193,7 +193,46 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
     {
         json += "null";
     }
-    json += "}}";
+    json += "}";
+    const auto appendRows =
+        [&](const char* name, const std::vector<std::vector<std::string>>& rows, size_t columns)
+    {
+        if (rows.size() > 10000)
+        {
+            return false;
+        }
+        json += std::string(",\"") + name + "\":[";
+        bool firstRow = true;
+        for (const auto& row : rows)
+        {
+            if (row.size() != columns)
+            {
+                return false;
+            }
+            json += firstRow ? "[" : ",[";
+            firstRow = false;
+            for (size_t i = 0; i < row.size(); ++i)
+            {
+                if (row[i].size() > 4096)
+                {
+                    return false;
+                }
+                json += (i ? "," : "") + Quote(row[i]);
+            }
+            json += "]";
+            if (json.size() > MaxBytes)
+            {
+                return false;
+            }
+        }
+        json += "]";
+        return true;
+    };
+    if (!appendRows("relationships", snapshot.relationships, 8) || !appendRows("story", snapshot.story, 2))
+    {
+        return {};
+    }
+    json += "}";
     return json.size() <= MaxBytes ? json : std::string();
 }
 } // namespace
