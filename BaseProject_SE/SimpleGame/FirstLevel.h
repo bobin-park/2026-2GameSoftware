@@ -3,6 +3,7 @@
 #include "WorldManager.h"
 #include "HarvestableObject.h"
 #include "InfiniteWorldManager.h"
+#include "AnimalNPC.h"
 #include <array>
 #include <cstdint>
 
@@ -83,6 +84,7 @@ public:
     std::vector<LootBag> loot;
     std::vector<House> houses;
     std::vector<Resident> residents;
+    std::vector<AnimalNPC> animals;
     std::array<Vec3, 3> herbSites{};
     std::array<bool, 3> herbsCollected{};
     bool errandActive = false;
@@ -104,6 +106,12 @@ public:
     float noticeTimer = 0;
 
 private:
+    int giftTarget = -1;
+    int giftSlot = -1;
+    int giftDurability = 0;
+    ResourceItem giftItem = ResourceItem::Count;
+    Season giftSeason = Season::Spring;
+    void GiveAnimalGift(World& world);
     WorldManager worldManager;
     const SceneGraph* collisionScene = nullptr;
     std::uint64_t nextLootInstance = 1;

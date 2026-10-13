@@ -1,0 +1,50 @@
+#include "AnimalNPC.h"
+#include <cassert>
+
+using namespace tutorial;
+
+int main()
+{
+    AnimalNPC bear;
+    bear.species = AnimalSpecies::Bear;
+    bear.house = 1;
+    Inventory inventory;
+    StatComponent stats;
+    TimeWeatherState time;
+    time.season = Season::Winter;
+    time.hour = 12;
+    assert(inventory.Add(ResourceItem::WinterCoat, 4));
+    for (int slot = 0; slot < 4; ++slot)
+    {
+        assert(inventory.Select(0, slot));
+        assert(bear.Give(inventory, stats, time) == 25);
+    }
+    assert(bear.affection == 100 && stats.HasAnimalTrait(1));
+    assert(inventory.Add(ResourceItem::Wood, 2));
+    assert(inventory.Select(0, 0));
+    assert(bear.Give(inventory, stats, time) == 0);
+    assert(inventory.Count(ResourceItem::Wood) == 2);
+
+    AnimalNPC owl;
+    owl.species = AnimalSpecies::Owl;
+    owl.house = 3;
+    assert(owl.Give(inventory, stats, time) == 0);
+    time.hour = 18;
+    assert(owl.Give(inventory, stats, time) == 5);
+    assert(owl.GiftValue(ResourceItem::IceBag, Season::Summer) == 25);
+    assert(owl.GiftValue(ResourceItem::IceBag, Season::Winter) == 5);
+    time.hour = 6;
+    assert(!owl.Active(time));
+    time.hour = 0;
+    assert(owl.Active(time));
+
+    StatComponent normal;
+    time.weather = SeasonalWeather::SevereCold;
+    time.temperatureCelsius = -16;
+    stats.UpdateTemperature(10, time, false, false);
+    normal.UpdateTemperature(10, time, false, false);
+    assert(stats.Temperature() > normal.Temperature());
+    const auto before = stats.Temperature();
+    stats.UpdateTemperature(1, time, false, true);
+    assert(stats.Temperature() > before);
+}

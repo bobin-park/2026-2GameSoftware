@@ -59,7 +59,7 @@ public:
                           Inventory& inventory,
                           SceneGraph& scene);
     const std::map<ChunkCoordinate, WorldChunk>& Chunks() const;
-    int UpdateHumans(float seconds, Vec3 player, bool playerAlive, SceneGraph& scene);
+    int UpdateHumans(float seconds, Vec3 player, bool playerAlive, SceneGraph& scene, float vision = 12);
     HumanNPC* FindHuman(const std::string& id);
     const HumanNPC* FindHuman(const std::string& id) const;
     std::string NearestCivilian(Vec3 player, const SceneGraph& scene) const;

@@ -38,7 +38,7 @@ struct HumanNPC
 class HunterNPC
 {
 public:
-    static void Think(HumanNPC& npc, Vec3 player, bool playerInDanger, bool visible);
+    static void Think(HumanNPC& npc, Vec3 player, bool playerInDanger, bool visible, float vision = 12);
 };
 
 class CivilianNPC

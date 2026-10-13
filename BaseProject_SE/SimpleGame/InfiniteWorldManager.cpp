@@ -301,7 +301,7 @@ const HumanNPC* InfiniteWorldManager::FindHuman(const std::string& id) const
     return nullptr;
 }
 
-int InfiniteWorldManager::UpdateHumans(float seconds, Vec3 player, bool playerAlive, SceneGraph& scene)
+int InfiniteWorldManager::UpdateHumans(float seconds, Vec3 player, bool playerAlive, SceneGraph& scene, float vision)
 {
     CpuScope scope(CpuMetric::HumanAI);
     if (!std::isfinite(seconds) || seconds <= 0)
@@ -327,7 +327,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds, Vec3 player, bool playerAl
                            Distance(player, npc.position) <= 24 &&
                            ClearHumanPath(npc.position, player, scene);
             if (npc.role == HumanRole::Hunter)
-                HunterNPC::Think(npc, player, playerInDanger, visible);
+                HunterNPC::Think(npc, player, playerInDanger, visible, vision);
             else
                 CivilianNPC::Think(npc, player);
             Vec3 fromHome = npc.goal - npc.home;

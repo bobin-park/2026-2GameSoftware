@@ -2,10 +2,18 @@
 #include "TutorialWorld.h"
 #include "FirstLevel.h"
 #include "Profiler.h"
+#include "TimeWeatherManager.h"
 #include <algorithm>
 
 namespace tutorial
 {
+float World::ViewZoom() const
+{
+    const bool enhanced = firstLevel && firstLevel->stats.HasAnimalTrait(3) &&
+                          TimeWeatherManager::Instance().State().isNight;
+    return zoom * (enhanced ? 1.2f : 1.f);
+}
+
 void World::ResetScene()
 {
     scene.Clear();

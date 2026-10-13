@@ -179,6 +179,8 @@ void FirstLevel::Enter(World& world)
     stats.health = stats.MaxHealth();
     stats.ResetTemperature();
     residents = world.residents;
+    animals.resize(residents.size());
+    giftTarget = -1;
     std::vector<Vec3> homes;
     for (int i = 0; i < CellCount; ++i)
     {
@@ -191,9 +193,82 @@ void FirstLevel::Enter(World& world)
         residents[i].home = i == 0 ? Vec3{0, 0, 4} : homes[(i - 1) % homes.size()];
         residents[i].position = residents[i].home;
         residents[i].wander = i != 0;
+        auto& animal = animals[i];
+        animal.species = static_cast<AnimalSpecies>(residents[i].species % 4);
+        animal.house = -1;
+        for (size_t house = 0; house < houses.size(); ++house)
+        {
+            if (house % 4 == static_cast<size_t>(animal.species))
+            {
+                animal.house = static_cast<int>(house);
+                const auto closest = std::min_element(homes.begin(),
+                                                      homes.end(),
+                                                      [&](Vec3 a, Vec3 b)
+                                                      {
+                                                          return Distance(a, houses[house].position) <
+                                                                 Distance(b, houses[house].position);
+                                                      });
+                if (i != 0 && closest != homes.end())
+                {
+                    residents[i].home = *closest;
+                    residents[i].position = *closest;
+                }
+                break;
+            }
+        }
     }
 
-    Notify("마을에 오신 것을 환영해요. 광장의 피프와 E로 이야기해 보세요.");
+    Notify("E 대화 / 아이템 선택 후 주민 앞에서 G 두 번으로 선물하세요.");
+}
+
+void FirstLevel::GiveAnimalGift(World& world)
+{
+    CpuScope scope(CpuMetric::Interaction);
+    const auto& time = TimeWeatherManager::Instance().State();
+    int target = -1;
+    float nearest = 2.5f;
+    for (size_t i = 0; i < residents.size(); ++i)
+    {
+        const float distance = Distance(world.player, residents[i].position);
+        if (distance < nearest && world.ActorActive("resident/" + std::to_string(i)) &&
+            ClearSegment(world.player, residents[i].position))
+        {
+            target = static_cast<int>(i);
+            nearest = distance;
+        }
+    }
+    if (target < 0 || inventory.Selected() == ResourceItem::Count)
+    {
+        giftTarget = -1;
+        Notify("선물할 아이템을 선택하고 주민 가까이 다가가세요.");
+        return;
+    }
+    auto& animal = animals[target];
+    if (!animal.Active(time) || animal.affection >= 100 || animal.house < 0)
+    {
+        giftTarget = -1;
+        Notify(animal.affection >= 100
+                   ? "이미 최대 호감도입니다. 선물을 소비하지 않습니다."
+                   : "지금은 선물을 받을 수 없습니다. 주행성 06~18시 / 야행성 18~06시에 찾아오세요.");
+        return;
+    }
+    if (giftTarget != target || giftSlot != inventory.SelectedIndex() || giftItem != inventory.Selected() ||
+        giftSeason != time.season || giftDurability != inventory.At(inventory.SelectedIndex()).durability)
+    {
+        giftTarget = target;
+        giftSlot = inventory.SelectedIndex();
+        giftItem = inventory.Selected();
+        giftDurability = inventory.At(giftSlot).durability;
+        giftSeason = time.season;
+        Notify(std::string(residents[target].name) + " 호감도 " + std::to_string(animal.affection) +
+               "/100 · " + HarvestableObject::Name(giftItem) + " 1개 선물 +" +
+               std::to_string(animal.GiftValue(giftItem, time.season)) + " · G 재입력 확정");
+        return;
+    }
+    giftTarget = -1;
+    const int gain = animal.Give(inventory, stats, time);
+    Notify("호감도 +" + std::to_string(gain) + " (" + std::to_string(animal.affection) + "/100)" +
+           (animal.affection == 100 ? std::string(" · 해금: ") + animal.RewardName() : ""));
 }
 
 Vec3 FirstLevel::GuidePosition() const
@@ -718,6 +793,12 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             continue;
         }
         ResourceItem item = inventory.Selected();
+        giftTarget = -1;
+        if (input.down['g'])
+        {
+            Notify("선물용 아이템 선택. G를 놓고 주민 앞에서 G로 확인하세요.");
+            continue;
+        }
         if (item == ResourceItem::ClimateHerb && inventory.UseClimateHerb())
         {
             Notify("기후 약초 사용: 60초 동안 폭염·혹한 보호 (체온은 서서히 회복)");
@@ -728,8 +809,8 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         if (food && stats.health < stats.MaxHealth())
         {
             inventory.RemoveSelected();
-            stats.health = std::min(stats.MaxHealth(), stats.health + 20);
-            Notify("음식 사용: 체력 +20");
+            stats.health = std::min(stats.MaxHealth(), stats.health + (stats.HasAnimalTrait(0) ? 24 : 20));
+            Notify(stats.HasAnimalTrait(0) ? "음식 사용: 체력 +24 (주민 특성)" : "음식 사용: 체력 +20");
         }
         else
             Notify(std::string(HarvestableObject::Name(item)) + " 선택 / 생존용품은 재선택하면 해제");
@@ -743,6 +824,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     world.moving = world.running = false;
     if (input.pressed[27])
     {
+        giftTarget = -1;
         world.paused = !world.paused;
         input.Consume();
         return;
@@ -758,6 +840,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             if (restart)
             {
                 stats = PlayerStats{};
+                animals.clear();
                 inventory = Inventory{};
                 inventory.GiveStarterMaterials();
                 errandsCompleted = 0;
@@ -825,7 +908,11 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     if (!craftingOpen && !world.journal && humanInteractionTarget.empty())
         MovePlayer(world, input, dt);
     UpdateResidents(world);
-    int humanDamage = infiniteWorld.UpdateHumans(dt, world.player, stats.health > 0, world.scene);
+    int humanDamage = infiniteWorld.UpdateHumans(dt,
+                                                 world.player,
+                                                 stats.health > 0,
+                                                 world.scene,
+                                                 stats.HasAnimalTrait(2) ? 9.6f : 12.f);
     if (humanDamage > 0 && invulnerability <= 0)
     {
         stats.health = std::max(0, stats.health - std::max(1, humanDamage - stats.Defense()));
@@ -848,6 +935,11 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     }
     if (input.pressed['f'])
         AcceptGuardMission(world);
+
+    if (input.pressed['g'])
+    {
+        GiveAnimalGift(world);
+    }
 
     if (input.pressed['e'])
     {

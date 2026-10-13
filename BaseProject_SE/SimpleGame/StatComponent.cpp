@@ -49,7 +49,7 @@ int StatComponent::UpdateTemperature(double seconds,
     bool cold = climate.season == Season::Winter && climate.weather == SeasonalWeather::SevereCold &&
                 climate.temperatureCelsius <= 0 && !coldProtected;
     double rate = heat                              ? HeatingPerSecond
-                  : cold                            ? -CoolingPerSecond
+                  : cold                            ? -CoolingPerSecond * (HasAnimalTrait(1) ? .8 : 1.0)
                   : temperature < NormalTemperature ? RecoveryPerSecond
                                                     : -RecoveryPerSecond;
     double duration = heat || cold

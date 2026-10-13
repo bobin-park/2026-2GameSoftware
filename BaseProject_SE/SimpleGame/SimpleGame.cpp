@@ -165,7 +165,7 @@ void Idle(void)
                                                                          viewportWidth,
                                                                          viewportHeight,
                                                                          world->camera,
-                                                                         world->zoom);
+                                                                         world->ViewZoom());
             if (input.moveClicked)
             {
                 input.clickUIX = clickX * 1280.f / viewportWidth;
@@ -175,7 +175,7 @@ void Idle(void)
                                                                             viewportWidth,
                                                                             viewportHeight,
                                                                             world->camera,
-                                                                            world->zoom);
+                                                                            world->ViewZoom());
             }
         }
         tutorial::GameManager::Instance().Update(static_cast<float>(step), input);

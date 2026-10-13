@@ -844,7 +844,7 @@ void Renderer::Render(World& world)
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
     float matrix[16];
-    Camera(matrix, world.camera, world.zoom, float(width) / height);
+    Camera(matrix, world.camera, world.ViewZoom(), float(width) / height);
     instances.Begin();
     dynamic.instanceQueue = &instances;
     auto& g = dynamic;

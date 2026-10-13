@@ -89,6 +89,7 @@ public:
     void Update(float dt, Input& input);
     void SynchronizeScene(bool readBack);
     bool ActorActive(const std::string& name) const;
+    float ViewZoom() const;
     bool CanWalk(Vec3 p) const;
     Vec3 Goal() const;
     std::string Objective() const;

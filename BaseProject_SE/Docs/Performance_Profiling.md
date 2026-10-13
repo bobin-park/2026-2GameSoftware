@@ -1,5 +1,9 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 동물 선물 (2026-10-13)
+
+AnimalNPC 선물 확인·거래는 기존 interaction CpuScope, 수량 차감은 inventory_mutation에 포함한다. 새 로그 필드나 GL 패스는 없다. 부엉이 야간 관측 범위 확대는 기존 컬링·인스턴싱을 사용하며 visible_instance_submissions 및 CPU/GPU 제출 시간을 같은 Release·시간대 조건에서 비교한다. 빌드/실행 측정은 하지 않았다.
+
 ## 로컬 대시보드 계측 (2026-10-08)
 
 SimpleGame의 GameMonitor가 500ms 실시간 간격으로 현재 상태를 읽고 기존 WinSock 송신 모듈에 발행한다. 시뮬레이션 일시정지와 별개로 발행하며 게임 객체는 메인 스레드에서만 읽는다. 렌더링이나 AI 동작을 추가하지 않는다. 사용법은 `Tools/Monitoring/README.md`를 따른다.

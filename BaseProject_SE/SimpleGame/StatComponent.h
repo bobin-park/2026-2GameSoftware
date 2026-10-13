@@ -12,6 +12,20 @@ public:
     int experience = 0;
     int totalExperience = 0;
     int health = 100;
+
+    void UnlockAnimalTrait(unsigned species)
+    {
+        if (species < 4)
+        {
+            animalTraits |= 1u << species;
+        }
+    }
+
+    bool HasAnimalTrait(unsigned species) const
+    {
+        return species < 4 && (animalTraits & (1u << species)) != 0;
+    }
+
     int MaxHealth() const;
     int Attack() const;
     int RequiredExperience() const;
@@ -25,6 +39,7 @@ public:
                           bool coldProtected);
 
 private:
+    unsigned animalTraits = 0;
     double temperature = 37;
     double pendingThermalDamage = 0;
 };

@@ -18,7 +18,7 @@ void Wander(HumanNPC& npc)
 }
 } // namespace
 
-void HunterNPC::Think(HumanNPC& npc, Vec3 player, bool playerInDanger, bool visible)
+void HunterNPC::Think(HumanNPC& npc, Vec3 player, bool playerInDanger, bool visible, float vision)
 {
     float distance = Distance(player, npc.position);
     if (npc.state == HumanState::Chase &&
@@ -33,7 +33,7 @@ void HunterNPC::Think(HumanNPC& npc, Vec3 player, bool playerInDanger, bool visi
         if (Distance(npc.position, npc.home) < .5f)
             npc.state = HumanState::Wander;
     }
-    else if (playerInDanger && visible && distance <= 12)
+    else if (playerInDanger && visible && distance <= vision)
     {
         if (npc.state != HumanState::Chase)
             npc.routeTimer = 0;
