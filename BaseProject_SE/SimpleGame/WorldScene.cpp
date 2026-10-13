@@ -109,6 +109,14 @@ void World::SynchronizeScene(bool readBack)
         bind("resident/" + std::to_string(i), people[i].position, actors, &people[i].home);
     if (firstLevel)
     {
+        firstLevel->SyncWelcome(*this);
+        bind("resin", resin, actors);
+        bind("stone", stone, actors);
+        bind("lantern", lantern, scenery);
+        if (auto* actor = scene.Find("resin"))
+            actor->SetActive(firstLevel->welcomeActive && !firstLevel->welcomeResin);
+        if (auto* actor = scene.Find("stone"))
+            actor->SetActive(firstLevel->welcomeActive && !firstLevel->welcomeStone);
         for (size_t i = 0; i < firstLevel->enemies.size(); ++i)
         {
             auto& monster = firstLevel->enemies[i].actor;
@@ -227,6 +235,13 @@ void World::Update(float dt, Input& input)
         };
         if (firstLevel)
         {
+            if (firstLevel->welcomeActive && !firstLevel->welcomeComplete)
+            {
+                if (!firstLevel->welcomeResin)
+                    consider("resin", resin, .7f, NeckAction::Gather);
+                if (!firstLevel->welcomeStone)
+                    consider("stone", stone, .7f, NeckAction::Gather);
+            }
             for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
                 for (const auto& npc : chunk.second.humans)
                     if (npc.health > 0)

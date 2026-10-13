@@ -284,18 +284,10 @@ World::~World() = default;
 
 void World::StartFirstLevel(std::uint32_t seed)
 {
-    if (seed == 0 && trainingProgress)
-    {
-        firstLevel = std::move(trainingProgress);
-        firstLevel->leaveRequested = false;
-        firstLevel->Enter(*this);
-        return;
-    }
     if (seed == 0)
         seed = static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count());
 
     firstLevel.reset(new FirstLevel(seed));
-    trainingProgress.reset();
     firstLevel->Enter(*this);
 }
 
@@ -609,17 +601,6 @@ void World::UpdateGameplay(float dt, Input& input)
             quit = true;
 
         firstLevel->Update(*this, input, dt);
-        if (firstLevel->leaveRequested)
-        {
-            const bool followStory = !firstLevel->intro.Active();
-            trainingProgress = std::move(firstLevel);
-            Reset();
-            if (followStory)
-            {
-                Interact(0);
-            }
-            input.Clear();
-        }
         return;
     }
 

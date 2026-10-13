@@ -95,13 +95,17 @@ public:
     bool guardCompleted = false;
     PlayerStats stats;
     StartingTutorial intro;
+    bool welcomeActive = false;
+    bool welcomeResin = false, welcomeStone = false, welcomeRepaired = false, welcomeComplete = false;
+    Vec3 welcomeResinPosition, welcomeStonePosition;
+    void StartWelcome(World& world);
+    void SyncWelcome(World& world) const;
     Inventory inventory;
     bool craftingOpen = false;
     int inventoryPage = 0;
     std::string humanInteractionTarget;
     InfiniteWorldManager infiniteWorld;
     std::vector<HarvestableObject> resources;
-    bool leaveRequested = false;
     float attackVisual = 0;
     float hurtVisual = 0;
     float deathTimer = 0;

@@ -169,6 +169,7 @@ private:
     Geometry rockModel, waterModel, treeModel, campModel, villageHouseModel;
     std::array<Geometry, 4> resourceModels;
     Geometry streamGroundModel;
+    std::array<Geometry, 3> welcomeModels;
     unsigned int renderedRevision = 0;
     int width = 1280, height = 800;
 };

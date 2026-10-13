@@ -116,6 +116,23 @@ void FirstLevel::Generate(std::uint32_t newSeed)
         cells[middle * Side] = cells[middle * Side + Side - 1] = 0;
     }
     std::mt19937 random(seed);
+    auto nearestGround = [&](Vec3 target)
+    {
+        int best = CellCount / 2;
+        float distance = 1000000;
+        for (int i = 0; i < CellCount; ++i)
+        {
+            const float candidate = Distance(CellCenter(i), target);
+            if (cells[i] == 0 && candidate < distance)
+            {
+                best = i;
+                distance = candidate;
+            }
+        }
+        return CellCenter(best);
+    };
+    welcomeResinPosition = nearestGround({-24, 0, -12});
+    welcomeStonePosition = nearestGround({20, 0, -16});
 
     resources.clear();
     for (int kind = 0; kind < 4; ++kind)
@@ -198,6 +215,7 @@ void FirstLevel::Generate(std::uint32_t newSeed)
 void FirstLevel::Enter(World& world)
 {
     humanInteractionTarget.clear();
+    SyncWelcome(world);
     world.giraffe.Cancel();
     world.neckAction.Reset();
     world.player = world.camera = {};
@@ -224,7 +242,7 @@ void FirstLevel::Enter(World& world)
     {
         residents[i].home = i == 0 ? Vec3{0, 0, 4} : homes[(i - 1) % homes.size()];
         residents[i].position = residents[i].home;
-        residents[i].wander = i != 0;
+        residents[i].wander = i > 1;
         auto& animal = animals[i];
         animal.species = static_cast<AnimalSpecies>(residents[i].species % 4);
         animal.house = -1;
@@ -252,6 +270,27 @@ void FirstLevel::Enter(World& world)
 
     Notify(intro.Active() ? "박박사: 첫 하루를 시작하자. E로 안내를 확인해."
                           : "시작 튜토리얼 완료 — 자유롭게 생활하거나 피프의 선택 의뢰를 받아 보세요.");
+}
+
+void FirstLevel::SyncWelcome(World& world) const
+{
+    world.resin = welcomeResinPosition;
+    world.stone = welcomeStonePosition;
+    world.lantern = {};
+    world.accepted = welcomeActive;
+    world.hasResin = welcomeResin;
+    world.hasStone = welcomeStone;
+    world.repaired = welcomeRepaired;
+    world.complete = welcomeComplete;
+}
+
+void FirstLevel::StartWelcome(World& world)
+{
+    welcomeActive = true;
+    welcomeResin = welcomeStone = welcomeRepaired = welcomeComplete = false;
+    SyncWelcome(world);
+    Notify("피프: 환영등이 꺼졌어! 노란 표식의 수지·햇돌을 모아 브루노에게 가져다줄래?");
+    noticeTimer = 12;
 }
 
 void FirstLevel::GiveAnimalGift(World& world)
@@ -328,6 +367,13 @@ Vec3 FirstLevel::TutorialGoal(Vec3 from) const
     {
         return intro.humanContact ? Vec3{} : Vec3{64, 0, 0};
     }
+    if (!intro.Active() && welcomeActive && !welcomeComplete)
+    {
+        return !welcomeResin                              ? welcomeResinPosition
+               : !welcomeStone                            ? welcomeStonePosition
+               : !welcomeRepaired && residents.size() > 1 ? residents[1].position
+                                                          : Vec3{};
+    }
     Vec3 result = from;
     float nearest = 1000000;
     for (const auto& resource : resources)
@@ -382,6 +428,16 @@ std::string FirstLevel::Objective() const
         return std::string("박박사 [") + std::to_string(intro.stage + 1) + "/8] " + intro.Title() +
                (intro.speaking ? " — E로 설명 확인" : " · " + intro.Progress());
     }
+    if (welcomeActive && !welcomeComplete)
+    {
+        if (!welcomeResin || !welcomeStone)
+        {
+            return std::string("마을의 첫 불빛 · 수지 ") + (welcomeResin ? "완료" : "미획득") + " / 햇돌 " +
+                   (welcomeStone ? "완료" : "미획득") + " [대상 클릭]";
+        }
+        return welcomeRepaired ? "마을의 첫 불빛 · 광장 등불 가까이에서 E로 점등"
+                               : "마을의 첫 불빛 · 브루노에게 재료 전달 [E]";
+    }
     if (GuardCleared())
         return "피프에게 숲길 의뢰 완료 보고하기 [E]";
     if (errandActive)
@@ -404,6 +460,10 @@ void FirstLevel::UpdateResidents(World& world)
         if (!world.ActorActive("resident/" + std::to_string(i)))
             continue;
         auto& resident = residents[i];
+        if (!resident.wander)
+        {
+            continue;
+        }
         Vec3 next = resident.home +
                     Vec3{std::sin(time * .35f + float(i)) * .6f, 0, std::cos(time * .35f + float(i)) * .5f};
         if (ClearSegment(resident.position, next))
@@ -464,6 +524,31 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
             Notify(nearest >= 0 ? std::string(residents[nearest].name) + ": " + residents[nearest].line
                                 : "박박사: H로 현재 단계 설명을 다시 볼 수 있어.");
         }
+        return;
+    }
+    if (welcomeActive && !welcomeComplete)
+    {
+        if (welcomeResin && welcomeStone && !welcomeRepaired && residents.size() > 1 &&
+            world.ActorActive("resident/1") && Distance(world.player, residents[1].position) < 2.8f &&
+            ClearSegment(world.player, residents[1].position))
+        {
+            welcomeRepaired = true;
+            Notify("브루노: 수리는 끝났어! 광장의 환영등에 다가가 E로 밝혀 줘.");
+        }
+        else if (welcomeRepaired && Distance(world.player, {}) < 2.5f && ClearSegment(world.player, {}))
+        {
+            welcomeComplete = true;
+            world.friendships = std::max(world.friendships, 2);
+            world.finishedTime = world.elapsed;
+            Notify(
+                "가시울의 첫 불빛이 켜졌습니다! 튜토리얼 완료 — 자유 생활과 피프의 선택 의뢰를 즐겨 보세요.");
+        }
+        else
+        {
+            Notify("피프: 노란 수지·햇돌을 클릭해 모으고, 파란 표식의 브루노에게 가져가 줘.");
+        }
+        noticeTimer = 8;
+        SyncWelcome(world);
         return;
     }
     humanInteractionTarget =
@@ -533,9 +618,9 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
 
 void FirstLevel::AcceptGuardMission(World& world)
 {
-    if (intro.Active())
+    if (intro.Active() || (welcomeActive && !welcomeComplete))
     {
-        Notify("박박사: 시작 튜토리얼을 마친 뒤 선택 의뢰를 진행하자.");
+        Notify("박박사: 학습 과정과 마을의 첫 불빛을 마친 뒤 선택 의뢰를 진행하자.");
         return;
     }
     if (!world.ActorActive("resident/0") || Distance(world.player, GuidePosition()) >= 2.8f)
@@ -646,6 +731,27 @@ bool FirstLevel::CanHarvest(const HarvestableObject& resource, Vec3 from, Vec3 h
 void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
 {
     CpuScope scope(CpuMetric::Interaction);
+    if (welcomeActive && !welcomeComplete && action == NeckAction::Gather)
+    {
+        const auto& target = world.neckAction.Target();
+        const bool resinTarget = target == "resin" && !welcomeResin;
+        const bool stoneTarget = target == "stone" && !welcomeStone;
+        const Vec3 position = resinTarget ? welcomeResinPosition : welcomeStonePosition;
+        if ((resinTarget || stoneTarget) && world.ActorActive(target) &&
+            NeckActionComponent::Overlaps(head, position + Vec3{0, .7f, 0}) &&
+            ClearSegment(world.player, position))
+        {
+            if (resinTarget)
+                welcomeResin = true;
+            if (stoneTarget)
+                welcomeStone = true;
+            SyncWelcome(world);
+            Profiler::Add(PerfCounter::NeckHits);
+            Notify(resinTarget ? "호박 수지 획득! 가방 자원과 별개인 의뢰 재료입니다."
+                               : "햇돌 획득! 두 재료를 모으면 브루노에게 E로 전달하세요.");
+            return;
+        }
+    }
     if (infiniteWorld.FindHuman(world.neckAction.Target()))
     {
         if (infiniteWorld.HitHuman(world.neckAction.Target(),
@@ -1020,8 +1126,10 @@ void FirstLevel::Update(World& world, Input& input, float dt)
 
     if (world.paused)
     {
-        if (input.pressed['t'])
-            leaveRequested = true;
+        if (input.pressed['t'] && !intro.Active())
+        {
+            StartWelcome(world);
+        }
         if (input.pressed['r'] || input.pressed['n'])
         {
             bool restart = input.pressed['r'];
@@ -1029,6 +1137,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             {
                 stats = PlayerStats{};
                 intro = StartingTutorial{};
+                welcomeActive = welcomeResin = welcomeStone = welcomeRepaired = welcomeComplete = false;
                 animals.clear();
                 inventory = Inventory{};
                 inventory.GiveStarterMaterials();
@@ -1057,7 +1166,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             intro.Acknowledge();
             if (!intro.Active())
             {
-                leaveRequested = true;
+                StartWelcome(world);
             }
             if (intro.stage != previousStage)
             {
@@ -1186,6 +1295,16 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             craftingOpen = false;
             world.journal = false;
             humanInteractionTarget.clear();
+            input.Consume();
+            return;
+        }
+        if (welcomeActive && !welcomeComplete)
+        {
+            welcomeResin = welcomeStone = welcomeRepaired = welcomeComplete = true;
+            world.friendships = std::max(world.friendships, 2);
+            world.finishedTime = world.elapsed;
+            SyncWelcome(world);
+            Notify("[개발자] 마을의 첫 불빛 완료. 자유 생활을 계속하세요.");
             input.Consume();
             return;
         }

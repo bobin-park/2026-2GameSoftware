@@ -32,7 +32,7 @@ monitoring::Snapshot Collect(const World& world)
     CpuScope scope(CpuMetric::MonitorCollect);
     monitoring::Snapshot snapshot;
     const auto* level = world.firstLevel.get();
-    const auto* learning = level ? level : world.trainingProgress.get();
+    const auto* learning = level;
     snapshot.player.position = {world.player.x, world.player.y, world.player.z};
     if (level)
     {
@@ -129,12 +129,30 @@ monitoring::Snapshot Collect(const World& world)
          "FirstLevel::Interact / Docs/First_Level.md"}};
     if (level)
     {
+        const int welcomeStage = level->welcomeComplete                       ? 4
+                                 : level->welcomeRepaired                     ? 3
+                                 : level->welcomeResin && level->welcomeStone ? 2
+                                 : level->welcomeActive                       ? 1
+                                                                              : 0;
+        snapshot.quests.push_back({"welcome-light",
+                                   "마을의 첫 불빛",
+                                   level->welcomeComplete ? "완료"
+                                   : level->welcomeActive ? "진행 중"
+                                                          : "박박사 학습 완료 후 자동 시작",
+                                   std::to_string(welcomeStage),
+                                   "박박사 학습 완료|수지·햇돌 채집|브루노에게 전달|광장 E 점등|완료",
+                                   std::string("수지 ") + (level->welcomeResin ? "완료" : "미획득") +
+                                       " / 햇돌 " + (level->welcomeStone ? "완료" : "미획득"),
+                                   "광장 점등 / 공동체 신뢰 / 자유 생활",
+                                   "FirstLevel (통합 맵)",
+                                   "학습 과정에 연속 진행"});
         const int herbs =
             static_cast<int>(std::count(level->herbsCollected.begin(), level->herbsCollected.end(), true));
         const int herbStage = level->errandActive ? (herbs == 3 ? 2 : 1) : 0;
         snapshot.quests.push_back({"herb-errand",
                                    "이웃을 위한 약초",
-                                   level->intro.Active() ? "시작 튜토리얼 이후"
+                                   level->intro.Active() || (level->welcomeActive && !level->welcomeComplete)
+                                       ? "첫 불빛 완료 이후"
                                    : level->errandActive ? "진행 중"
                                                          : "수락 가능",
                                    std::to_string(herbStage),
@@ -152,10 +170,11 @@ monitoring::Snapshot Collect(const World& world)
         snapshot.quests.push_back(
             {"forest-guard",
              "선택 숲길 의뢰",
-             level->guardCompleted   ? "완료·보상 지급"
-             : level->GuardCleared() ? "보고 대기"
-             : level->guardActive    ? "진행 중"
-                                     : "미수락",
+             level->intro.Active() || (level->welcomeActive && !level->welcomeComplete) ? "첫 불빛 완료 이후"
+             : level->guardCompleted                                                    ? "완료·보상 지급"
+             : level->GuardCleared()                                                    ? "보고 대기"
+             : level->guardActive                                                       ? "진행 중"
+                                                                                        : "미수락",
              std::to_string(guardStage),
              "생활 의뢰 3회|피프 앞에서 F 수락|침입자 2명 처치|피프에게 E 보고|완료·보상 지급",
              "생활 의뢰 3회 이후 선택 가능",
@@ -185,11 +204,6 @@ monitoring::Snapshot Collect(const World& world)
     snapshot.story.push_back({"현재 모드", level ? "첫 레벨" : "튜토리얼"});
     snapshot.story.push_back({"현재 목표", level ? level->Objective() : world.Objective()});
     snapshot.story.push_back({"게임 상태", world.paused ? "일시정지" : "진행 중"});
-    if (!level && learning)
-    {
-        snapshot.story.push_back({"이전 학습 과정", learning->intro.Active() ? "중단·보관" : "8단계 완료"});
-        snapshot.story.push_back({"성장·가방", "세션에 보관 중 · 1로 돌아가면 복원"});
-    }
     if (level)
     {
         snapshot.quests.insert(

@@ -217,7 +217,8 @@ void Renderer::BuildFirstLevel(const FirstLevel& level)
     scenery.Append(campModel, {-4, 0, 0});
     for (size_t i = 0; i < level.resources.size(); ++i)
     {
-        if (level.resources[i].Aquatic())
+        if (level.resources[i].Item() != ResourceItem::Banana &&
+            level.resources[i].Item() != ResourceItem::Coconut)
             continue;
         Vec3 base = level.resources[i].position;
         base.y = 0;
@@ -340,6 +341,29 @@ void Renderer::RenderFirstLevelActors(const World& world)
         }
     }
 
+    if (welcomeModels[0].vertices.empty())
+    {
+        welcomeModels[0].Ellipsoid({0, .7f, 0}, {.4f, .5f, .35f}, {1, .68f, .16f}, 10, 6);
+        welcomeModels[1].Ellipsoid({0, .4f, 0}, {.5f, .35f, .45f}, {.72f, .82f, .9f}, 10, 6);
+        welcomeModels[2].Disc({0, .1f, 0}, 1.2f, 1.2f, {.52f, .51f, .43f});
+        welcomeModels[2].Box({0, 1.7f, 0}, {.32f, 3.4f, .32f}, {.33f, .29f, .22f});
+        welcomeModels[2].Box({0, 3.2f, 0}, {1.2f, .12f, 1.2f}, {.32f, .3f, .22f});
+        welcomeModels[2].Roof({0, 4.35f, 0}, 1.5f, 1.5f, .65f, {.35f, .42f, .34f});
+    }
+    {
+        ActorGeometryScope actor(mesh, "lantern", {});
+        mesh.Append(welcomeModels[2], {});
+    }
+    if (level.welcomeActive && !level.welcomeResin)
+    {
+        ActorGeometryScope actor(mesh, "resin", level.welcomeResinPosition);
+        mesh.Append(welcomeModels[0], level.welcomeResinPosition);
+    }
+    if (level.welcomeActive && !level.welcomeStone)
+    {
+        ActorGeometryScope actor(mesh, "stone", level.welcomeStonePosition);
+        mesh.Append(welcomeModels[1], level.welcomeStonePosition);
+    }
     Giraffe(world);
 
     size_t enemyIndex = 0;
@@ -648,7 +672,9 @@ void Renderer::FirstLevelHUD(const World& world)
     };
     for (const auto& resident : level.residents)
         marker(resident.position, {.9f, .8f, .65f}, 3);
-    marker(level.intro.Active() ? level.TutorialGoal(world.player) : level.GuidePosition(),
+    marker(level.intro.Active() || (level.welcomeActive && !level.welcomeComplete)
+               ? level.TutorialGoal(world.player)
+               : level.GuidePosition(),
            {.65f, .85f, .95f},
            7);
     if (level.errandActive)
@@ -878,7 +904,7 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(382, 327, "ESC  계속하기");
         Label(382, 368, "N  새 지도 생성 (경험치·아이템 유지)");
         Label(382, 409, "R  성장 초기화 및 새 지도 생성");
-        Label(382, 450, "T  마을의 첫 불빛으로 이동 (현재 성장 보관)");
+        Label(382, 450, "T  첫 불빛 의뢰 재시작 (학습 완료 후 / 지도·성장 유지)", 17);
         Label(382, 491, "Q  게임 종료 (저장되지 않음)");
     }
 
