@@ -50,6 +50,7 @@ struct Snapshot
     std::vector<std::vector<std::string>> story;
     std::vector<std::vector<std::string>> gameInfo;
     std::vector<std::vector<std::string>> quests;
+    std::vector<std::vector<std::string>> storyboard;
 };
 
 // Owner thread: Start/Publish/Stop. Worker never reads game objects.

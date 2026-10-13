@@ -51,6 +51,47 @@ monitoring::Snapshot Collect(const World& world)
     snapshot.channelId = "single-player-local";
     const std::string revision = "scene/" + std::to_string(world.sceneRevision) + "/";
     const auto& residents = level ? level->residents : world.residents;
+    // Original seven-scene design; timings are planning targets, not measured elapsed times.
+    const char* sceneTitles[] = {"마을 입구",
+                                 "안내 주민과 만남",
+                                 "숲의 선물",
+                                 "호숫가의 선물",
+                                 "광장으로 귀환",
+                                 "환영등 복구",
+                                 "새로운 이웃"};
+    const char* sceneDescriptions[] = {
+        "작은 마을에 도착해 이동을 익히고 안내 주민에게 다가간다.",
+        "피프에게 환영등이 꺼졌다는 이야기를 듣고 수리 요청을 수락한다.",
+        "숲의 표식과 환경 단서를 따라 수지를 찾아 채집한다.",
+        "호숫가로 이동해 햇돌을 찾아 채집한다. 숲/호수 채집 순서는 자유롭다.",
+        "모은 두 재료를 가지고 마을 광장의 기술자에게 돌아간다.",
+        "브루노가 등불을 수리하고 플레이어가 광장 등불을 밝힌다.",
+        "따뜻한 조명과 주민 반응을 통해 공동체의 새로운 이웃이 되었음을 보여준다."};
+    const char* durations[] = {"20초", "30초", "50초", "60초", "50초", "40초", "30초"};
+    const char* sceneStates[] = {world.accepted ? "후속 장면 진행" : "이동 장면 (접근 여부 미계측)",
+                                 world.accepted ? "수락 완료" : "수락 대기",
+                                 world.hasResin   ? "수지 획득"
+                                 : world.accepted ? "채집 가능"
+                                                  : "수락 전",
+                                 world.hasStone   ? "햇돌 획득"
+                                 : world.accepted ? "채집 가능"
+                                                  : "수락 전",
+                                 world.repaired                     ? "기술자 전달 완료"
+                                 : world.hasResin && world.hasStone ? "기술자 방문 대기"
+                                                                    : "재료 수집 중",
+                                 world.complete   ? "점등 완료"
+                                 : world.repaired ? "수리 완료 / 점등 대기"
+                                                  : "수리 전",
+                                 world.complete ? "완료 상태" : "미완료"};
+    for (size_t i = 0; i < 7; ++i)
+    {
+        snapshot.storyboard.push_back({std::to_string(i + 1),
+                                       sceneTitles[i],
+                                       sceneDescriptions[i],
+                                       durations[i],
+                                       level ? "튜토리얼 모드에서 상태 확인" : sceneStates[i],
+                                       "Docs/Initial_Game_Design.md · 10.3절"});
+    }
     snapshot.gameInfo = {
         {"게임 개요",
          "동물 주민 공동체에서 생활·관계·탐험을 즐기는 싱글 플레이 2.5D RPG",

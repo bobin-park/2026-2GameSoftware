@@ -82,6 +82,9 @@
     <p>현재 구현과 기획을 함께 확인합니다. 출처는 프로젝트 문서/코드 기준이며 웹 페이지에서 파일을 실행하지 않습니다.</p>
     <div class="table-wrap"><table><thead><tr><th>항목</th><th>설명</th><th>구현 상태</th><th>출처</th></tr></thead>
         <tbody id="gameInfo"></tbody></table></div>
+    <h2>스토리보드 · 마을의 첫 불빛</h2>
+    <p>초기 기획서의 7장면 구성입니다. 목표 시간은 기획값이며, 상태는 현재 튜토리얼 데이터에 연결됩니다.</p>
+    <div id="storyboard"></div>
     <h2>현재 모드 퀘스트 흐름</h2>
     <p>초록 테두리가 현재 단계입니다. 단계 사이의 실제 발생 시각은 게임 이벤트 데이터가 제공될 때 확인할 수 있습니다.</p>
     <div id="quests"></div>
@@ -181,7 +184,8 @@ function validate(data)
     const summaryRows = (value, columns) => Array.isArray(value) && value.length <= 10000 &&
         value.every(row => Array.isArray(row) && row.length === columns &&
             row.every(cell => typeof cell === "string" && cell.length <= 4096));
-    if (data.schema_version !== 4 || !summaryRows(data.game_info, 4) || !summaryRows(data.quests, 9) ||
+    if (data.schema_version !== 5 || !summaryRows(data.storyboard, 6) ||
+        !summaryRows(data.game_info, 4) || !summaryRows(data.quests, 9) ||
         !data.quests.every(q => /^\d+$/.test(q[3]) && Number(q[3]) < q[4].split("|").length) ||
         !summaryRows(data.relationships, 8) || !summaryRows(data.story, 2) ||
         !position(data.player?.position) ||
@@ -209,6 +213,27 @@ function renderInfo()
         const query = $("infoFilter").value.toLocaleLowerCase();
         rows("gameInfo", snapshot.game_info.filter(row => row.join(" ").toLocaleLowerCase().includes(query)));
     }
+}
+
+function renderStoryboard(data)
+{
+    const fragment = document.createDocumentFragment();
+    for (const [order, title, description, duration, state, source] of data.storyboard)
+    {
+        const card = document.createElement("article");
+        card.className = "quest";
+        const heading = document.createElement("h3");
+        heading.textContent = `${order}. ${title}`;
+        card.appendChild(heading);
+        for (const text of [description, `기획 목표 ${duration} · ${state}`, `출처: ${source}`])
+        {
+            const paragraph = document.createElement("p");
+            paragraph.textContent = text;
+            card.appendChild(paragraph);
+        }
+        fragment.appendChild(card);
+    }
+    $("storyboard").replaceChildren(fragment);
 }
 
 function renderQuests(data)
@@ -403,6 +428,7 @@ async function poll(session, endpoint, token)
         renderPlayer();
         rows("story", data.story);
         renderInfo();
+        renderStoryboard(data);
         renderQuests(data);
         rows("relationships", data.relationships);
         $("relationshipInfo").textContent = data.relationships.length ?
