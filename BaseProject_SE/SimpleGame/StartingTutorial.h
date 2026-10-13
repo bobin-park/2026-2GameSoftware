@@ -1,0 +1,87 @@
+#pragma once
+#include "HarvestableObject.h"
+#include <algorithm>
+
+namespace tutorial
+{
+// Session-owned mission state. Dr. Park is narration only, never a world Actor.
+class StartingTutorial
+{
+public:
+    int stage = 0;
+    bool speaking = true;
+    int bananas = 0, seaweed = 0, wood = 0, stone = 0;
+    bool pickaxe = false, axe = false, coat = false;
+    bool talked = false, gifted = false, humanContact = false;
+    int resident = -1;
+    bool talkRewarded = false;
+    double protectedSeconds = 0;
+
+    bool Active() const { return stage < 8; }
+    const char* Title() const
+    {
+        static const char* titles[] = {"새로운 이웃", "목을 이용한 첫 채집", "내 손으로 만드는 도구",
+            "도구로 넓어지는 채집", "한기에 대비하는 옷", "인사와 작은 선물", "경계 밖의 이웃", "이제 나의 첫 하루", "시작 튜토리얼 완료"};
+        return titles[std::max(0, std::min(8, stage))];
+    }
+    const char* Explanation() const
+    {
+        static const char* lines[] = {
+            "나는 박박사야. 네 첫 하루를 함께 안내할게. WASD 또는 땅 클릭으로 이동해 봐.",
+            "초록 표식의 바나나와 미역을 클릭해 목으로 채집해. 바나나 2개와 미역 4개를 모으자.",
+            "C로 제작창을 열어 1번 곡괭이와 2번 도끼를 만들어. 시작 재료 목재·돌 5개씩을 쓰면 돼.",
+            "창을 닫고 도구 슬롯을 선택해. 도끼로 목재 4개, 곡괭이로 돌 2개를 채집하자.",
+            "한기가 몰려와! C→3번으로 방한복을 만들고 창을 닫은 뒤 그 슬롯을 선택해 착용하자.",
+            "활동 시간인 동물 주민에게 E로 인사해. 목재를 선택하고 G 두 번으로 같은 주민에게 선물하자.",
+            "동쪽 길로 마을 밖에 나가 초록 인간 주민을 찾아봐. E→1로 교감하고 중앙 마을로 돌아오자.",
+            "잘했어! 채집·제작·보온·이웃 관계와 탐험을 배웠어. 이제 자유 생활과 선택 의뢰를 즐겨 봐.",
+            "이제 네 하루를 자유롭게 만들어 봐."};
+        return lines[std::max(0, std::min(8, stage))];
+    }
+    void Next()
+    {
+        if (Active())
+        {
+            ++stage;
+            speaking = Active();
+        }
+    }
+    void Acknowledge()
+    {
+        if (stage == 0 || stage == 7)
+        {
+            Next();
+        }
+        else
+        {
+            speaking = false;
+        }
+    }
+    void Gathered(ResourceItem item)
+    {
+        if (item == ResourceItem::Banana) bananas += 2;
+        if (item == ResourceItem::Seaweed) seaweed += 2;
+        if (item == ResourceItem::Wood) wood += 2;
+        if (item == ResourceItem::Stone) stone += 2;
+    }
+    void Crafted(ResourceItem item)
+    {
+        pickaxe = pickaxe || item == ResourceItem::Pickaxe;
+        axe = axe || item == ResourceItem::Axe;
+        coat = coat || item == ResourceItem::WinterCoat;
+    }
+    bool Ready(bool returnedToVillage) const
+    {
+        switch (stage)
+        {
+        case 1: return bananas >= 2 && seaweed >= 4;
+        case 2: return pickaxe && axe;
+        case 3: return wood >= 4 && stone >= 2;
+        case 4: return coat && protectedSeconds >= 1;
+        case 5: return talked && gifted;
+        case 6: return humanContact && returnedToVillage;
+        default: return false;
+        }
+    }
+};
+} // namespace tutorial

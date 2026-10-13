@@ -51,46 +51,33 @@ monitoring::Snapshot Collect(const World& world)
     snapshot.channelId = "single-player-local";
     const std::string revision = "scene/" + std::to_string(world.sceneRevision) + "/";
     const auto& residents = level ? level->residents : world.residents;
-    // Original seven-scene design; timings are planning targets, not measured elapsed times.
-    const char* sceneTitles[] = {"마을 입구",
-                                 "안내 주민과 만남",
-                                 "숲의 선물",
-                                 "호숫가의 선물",
-                                 "광장으로 귀환",
-                                 "환영등 복구",
-                                 "새로운 이웃"};
+    // Revised planned onboarding; no runtime completion inference until mission events are connected.
+    const char* sceneTitles[] = {"새로운 이웃",
+                                 "목을 이용한 첫 채집",
+                                 "내 손으로 만드는 도구",
+                                 "도구로 넓어지는 채집",
+                                 "한기에 대비하는 옷",
+                                 "인사와 작은 선물",
+                                 "경계 밖의 이웃",
+                                 "이제 나의 첫 하루"};
     const char* sceneDescriptions[] = {
-        "작은 마을에 도착해 이동을 익히고 안내 주민에게 다가간다.",
-        "피프에게 환영등이 꺼졌다는 이야기를 듣고 수리 요청을 수락한다.",
-        "숲의 표식과 환경 단서를 따라 수지를 찾아 채집한다.",
-        "호숫가로 이동해 햇돌을 찾아 채집한다. 숲/호수 채집 순서는 자유롭다.",
-        "모은 두 재료를 가지고 마을 광장의 기술자에게 돌아간다.",
-        "브루노가 등불을 수리하고 플레이어가 광장 등불을 밝힌다.",
-        "따뜻한 조명과 주민 반응을 통해 공동체의 새로운 이웃이 되었음을 보여준다."};
-    const char* durations[] = {"20초", "30초", "50초", "60초", "50초", "40초", "30초"};
-    const char* sceneStates[] = {world.accepted ? "후속 장면 진행" : "이동 장면 (접근 여부 미계측)",
-                                 world.accepted ? "수락 완료" : "수락 대기",
-                                 world.hasResin   ? "수지 획득"
-                                 : world.accepted ? "채집 가능"
-                                                  : "수락 전",
-                                 world.hasStone   ? "햇돌 획득"
-                                 : world.accepted ? "채집 가능"
-                                                  : "수락 전",
-                                 world.repaired                     ? "기술자 전달 완료"
-                                 : world.hasResin && world.hasStone ? "기술자 방문 대기"
-                                                                    : "재료 수집 중",
-                                 world.complete   ? "점등 완료"
-                                 : world.repaired ? "수리 완료 / 점등 대기"
-                                                  : "수리 전",
-                                 world.complete ? "완료 상태" : "미완료"};
-    for (size_t i = 0; i < 7; ++i)
+        "WASD/땅 클릭으로 피프에게 접근해 E 안내 대화. 목표·미니맵을 확인한다.",
+        "과일/수중 자원을 클릭해 목 채집. 바나나 2개·미역 4개 누적 획득을 배운다.",
+        "Tab 가방과 C 제작창을 열어 곡괭이·도끼 각 1개 제작. 초기 목재5·돌5 사용.",
+        "숫자 슬롯으로 도구 선택 후 클릭 채집. 목재4·돌2를 얻으며 도구 제한과 내구도를 배운다.",
+        "도입용 한기 사건에서 체온 바 확인. 목재2+미역4로 방한복 제작·착용하여 실제 냉기 보호를 확인한다.",
+        "활동 중인 주민 E 대화 후 목재1개를 G 확인/확정으로 선물. 첫 대화 +5는 신규 기획, 일반 선물 +5는 기존 기능.",
+        "마을 밖 지정 비선공 인간을 발견해 E→1 교감하고 귀환. 사냥꾼은 회피하며 필수 전투는 없다.",
+        "피프와 마무리 대화. 시작 튜토리얼 완료를 표시하고 자유 생활·반복 의뢰·주민 관계를 안내한다."};
+    const char* durations[] = {"20초", "30초", "45초", "40초", "45초", "40초", "40초", "20초"};
+    for (size_t i = 0; i < 8; ++i)
     {
         snapshot.storyboard.push_back({std::to_string(i + 1),
                                        sceneTitles[i],
                                        sceneDescriptions[i],
                                        durations[i],
-                                       level ? "튜토리얼 모드에서 상태 확인" : sceneStates[i],
-                                       "Docs/Initial_Game_Design.md · 10.3절"});
+                                       "기획 완료 · 새 미션 연결 미구현",
+                                       "Docs/Starting_Tutorial_Storyboard.md"});
     }
     snapshot.gameInfo = {
         {"게임 개요",
@@ -123,10 +110,14 @@ monitoring::Snapshot Collect(const World& world)
          "농경·낚시·요리·공동체 성장·영속 저장은 후속 범위",
          "기획",
          "Docs/Initial_Game_Design.md"},
-        {"튜토리얼 이야기",
+        {"기존 실행 튜토리얼",
          "꺼진 환영등을 위해 피프의 부탁 수락 → 숲의 수지·호숫가 햇돌 수집 → 브루노 수리 → 광장 점등과 주민 신뢰",
          "구현",
          "World::Interact / Docs/Initial_Game_Design.md"},
+        {"개정 시작 튜토리얼",
+         "가시울의 첫 하루: 채집 → 도구 제작/사용 → 방한복 제작/착용 → 대화/선물 → 외부 인간 → 귀환",
+         "기획 완료 · 미션 미구현",
+         "Docs/Starting_Tutorial_Storyboard.md"},
         {"첫 레벨 이야기",
          "이웃의 차에 쓸 약초 의뢰 반복 → 생활 의뢰 3회 후 선택 숲길 의뢰 → 침입자 처치와 보고 · 레벨 5 성장 목표",
          "구현",

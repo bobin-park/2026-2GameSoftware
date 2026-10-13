@@ -4,6 +4,7 @@
 #include "HarvestableObject.h"
 #include "InfiniteWorldManager.h"
 #include "AnimalNPC.h"
+#include "StartingTutorial.h"
 #include <array>
 #include <cstdint>
 
@@ -92,6 +93,7 @@ public:
     bool guardActive = false;
     bool guardCompleted = false;
     PlayerStats stats;
+    StartingTutorial intro;
     Inventory inventory;
     bool craftingOpen = false;
     int inventoryPage = 0;
