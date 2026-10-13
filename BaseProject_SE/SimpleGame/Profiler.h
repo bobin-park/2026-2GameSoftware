@@ -53,6 +53,7 @@ enum class CpuMetric
     HumanAI,
     MonitorCollect,
     MonitorPublish,
+    StartingTutorial,
     Count
 };
 
@@ -136,6 +137,7 @@ enum class PerfCounter
     MonitorEntities,
     MonitorPublications,
     MonitorFailures,
+    TutorialTransitions,
     Count
 };
 

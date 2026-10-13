@@ -46,6 +46,12 @@ public:
     static constexpr float TileSize = 4;
     static constexpr float ChunkSize = 32;
     void Reset(std::uint32_t seed);
+
+    void SetTutorialGuidance(bool enabled)
+    {
+        tutorialGuidance = enabled;
+    }
+
     void Update(Vec3 player, SceneGraph& scene, ActorId root);
     bool Loaded(Vec3 position) const;
     bool CanWalk(Vec3 position) const;
@@ -79,6 +85,7 @@ public:
     static Vec3 NextStep(Vec3 from, Vec3 to, const std::function<bool(Vec3)>& canWalk);
 
 private:
+    bool tutorialGuidance = false;
     WorldChunk Generate(ChunkCoordinate coordinate) const;
     void Attach(WorldChunk& chunk, SceneGraph& scene, ActorId root);
     std::uint32_t seed = 0;

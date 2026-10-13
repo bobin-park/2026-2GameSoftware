@@ -51,7 +51,7 @@ monitoring::Snapshot Collect(const World& world)
     snapshot.channelId = "single-player-local";
     const std::string revision = "scene/" + std::to_string(world.sceneRevision) + "/";
     const auto& residents = level ? level->residents : world.residents;
-    // Revised planned onboarding; no runtime completion inference until mission events are connected.
+    // Runtime progress is owned by StartingTutorial; Dr. Park has no world entity.
     const char* sceneTitles[] = {"새로운 이웃",
                                  "목을 이용한 첫 채집",
                                  "내 손으로 만드는 도구",
@@ -61,14 +61,14 @@ monitoring::Snapshot Collect(const World& world)
                                  "경계 밖의 이웃",
                                  "이제 나의 첫 하루"};
     const char* sceneDescriptions[] = {
-        "WASD/땅 클릭으로 피프에게 접근해 E 안내 대화. 목표·미니맵을 확인한다.",
+        "형체 없는 안내자 박박사가 먼저 말을 건다. E로 설명을 확인하고 첫 채집 단계로 넘어간다.",
         "과일/수중 자원을 클릭해 목 채집. 바나나 2개·미역 4개 누적 획득을 배운다.",
         "Tab 가방과 C 제작창을 열어 곡괭이·도끼 각 1개 제작. 초기 목재5·돌5 사용.",
         "숫자 슬롯으로 도구 선택 후 클릭 채집. 목재4·돌2를 얻으며 도구 제한과 내구도를 배운다.",
         "도입용 한기 사건에서 체온 바 확인. 목재2+미역4로 방한복 제작·착용하여 실제 냉기 보호를 확인한다.",
-        "활동 중인 주민 E 대화 후 목재1개를 G 확인/확정으로 선물. 첫 대화 +5는 신규 기획, 일반 선물 +5는 기존 기능.",
+        "활동 중인 주민 E 대화 후 목재1개를 같은 주민에게 G 확인/확정으로 선물. 첫 대화 +5, 일반 선물 +5.",
         "마을 밖 지정 비선공 인간을 발견해 E→1 교감하고 귀환. 사냥꾼은 회피하며 필수 전투는 없다.",
-        "피프와 마무리 대화. 시작 튜토리얼 완료를 표시하고 자유 생활·반복 의뢰·주민 관계를 안내한다."};
+        "박박사의 마무리 설명을 E로 확인. 시작 튜토리얼 완료 후 자유 생활·선택 의뢰로 이어진다."};
     const char* durations[] = {"20초", "30초", "45초", "40초", "45초", "40초", "40초", "20초"};
     for (size_t i = 0; i < 8; ++i)
     {
@@ -76,7 +76,11 @@ monitoring::Snapshot Collect(const World& world)
                                        sceneTitles[i],
                                        sceneDescriptions[i],
                                        durations[i],
-                                       "기획 완료 · 새 미션 연결 미구현",
+                                       !level                                     ? "첫 레벨에서 진행"
+                                       : level->intro.stage > static_cast<int>(i) ? "완료"
+                                       : level->intro.stage == static_cast<int>(i)
+                                           ? (level->intro.speaking ? "박박사 설명 중" : "진행 중")
+                                           : "대기",
                                        "Docs/Starting_Tutorial_Storyboard.md"});
     }
     snapshot.gameInfo = {
@@ -116,7 +120,7 @@ monitoring::Snapshot Collect(const World& world)
          "World::Interact / Docs/Initial_Game_Design.md"},
         {"개정 시작 튜토리얼",
          "가시울의 첫 하루: 채집 → 도구 제작/사용 → 방한복 제작/착용 → 대화/선물 → 외부 인간 → 귀환",
-         "기획 완료 · 미션 미구현",
+         "구현 · 박박사 자동 안내",
          "Docs/Starting_Tutorial_Storyboard.md"},
         {"첫 레벨 이야기",
          "이웃의 차에 쓸 약초 의뢰 반복 → 생활 의뢰 3회 후 선택 숲길 의뢰 → 침입자 처치와 보고 · 레벨 5 성장 목표",
@@ -129,7 +133,9 @@ monitoring::Snapshot Collect(const World& world)
         const int herbStage = level->errandActive ? (herbs == 3 ? 2 : 1) : 0;
         snapshot.quests.push_back({"herb-errand",
                                    "이웃을 위한 약초",
-                                   level->errandActive ? "진행 중" : "수락 가능",
+                                   level->intro.Active() ? "시작 튜토리얼 이후"
+                                   : level->errandActive ? "진행 중"
+                                                         : "수락 가능",
                                    std::to_string(herbStage),
                                    "피프에게 수락|약초 3곳 수집|피프에게 보고",
                                    "활성 의뢰 약초 " + std::to_string(level->errandActive ? herbs : 0) +
@@ -178,6 +184,27 @@ monitoring::Snapshot Collect(const World& world)
     snapshot.story.push_back({"현재 모드", level ? "첫 레벨" : "튜토리얼"});
     snapshot.story.push_back({"현재 목표", level ? level->Objective() : world.Objective()});
     snapshot.story.push_back({"게임 상태", world.paused ? "일시정지" : "진행 중"});
+    if (level)
+    {
+        snapshot.quests.insert(
+            snapshot.quests.begin(),
+            {"starting-tutorial",
+             "박박사와 함께 · 가시울의 첫 하루",
+             level->intro.Active() ? (level->intro.speaking ? "설명 확인 대기" : "진행 중") : "완료",
+             std::to_string(std::min(7, level->intro.stage)),
+             "새로운 이웃|목 채집|도구 제작|도구 채집|방한복|대화·선물|인간 교감·귀환|마무리",
+             level->intro.Active() ? level->intro.Progress() : "전체 단계 완료",
+             "채집 EXP/아이템 · 첫 대화 호감도 +5 · 선물 +5 · 자유 생활 해금",
+             "StartingTutorial / FirstLevel",
+             "새 게임 시작 시 자동 진행"});
+        snapshot.story.push_back(
+            {"박박사 안내", level->intro.Active() ? level->intro.Explanation() : "시작 튜토리얼 완료"});
+        snapshot.story.push_back({"시작 미션", level->intro.Title()});
+        snapshot.story.push_back({"진행량", level->intro.Progress()});
+        snapshot.story.push_back(
+            {"튜토리얼 기후",
+             level->intro.stage == 4 ? "국소 한기 −8°C (달력 기후와 분리)" : "기본/학습 보호 기후"});
+    }
     if (level)
     {
         snapshot.story.push_back({"생활 의뢰 완료", std::to_string(level->errandsCompleted) + "회"});

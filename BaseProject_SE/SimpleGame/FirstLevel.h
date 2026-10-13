@@ -73,6 +73,7 @@ public:
     int CellIndex(Vec3 position) const;
     std::string Objective() const;
     Vec3 GuidePosition() const;
+    Vec3 TutorialGoal(Vec3 from) const;
     bool GuardCleared() const;
     void UseScene(const SceneGraph* graph);
     bool CanHarvest(const HarvestableObject& resource, Vec3 from, Vec3 head) const;

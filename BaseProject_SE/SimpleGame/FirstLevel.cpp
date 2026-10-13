@@ -106,6 +106,7 @@ void FirstLevel::Generate(std::uint32_t newSeed)
     seed = generated.seed;
     cells = generated.cells;
     layers = generated.layers;
+    infiniteWorld.SetTutorialGuidance(intro.Active());
     infiniteWorld.Reset(seed);
     // Three-tile-wide exits join the core map to the open streamed wilderness.
     for (int offset = -1; offset <= 1; ++offset)
@@ -141,6 +142,37 @@ void FirstLevel::Generate(std::uint32_t newSeed)
         }
     }
 
+    if (intro.Active())
+    {
+        const ResourceItem teachingItems[] = {ResourceItem::Banana,
+                                              ResourceItem::Seaweed,
+                                              ResourceItem::Seaweed,
+                                              ResourceItem::Wood,
+                                              ResourceItem::Wood,
+                                              ResourceItem::Stone};
+        std::vector<int> teachingSites;
+        for (int i = 0; i < CellCount; ++i)
+        {
+            if (cells[i] == 0 && Distance(CellCenter(i), {}) >= 4 && Distance(CellCenter(i), {}) <= 18)
+            {
+                teachingSites.push_back(i);
+            }
+        }
+        std::sort(teachingSites.begin(),
+                  teachingSites.end(),
+                  [&](int a, int b)
+                  {
+                      return Distance(CellCenter(a), {}) < Distance(CellCenter(b), {});
+                  });
+        for (size_t i = 0; i < 6 && i < teachingSites.size(); ++i)
+        {
+            const auto item = teachingItems[i];
+            const float height = item == ResourceItem::Banana    ? 2.4f
+                                 : item == ResourceItem::Seaweed ? -.25f
+                                                                 : .8f;
+            resources.emplace_back(item, CellCenter(teachingSites[i]) + Vec3{0, height, 0});
+        }
+    }
     houses.clear();
     for (int cell : generated.houseCells)
         houses.push_back({CellCenter(cell), 3.8f, 3.8f, 3.2f, {.65f, .38f, .26f}});
@@ -218,18 +250,28 @@ void FirstLevel::Enter(World& world)
         }
     }
 
-    Notify("E 대화 / 아이템 선택 후 주민 앞에서 G 두 번으로 선물하세요.");
+    Notify(intro.Active() ? "박박사: 첫 하루를 시작하자. E로 안내를 확인해."
+                          : "시작 튜토리얼 완료 — 자유롭게 생활하거나 피프의 선택 의뢰를 받아 보세요.");
 }
 
 void FirstLevel::GiveAnimalGift(World& world)
 {
     CpuScope scope(CpuMetric::Interaction);
+    if (intro.Active() && (intro.stage != 5 || inventory.Selected() != ResourceItem::Wood))
+    {
+        Notify("박박사: 관계 배우기 단계에서 목재 1개를 선물하자. 지금은 재료를 보관해 줘.");
+        return;
+    }
     const auto& time = TimeWeatherManager::Instance().State();
     int target = -1;
     float nearest = 2.5f;
     for (size_t i = 0; i < residents.size(); ++i)
     {
         const float distance = Distance(world.player, residents[i].position);
+        if (intro.Active() && !animals[i].Active(time))
+        {
+            continue;
+        }
         if (distance < nearest && world.ActorActive("resident/" + std::to_string(i)) &&
             ClearSegment(world.player, residents[i].position))
         {
@@ -267,6 +309,10 @@ void FirstLevel::GiveAnimalGift(World& world)
     }
     giftTarget = -1;
     const int gain = animal.Give(inventory, stats, time);
+    if (gain > 0 && intro.stage == 5 && intro.resident == target)
+    {
+        intro.gifted = true;
+    }
     Notify("호감도 +" + std::to_string(gain) + " (" + std::to_string(animal.affection) + "/100)" +
            (animal.affection == 100 ? std::string(" · 해금: ") + animal.RewardName() : ""));
 }
@@ -274,6 +320,43 @@ void FirstLevel::GiveAnimalGift(World& world)
 Vec3 FirstLevel::GuidePosition() const
 {
     return residents.empty() ? Vec3{0, 0, 4} : residents.front().position;
+}
+
+Vec3 FirstLevel::TutorialGoal(Vec3 from) const
+{
+    if (intro.stage == 6)
+    {
+        return intro.humanContact ? Vec3{} : Vec3{64, 0, 0};
+    }
+    Vec3 result = from;
+    float nearest = 1000000;
+    for (const auto& resource : resources)
+    {
+        const auto item = resource.Item();
+        const bool needed = (intro.stage == 1 && ((item == ResourceItem::Banana && intro.bananas < 2) ||
+                                                  (item == ResourceItem::Seaweed && intro.seaweed < 4))) ||
+                            (intro.stage == 3 && ((item == ResourceItem::Wood && intro.wood < 4) ||
+                                                  (item == ResourceItem::Stone && intro.stone < 2)));
+        const float distance = Distance(from, resource.position);
+        if (needed && !resource.Depleted() && distance < nearest)
+        {
+            result = resource.position;
+            nearest = distance;
+        }
+    }
+    if (intro.stage == 5)
+    {
+        for (size_t i = 0; i < residents.size(); ++i)
+        {
+            const float distance = Distance(from, residents[i].position);
+            if (animals[i].Active(TimeWeatherManager::Instance().State()) && distance < nearest)
+            {
+                result = residents[i].position;
+                nearest = distance;
+            }
+        }
+    }
+    return result;
 }
 
 void FirstLevel::UseScene(const SceneGraph* graph)
@@ -294,6 +377,11 @@ bool FirstLevel::GuardCleared() const
 
 std::string FirstLevel::Objective() const
 {
+    if (intro.Active())
+    {
+        return std::string("박박사 [") + std::to_string(intro.stage + 1) + "/8] " + intro.Title() +
+               (intro.speaking ? " — E로 설명 확인" : " · " + intro.Progress());
+    }
     if (GuardCleared())
         return "피프에게 숲길 의뢰 완료 보고하기 [E]";
     if (errandActive)
@@ -304,7 +392,7 @@ std::string FirstLevel::Objective() const
     }
     if (guardActive)
         return "선택 의뢰: 북서쪽 숲길의 침입자 두 명 정리";
-    return "광장의 피프에게 생활 의뢰 받기 [E]";
+    return "시작 튜토리얼 완료 · 자유 생활 / 피프 E 반복 의뢰 / F 선택 숲길 의뢰";
 }
 
 void FirstLevel::UpdateResidents(World& world)
@@ -326,6 +414,58 @@ void FirstLevel::UpdateResidents(World& world)
 void FirstLevel::Interact(World& world, bool developerCompletion)
 {
     CpuScope scope(CpuMetric::Interaction);
+    if (intro.Active())
+    {
+        if (intro.stage == 6)
+        {
+            humanInteractionTarget = infiniteWorld.NearestCivilian(world.player, world.scene);
+            if (!humanInteractionTarget.empty())
+            {
+                world.giraffe.Cancel();
+                world.neckAction.Reset();
+                return;
+            }
+        }
+        int nearest = -1;
+        float distance = 2.5f;
+        for (size_t i = 0; i < residents.size(); ++i)
+        {
+            const float candidate = Distance(world.player, residents[i].position);
+            if (intro.stage == 5 && !animals[i].Active(TimeWeatherManager::Instance().State()))
+            {
+                continue;
+            }
+            if (candidate < distance && world.ActorActive("resident/" + std::to_string(i)) &&
+                ClearSegment(world.player, residents[i].position))
+            {
+                nearest = static_cast<int>(i);
+                distance = candidate;
+            }
+        }
+        if (nearest >= 0 && intro.stage == 5 &&
+            animals[nearest].Active(TimeWeatherManager::Instance().State()))
+        {
+            intro.talked = true;
+            intro.resident = nearest;
+            if (!intro.talkRewarded)
+            {
+                animals[nearest].affection = std::min(100, animals[nearest].affection + 5);
+                intro.talkRewarded = true;
+                if (animals[nearest].affection == 100)
+                {
+                    stats.UnlockAnimalTrait(static_cast<unsigned>(animals[nearest].species));
+                }
+            }
+            Notify(std::string(residents[nearest].name) + ": " + residents[nearest].line +
+                   " · 같은 주민에게 G 선물");
+        }
+        else
+        {
+            Notify(nearest >= 0 ? std::string(residents[nearest].name) + ": " + residents[nearest].line
+                                : "박박사: H로 현재 단계 설명을 다시 볼 수 있어.");
+        }
+        return;
+    }
     humanInteractionTarget =
         developerCompletion ? "" : infiniteWorld.NearestCivilian(world.player, world.scene);
     if (!humanInteractionTarget.empty())
@@ -393,6 +533,11 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
 
 void FirstLevel::AcceptGuardMission(World& world)
 {
+    if (intro.Active())
+    {
+        Notify("박박사: 시작 튜토리얼을 마친 뒤 선택 의뢰를 진행하자.");
+        return;
+    }
     if (!world.ActorActive("resident/0") || Distance(world.player, GuidePosition()) >= 2.8f)
         return;
     if (errandsCompleted < 3 || guardActive || guardCompleted)
@@ -525,8 +670,20 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                             inventory,
                                             world.scene);
         if (result == HarvestResult::Collected)
+        {
+            for (const auto& chunk : infiniteWorld.Chunks())
+            {
+                for (const auto& resource : chunk.second.resources)
+                {
+                    if (resource.id == world.neckAction.Target())
+                    {
+                        intro.Gathered(resource.harvest.Item());
+                    }
+                }
+            }
             Notify(stats.level > previousLevel ? "자원 +2 / 경험치 +40 / 레벨 상승! 체력 회복"
                                                : "자원 +2 / 경험치 +40 (Tab 가방)");
+        }
         else if (result == HarvestResult::Damaged)
             Notify("자원 내구도가 감소했습니다. 다시 클릭해 채집하세요.");
         else if (result == HarvestResult::InventoryFull)
@@ -550,8 +707,11 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                         stats,
                                         inventory);
         if (result == HarvestResult::Collected)
+        {
+            intro.Gathered(resource.Item());
             Notify(std::string(HarvestableObject::Name(resource.Item())) + " +2 / 경험치 +40" +
                    (stats.level > previousLevel ? " / 레벨 상승! 체력 완전 회복" : ""));
+        }
         else if (result == HarvestResult::Damaged)
             Notify(std::string(HarvestableObject::Name(resource.Item())) + " 내구도 " +
                    std::to_string(resource.Durability()));
@@ -695,6 +855,10 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
 
 void FirstLevel::HandleInventoryInput(World& world, Input& input)
 {
+    if (intro.Active() && intro.speaking)
+    {
+        return;
+    }
     if (!humanInteractionTarget.empty())
     {
         const auto* npc = infiniteWorld.FindHuman(humanInteractionTarget);
@@ -706,10 +870,18 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             if (input.pressed[27] || input.pressed['e'] || input.pressed['2'])
                 humanInteractionTarget.clear();
             else if (input.pressed['1'])
+            {
+                const int previousAmity = npc->amity;
                 Notify(infiniteWorld.InteractHuman(humanInteractionTarget,
                                                    world.player,
                                                    inventory,
                                                    world.scene));
+                const auto* updated = infiniteWorld.FindHuman(humanInteractionTarget);
+                if (intro.stage == 6 && updated && updated->amity > previousAmity)
+                {
+                    intro.humanContact = true;
+                }
+            }
             input.pressed[27] = input.pressed['e'] = input.pressed['1'] = input.pressed['2'] = false;
             input.moveClicked = false;
             return;
@@ -783,10 +955,24 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         if (craftingOpen)
         {
             if (slot < 5)
-                Notify(CraftingSystem::Craft(inventory, slot)
+            {
+                if (intro.Active() &&
+                    !((intro.stage == 2 && ((slot == 0 && !intro.pickaxe) || (slot == 1 && !intro.axe))) ||
+                      (intro.stage == 4 && slot == 2 && !intro.coat)))
+                {
+                    Notify("박박사: 지금 단계의 도구를 한 번씩 제작하자. 자유 제작은 튜토리얼 이후 가능해.");
+                    continue;
+                }
+                const bool crafted = CraftingSystem::Craft(inventory, slot);
+                if (crafted)
+                {
+                    intro.Crafted(CraftingSystem::Recipes()[slot].output);
+                }
+                Notify(crafted
                            ? std::string(HarvestableObject::Name(CraftingSystem::Recipes()[slot].output)) +
                                  " 제작 완료"
                            : "재료가 부족하거나 보관 한도에 도달했습니다.");
+            }
             continue;
         }
         if (!inventory.Select(inventoryPage, slot))
@@ -842,6 +1028,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             if (restart)
             {
                 stats = PlayerStats{};
+                intro = StartingTutorial{};
                 animals.clear();
                 inventory = Inventory{};
                 inventory.GiveStarterMaterials();
@@ -858,6 +1045,43 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         return;
     }
 
+    if (intro.Active() && (intro.speaking || input.pressed['h']))
+    {
+        CpuScope tutorialScope(CpuMetric::StartingTutorial);
+        intro.speaking = true;
+        world.giraffe.Cancel();
+        world.neckAction.Reset();
+        if (input.pressed['e'] || input.pressed[' '] || input.pressed[13])
+        {
+            const int previousStage = intro.stage;
+            intro.Acknowledge();
+            if (!intro.Active())
+            {
+                leaveRequested = true;
+            }
+            if (intro.stage != previousStage)
+            {
+                Profiler::Add(PerfCounter::TutorialTransitions);
+            }
+        }
+        input.Consume();
+        return;
+    }
+    if (intro.Active() && intro.Ready(Distance(world.player, {}) < 20))
+    {
+        CpuScope tutorialScope(CpuMetric::StartingTutorial);
+        intro.Next();
+        Profiler::Add(PerfCounter::TutorialTransitions);
+        craftingOpen = false;
+        world.journal = false;
+        humanInteractionTarget.clear();
+        giftTarget = -1;
+        world.giraffe.Cancel();
+        world.neckAction.Reset();
+        input.Consume();
+        return;
+    }
+    infiniteWorld.SetTutorialGuidance(intro.Active());
     world.time += dt;
     world.elapsed += dt;
     attackVisual = std::max(0.f, attackVisual - dt);
@@ -888,7 +1112,22 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         return;
     }
 
-    const auto& weather = TimeWeatherManager::Instance().State();
+    auto weather = TimeWeatherManager::Instance().State();
+    if (intro.Active())
+    {
+        weather.season = Season::Spring;
+        weather.temperatureCelsius = 18;
+        if (intro.stage == 4 && (stats.Temperature() > 20 || inventory.Equipped(ResourceItem::WinterCoat)))
+        {
+            weather.season = Season::Winter;
+            weather.weather = SeasonalWeather::SevereCold;
+            weather.temperatureCelsius = -8;
+            if (inventory.Equipped(ResourceItem::WinterCoat))
+            {
+                intro.protectedSeconds += dt;
+            }
+        }
+    }
     int thermalDamage =
         stats.UpdateTemperature(dt,
                                 weather,
@@ -912,7 +1151,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     UpdateResidents(world);
     int humanDamage = infiniteWorld.UpdateHumans(dt,
                                                  world.player,
-                                                 stats.health > 0,
+                                                 stats.health > 0 && !intro.Active(),
                                                  world.scene,
                                                  stats.HasAnimalTrait(2) ? 9.6f : 12.f);
     if (humanDamage > 0 && invulnerability <= 0)
@@ -940,6 +1179,16 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     if (input.pressed['k'])
     {
         CpuScope scope(CpuMetric::Interaction);
+        if (intro.Active())
+        {
+            intro.Next();
+            Profiler::Add(PerfCounter::TutorialTransitions);
+            craftingOpen = false;
+            world.journal = false;
+            humanInteractionTarget.clear();
+            input.Consume();
+            return;
+        }
         if (guardActive)
         {
             for (auto& enemy : enemies)

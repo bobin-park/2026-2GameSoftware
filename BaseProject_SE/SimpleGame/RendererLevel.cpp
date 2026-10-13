@@ -290,7 +290,20 @@ void Renderer::RenderFirstLevelActors(const World& world)
         const auto& resource = level.resources[i];
         ActorGeometryScope actor(mesh, "resource/" + std::to_string(i), resource.position);
         if (!resource.Depleted())
-            mesh.Append(resourceModels[static_cast<size_t>(resource.Item())], resource.position);
+        {
+            if (resource.Item() == ResourceItem::Stone)
+            {
+                mesh.Append(rockModel, resource.position - Vec3{0, resource.position.y, 0}, .35f);
+            }
+            else if (resource.Item() == ResourceItem::Wood)
+            {
+                mesh.Append(treeModel, resource.position - Vec3{0, resource.position.y, 0}, .5f);
+            }
+            else
+            {
+                mesh.Append(resourceModels[static_cast<size_t>(resource.Item())], resource.position);
+            }
+        }
     }
     size_t residentIndex = 0;
     for (const auto& resident : level.residents)
@@ -635,7 +648,9 @@ void Renderer::FirstLevelHUD(const World& world)
     };
     for (const auto& resident : level.residents)
         marker(resident.position, {.9f, .8f, .65f}, 3);
-    marker(level.GuidePosition(), {.65f, .85f, .95f}, 7);
+    marker(level.intro.Active() ? level.TutorialGoal(world.player) : level.GuidePosition(),
+           {.65f, .85f, .95f},
+           7);
     if (level.errandActive)
         for (size_t i = 0; i < level.herbSites.size(); ++i)
             if (!level.herbsCollected[i])
@@ -725,7 +740,11 @@ void Renderer::FirstLevelHUD(const World& world)
     if (!world.journal)
     {
         Card(24, 205, 720, 65, {.12f, .2f, .18f});
-        Label(44, 231, "E 생활 의뢰 / F 숲길 의뢰 / G 주민 선물 확인·전달", 17);
+        Label(44,
+              231,
+              level.intro.Active() ? "박박사 안내: E 확인 / H 다시 보기 / 파란 표식 목표 / G 선물"
+                                   : "E 생활 의뢰 / F 숲길 의뢰 / G 주민 선물 확인·전달",
+              17);
         Label(44, 255, "초록 지도 표식: 나무·수중 자원 / 가까이서 자원 클릭 → 목 채집·경험치", 16);
     }
     Card(665, 137, 343, 48, {.12f, .2f, .18f});
@@ -831,6 +850,26 @@ void Renderer::FirstLevelHUD(const World& world)
           "Tab 능력치·가방 / 휠 확대·축소 / ESC 메뉴 / 파랑: 피프 · 빨강: 적 · 노랑: 약초·전리품",
           15);
 
+    if (level.intro.Active() && level.intro.speaking && !world.paused)
+    {
+        Card(24, 450, 1232, 178, {.08f, .16f, .23f}, .98f);
+        Label(44, 482, std::string("박박사 · ") + level.intro.Title(), 23, {.95f, .83f, .42f});
+        const std::string explanation = level.intro.Explanation();
+        size_t split = explanation.size();
+        int characters = 0;
+        for (size_t i = 0; i < explanation.size(); ++i)
+        {
+            if ((static_cast<unsigned char>(explanation[i]) & 0xc0) != 0x80 && ++characters > 64)
+            {
+                split = i;
+                break;
+            }
+        }
+        Label(44, 517, explanation.substr(0, split), 17);
+        Label(44, 544, explanation.substr(split), 17);
+        Label(44, 575, "E / Space / Enter  확인하고 계속 · H  현재 설명 다시 듣기", 17);
+        Label(44, 603, "박박사는 화면에 등장하지 않는 안내자입니다. 안내 중에는 게임이 잠시 멈춥니다.", 15);
+    }
     if (world.paused)
     {
         Card(0, 0, 1280, 800, {.04f, .08f, .06f}, .75f);
@@ -839,7 +878,7 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(382, 327, "ESC  계속하기");
         Label(382, 368, "N  새 지도 생성 (경험치·아이템 유지)");
         Label(382, 409, "R  성장 초기화 및 새 지도 생성");
-        Label(382, 450, "T  튜토리얼 다시 시작 (현재 성장 초기화)");
+        Label(382, 450, "T  마을의 첫 불빛으로 이동 (현재 성장 보관)");
         Label(382, 491, "Q  게임 종료 (저장되지 않음)");
     }
 

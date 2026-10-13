@@ -64,6 +64,9 @@ void TestCombatAndItems()
 {
     World world;
     world.StartFirstLevel(7);
+    world.firstLevel->intro.stage = 8;
+    world.firstLevel->intro.speaking = false;
+    world.firstLevel->infiniteWorld.SetTutorialGuidance(false);
     auto& level = *world.firstLevel;
     level.enemies.clear();
     level.guardActive = true;
@@ -121,6 +124,9 @@ void TestMovementAndRecovery()
 {
     World world;
     world.StartFirstLevel(42);
+    world.firstLevel->intro.stage = 8;
+    world.firstLevel->intro.speaking = false;
+    world.firstLevel->infiniteWorld.SetTutorialGuidance(false);
     auto& level = *world.firstLevel;
     level.enemies.clear();
     Input input;
@@ -150,6 +156,9 @@ void TestVillageMissions()
 {
     World world;
     world.StartFirstLevel(42);
+    world.firstLevel->intro.stage = 8;
+    world.firstLevel->intro.speaking = false;
+    world.firstLevel->infiniteWorld.SetTutorialGuidance(false);
     auto& level = *world.firstLevel;
     assert(level.residents.size() == world.residents.size());
     assert(!level.residents.empty() && level.enemies.empty());

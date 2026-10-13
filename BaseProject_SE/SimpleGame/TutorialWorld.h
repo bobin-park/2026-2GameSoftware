@@ -105,6 +105,8 @@ public:
     Vec3 player{0, 0, 19}, camera{0, 0, 19};
     SceneGraph scene;
     std::unique_ptr<FirstLevel> firstLevel;
+    // Retain one session's learning progress while the welcome-light story is active.
+    std::unique_ptr<FirstLevel> trainingProgress;
     unsigned int sceneRevision = 1;
     Vec3 resin{-25, 0, -24}, stone{17, 0, -19}, lantern{0, 0, 0};
     std::vector<Resident> residents;

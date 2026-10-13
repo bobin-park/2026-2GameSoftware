@@ -69,7 +69,8 @@ const char* cpuNames[] = {"render",
                           "temperature_survival_update",
                           "human_npc_update",
                           "monitor_snapshot_collect",
-                          "monitor_snapshot_publish"};
+                          "monitor_snapshot_publish",
+                          "starting_tutorial_flow"};
 const char* counterNames[] = {"draw_calls",
                               "array_draw_calls",
                               "instanced_draw_calls",
@@ -147,7 +148,8 @@ const char* counterNames[] = {"draw_calls",
                               "human_npc_changed_records",
                               "monitor_snapshot_entities",
                               "monitor_publications",
-                              "monitor_publish_failures"};
+                              "monitor_publish_failures",
+                              "starting_tutorial_transitions"};
 const char* passNames[] = {"none", "shadow", "world", "particles", "bloom", "composite", "ui"};
 static_assert(sizeof(cpuNames) / sizeof(*cpuNames) == CPUCount, "CPU schema mismatch");
 static_assert(sizeof(counterNames) / sizeof(*counterNames) == CounterCount, "Counter schema mismatch");

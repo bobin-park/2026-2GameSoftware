@@ -88,6 +88,9 @@ void TestCoordinatesAndConnections()
         }
     World world;
     world.StartFirstLevel(42);
+    world.firstLevel->intro.stage = 8;
+    world.firstLevel->intro.speaking = false;
+    world.firstLevel->infiniteWorld.SetTutorialGuidance(false);
     Input input;
     for (int i = 0; i < 32; ++i)
         world.Update(0, input);
@@ -101,6 +104,9 @@ void TestCraftingInput()
 {
     World world;
     world.StartFirstLevel(42);
+    world.firstLevel->intro.stage = 8;
+    world.firstLevel->intro.speaking = false;
+    world.firstLevel->infiniteWorld.SetTutorialGuidance(false);
     auto& level = *world.firstLevel;
     Input input;
     assert(level.inventory.Count(ResourceItem::Wood) == 5);
@@ -150,6 +156,9 @@ void TestTemperatureLifecycle()
     clock.Update(360); // Summer, with the default 120 seconds/day and 3 days/season.
     World world;
     world.StartFirstLevel(42);
+    world.firstLevel->intro.stage = 8;
+    world.firstLevel->intro.speaking = false;
+    world.firstLevel->infiniteWorld.SetTutorialGuidance(false);
     auto& level = *world.firstLevel;
     level.stats.UpdateTemperature(20, clock.State(), false, false);
     assert(level.stats.health == 75);

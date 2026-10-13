@@ -80,11 +80,12 @@ void TestPlacement()
     for (unsigned int seed = 1; seed <= 32; ++seed)
     {
         FirstLevel level(seed);
-        assert(level.resources.size() == 4 && level.Connected());
+        assert(level.resources.size() >= 6 && level.Connected());
         for (const auto& resource : level.resources)
         {
-            assert(!level.CanWalk(resource.position));
             int cell = level.CellIndex(resource.position);
+            // Tutorial samples use connected ground; natural resources retain their support terrain.
+            assert(cell >= 0 && (level.cells[cell] == 0 || !level.CanWalk(resource.position)));
             bool reachable = false;
             for (int neighbor : {cell - 1, cell + 1, cell - FirstLevel::Side, cell + FirstLevel::Side})
             {
@@ -108,6 +109,9 @@ void TestWorldHarvest()
 {
     World world;
     world.StartFirstLevel(42);
+    world.firstLevel->intro.stage = 8;
+    world.firstLevel->intro.speaking = false;
+    world.firstLevel->infiniteWorld.SetTutorialGuidance(false);
     auto& level = *world.firstLevel;
     auto& resource = level.resources.front();
     int cell = level.CellIndex(resource.position);

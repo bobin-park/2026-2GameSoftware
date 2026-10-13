@@ -23,6 +23,7 @@
   <ItemGroup>
     <ClInclude Include="TutorialWorld.h" />
     <ClInclude Include="AnimalNPC.h" />
+    <ClInclude Include="StartingTutorial.h" />
     <ClInclude Include="GameMonitor.h" />
     <ClInclude Include="..\Tools\Monitoring\MonitorServer.h" />
     <ClInclude Include="SceneTypes.h" />

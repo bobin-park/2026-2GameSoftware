@@ -9,8 +9,8 @@ namespace tutorial
 {
 float World::ViewZoom() const
 {
-    const bool enhanced = firstLevel && firstLevel->stats.HasAnimalTrait(3) &&
-                          TimeWeatherManager::Instance().State().isNight;
+    const bool enhanced =
+        firstLevel && firstLevel->stats.HasAnimalTrait(3) && TimeWeatherManager::Instance().State().isNight;
     return zoom * (enhanced ? 1.2f : 1.f);
 }
 
@@ -191,8 +191,8 @@ void World::Update(float dt, Input& input)
         firstLevel->HandleInventoryInput(*this, input);
     bool canAct =
         ActorActive("player") && !paused && dialogue.empty() && (!firstLevel || firstLevel->deathTimer <= 0);
-    canAct = canAct && (!firstLevel || (!firstLevel->craftingOpen && !journal &&
-                                        firstLevel->humanInteractionTarget.empty()));
+    canAct = canAct && (!firstLevel || (!firstLevel->intro.speaking && !firstLevel->craftingOpen &&
+                                        !journal && firstLevel->humanInteractionTarget.empty()));
     if (!canAct)
         giraffe.Cancel();
     if (input.pointerCancelled || input.pressed[27] || paused || !ActorActive("player") ||
@@ -306,8 +306,9 @@ void World::Update(float dt, Input& input)
     else
         input.Consume();
     bool enabled = ActorActive("player") && !paused &&
-                   (!firstLevel || (firstLevel->deathTimer <= 0 && !firstLevel->craftingOpen && !journal &&
-                                    firstLevel->humanInteractionTarget.empty()));
+                   (!firstLevel ||
+                    (firstLevel->deathTimer <= 0 && !firstLevel->intro.speaking &&
+                     !firstLevel->craftingOpen && !journal && firstLevel->humanInteractionTarget.empty()));
     if (!enabled)
     {
         giraffe.Cancel();

@@ -2,6 +2,7 @@
 #include "GameManager.h"
 #include "TutorialWorld.h"
 #include "TimeWeatherManager.h"
+#include "FirstLevel.h"
 #include <cmath>
 #include <stdexcept>
 
@@ -30,7 +31,7 @@ void GameManager::Update(float seconds, Input& input)
         return;
     bool wasPaused = world->paused;
     world->Update(seconds, input);
-    if (!wasPaused && !world->paused)
+    if (!wasPaused && !world->paused && (!world->firstLevel || !world->firstLevel->intro.speaking))
         TimeWeatherManager::Instance().Update(seconds);
 }
 

@@ -179,6 +179,7 @@
     <ClInclude Include="ActorUI.h" />
     <ClInclude Include="FirstLevel.h" />
     <ClInclude Include="AnimalNPC.h" />
+    <ClInclude Include="StartingTutorial.h" />
     <ClInclude Include="GameManager.h" />
     <ClInclude Include="TimeWeatherManager.h" />
     <ClInclude Include="WorldManager.h" />

@@ -2,6 +2,7 @@
 #include "../SimpleGame/TimeWeatherManager.h"
 #include "../SimpleGame/WorldManager.h"
 #include "../SimpleGame/TutorialWorld.h"
+#include "../SimpleGame/FirstLevel.h"
 #include <cassert>
 #include <cmath>
 #include <limits>
@@ -88,6 +89,8 @@ void TestGameLifecycle()
     game.Update(1.f / 60, input);
     assert(clock.State().revision == revision);
     game.GetWorld().paused = false;
+    game.GetWorld().firstLevel->intro.stage = 8;
+    game.GetWorld().firstLevel->intro.speaking = false;
     game.Update(1.f / 60, input);
     assert(clock.State().revision > revision);
     game.Shutdown();

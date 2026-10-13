@@ -61,6 +61,9 @@ void TestClickAndSpeed()
 {
     World world;
     world.StartFirstLevel(42);
+    world.firstLevel->intro.stage = 8;
+    world.firstLevel->intro.speaking = false;
+    world.firstLevel->infiniteWorld.SetTutorialGuidance(false);
     Input input;
     input.pointerValid = input.moveClicked = true;
     input.cursorWorld = input.moveTarget = {2, 0, 0};
@@ -104,6 +107,9 @@ void TestHarvestPeak()
 {
     World world;
     world.StartFirstLevel(42);
+    world.firstLevel->intro.stage = 8;
+    world.firstLevel->intro.speaking = false;
+    world.firstLevel->infiniteWorld.SetTutorialGuidance(false);
     auto& level = *world.firstLevel;
     level.errandActive = true;
     level.herbSites[0] = {0, 0, NeckActionComponent::PeakOffset().z};
@@ -124,6 +130,9 @@ void TestRejectedAttacks()
 {
     World world;
     world.StartFirstLevel(42);
+    world.firstLevel->intro.stage = 8;
+    world.firstLevel->intro.speaking = false;
+    world.firstLevel->infiniteWorld.SetTutorialGuidance(false);
     Input input;
     input.Key('j', true);
     world.Update(1.f / 60, input);

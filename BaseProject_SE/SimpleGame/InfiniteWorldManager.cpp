@@ -108,6 +108,11 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate) const
         npc.random = TileHash(seed ^ 0x17a9u, coordinate.x, coordinate.z);
         npc.role = npc.random % 3 == 0 ? HumanRole::Hunter : HumanRole::Civilian;
         npc.home = npc.position = npc.goal = npc.waypoint = humanSites[npc.random % humanSites.size()];
+        if (tutorialGuidance && coordinate.x == 3 && coordinate.z == 1)
+        {
+            npc.role = HumanRole::Civilian;
+            npc.home = npc.position = npc.goal = npc.waypoint = {64, 0, 0};
+        }
         auto saved = changedHumans.find(npc.id);
         if (saved != changedHumans.end())
         {
@@ -301,7 +306,11 @@ const HumanNPC* InfiniteWorldManager::FindHuman(const std::string& id) const
     return nullptr;
 }
 
-int InfiniteWorldManager::UpdateHumans(float seconds, Vec3 player, bool playerAlive, SceneGraph& scene, float vision)
+int InfiniteWorldManager::UpdateHumans(float seconds,
+                                       Vec3 player,
+                                       bool playerAlive,
+                                       SceneGraph& scene,
+                                       float vision)
 {
     CpuScope scope(CpuMetric::HumanAI);
     if (!std::isfinite(seconds) || seconds <= 0)
@@ -330,6 +339,10 @@ int InfiniteWorldManager::UpdateHumans(float seconds, Vec3 player, bool playerAl
                 HunterNPC::Think(npc, player, playerInDanger, visible, vision);
             else
                 CivilianNPC::Think(npc, player);
+            if (tutorialGuidance && chunk.second.coordinate.x == 3 && chunk.second.coordinate.z == 1)
+            {
+                npc.goal = npc.waypoint = npc.home;
+            }
             Vec3 fromHome = npc.goal - npc.home;
             float homeDistance = Distance(fromHome, {});
             if (homeDistance > 25)
@@ -457,6 +470,10 @@ bool InfiniteWorldManager::HitHuman(const std::string& id,
 {
     HumanNPC* npc = FindHuman(id);
     Actor* actor = scene.Find(id);
+    if (tutorialGuidance && id == "stream/" + std::to_string(seed) + "/3/1/human/0")
+    {
+        return false;
+    }
     if (!npc || !actor || !scene.IsActive(actor->Id()) || npc->health <= 0 || strike == 0 ||
         strike == npc->lastStrike || damage <= 0 || !OutsideVillageMap(player) ||
         !NeckActionComponent::Overlaps(head, npc->position + Vec3{0, 1.3f, 0}) ||
