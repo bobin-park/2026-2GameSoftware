@@ -247,23 +247,23 @@ void World::Update(float dt, Input& input)
             for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
                 for (const auto& npc : chunk.second.humans)
                     if (npc.health > 0)
-                        consider(npc.id, npc.position, 2.f, NeckAction::Attack);
+                        consider(npc.id, npc.position, 4.4f, NeckAction::Attack);
             for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
                 for (const auto& resource : chunk.second.resources)
                     if (!resource.harvest.Depleted())
-                        consider(resource.id, resource.harvest.position, 1.f, NeckAction::Gather);
+                        consider(resource.id, resource.harvest.position, 1.8f, NeckAction::Gather);
             for (size_t i = 0; i < firstLevel->resources.size(); ++i)
                 if (!firstLevel->resources[i].Depleted())
                     consider("resource/" + std::to_string(i),
                              firstLevel->resources[i].position,
-                             .6f,
+                             1.8f,
                              NeckAction::Gather);
             if (firstLevel->guardActive)
                 for (size_t i = 0; i < firstLevel->enemies.size(); ++i)
                     if (firstLevel->enemies[i].health > 0)
                         consider("monster/" + std::to_string(i),
                                  firstLevel->enemies[i].actor.position,
-                                 2.f,
+                                 4.4f,
                                  NeckAction::Attack);
             if (firstLevel->errandActive)
                 for (size_t i = 0; i < firstLevel->herbSites.size(); ++i)

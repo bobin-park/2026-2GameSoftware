@@ -1,0 +1,815 @@
+#include "stdafx.h"
+#include "SpriteWorldRenderer.h"
+#include "SpriteAtlasLayout.h"
+#include "SpriteWorldLayout.h"
+#include "SpriteWalkSheet.h"
+#include "FirstLevel.h"
+#include "DayNightShadowController.h"
+#include "DrawCallCounter.h"
+#include "GpuProfiler.h"
+#include <Windows.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+#include <algorithm>
+#include <cstddef>
+#include <iostream>
+
+#pragma comment(lib, "windowscodecs.lib")
+#pragma comment(lib, "ole32.lib")
+
+namespace tutorial
+{
+namespace
+{
+const char* VertexSource = R"(#version 330 core
+layout(location=0) in vec2 corner;
+layout(location=1) in vec4 anchor;
+layout(location=2) in vec4 axisRight;
+layout(location=3) in vec4 axisUp;
+layout(location=4) in vec4 tint;
+layout(location=5) in vec2 walk;
+uniform mat4 viewProjection;
+uniform vec4 walkRects[56];
+uniform vec2 walkSizes[56];
+out vec2 uv;
+out vec3 worldPoint;
+out vec4 shade;
+flat out float kind;
+flat out float tile;
+flat out float crop;
+flat out vec2 walking;
+void main(){
+ vec2 shape=corner;
+ if(walk.y>.5){
+  int frame=clamp(int(walk.y)-1,0,6)*8+int(mod(walk.x,8.));
+  shape*=walkSizes[frame];
+ }
+ worldPoint=anchor.xyz+axisRight.xyz*shape.x+axisUp.xyz*shape.y;
+ gl_Position=viewProjection*vec4(worldPoint,1);
+ uv=vec2(corner.x+.5,corner.y);
+ shade=vec4(tint.rgb,axisUp.w); kind=anchor.w; tile=axisRight.w; crop=tint.w;
+ walking=walk;
+}
+)";
+const char* FragmentSource = R"(#version 330 core
+in vec2 uv; in vec3 worldPoint; in vec4 shade;
+flat in float kind; flat in float tile;
+flat in float crop;
+flat in vec2 walking;
+uniform sampler2D atlas;
+uniform sampler2DArray walkSheets;
+uniform vec4 walkRects[56];
+uniform vec4 atlasRects[16];
+uniform float clockTime, daylight;
+out vec4 color;
+void main(){
+ vec4 c=shade;
+ if(kind>0.5 && kind<1.5){
+  vec4 rect=atlasRects[clamp(int(tile+.5),0,15)];
+  vec2 local=vec2(uv.x,1.-uv.y);
+  if(crop==1.) local.y=mix(.64,1.,local.y);
+  if(crop==2.) local.y*=.64;
+  if(walking.y>.5){
+   int clip=clamp(int(walking.y)-1,0,6);
+   rect=walkRects[clip*8+int(mod(walking.x,8.))];
+   if(walking.x>=8.) local.x=1.-local.x;
+   c*=texture(walkSheets,vec3(rect.xy+local*rect.zw,float(clip)));
+  }else c*=texture(atlas,rect.xy+local*rect.zw);
+  if(c.a<.12) discard;
+ }else if(kind>1.5 && kind<2.5){
+  float d=length((uv-vec2(.5))*2.);
+  c.a*=1.-smoothstep(.35,1.,d);
+  if(c.a<.01) discard;
+ }else if(kind>2.5 && kind<3.5){
+  float ripple=sin(worldPoint.x*2.+worldPoint.z*3.+clockTime*1.4);
+  c.rgb+=vec3(.04,.055,.045)*smoothstep(.92,1.,ripple);
+ }else if(kind>4.5){
+  float edge=abs(uv.x-.5);
+  float width=mix(.4,.28,uv.y);
+  if(edge>width) discard;
+  c.rgb=mix(c.rgb,vec3(.08,.055,.035),step(width-.045,edge));
+ }else if(kind>3.5){
+  float d=length((uv-vec2(.5,.4))*vec2(2.5,1.8));
+  c=vec4(1.,.55+.2*sin(clockTime*7.),.08,(1.-smoothstep(.2,.9,d))*.85);
+  if(c.a<.01) discard;
+ }else{
+  float grain=sin(worldPoint.x*7.1+sin(worldPoint.z*3.2))*sin(worldPoint.z*8.3);
+  c.rgb*=.97+.025*grain;
+ }
+ c.rgb*=mix(vec3(.48,.52,.65),vec3(1.),daylight);
+ color=vec4(pow(max(c.rgb,vec3(0)),vec3(2.2)),c.a);
+}
+)";
+
+GLuint Compile(GLenum type, const char* source)
+{
+    GLuint shader = glCreateShader(type);
+    glShaderSource(shader, 1, &source, nullptr);
+    glCompileShader(shader);
+    GLint ok = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok)
+    {
+        char log[2048]{};
+        glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
+        std::cerr << "sprite_shader_error: " << log << '\n';
+        glDeleteShader(shader);
+        return 0;
+    }
+    return shader;
+}
+
+bool LoadAtlas(GLuint& texture,
+               std::uint64_t& bytes,
+               const wchar_t* relativePath = L"Assets\\Sprites\\world-atlas-eyes-v5.png",
+               std::vector<unsigned char>* decoded = nullptr,
+               UINT* decodedWidth = nullptr,
+               UINT* decodedHeight = nullptr)
+{
+    using Microsoft::WRL::ComPtr;
+    wchar_t executable[32768]{};
+    DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
+    if (!length || length >= 32768)
+    {
+        std::cerr << "sprite_atlas_load_failed stage=executable_path win32_error=" << GetLastError() << '\n';
+        return false;
+    }
+    std::wstring path(executable, length);
+    path.resize(path.find_last_of(L"\\/") + 1);
+    path += relativePath;
+    HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE)
+    {
+        std::cerr << "sprite_atlas_load_failed stage=com_initialize hresult=0x" << std::hex
+                  << static_cast<unsigned long>(initialized) << std::dec << '\n';
+        return false;
+    }
+    bool loaded = false;
+    const char* stage = "wic_factory";
+    HRESULT result = S_OK;
+    UINT width = 0, height = 0;
+    {
+        ComPtr<IWICImagingFactory> factory;
+        ComPtr<IWICBitmapDecoder> decoder;
+        ComPtr<IWICBitmapFrameDecode> frame;
+        ComPtr<IWICFormatConverter> converter;
+        result = CoCreateInstance(CLSID_WICImagingFactory,
+                                  nullptr,
+                                  CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(factory.GetAddressOf()));
+        if (SUCCEEDED(result))
+        {
+            stage = "png_open";
+            result = factory->CreateDecoderFromFilename(path.c_str(),
+                                                        nullptr,
+                                                        GENERIC_READ,
+                                                        WICDecodeMetadataCacheOnLoad,
+                                                        &decoder);
+        }
+        if (SUCCEEDED(result))
+        {
+            stage = "png_frame";
+            result = decoder->GetFrame(0, &frame);
+        }
+        if (SUCCEEDED(result))
+        {
+            stage = "converter_create";
+            result = factory->CreateFormatConverter(&converter);
+        }
+        if (SUCCEEDED(result))
+        {
+            stage = "rgba_convert";
+            result = converter->Initialize(frame.Get(),
+                                           GUID_WICPixelFormat32bppRGBA,
+                                           WICBitmapDitherTypeNone,
+                                           nullptr,
+                                           0,
+                                           WICBitmapPaletteTypeCustom);
+        }
+        if (SUCCEEDED(result))
+        {
+            stage = "image_size";
+            result = converter->GetSize(&width, &height);
+        }
+        if (SUCCEEDED(result) && !SupportsSpriteAtlasDimensions(width, height))
+        {
+            stage = "dimension_validation";
+            result = E_INVALIDARG;
+        }
+        if (SUCCEEDED(result))
+        {
+            std::vector<unsigned char> pixels(size_t(width) * height * 4);
+            stage = "rgba_copy";
+            result =
+                converter->CopyPixels(nullptr, width * 4, static_cast<UINT>(pixels.size()), pixels.data());
+            if (SUCCEEDED(result))
+            {
+                if (decoded)
+                {
+                    *decoded = std::move(pixels);
+                    *decodedWidth = width;
+                    *decodedHeight = height;
+                    loaded = true;
+                    bytes = size_t(width) * height * 4;
+                }
+                else
+                {
+                    glGenTextures(1, &texture);
+                    glBindTexture(GL_TEXTURE_2D, texture);
+                    glTexImage2D(GL_TEXTURE_2D,
+                                 0,
+                                 GL_RGBA8,
+                                 width,
+                                 height,
+                                 0,
+                                 GL_RGBA,
+                                 GL_UNSIGNED_BYTE,
+                                 pixels.data());
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                    Profiler::Add(PerfCounter::UploadBytes, pixels.size());
+                    loaded = true;
+                    bytes = pixels.size();
+                }
+            }
+        }
+    }
+    if (SUCCEEDED(initialized))
+        CoUninitialize();
+    if (!loaded)
+    {
+        std::cerr << "sprite_atlas_load_failed stage=" << stage << " hresult=0x" << std::hex
+                  << static_cast<unsigned long>(result) << std::dec << " width=" << width
+                  << " height=" << height << '\n';
+        std::wcerr << L"sprite_atlas_load_failed: " << path << L'\n';
+    }
+    return loaded;
+}
+
+bool LoadWalkAtlas(GLuint& texture, std::uint64_t& bytes, GLuint program)
+{
+    const wchar_t* paths[] = {L"Assets\\Sprites\\Walk\\giraffe.png",
+                              L"Assets\\Sprites\\Walk\\rabbit.png",
+                              L"Assets\\Sprites\\Walk\\bear.png",
+                              L"Assets\\Sprites\\Walk\\fox.png",
+                              L"Assets\\Sprites\\Walk\\owl.png",
+                              L"Assets\\Sprites\\Walk\\hunter.png",
+                              L"Assets\\Sprites\\Walk\\traveler.png"};
+    std::array<std::vector<unsigned char>, 7> pixels;
+    UINT widths[7]{}, heights[7]{};
+    UINT arrayWidth = 0, arrayHeight = 0;
+    std::array<std::array<WalkFrameRegion, 8>, 7> frames;
+    for (int clip = 0; clip < 7; ++clip)
+    {
+        GLuint unused = 0;
+        std::uint64_t decodedBytes = 0;
+        if (!LoadAtlas(unused, decodedBytes, paths[clip], &pixels[clip], &widths[clip], &heights[clip]) ||
+            widths[clip] > 2048 || heights[clip] > 2048 ||
+            !MeasureWalkSheet(pixels[clip], widths[clip], heights[clip], frames[clip]))
+        {
+            std::cerr << "walk_sheet_invalid clip=" << clip << '\n';
+            return false;
+        }
+        arrayWidth = std::max(arrayWidth, widths[clip]);
+        arrayHeight = std::max(arrayHeight, heights[clip]);
+    }
+    glGenTextures(1, &texture);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, texture);
+    glTexImage3D(GL_TEXTURE_2D_ARRAY,
+                 0,
+                 GL_RGBA8,
+                 arrayWidth,
+                 arrayHeight,
+                 7,
+                 0,
+                 GL_RGBA,
+                 GL_UNSIGNED_BYTE,
+                 nullptr);
+    float rects[56 * 4]{}, sizes[56 * 2]{};
+    for (int clip = 0; clip < 7; ++clip)
+    {
+        std::vector<unsigned char> layer(size_t(arrayWidth) * arrayHeight * 4, 0);
+        for (UINT y = 0; y < heights[clip]; ++y)
+            std::copy_n(pixels[clip].data() + size_t(y) * widths[clip] * 4,
+                        widths[clip] * 4,
+                        layer.data() + size_t(y) * arrayWidth * 4);
+        glTexSubImage3D(GL_TEXTURE_2D_ARRAY,
+                        0,
+                        0,
+                        0,
+                        clip,
+                        arrayWidth,
+                        arrayHeight,
+                        1,
+                        GL_RGBA,
+                        GL_UNSIGNED_BYTE,
+                        layer.data());
+        Profiler::Add(PerfCounter::UploadBytes, layer.size());
+        int maxHeight = 1;
+        for (const auto& box : frames[clip])
+            maxHeight = std::max(maxHeight, box.bottom - box.top);
+        for (int frame = 0; frame < 8; ++frame)
+        {
+            const auto& box = frames[clip][frame];
+            int index = clip * 8 + frame;
+            rects[index * 4] = (box.left + .5f) / arrayWidth;
+            rects[index * 4 + 1] = (box.top + .5f) / arrayHeight;
+            rects[index * 4 + 2] = (box.right - box.left - 1.f) / arrayWidth;
+            rects[index * 4 + 3] = (box.bottom - box.top - 1.f) / arrayHeight;
+            sizes[index * 2] = float(box.right - box.left) / maxHeight;
+            sizes[index * 2 + 1] = float(box.bottom - box.top) / maxHeight;
+        }
+    }
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    bytes = std::uint64_t(arrayWidth) * arrayHeight * 4 * 7;
+    glUseProgram(program);
+    glUniform1i(glGetUniformLocation(program, "walkSheets"), 1);
+    glUniform4fv(glGetUniformLocation(program, "walkRects[0]"), 56, rects);
+    glUniform2fv(glGetUniformLocation(program, "walkSizes[0]"), 56, sizes);
+    glActiveTexture(GL_TEXTURE0);
+    return true;
+}
+} // namespace
+
+bool SpriteWorldRenderer::Initialize()
+{
+    CpuScope scope(CpuMetric::ShaderCompile);
+    GLuint vertex = Compile(GL_VERTEX_SHADER, VertexSource);
+    GLuint fragment = Compile(GL_FRAGMENT_SHADER, FragmentSource);
+    if (!vertex || !fragment)
+    {
+        if (vertex)
+            glDeleteShader(vertex);
+        if (fragment)
+            glDeleteShader(fragment);
+        return false;
+    }
+    program = glCreateProgram();
+    glAttachShader(program, vertex);
+    glAttachShader(program, fragment);
+    glLinkProgram(program);
+    glDeleteShader(vertex);
+    glDeleteShader(fragment);
+    GLint ok = 0;
+    glGetProgramiv(program, GL_LINK_STATUS, &ok);
+    if (!ok)
+    {
+        char log[2048]{};
+        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
+        std::cerr << "sprite_program_link_failed: " << log << '\n';
+        Shutdown();
+        return false;
+    }
+    if (!LoadAtlas(atlas, atlasBytes))
+    {
+        Shutdown();
+        return false;
+    }
+    if (!LoadWalkAtlas(walkAtlas, walkAtlasBytes, program))
+    {
+        Shutdown();
+        return false;
+    }
+    matrixLocation = glGetUniformLocation(program, "viewProjection");
+    timeLocation = glGetUniformLocation(program, "clockTime");
+    lightLocation = glGetUniformLocation(program, "daylight");
+    glUseProgram(program);
+    glUniform1i(glGetUniformLocation(program, "atlas"), 0);
+    // Half-texel inset avoids linear filtering sampling the adjacent region.
+    float atlasRects[16 * 4]{};
+    for (int cell = 0; cell < 16; ++cell)
+    {
+        const auto region = SpriteAtlasRegion(cell);
+        atlasRects[cell * 4] = (region.left + .5f) / 1254.f;
+        atlasRects[cell * 4 + 1] = (region.top + .5f) / 1254.f;
+        atlasRects[cell * 4 + 2] = (region.right - region.left - 1.f) / 1254.f;
+        atlasRects[cell * 4 + 3] = (region.bottom - region.top - 1.f) / 1254.f;
+    }
+    glUniform4fv(glGetUniformLocation(program, "atlasRects[0]"), 16, atlasRects);
+    const float corners[] = {-.5f, 0, .5f, 0, .5f, 1, -.5f, 0, .5f, 1, -.5f, 1};
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+    glGenBuffers(1, &quad);
+    glBindBuffer(GL_ARRAY_BUFFER, quad);
+    DrawCallCounter::BufferData(GL_ARRAY_BUFFER, sizeof(corners), corners, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
+    glGenBuffers(1, &buffer);
+    glBindBuffer(GL_ARRAY_BUFFER, buffer);
+    for (GLuint i = 1; i <= 4; ++i)
+    {
+        glEnableVertexAttribArray(i);
+        glVertexAttribPointer(i,
+                              4,
+                              GL_FLOAT,
+                              GL_FALSE,
+                              sizeof(Instance),
+                              reinterpret_cast<void*>((i - 1) * 4 * sizeof(float)));
+        glVertexAttribDivisor(i, 1);
+    }
+    glEnableVertexAttribArray(5);
+    glVertexAttribPointer(5,
+                          2,
+                          GL_FLOAT,
+                          GL_FALSE,
+                          sizeof(Instance),
+                          reinterpret_cast<void*>(offsetof(Instance, walkPhase)));
+    glVertexAttribDivisor(5, 1);
+    glBindVertexArray(0);
+    return true;
+}
+
+void SpriteWorldRenderer::Shutdown()
+{
+    if (atlas)
+        glDeleteTextures(1, &atlas);
+    if (walkAtlas)
+        glDeleteTextures(1, &walkAtlas);
+    walkAtlas = 0;
+    walkAtlasBytes = 0;
+    if (buffer)
+        glDeleteBuffers(1, &buffer);
+    if (quad)
+        glDeleteBuffers(1, &quad);
+    if (vao)
+        glDeleteVertexArrays(1, &vao);
+    if (program)
+        glDeleteProgram(program);
+    atlas = buffer = quad = vao = program = 0;
+    atlasBytes = 0;
+    ground.clear();
+    shadows.clear();
+    sprites.clear();
+    walking.clear();
+    walkFrame = 0;
+    walkRevision = 0;
+}
+
+void SpriteWorldRenderer::Submit(const std::vector<Instance>& batch)
+{
+    if (batch.empty())
+        return;
+    glBindBuffer(GL_ARRAY_BUFFER, buffer);
+    DrawCallCounter::BufferData(GL_ARRAY_BUFFER,
+                                batch.size() * sizeof(Instance),
+                                batch.data(),
+                                GL_STREAM_DRAW);
+    DrawCallCounter::DrawArraysInstanced(GL_TRIANGLES, 0, 6, static_cast<GLsizei>(batch.size()));
+}
+
+void SpriteWorldRenderer::Render(World& world, const float* matrix)
+{
+    const Vec3 right{.70710678f, 0, -.70710678f};
+    const Vec3 up{-.40824829f, .81649658f, -.40824829f};
+    DayNightShadowController lighting;
+    lighting.Update(TimeWeatherManager::Instance().State());
+    const auto& sun = lighting.State();
+    const auto& climate = TimeWeatherManager::Instance().State();
+    {
+        CpuScope collect(CpuMetric::SpriteCollect);
+        ground.clear();
+        shadows.clear();
+        sprites.clear();
+        if (walkRevision != world.sceneRevision)
+        {
+            walking.clear();
+            walkRevision = world.sceneRevision;
+        }
+        ++walkFrame;
+        auto visible = [&](Vec3 p, float radius)
+        {
+            float x = matrix[0] * p.x + matrix[4] * p.y + matrix[8] * p.z + matrix[12];
+            float y = matrix[1] * p.x + matrix[5] * p.y + matrix[9] * p.z + matrix[13];
+            float margin = radius / world.ViewZoom();
+            return std::abs(x) < 1 + margin && std::abs(y) < 1 + margin;
+        };
+        auto tile = [&](Vec3 p, Color color, bool water, const SceneMatrix* placement = nullptr)
+        {
+            Vec3 center = placement ? placement->Point(p) : p;
+            if (!visible(center, 6))
+                return;
+            p = p + Vec3{0, -.025f, -2};
+            Vec3 tileRight{4, 0, 0}, tileUp{0, 0, 4};
+            if (placement)
+            {
+                p = placement->Point(p);
+                tileRight = SpriteAxis(*placement, tileRight);
+                tileUp = SpriteAxis(*placement, tileUp);
+            }
+            ground.push_back({p, water ? 3.f : 0.f, tileRight, 0, tileUp, 1, color, 0});
+        };
+        auto sprite =
+            [&](const std::string& name, int cell, float size, float bob = 0.f, float verticalOffset = 0.f)
+        {
+            const Actor* actor = world.scene.Find(name);
+            if (!actor || !world.scene.IsVisible(actor->Id()))
+                return;
+            Vec3 p = world.scene.WorldPosition(actor->Id());
+            p.y += verticalOffset;
+            if (!visible(p, size))
+            {
+                Profiler::Add(PerfCounter::InstancesCulled);
+                return;
+            }
+            Profiler::Add(PerfCounter::InstancesVisible);
+            // Feet at roughly 96% of the cell height; card remains camera-facing.
+            const auto& transform = world.scene.WorldMatrix(actor->Id());
+            Vec3 scaleVector = SpriteAxis(transform, {1, 0, 0});
+            float scale = std::sqrt(scaleVector.x * scaleVector.x + scaleVector.y * scaleVector.y +
+                                    scaleVector.z * scaleVector.z);
+            size *= scale;
+            float walkPhase = 0, walkAmount = 0;
+            if (cell < 10)
+            {
+                auto found = walking.find(actor->Id());
+                if (found == walking.end())
+                {
+                    walking.emplace(actor->Id(), WalkState{p, 0, walkFrame});
+                }
+                else
+                {
+                    float distance = Distance(p, found->second.previous);
+                    // Reject teleports; walk cadence follows actual travel, not wall-clock time.
+                    if (!world.paused && SpriteWalkDistance(distance))
+                    {
+                        found->second.phase = AdvanceWalkSheet(found->second.phase, distance, size * .5f);
+                        found->second.lastMoveTime = world.time;
+                        Vec3 direction = p - found->second.previous;
+                        found->second.yaw = std::atan2(direction.x, direction.z);
+                    }
+                    // Multiple renders can occur between fixed updates. Hold the pose
+                    // briefly instead of blinking idle on every zero-distance render.
+                    walkAmount = !world.paused && found->second.lastMoveTime >= 0 &&
+                                         world.time - found->second.lastMoveTime < .08f
+                                     ? 1.f
+                                     : 0.f;
+                    if (name == "player" && (!world.moving || world.neckAction.Busy()))
+                        walkAmount = 0;
+                    found->second.previous = p;
+                    found->second.seen = walkFrame;
+                    walkPhase = float(WalkSheetFrame(found->second.phase,
+                                                     name == "player" ? world.yaw : found->second.yaw));
+                }
+                bob = 0;
+                if (walkAmount > 0)
+                    walkAmount = float(cell < 4 ? 1 : cell - 2);
+            }
+            bool animated = walkAmount > 0;
+            sprites.push_back({animated ? p : p + up * (bob - size * .04f),
+                               1,
+                               right * (animated ? size * .9f : size),
+                               float(cell),
+                               up * (animated ? size * .9f : size),
+                               1,
+                               {1, 1, 1},
+                               0,
+                               SpriteFootDepth(p),
+                               walkPhase,
+                               walkAmount});
+            if (sun.shadowsEnabled)
+            {
+                float length = size * .25f;
+                Vec3 offset{-sun.toSun.x * length, .015f, -sun.toSun.z * length};
+                shadows.push_back({p + offset + Vec3{0, 0, -size * .13f},
+                                   2,
+                                   {size * .55f, 0, 0},
+                                   0,
+                                   {0, 0, size * .26f},
+                                   .22f,
+                                   {.12f, .09f, .06f},
+                                   0});
+            }
+        };
+        if (world.firstLevel)
+        {
+            auto& level = *world.firstLevel;
+            Profiler::Set(PerfCounter::WorldSeed, level.seed);
+            Profiler::Set(PerfCounter::Residents, level.residents.size());
+            Profiler::Set(PerfCounter::Enemies, level.enemies.size());
+            Profiler::Set(PerfCounter::Loot, level.loot.size());
+            const Actor* sceneryRoot = world.scene.Find("scenery");
+            Actor& terrain = world.scene.Ensure("sprite_terrain", sceneryRoot->Id());
+            const SceneMatrix terrainMatrix = world.scene.WorldMatrix(terrain.Id());
+            for (int i = 0; i < FirstLevel::CellCount; ++i)
+            {
+                Vec3 p = level.CellCenter(i);
+                Color color = level.layers[i] == WorldLayer::Village ? Color{.57f, .53f, .30f}
+                                                                     : Color{.42f, .46f, .24f};
+                if (std::abs(p.x) < 3 || std::abs(p.z) < 3)
+                    color = {.72f, .58f, .34f};
+                if (level.layers[i] == WorldLayer::Riverside)
+                    color = {.62f, .56f, .35f};
+                bool water = level.cells[i] == 2;
+                if (water)
+                    color = {.28f, .43f, .42f};
+                if (world.scene.IsVisible(terrain.Id()))
+                    tile(p, color, water, &terrainMatrix);
+                if (level.cells[i] == 1)
+                    sprite("cell/" + std::to_string(i),
+                           level.layers[i] == WorldLayer::Wilderness && i % 3 != 0 ? 10 : 11,
+                           level.layers[i] == WorldLayer::Wilderness && i % 3 != 0 ? 5.5f : 3.8f);
+            }
+            for (size_t i = 0; i < level.resources.size(); ++i)
+            {
+                const auto& resource = level.resources[i];
+                if (resource.Depleted())
+                    continue;
+                int cell = resource.Aquatic() ? 15 : resource.Item() == ResourceItem::Stone ? 11 : 10;
+                sprite("resource/" + std::to_string(i),
+                       cell,
+                       cell == 10 ? 6.f : 2.2f,
+                       0,
+                       -resource.position.y);
+                if (resource.Item() == ResourceItem::Banana || resource.Item() == ResourceItem::Coconut)
+                    sprite("resource/" + std::to_string(i), 14, 1.6f);
+            }
+            for (const auto& entry : level.infiniteWorld.Chunks())
+            {
+                const auto& chunk = entry.second;
+                const Actor* owner = world.scene.Find(chunk.id);
+                if (!owner || !world.scene.IsVisible(owner->Id()))
+                    continue;
+                const SceneMatrix chunkMatrix = world.scene.WorldMatrix(owner->Id());
+                for (Vec3 p : chunk.tiles)
+                    tile(p, {.42f, .45f, .25f}, false, &chunkMatrix);
+                for (const auto& resource : chunk.resources)
+                {
+                    if (resource.harvest.Depleted())
+                        continue;
+                    bool rock = resource.kind == BasicResourceKind::Rock;
+                    sprite(resource.id, rock ? 11 : 10, rock ? 2.4f : 6.f, 0, -resource.harvest.position.y);
+                    if (resource.kind == BasicResourceKind::FruitTree)
+                        sprite(resource.id, 14, 1.5f);
+                }
+                for (const auto& human : chunk.humans)
+                    if (human.health > 0)
+                        sprite(human.id,
+                               human.role == HumanRole::Hunter ? 8 : 9,
+                               3.6f,
+                               std::sin(human.animationPhase) * .07f);
+            }
+            for (size_t i = 0; i < level.enemies.size(); ++i)
+                if (level.enemies[i].health > 0)
+                    sprite("monster/" + std::to_string(i), 8, 3.6f);
+            for (const auto& bag : level.loot)
+                sprite("loot/" + std::to_string(bag.instance), 14, 1.1f);
+            if (level.errandActive)
+                for (size_t i = 0; i < level.herbSites.size(); ++i)
+                    if (!level.herbsCollected[i])
+                        sprite("herb/" + std::to_string(i), 15, 1.6f);
+        }
+        else
+        {
+            for (int z = -25; z <= 25; ++z)
+                for (int x = -25; x <= 25; ++x)
+                {
+                    const Vec3 p{x * 4.f, 0, z * 4.f};
+                    bool water = std::pow((p.x - 29) / 10.3f, 2.f) + std::pow((p.z + 13) / 15.3f, 2.f) < 1;
+                    tile(p, water ? Color{.28f, .43f, .42f} : Color{.48f, .49f, .27f}, water);
+                }
+            for (size_t i = 0; i < world.trees.size(); ++i)
+                sprite("tree/" + std::to_string(i), 10, 6.f);
+            for (size_t i = 0; i < world.monsters.size(); ++i)
+                sprite("monster/" + std::to_string(i), 8, 3.6f);
+        }
+        const auto& houses = world.firstLevel ? world.firstLevel->houses : world.houses;
+        for (size_t i = 0; i < houses.size(); ++i)
+        {
+            // Match the visible footprint to the quarter-view projection of
+            // the existing building, rather than using a nine-unit card everywhere.
+            float size = std::max(4.5f, std::min(9.f, (houses[i].width + houses[i].depth) * .70710678f));
+            sprite("house/" + std::to_string(i), 12, size);
+        }
+        const auto& people = world.firstLevel ? world.firstLevel->residents : world.residents;
+        for (size_t i = 0; i < people.size(); ++i)
+            sprite("resident/" + std::to_string(i),
+                   4 + people[i].species % 4,
+                   3.3f * people[i].size,
+                   people[i].wander ? std::sin(world.time * 4 + float(i)) * .06f : 0);
+        // World yaw zero points +Z; camera is on +X/+Z.
+        float x = std::sin(world.yaw), z = std::cos(world.yaw);
+        int direction = x + z >= 0 ? (x - z >= 0 ? 0 : 1) : (x - z >= 0 ? 3 : 2);
+        size_t playerBegin = sprites.size();
+        sprite("player", direction, 5.f, world.moving ? std::abs(std::sin(world.movementPhase)) * .12f : 0);
+        if (sprites.size() > playerBegin && sprites.back().walkAmount < .5f)
+        {
+            Instance body = sprites.back();
+            sprites.pop_back();
+            Instance neck = body;
+            body.up = body.up * .36f;
+            body.phase = 1;
+            neck.position = neck.position + body.up;
+            float angle = world.neckAction.Amount() * 1.13446401f;
+            float size = std::sqrt(neck.right.x * neck.right.x + neck.right.y * neck.right.y +
+                                   neck.right.z * neck.right.z);
+            neck.up = up * (size * .64f * std::cos(angle)) + Vec3{x, 0, z} * (size * .64f * std::sin(angle));
+            neck.phase = 2;
+            const Actor* neckActor = world.scene.Find("player/giraffe/neck");
+            const Actor* headActor = world.scene.Find("player/giraffe/head");
+            sprites.push_back(body);
+            if (neckActor && headActor && world.scene.IsVisible(neckActor->Id()) &&
+                world.scene.IsVisible(headActor->Id()))
+                sprites.push_back(neck);
+            if (world.firstLevel && world.firstLevel->inventory.Equipped(ResourceItem::WinterCoat))
+                sprites.push_back({body.position + up * .45f,
+                                   5,
+                                   right * 1.5f,
+                                   0,
+                                   up * .85f,
+                                   1,
+                                   {.38f, .24f, .14f},
+                                   0,
+                                   body.footDepth});
+        }
+        else if (sprites.size() > playerBegin && world.firstLevel &&
+                 world.firstLevel->inventory.Equipped(ResourceItem::WinterCoat))
+        {
+            const Instance player = sprites.back();
+            sprites.push_back({player.position + up * .45f,
+                               5,
+                               right * 1.5f,
+                               0,
+                               up * .85f,
+                               1,
+                               {.38f, .24f, .14f},
+                               0,
+                               player.footDepth});
+        }
+        if (!world.hasResin)
+            sprite("resin", 14, 1.8f);
+        if (!world.hasStone)
+            sprite("stone", 11, 1.8f);
+        sprite("lantern", 13, 5.f);
+        if (world.complete)
+        {
+            const Actor* actor = world.scene.Find("lantern");
+            if (actor && world.scene.IsVisible(actor->Id()))
+            {
+                Vec3 p = world.scene.WorldPosition(actor->Id()) + Vec3{0, 2.5f, 0};
+                sprites.push_back({p,
+                                   4,
+                                   right * .8f,
+                                   0,
+                                   up * 1.1f,
+                                   1,
+                                   {1, 1, 1},
+                                   0,
+                                   SpriteFootDepth(world.scene.WorldPosition(actor->Id()))});
+            }
+        }
+        std::stable_sort(sprites.begin(),
+                         sprites.end(),
+                         [&](const Instance& a, const Instance& b)
+                         {
+                             return a.footDepth < b.footDepth;
+                         });
+        for (auto it = walking.begin(); it != walking.end();)
+        {
+            if (it->second.seen != walkFrame)
+                it = walking.erase(it);
+            else
+                ++it;
+        }
+    }
+    CpuScope submit(CpuMetric::WorldSubmit);
+    GpuScope gpu(RenderPass::World);
+    glUseProgram(program);
+    glBindVertexArray(vao);
+    glUniformMatrix4fv(matrixLocation, 1, GL_FALSE, matrix);
+    glUniform1f(timeLocation, world.time);
+    glUniform1f(lightLocation, climate.daylight);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, walkAtlas);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, atlas);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    glDisable(GL_BLEND);
+    glDepthMask(GL_TRUE);
+    Submit(ground);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    // Ground is complete. Paper sprites overlay it in stable painter order;
+    // tilted cards must not intersect ground depths and lose horizontal strips.
+    glDisable(GL_DEPTH_TEST);
+    Submit(shadows);
+    Submit(sprites);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glBindVertexArray(0);
+    Profiler::Set(PerfCounter::SunShadowsEnabled, sun.shadowsEnabled ? 1 : 0);
+    Profiler::Set(PerfCounter::SpriteInstances, sprites.size());
+    Profiler::Set(PerfCounter::SpriteGround, ground.size());
+    Profiler::Set(PerfCounter::SpriteAtlasBytes, atlasBytes + walkAtlasBytes);
+}
+} // namespace tutorial

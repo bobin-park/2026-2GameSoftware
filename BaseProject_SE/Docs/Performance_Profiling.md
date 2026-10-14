@@ -1,5 +1,31 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 2D 월드 전환 (2026-10-14)
+
+최신 보행은 7종 PNG를 공유 texture array로 로딩해 프레임 선택으로 재생한다.
+이전 UV 변형은 제거했다. 인스턴스 76 bytes/월드 최대 3 draw는 유지한다.
+시트 알파 분석/texture array 업로드는 초기화 시 한 번이며 shader_compile_link의 초기화
+포함 시간에 들어간다(정상 프레임과 비교하지 않는다). sprite_atlas_bytes는 기본 아틀라스+
+보행 배열의 RGBA bytes, gpu_upload_bytes는 실제 패딩 업로드까지 기록한다. 캐시/프레임
+선택은 sprite_world_collect, 샘플링은 GPU world로 비교한다. 빌드/실행 측정은 하지 않았다.
+
+이전 이력(현재 대체됨): 화면 내 캐릭터의 이동 거리 기반 위상 캐시와 다리 UV 변형을 사용했다.
+GPU 속성 두 float 추가로 인스턴스 레코드는 76 bytes다. Draw Call/텍스처 업로드는 추가하지
+않는다. 캐시 수집·정리 비용은 sprite_world_collect, 버퍼 bytes는 gpu_upload_bytes,
+셰이더 변형은 GPU world에 포함한다. 같은 이동/정지 조건으로 비교하며 아직 측정하지 않았다.
+
+겹침 수정에서는 지면 변환 시 단위 법선 대신 크기를 보존하는 벡터 변환을 사용한다.
+접지 그림자/스프라이트는 지면 깊이와 분리한 painter 합성으로 처리한다. 발 위치 정렬 키
+float 추가로 레코드는 64→68 bytes이며 Draw Call 수는 늘리지 않는다. 기존
+sprite_world_collect/gpu_upload_bytes/GPU world로 비교한다. 빌드·실행 측정은 하지 않았다.
+
+기본 월드 패스는 공유 quad/아틀라스 인스턴싱을 사용한다. 지면·접지 그림자·스프라이트
+최대 3회 제출이며 후처리/UI는 별도다. CPU sprite_world_collect(ms),
+sprite_world_instances, sprite_ground_instances, sprite_atlas_bytes를 스키마 v1에 추가한다.
+기존 필드의 단위는 유지한다. GPU world에 접지 그림자/물결/불빛을 포함하며 3D GPU shadow
+패스는 기본 경로에서 실행하지 않는다. sun_shadows_enabled는 현재 접지 그림자 활성 여부다.
+세부 비교·사용자 확인 범위는 Docs/Sprite_World_Rendering.md를 따른다. 성능 측정은 하지 않았다.
+
 ## 박박사 튜토리얼 계측
 
 CPU starting_tutorial_flow(ms)는 안내 확인 및 조건 달성 전환 처리 시간을 기록한다. starting_tutorial_transitions는 프레임의 단계 변경 횟수이며 설명 다시 열기는 제외한다. 기존 스키마 v1 필드 의미는 유지한다. 채집/제작/관계/기후/인간은 기존 해당 구간을 재사용한다. 교습 자원과 안내 패널은 공유 모델·UI 배칭을 사용하고 전용 GPU 패스는 추가하지 않는다. 빌드·실행·성능 비교는 수행하지 않았다.

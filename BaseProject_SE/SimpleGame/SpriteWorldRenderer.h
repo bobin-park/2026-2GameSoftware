@@ -1,0 +1,55 @@
+#pragma once
+#include "Dependencies/glew.h"
+#include "TutorialWorld.h"
+#include <vector>
+#include <map>
+
+namespace tutorial
+{
+// One shared quad, one atlas and one bounded streaming instance buffer.
+class SpriteWorldRenderer
+{
+public:
+    bool Initialize();
+    void Shutdown();
+    void Render(World& world, const float* matrix);
+
+private:
+    struct Instance
+    {
+        Vec3 position;
+        float kind;
+        Vec3 right;
+        float tile;
+        Vec3 up;
+        float alpha;
+        Color color;
+        float phase;
+        // CPU-only ordering metadata; not exposed as a vertex attribute.
+        float footDepth = 0;
+        float walkPhase = 0;
+        float walkAmount = 0;
+    };
+
+    struct WalkState
+    {
+        Vec3 previous;
+        float phase = 0;
+        std::uint64_t seen = 0;
+        float lastMoveTime = -1;
+        float yaw = 0;
+    };
+
+    std::map<ActorId, WalkState> walking;
+    std::uint64_t walkFrame = 0;
+    unsigned int walkRevision = 0;
+
+    void Submit(const std::vector<Instance>& batch);
+    GLuint program = 0, vao = 0, quad = 0, buffer = 0, atlas = 0;
+    GLuint walkAtlas = 0;
+    std::uint64_t walkAtlasBytes = 0;
+    GLint matrixLocation = -1, timeLocation = -1, lightLocation = -1;
+    std::uint64_t atlasBytes = 0;
+    std::vector<Instance> ground, shadows, sprites;
+};
+} // namespace tutorial

@@ -165,6 +165,10 @@
     <ClInclude Include="KoreanText.h" />
     <ClInclude Include="RenderShaders.h" />
     <ClInclude Include="TutorialWorld.h" />
+    <ClInclude Include="SpriteWorldRenderer.h" />
+    <ClInclude Include="SpriteAtlasLayout.h" />
+    <ClInclude Include="SpriteWorldLayout.h" />
+    <ClInclude Include="SpriteWalkSheet.h" />
     <ClInclude Include="SceneTypes.h" />
     <ClInclude Include="DrawCallCounter.h" />
     <ClInclude Include="Profiler.h" />
@@ -196,6 +200,7 @@
     <ClCompile Include="Renderer.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="SpriteWorldRenderer.cpp" />
     <ClCompile Include="SimpleGame.cpp" />
     <ClCompile Include="GameMonitor.cpp" />
     <ClCompile Include="..\Tools\Monitoring\MonitorServer.cpp">
@@ -244,6 +249,14 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyMonitoringDashboard" AfterTargets="Build">
+    <ItemGroup>
+      <WalkSprites Include="$(ProjectDir)Assets\Sprites\Walk\*.png" />
+    </ItemGroup>
+    <MakeDir Directories="$(TargetDir)Assets\Sprites\Walk" />
+    <Copy SourceFiles="@(WalkSprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Walk" SkipUnchangedFiles="true" />
+    <MakeDir Directories="$(TargetDir)Assets\Sprites" />
+    <Copy SourceFiles="$(ProjectDir)Assets\Sprites\world-atlas-eyes-v5.png"
+          DestinationFiles="$(TargetDir)Assets\Sprites\world-atlas-eyes-v5.png" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\Game_Summary.md"
           DestinationFiles="$(TargetDir)Game_Summary.md" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\dashboard.html"

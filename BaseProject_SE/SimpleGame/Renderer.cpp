@@ -253,6 +253,7 @@ void Renderer::Shutdown()
     if (!program && !shadowProgram && !postProgram && !blurProgram && !particleProgram && !vao && !sceneFbo)
         return;
     ready = false;
+    spriteWorld.Shutdown();
     instances.Shutdown();
     modelCache.Clear();
     chunks.Shutdown();
@@ -471,8 +472,11 @@ bool Renderer::Initialize(World& world)
         Shutdown();
         return false;
     }
-    RebuildScenery(world);
-    chunks.Rebuild(scenery);
+    if (!spriteWorld.Initialize())
+    {
+        Shutdown();
+        return false;
+    }
     GpuProfiler::Initialize();
     ready = true;
     return true;
@@ -826,6 +830,32 @@ void Renderer::Render(World& world)
     {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        return;
+    }
+    // Default view is now the shared 2D atlas; gameplay/physics remain in XZ/Y space.
+    if (useSpriteWorld)
+    {
+        float spriteMatrix[16];
+        Camera(spriteMatrix, world.camera, world.ViewZoom(), float(width) / height);
+        glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo);
+        glViewport(0, 0, width, height);
+        glClearColor(.42f, .45f, .25f, 1);
+        glDepthMask(GL_TRUE);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        spriteWorld.Render(world, spriteMatrix);
+        Postprocess();
+        glBindVertexArray(0);
+        glUseProgram(0);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        ActorUIPass uiPass(world.scene);
+        CpuScope uiCollect(CpuMetric::UICollect);
+        Profiler::Set(PerfCounter::Actors, world.scene.Size());
+        const Actor* uiRoot = world.scene.Find("ui");
+        if (uiRoot && world.scene.IsVisible(uiRoot->Id()))
+        {
+            HUD(world);
+        }
         return;
     }
     if (renderedRevision != world.sceneRevision)

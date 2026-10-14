@@ -4,6 +4,7 @@
 #include "RenderQueue.h"
 #include "ModelCache.h"
 #include "DayNightShadowController.h"
+#include "SpriteWorldRenderer.h"
 #include <array>
 #include <map>
 
@@ -157,6 +158,9 @@ private:
     GLint daylightLocation = -1;
     GLint sunDirectionLocation = -1, sunIntensityLocation = -1, shadowsEnabledLocation = -1;
     DayNightShadowController dayNightShadow;
+    SpriteWorldRenderer spriteWorld;
+    // Legacy 3D code is retained for migration/reference, not the default view.
+    bool useSpriteWorld = true;
     Geometry scenery, dynamic;
     InstanceQueue instances;
     ModelCache modelCache;

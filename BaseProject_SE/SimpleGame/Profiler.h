@@ -54,6 +54,7 @@ enum class CpuMetric
     MonitorCollect,
     MonitorPublish,
     StartingTutorial,
+    SpriteCollect,
     Count
 };
 
@@ -138,6 +139,9 @@ enum class PerfCounter
     MonitorPublications,
     MonitorFailures,
     TutorialTransitions,
+    SpriteInstances,
+    SpriteGround,
+    SpriteAtlasBytes,
     Count
 };
 
