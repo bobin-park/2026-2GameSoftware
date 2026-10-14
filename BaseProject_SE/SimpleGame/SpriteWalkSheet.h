@@ -71,10 +71,36 @@ inline int WalkSheetFrame(float phase, float yaw)
     return step + (x + z < 0 ? 4 : 0) + (x - z < 0 ? 8 : 0);
 }
 
+// Texture-array layers are authored in this order; do not derive them from
+// unrelated future world-atlas entries by unchecked arithmetic.
+constexpr int WalkClipForCell(int cell)
+{
+    return cell >= 0 && cell <= 3 ? 1
+           : cell == 4            ? 2
+           : cell == 5            ? 3
+           : cell == 6            ? 4
+           : cell == 7            ? 5
+           : cell == 8            ? 6
+           : cell == 9            ? 7
+                                  : 0;
+}
+
 inline float AdvanceWalkSheet(float phase, float distance, float strideLength)
 {
     if (distance <= .0001f || distance >= 2.f)
         return phase;
     return std::fmod(phase + distance * 6.2831853f / std::max(1.f, strideLength), 6.2831853f);
+}
+
+// Slow wandering residents still need a readable foot cycle. Never animate idle actors.
+inline float AdvanceNpcWalk(float phase, float distance, float seconds, float strideLength, bool moving)
+{
+    if (!moving || distance >= 2.f || seconds <= 0)
+        return phase;
+    seconds = std::min(seconds, .1f);
+    const float travel = distance * 6.2831853f / std::max(1.f, strideLength);
+    const float minimumCadence = seconds * 6.2831853f * 1.5f; // Six frames per second.
+    const float maximumCadence = seconds * 6.2831853f * 3.f;
+    return std::fmod(phase + std::min(maximumCadence, std::max(travel, minimumCadence)), 6.2831853f);
 }
 } // namespace tutorial

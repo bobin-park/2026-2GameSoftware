@@ -173,9 +173,7 @@
     <ClInclude Include="DrawCallCounter.h" />
     <ClInclude Include="Profiler.h" />
     <ClInclude Include="GpuProfiler.h" />
-    <ClInclude Include="RenderQueue.h" />
-    <ClInclude Include="RenderBounds.h" />
-    <ClInclude Include="ModelCache.h" />
+
     <ClInclude Include="GiraffeController.h" />
     <ClInclude Include="NeckActionComponent.h" />
     <ClInclude Include="UIRenderQueue.h" />
@@ -192,7 +190,6 @@
     <ClInclude Include="StatComponent.h" />
     <ClInclude Include="HarvestableObject.h" />
     <ClInclude Include="DayNightShadowController.h" />
-    <ClInclude Include="TutorialView.h" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="targetver.h" />
   </ItemGroup>
@@ -219,18 +216,15 @@
     <ClCompile Include="DayNightShadowController.cpp" />
     <ClCompile Include="SceneGraph.cpp" />
     <ClCompile Include="WorldScene.cpp" />
-    <ClCompile Include="ActorGeometry.cpp" />
+
     <ClCompile Include="ActorUI.cpp" />
     <ClCompile Include="Profiler.cpp" />
     <ClCompile Include="GpuProfiler.cpp" />
-    <ClCompile Include="RenderQueue.cpp" />
-    <ClCompile Include="RenderBounds.cpp" />
-    <ClCompile Include="ModelCache.cpp" />
+
     <ClCompile Include="GiraffeController.cpp" />
     <ClCompile Include="NeckActionComponent.cpp" />
     <ClCompile Include="UIRenderQueue.cpp" />
-    <ClCompile Include="RendererLevel.cpp" />
-    <ClCompile Include="TutorialView.cpp" />
+    <ClCompile Include="RendererHUD.cpp" />
     <ClCompile Include="stdafx.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
@@ -238,14 +232,6 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
     </ClCompile>
-  </ItemGroup>
-  <ItemGroup>
-    <Content Include="Shaders\SolidRect.fs">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="Shaders\SolidRect.vs">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyMonitoringDashboard" AfterTargets="Build">

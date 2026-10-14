@@ -18,7 +18,7 @@ enum class HumanState
     Flee
 };
 
-// Per-instance gameplay component; geometry is shared by Renderer::Human.
+// Per-instance gameplay component; character sheets are shared by SpriteWorldRenderer.
 struct HumanNPC
 {
     std::string id;

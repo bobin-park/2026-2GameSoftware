@@ -13,12 +13,8 @@
       <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
       <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
     </Filter>
-    <Filter Include="소스 파일\Shaders">
-      <UniqueIdentifier>{aa86e47f-445f-4440-9a76-173363b46c4e}</UniqueIdentifier>
-    </Filter>
   </ItemGroup>
   <ItemGroup>
-    <Text Include="ReadMe.txt" />
     <ClCompile Include="SpriteWorldRenderer.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -35,9 +31,6 @@
     <ClInclude Include="DrawCallCounter.h" />
     <ClInclude Include="Profiler.h" />
     <ClInclude Include="GpuProfiler.h" />
-    <ClInclude Include="RenderQueue.h" />
-    <ClInclude Include="RenderBounds.h" />
-    <ClInclude Include="ModelCache.h" />
     <ClInclude Include="GiraffeController.h" />
     <ClInclude Include="NeckActionComponent.h" />
     <ClInclude Include="UIRenderQueue.h" />
@@ -65,23 +58,17 @@
     <ClCompile Include="DayNightShadowController.cpp" />
     <ClCompile Include="SceneGraph.cpp" />
     <ClCompile Include="WorldScene.cpp" />
-    <ClCompile Include="ActorGeometry.cpp" />
     <ClCompile Include="ActorUI.cpp" />
     <ClCompile Include="Profiler.cpp" />
     <ClCompile Include="GpuProfiler.cpp" />
-    <ClCompile Include="RenderQueue.cpp" />
-    <ClCompile Include="RenderBounds.cpp" />
-    <ClCompile Include="ModelCache.cpp" />
     <ClCompile Include="GiraffeController.cpp" />
     <ClCompile Include="NeckActionComponent.cpp" />
     <ClCompile Include="UIRenderQueue.cpp" />
-    <ClCompile Include="RendererLevel.cpp" />
+    <ClCompile Include="RendererHUD.cpp" />
     <ClInclude Include="KoreanText.h" />
     <ClInclude Include="RenderShaders.h" />
     <ClCompile Include="KoreanText.cpp" />
-    <ClInclude Include="TutorialView.h" />
     <ClCompile Include="TutorialWorld.cpp" />
-    <ClCompile Include="TutorialView.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="stdafx.h">
@@ -104,13 +91,5 @@
     <ClCompile Include="Renderer.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-  </ItemGroup>
-  <ItemGroup>
-    <Content Include="Shaders\SolidRect.fs">
-      <Filter>소스 파일\Shaders</Filter>
-    </Content>
-    <Content Include="Shaders\SolidRect.vs">
-      <Filter>소스 파일\Shaders</Filter>
-    </Content>
   </ItemGroup>
 </Project>

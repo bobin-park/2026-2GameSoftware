@@ -1,5 +1,7 @@
 # Bramblewick: The First Light — 프로토타입 실행 및 확인
 
+> 초기 3D 프로토타입의 플레이테스트 이력이다. 현재는 Renderer + SpriteWorldRenderer + RendererHUD를 사용하며 TutorialView는 제거했다. 최신 실행 확인은 Docs/Legacy_3D_Removal.md를 따른다.
+
 ## 구현 범위
 
 기존 사각형 테스트 대신 실행되는 C++/OpenGL 튜토리얼이다. `TutorialWorld`는 입력 상태, 이동, 충돌, 주민, 퀘스트와 안내 경로를 관리하고, `TutorialView`는 절차적 로우폴리 메시, 직교 카메라, 셰이더와 HUD를 관리한다. 기존 Renderer 파일은 보존되지만 새 실행 경로에서는 사용하지 않는다.

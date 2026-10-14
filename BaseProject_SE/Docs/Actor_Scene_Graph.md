@@ -1,5 +1,7 @@
 # Actor와 SceneGraph
 
+> 2026-10-14: ActorGeometryScope/Geometry/ModelCache의 3D 전환 어댑터는 제거했다. 현재 SpriteWorldRenderer가 Actor 변환/가시성을 읽어 공유 quad로 출력한다. SceneGraph 소유·충돌 캐시와 목/머리 판정은 유지한다. Docs/Legacy_3D_Removal.md 참고.
+
 ## 기본 규칙
 
 화면에 배치하는 월드 객체는 `Actor`로 식별하고 `World::scene`이 소유한다. 부모·자식 관계는 `SceneGraph::Reparent`로만 변경한다. UI는 `SceneSpace::Screen`인 별도 루트를 사용한다. OpenGL과 게임 규칙은 Actor 클래스에 넣지 않는다.

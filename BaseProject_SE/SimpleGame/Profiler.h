@@ -142,6 +142,10 @@ enum class PerfCounter
     SpriteInstances,
     SpriteGround,
     SpriteAtlasBytes,
+    SpriteBearWalkers,
+    SpriteFoxWalkers,
+    SpriteHunterWalkers,
+    SpriteNpcFrameChanges,
     Count
 };
 

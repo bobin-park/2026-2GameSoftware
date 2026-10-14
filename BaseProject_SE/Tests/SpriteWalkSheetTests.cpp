@@ -1,8 +1,20 @@
 #include "../SimpleGame/SpriteWalkSheet.h"
 #include <cassert>
 
+static_assert(tutorial::WalkClipForCell(5) == 3, "Bear must use bear sheet");
+static_assert(tutorial::WalkClipForCell(6) == 4, "Fox must use fox sheet");
+static_assert(tutorial::WalkClipForCell(8) == 6, "Human boy/enemy must use hunter sheet");
+static_assert(tutorial::WalkClipForCell(9) == 7, "Civilian must use traveler sheet");
+static_assert(tutorial::WalkClipForCell(10) == 0, "Scenery must not animate");
+
 int main()
 {
+    const float npcPhase = tutorial::AdvanceNpcWalk(0, .003f, .1f, 1.65f, true);
+    assert(std::abs(npcPhase - .9424778f) < .0001f);
+    assert(tutorial::WalkSheetFrame(tutorial::AdvanceNpcWalk(npcPhase, .003f, .1f, 1.65f, true), 1.f) == 1);
+    assert(tutorial::AdvanceNpcWalk(1, .003f, .1f, 1.65f, false) == 1);
+    assert(tutorial::AdvanceNpcWalk(1, 0, 0, 1.65f, true) == 1);
+    assert(tutorial::AdvanceNpcWalk(1, 4, .1f, 1.65f, true) == 1);
     assert(tutorial::AdvanceWalkSheet(1.f, 0, 2.5f) == 1.f);
     assert(tutorial::AdvanceWalkSheet(1.f, 5.f, 2.5f) == 1.f);
     assert(std::abs(tutorial::AdvanceWalkSheet(0, .625f, 2.5f) - 1.5707963f) < .0001f);

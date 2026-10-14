@@ -38,6 +38,8 @@ private:
         std::uint64_t seen = 0;
         float lastMoveTime = -1;
         float yaw = 0;
+        float lastSampleTime = -1;
+        int lastFrame = -1;
     };
 
     std::map<ActorId, WalkState> walking;

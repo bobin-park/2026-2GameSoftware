@@ -525,42 +525,63 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                     scaleVector.z * scaleVector.z);
             size *= scale;
             float walkPhase = 0, walkAmount = 0;
-            if (cell < 10)
+            const int clip = WalkClipForCell(cell);
+            if (clip != 0)
             {
                 auto found = walking.find(actor->Id());
                 if (found == walking.end())
                 {
-                    walking.emplace(actor->Id(), WalkState{p, 0, walkFrame});
+                    WalkState state{p, 0, walkFrame};
+                    state.lastSampleTime = world.time;
+                    walking.emplace(actor->Id(), state);
                 }
                 else
                 {
                     float distance = Distance(p, found->second.previous);
-                    // Reject teleports; walk cadence follows actual travel, not wall-clock time.
+                    // Only actual travel enables walking; teleports do not count.
                     if (!world.paused && SpriteWalkDistance(distance))
                     {
-                        found->second.phase = AdvanceWalkSheet(found->second.phase, distance, size * .5f);
+                        if (name == "player")
+                            found->second.phase = AdvanceWalkSheet(found->second.phase, distance, size * .5f);
                         found->second.lastMoveTime = world.time;
                         Vec3 direction = p - found->second.previous;
                         found->second.yaw = std::atan2(direction.x, direction.z);
                     }
-                    // Multiple renders can occur between fixed updates. Hold the pose
-                    // briefly instead of blinking idle on every zero-distance render.
+                    if (distance >= 2.f)
+                        found->second.lastMoveTime = -1;
+                    // Hold briefly between fixed updates instead of blinking idle.
                     walkAmount = !world.paused && found->second.lastMoveTime >= 0 &&
                                          world.time - found->second.lastMoveTime < .08f
                                      ? 1.f
                                      : 0.f;
                     if (name == "player" && (!world.moving || world.neckAction.Busy()))
                         walkAmount = 0;
+                    if (name != "player")
+                        found->second.phase = AdvanceNpcWalk(found->second.phase,
+                                                             distance,
+                                                             world.time - found->second.lastSampleTime,
+                                                             size * .5f,
+                                                             walkAmount > 0);
+                    found->second.lastSampleTime = world.time;
                     found->second.previous = p;
                     found->second.seen = walkFrame;
                     walkPhase = float(WalkSheetFrame(found->second.phase,
                                                      name == "player" ? world.yaw : found->second.yaw));
+                    if (name != "player" && walkAmount > 0 && found->second.lastFrame != int(walkPhase))
+                        Profiler::Add(PerfCounter::SpriteNpcFrameChanges);
+                    found->second.lastFrame = int(walkPhase);
                 }
                 bob = 0;
                 if (walkAmount > 0)
-                    walkAmount = float(cell < 4 ? 1 : cell - 2);
+                    walkAmount = float(clip);
             }
             bool animated = walkAmount > 0;
+            if (animated && clip == 3)
+                Profiler::Add(PerfCounter::SpriteBearWalkers);
+            if (animated && clip == 4)
+                Profiler::Add(PerfCounter::SpriteFoxWalkers);
+            if (animated && clip == 6)
+                Profiler::Add(PerfCounter::SpriteHunterWalkers);
             sprites.push_back({animated ? p : p + up * (bob - size * .04f),
                                1,
                                right * (animated ? size * .9f : size),

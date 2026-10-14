@@ -1,6 +1,27 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 캐릭터별 보행 확인
+
+스키마 v1 추가 카운터 sprite_bear_walkers / sprite_fox_walkers / sprite_hunter_walkers는
+프레임에서 보행 시트를 선택한 화면 내 캐릭터 수다. sprite_npc_walk_frame_changes는
+NPC가 이전 렌더와 다른 보행 프레임/방향을 선택한 횟수다. 정지/화면 밖 캐릭터는 포함하지 않는다.
+이 값이 양수여도 최종 화면을 검증한 것은 아니며 시트 재생 선택을 확인하는 지표다.
+기존 sprite_world_collect/업로드/GPU world 경로를 재사용하고 Draw Call은 추가하지 않는다.
+실행 측정은 하지 않았다.
+
+## 3D 경로 폐기
+
+ModelCache/InstanceQueue/ChunkQueue 및 구형 shadow map/입자/3D 셰이더를 제거했다.
+현재는 SpriteWorldRenderer의 공유 리소스/texture array/인스턴스와 UI 배칭을 사용한다.
+미사용 2048 shadow map 추정 용량도 render_target_estimated_bytes에서 제외했다.
+기존 로그 호환을 위해 과거 enum/필드명은 유지하며, 현재 해당 경로의 0은 의도된 미실행이다.
+삭제 목록과 사용자 확인은 Docs/Legacy_3D_Removal.md를 따른다. 실행 측정은 하지 않았다.
+
 ## 2D 월드 전환 (2026-10-14)
+
+NPC 최소 보행 cadence 보완은 기존 화면 내 보행 캐시에 시간값 float 하나를 추가한다.
+인스턴스 레코드/텍스처/Draw Call은 늘리지 않는다. 계산은 sprite_world_collect에 포함하며
+시뮬레이션 시간 차이만 사용한다. AI 이동량·갱신 빈도는 변경하지 않는다. 실행 측정은 하지 않았다.
 
 최신 보행은 7종 PNG를 공유 texture array로 로딩해 프레임 선택으로 재생한다.
 이전 UV 변형은 제거했다. 인스턴스 76 bytes/월드 최대 3 draw는 유지한다.
