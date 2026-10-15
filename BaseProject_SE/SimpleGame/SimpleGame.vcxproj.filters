@@ -23,6 +23,7 @@
     <ClInclude Include="SpriteAtlasLayout.h" />
     <ClInclude Include="SpriteWorldLayout.h" />
     <ClInclude Include="SpriteWalkSheet.h" />
+    <ClInclude Include="MinimapLayout.h" />
     <ClInclude Include="TailAnimation.h" />
     <ClInclude Include="AnimalNPC.h" />
     <ClInclude Include="StartingTutorial.h" />

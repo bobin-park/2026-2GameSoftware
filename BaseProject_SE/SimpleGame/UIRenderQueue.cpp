@@ -3,6 +3,7 @@
 #include "ActorUI.h"
 #include "DrawCallCounter.h"
 #include "GpuProfiler.h"
+#include "MinimapLayout.h"
 #include <vector>
 #include <cstddef>
 #include <algorithm>
@@ -70,7 +71,7 @@ void SetWhite(GLuint texture, float coordinate)
     whiteUV = coordinate;
 }
 
-GLuint LoadTexture(const wchar_t* relativePath)
+GLuint LoadTexture(const wchar_t* relativePath, bool mipmapped, bool smallMarkers)
 {
     CpuScope scope(CpuMetric::ShaderCompile);
     using Microsoft::WRL::ComPtr;
@@ -124,6 +125,12 @@ GLuint LoadTexture(const wchar_t* relativePath)
                 converter->CopyPixels(nullptr, width * 4, static_cast<UINT>(pixels.size()), pixels.data());
             if (SUCCEEDED(result))
             {
+                if (smallMarkers)
+                {
+                    pixels = minimap::BuildSmallAtlas(pixels, width, height);
+                    width = minimap::AtlasWidth;
+                    height = minimap::AtlasHeight;
+                }
                 glGenTextures(1, &texture);
                 glActiveTexture(GL_TEXTURE0);
                 glBindTexture(GL_TEXTURE_2D, texture);
@@ -136,12 +143,29 @@ GLuint LoadTexture(const wchar_t* relativePath)
                              GL_RGBA,
                              GL_UNSIGNED_BYTE,
                              pixels.data());
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D,
+                                GL_TEXTURE_MIN_FILTER,
+                                mipmapped ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
                 Profiler::Add(PerfCounter::UploadBytes, pixels.size());
                 textureBytes += pixels.size();
+                if (mipmapped)
+                {
+                    // Four levels smooth small icons without reaching adjacent atlas cells.
+                    // Generated once at initialization, never during HUD submission.
+                    constexpr int maximumLevel = 4;
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, maximumLevel);
+                    glGenerateMipmap(GL_TEXTURE_2D);
+                    UINT mipWidth = width, mipHeight = height;
+                    for (int level = 1; level <= maximumLevel && (mipWidth > 1 || mipHeight > 1); ++level)
+                    {
+                        mipWidth = std::max(1u, mipWidth / 2);
+                        mipHeight = std::max(1u, mipHeight / 2);
+                        textureBytes += std::uint64_t(mipWidth) * mipHeight * 4;
+                    }
+                }
             }
         }
     }

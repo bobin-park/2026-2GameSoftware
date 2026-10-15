@@ -4,6 +4,7 @@
 #include "KoreanText.h"
 #include "ActorUI.h"
 #include "UIRenderQueue.h"
+#include "MinimapLayout.h"
 #include "TimeWeatherManager.h"
 #include "GpuProfiler.h"
 #include "Dependencies/freeglut.h"
@@ -91,7 +92,12 @@ void EnvironmentPanel(GLuint texture, const TimeWeatherState& weather)
                               (minute < 10 ? "0" : "") + std::to_string(minute);
     Label(x + 170, y + 79, std::to_string(weather.dayOfYear + 1) + "일", 22, ink);
     Label(x + 166, y + 113, clock, 17, ink);
-    Label(x + 163, y + 132, TimeWeatherManager::WeatherName(weather.weather), 13, ink);
+    Label(x + 163,
+          y + 132,
+          std::to_string(static_cast<int>(weather.temperatureCelsius)) + "°C · " +
+              TimeWeatherManager::WeatherName(weather.weather),
+          13,
+          ink);
 }
 
 void ItemIcon(float x, float y, ResourceItem item, bool owned)
@@ -227,20 +233,17 @@ void Renderer::FirstLevelHUD(const World& world)
     Label(360, 132, "공격 " + std::to_string(stats.Attack()) + " / 방어 " + std::to_string(stats.Defense()));
     Label(360, 166, "회복약 " + std::to_string(stats.potions) + " / 금화 " + std::to_string(stats.gold), 17);
 
-    Card(1020, 24, 236, 262, {.12f, .2f, .18f});
-    Label(1032, 48, "주변 지도 · 플레이어 중심", 15);
-    constexpr float mapX = 1038, mapY = 60, mapSize = 200, mapScale = 2;
-    const float left = world.player.x - mapSize / (2 * mapScale);
-    const float top = world.player.z - mapSize / (2 * mapScale);
+    constexpr float mapX = minimap::X, mapY = minimap::Y, mapScale = minimap::Scale;
+    const float left = world.player.x - minimap::Width / (2 * mapScale);
+    const float top = world.player.z - minimap::Height / (2 * mapScale);
+    Card(mapX, mapY, minimap::Width, minimap::Height, {.09f, .13f, .12f}, 1);
 
     // Clip in logical UI coordinates before batching; no extra GL scissor/draw passes.
     auto mapQuad = [&](float x, float y, float width, float height, Color color)
     {
-        float x0 = std::max(mapX, x);
-        float y0 = std::max(mapY, y);
-        float x1 = std::min(mapX + mapSize, x + width);
-        float y1 = std::min(mapY + mapSize, y + height);
-        ui::Quad(x0, y0, x1 - x0, y1 - y0, color);
+        minimap::Rect rect{x, y, width, height, 0, 0, 1, 1};
+        if (minimap::Clip(rect))
+            ui::Quad(rect.x, rect.y, rect.width, rect.height, color);
     };
     {
         ActorUIScope actor;
@@ -282,47 +285,100 @@ void Renderer::FirstLevelHUD(const World& world)
         }
     }
 
-    auto marker = [&](Vec3 p, Color color, float size)
+    auto marker = [&](Vec3 p, minimap::Icon icon, float size)
+    {
+        ActorUIScope actor;
+        if (!actor.Visible())
+            return;
+
+        minimap::Rect rect = minimap::IconRect(icon);
+        const float ratio = size / std::max(rect.width, rect.height);
+        rect.width *= ratio;
+        rect.height *= ratio;
+        rect.x = mapX + (p.x - left) * mapScale - rect.width * .5f;
+        rect.y = mapY + (p.z - top) * mapScale - rect.height * .5f;
+        if (minimap::Clip(rect))
+            ui::Quad(rect.x,
+                     rect.y,
+                     rect.width,
+                     rect.height,
+                     {1, 1, 1},
+                     1,
+                     minimapMarkers,
+                     rect.u0,
+                     rect.v0,
+                     rect.u1,
+                     rect.v1);
+    };
+
+    // Dedicated art is not available for herbs/loot/seaweed: keep a small neutral resource pip.
+    auto resourcePip = [&](Vec3 p)
     {
         ActorUIScope actor;
         if (actor.Visible())
-            mapQuad(mapX + (p.x - left) * mapScale - size * .5f,
-                    mapY + (p.z - top) * mapScale - size * .5f,
-                    size,
-                    size,
-                    color);
+            mapQuad(mapX + (p.x - left) * mapScale - 2,
+                    mapY + (p.z - top) * mapScale - 2,
+                    4,
+                    4,
+                    {.95f, .83f, .47f});
     };
-    for (const auto& resident : level.residents)
-        marker(resident.position, {.9f, .8f, .65f}, 3);
-    marker(level.intro.Active() || (level.welcomeActive && !level.welcomeComplete)
-               ? level.TutorialGoal(world.player)
-               : level.GuidePosition(),
-           {.65f, .85f, .95f},
-           7);
     if (level.errandActive)
         for (size_t i = 0; i < level.herbSites.size(); ++i)
             if (!level.herbsCollected[i])
-                marker(level.herbSites[i], {1, .85f, .15f}, 5);
-    for (const auto& enemy : level.enemies)
-        if (enemy.health > 0)
-            marker(enemy.actor.position, {1, .3f, .2f}, 4);
+                resourcePip(level.herbSites[i]);
     for (const auto& bag : level.loot)
-        marker(bag.position, {1, .8f, .15f}, 3);
+        resourcePip(bag.position);
+    auto resourceMarker = [&](const HarvestableObject& resource)
+    {
+        if (resource.Depleted())
+            return;
+
+        switch (resource.Item())
+        {
+        case ResourceItem::Wood:
+            marker(resource.position, minimap::Icon::Wood, 11);
+            break;
+        case ResourceItem::Stone:
+            marker(resource.position, minimap::Icon::Stone, 11);
+            break;
+        case ResourceItem::Banana:
+        case ResourceItem::Coconut:
+            marker(resource.position, minimap::Icon::Fruit, 11);
+            break;
+        default:
+            resourcePip(resource.position);
+            break;
+        }
+    };
     for (const auto& resource : level.resources)
-        if (!resource.Depleted())
-            marker(resource.position, {.4f, 1, .5f}, 5);
+        resourceMarker(resource);
     for (const auto& chunk : level.infiniteWorld.Chunks())
         for (const auto& resource : chunk.second.resources)
-            if (!resource.harvest.Depleted())
-                marker(resource.harvest.position, {.4f, 1, .5f}, 4);
-    marker(world.player, {1, 1, 1}, 5);
+            resourceMarker(resource.harvest);
+
+    for (size_t i = 0; i < level.residents.size(); ++i)
+    {
+        const Actor* actor = world.scene.Find("resident/" + std::to_string(i));
+        if (actor && world.scene.IsVisible(actor->Id()))
+            marker(level.residents[i].position, minimap::Icon::Resident, 12);
+    }
+    for (const auto& enemy : level.enemies)
+        if (enemy.health > 0)
+            marker(enemy.actor.position, minimap::Icon::Enemy, 13);
     for (const auto& chunk : level.infiniteWorld.Chunks())
         for (const auto& npc : chunk.second.humans)
             if (npc.health > 0)
                 marker(npc.position,
-                       npc.role == HumanRole::Hunter ? Color{1, .3f, .2f} : Color{.3f, .85f, 1},
-                       4);
-    Label(1032, 278, "씨앗 " + std::to_string(level.seed), 14);
+                       npc.role == HumanRole::Hunter ? minimap::Icon::Enemy : minimap::Icon::Human,
+                       13);
+    marker(level.intro.Active() || (level.welcomeActive && !level.welcomeComplete)
+               ? level.TutorialGoal(world.player)
+               : level.GuidePosition(),
+           minimap::Icon::Goal,
+           16);
+    // Fixed upright portrait, drawn last so resources cannot cover the player.
+    marker(world.player, minimap::Icon::Player, 20);
+    Art(minimapFrame, minimap::FrameX, minimap::FrameY, minimap::FrameWidth, minimap::FrameHeight);
     const auto& weather = TimeWeatherManager::Instance().State();
     EnvironmentPanel(environmentUI, weather);
 
@@ -376,36 +432,14 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(540, 552, "시간은 계속 흐릅니다 / B: 하단 8칸 페이지 전환 / C: 제작", 14);
     }
 
-    if (!world.journal)
-    {
-        Card(24, 205, 720, 65, {.12f, .2f, .18f});
-        Label(44,
-              231,
-              level.intro.Active() ? "박박사 안내: E 확인 / H 다시 보기 / 파란 표식 목표 / G 선물"
-                                   : "E 생활 의뢰 / F 숲길 의뢰 / G 주민 선물 확인·전달",
-              17);
-        Label(44, 255, "초록 지도 표식: 나무·수중 자원 / 가까이서 자원 클릭 → 꼬리·도구 채집·경험치", 16);
-    }
-    Card(765, 198, 243, 49, {.12f, .2f, .18f});
-    Label(779, 216, world.Region(), 13);
-    Label(779,
-          237,
-          "기온 " + std::to_string(int(weather.temperatureCelsius)) + "°C / 청크 " +
-              std::to_string(level.infiniteWorld.Chunks().size()),
-          13);
-
     if (level.noticeTimer > 0)
     {
         Card(24, 572, 1232, 40, {.12f, .2f, .18f});
         Label(44, 598, level.notice, 17);
     }
-    Label(328,
-          625,
-          "1~8 선택·사용 / B 가방 " + std::to_string(level.inventoryPage + 1) +
-              "/3쪽 / C 제작 / 생존용품 1개 착용",
-          15);
+    Label(328, InventoryUILayout::Top - 25.f, "가방 " + std::to_string(level.inventoryPage + 1) + "/3", 13);
     // Atlas backgrounds precede item/text overlays to keep texture changes bounded.
-    Art(inventoryUI, 266, 626, 736, 102, 0, .155f, 1, .46f);
+    Art(inventoryUI, 266, InventoryUILayout::Top - 24.f, 736, 102, 0, .155f, 1, .46f);
     const int quickbarSelection = level.inventory.SelectedIndex();
     if (quickbarSelection >= 0 && quickbarSelection < Inventory::Capacity &&
         quickbarSelection / 8 == level.inventoryPage)
@@ -423,11 +457,12 @@ void Renderer::FirstLevelHUD(const World& world)
                              : level.inventory.ProtectsFromHeat(weather.temperatureCelsius, !weather.isNight)
                                  ? "더위 보호 적용"
                              : level.inventory.ProtectsFromRain() ? "우산 착용"
-                                                                  : "환경 보호 대기";
-    Label(1000, 695, protection, 15);
+                                                                  : nullptr;
+    if (protection)
+        Label(1000, InventoryUILayout::Top + 45.f, protection, 15);
     if (level.inventory.ClimateProtectionRemaining() > 0)
         Label(1000,
-              668,
+              InventoryUILayout::Top + 18.f,
               "기후 약초 " + std::to_string(int(level.inventory.ClimateProtectionRemaining())) + "초",
               15);
     Profiler::Set(PerfCounter::BodyTemperature, static_cast<std::uint64_t>(level.stats.Temperature() * 1000));
@@ -488,17 +523,6 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(310, 535, "시간은 계속 흐릅니다. 안전한 마을에서 제작하세요. 시작 재료: 목재·돌 각 5개", 14);
     }
 
-    Card(24, 728, 1232, 65, {.12f, .2f, .18f});
-    Label(
-        44,
-        751,
-        "땅 클릭: 이동 / 대상 클릭: 공격·채집 / WASD 이동 / Shift 달리기 / E 대화·교감·줍기 / F 의뢰 / Q 회복",
-        17);
-    Label(44,
-          779,
-          "Tab 능력치·가방 / 휠 확대·축소 / ESC 메뉴 / 파랑: 피프 · 빨강: 적 · 노랑: 약초·전리품",
-          15);
-
     if (level.intro.Active() && level.intro.speaking && !world.paused)
     {
         Card(24, 450, 1232, 178, {.08f, .16f, .23f}, .98f);
@@ -525,13 +549,33 @@ void Renderer::FirstLevelHUD(const World& world)
     if (world.paused)
     {
         Card(0, 0, 1280, 800, {.04f, .08f, .06f}, .75f);
-        Card(350, 240, 580, 310, {.12f, .2f, .18f});
-        Label(382, 282, "첫 레벨 — 휴식", 26);
-        Label(382, 327, "ESC  계속하기");
-        Label(382, 368, "N  새 지도 생성 (경험치·아이템 유지)");
-        Label(382, 409, "R  성장 초기화 및 새 지도 생성");
-        Label(382, 450, "T  첫 불빛 의뢰 재시작 (학습 완료 후 / 지도·성장 유지)", 17);
-        Label(382, 491, "Q  게임 종료 (저장되지 않음)");
+        Card(150, 120, 980, 560, {.12f, .2f, .18f}, .98f);
+        Label(184, 166, "휴식 · 조작 안내", 28);
+        Label(184, 199, "게임이 일시정지되어 있습니다", 16, {.78f, .83f, .73f});
+        Label(184, 243, "기본 조작", 21, {.97f, .8f, .46f});
+        const char* controls[] = {"WASD / 땅 클릭     이동 / 지정 위치 도착 후 정지",
+                                  "Shift                     달리기",
+                                  "대상 클릭              꼬리 채집 / 적 공격",
+                                  "E                           대화 · 교감 · 줍기 · 의뢰",
+                                  "G / F                     주민 선물 / 숲길 의뢰",
+                                  "1~8 / B                 아이템 선택·사용 / 가방 페이지",
+                                  "Tab / C                  능력치·가방 / 제작창",
+                                  "마우스 휠 / Q         확대·축소 / 회복약 사용",
+                                  "E·Space·Enter / H   박박사 안내 확인 / 다시 듣기"};
+        for (int i = 0; i < 9; ++i)
+            Label(184, 278.f + i * 32, controls[i], 16);
+        Label(775, 243, "메뉴", 21, {.97f, .8f, .46f});
+        Label(775, 280, "ESC  계속하기", 18);
+        Label(775, 324, "N  새 지도 (성장·아이템 유지)", 15);
+        Label(775, 366, "R  성장 초기화 + 새 지도", 15);
+        Label(775, 408, "T  첫 불빛 의뢰 재시작", 15);
+        Label(775, 432, "학습 완료 후 / 지도·성장 유지", 13);
+        Label(775, 476, "Q  게임 종료 (저장되지 않음)", 15);
+#ifndef NDEBUG
+        Label(775, 527, "개발(플레이 중): K 의뢰 완료", 13);
+#endif
+        Label(184, 604, "지도: 파랑 목표 · 빨강 적 · 초록 자원 · 노랑 약초·전리품", 15);
+        Label(184, 640, "열린 창은 ESC로 먼저 닫습니다. 조작 안내는 이 메뉴에서 확인하세요.", 14);
     }
 
     glPopMatrix();

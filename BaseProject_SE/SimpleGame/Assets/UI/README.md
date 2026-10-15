@@ -1,5 +1,11 @@
 # 손그림 UI 리소스
 
+> 2026-10-15 정리: 미사용 environment-ui-v1/v2.png 시안은 삭제했다.
+> 아래 해당 시안 설명은 제작 이력이다. 실제 계절 UI는 environment-runtime.png,
+> 인벤토리는 inventory-ui-v1.png를 유지하며 미니맵은 Minimap/frame-v1.png와
+> Minimap/markers-v3.png를 사용한다. 두 미니맵 PNG도 초기화/해제/빌드 후 복사를 연결했다.
+> 미니맵 상세 규칙과 사용자 확인은 Minimap/README.md를 따른다.
+
 현재 게임의 거친 잉크선·흙빛·단순한 형태에 맞춘 독자 UI 디자인이다.
 PNG는 투명 배경이다. 현재 environment-runtime.png와 inventory-ui-v1.png를 게임 HUD에
 연결했다. 전체 키트가 아니라 용도별 UV 영역을 사용한다. 빌드/실행 확인은 하지 않았다.

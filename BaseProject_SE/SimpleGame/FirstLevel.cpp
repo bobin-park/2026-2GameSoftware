@@ -155,6 +155,7 @@ void FirstLevel::Generate(std::uint32_t newSeed)
                 continue;
             resources.emplace_back(static_cast<ResourceItem>(kind),
                                    CellCenter(i) + Vec3{0, aquatic ? -.25f : 3.4f, 0});
+            resources.back().SetFruitCount(1u + ((seed ^ (static_cast<unsigned>(i) * 2654435761u)) & 1u));
             break;
         }
     }
@@ -188,6 +189,9 @@ void FirstLevel::Generate(std::uint32_t newSeed)
                                  : item == ResourceItem::Seaweed ? -.25f
                                                                  : .8f;
             resources.emplace_back(item, CellCenter(teachingSites[i]) + Vec3{0, height, 0});
+            // The first lesson needs exactly two bananas; both require their own interaction.
+            if (item == ResourceItem::Banana)
+                resources.back().SetFruitCount(2);
         }
     }
     houses.clear();
@@ -770,6 +774,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
     if (world.neckAction.Target().compare(0, 7, "stream/") == 0)
     {
         int previousLevel = stats.level;
+        int reward = 2;
         auto result = infiniteWorld.Harvest(world.neckAction.Target(),
                                             world.player,
                                             head,
@@ -786,12 +791,13 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                 {
                     if (resource.id == world.neckAction.Target())
                     {
-                        intro.Gathered(resource.harvest.Item());
+                        reward = resource.harvest.RewardCount();
+                        intro.Gathered(resource.harvest.Item(), reward);
                     }
                 }
             }
-            Notify(stats.level > previousLevel ? "자원 +2 / 경험치 +40 / 레벨 상승! 체력 회복"
-                                               : "자원 +2 / 경험치 +40 (Tab 가방)");
+            Notify("자원 +" + std::to_string(reward) + " / 경험치 +40" +
+                   (stats.level > previousLevel ? " / 레벨 상승! 체력 회복" : " (Tab 가방)"));
         }
         else if (result == HarvestResult::Damaged)
             Notify("자원 내구도가 감소했습니다. 다시 클릭해 채집하세요.");
@@ -817,8 +823,9 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                         inventory);
         if (result == HarvestResult::Collected)
         {
-            intro.Gathered(resource.Item());
-            Notify(std::string(HarvestableObject::Name(resource.Item())) + " +2 / 경험치 +40" +
+            intro.Gathered(resource.Item(), resource.RewardCount());
+            Notify(std::string(HarvestableObject::Name(resource.Item())) + " +" +
+                   std::to_string(resource.RewardCount()) + " / 경험치 +40" +
                    (stats.level > previousLevel ? " / 레벨 상승! 체력 완전 회복" : ""));
         }
         else if (result == HarvestResult::Damaged)

@@ -35,7 +35,8 @@ void TestStreamingAndPersistence()
             assert(ids.insert(resource.id).second);
             assert(graph.Find(resource.id));
             kinds[static_cast<int>(resource.kind)] = true;
-            if (!selected)
+            if (!selected && resource.kind == BasicResourceKind::FruitTree &&
+                resource.harvest.FruitCount() == 2)
                 selected = &resource;
         }
     }
@@ -44,7 +45,8 @@ void TestStreamingAndPersistence()
     Vec3 position = selected->harvest.position;
     ResourceItem item = selected->harvest.Item();
     Vec3 from = position + Vec3{0, -position.y, -3};
-    Vec3 head = from + Vec3{0, 1.75f, 2.34f};
+    Vec3 head = selected->harvest.FruitPosition(0);
+    Vec3 secondFruit = selected->harvest.FruitPosition(1);
     StatComponent stats;
     Inventory inventory;
     inventory.Add(ResourceItem::Pickaxe, 1);
@@ -53,18 +55,22 @@ void TestStreamingAndPersistence()
         inventory.Select(0, 0);
     else if (item == ResourceItem::Wood)
         inventory.Select(0, 1);
-    assert(manager.Harvest(id, from, head, 1, 14, stats, inventory, graph) == HarvestResult::Damaged);
+    assert(manager.Harvest(id, from, head, 1, 14, stats, inventory, graph) == HarvestResult::Collected);
+    assert(inventory.Count(item) == 1);
     Settle(manager, {1000, 0, 1000}, graph, root);
     assert(!graph.Find(id) && !manager.Loaded(origin));
     assert(manager.Chunks().size() <= 49);
     Settle(manager, origin, graph, root);
     assert(graph.Find(id));
-    assert(manager.Harvest(id, from, head, 2, 14, stats, inventory, graph) == HarvestResult::Collected);
-    assert(inventory.Count(item) == 2 && stats.totalExperience == 40);
+    assert(manager.Harvest(id, from, head, 2, 14, stats, inventory, graph) == HarvestResult::Miss);
+    assert(manager.Harvest(id, from, secondFruit, 3, 14, stats, inventory, graph) ==
+           HarvestResult::Collected);
+    assert(inventory.Count(item) == 2 && stats.totalExperience == 80);
     Settle(manager, {1000, 0, 1000}, graph, root);
     Settle(manager, origin, graph, root);
-    assert(!graph.IsActive(graph.Find(id)->Id()));
-    assert(manager.Harvest(id, from, head, 3, 99, stats, inventory, graph) == HarvestResult::Miss);
+    assert(graph.IsActive(graph.Find(id)->Id())); // Harvested fruit tree keeps its trunk/collider.
+    assert(!manager.CanWalk(position));
+    assert(manager.Harvest(id, from, head, 4, 99, stats, inventory, graph) == HarvestResult::Miss);
     assert(inventory.Count(item) == 2);
 }
 

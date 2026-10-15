@@ -583,13 +583,17 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             }
             ground.push_back({p, water ? 3.f : 0.f, tileRight, 0, tileUp, 1, color, 0});
         };
-        auto sprite =
-            [&](const std::string& name, int cell, float size, float bob = 0.f, float verticalOffset = 0.f)
+        auto sprite = [&](const std::string& name,
+                          int cell,
+                          float size,
+                          float bob = 0.f,
+                          float verticalOffset = 0.f,
+                          Vec3 offset = Vec3{})
         {
             const Actor* actor = world.scene.Find(name);
             if (!actor || !world.scene.IsVisible(actor->Id()))
                 return;
-            Vec3 p = world.scene.WorldPosition(actor->Id());
+            Vec3 p = world.scene.WorldPosition(actor->Id()) + offset;
             p.y += verticalOffset;
             // Rock atlas entry: enlarge visuals only, preserving collision/harvest rules.
             if (cell == 11)
@@ -730,7 +734,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             for (size_t i = 0; i < level.resources.size(); ++i)
             {
                 const auto& resource = level.resources[i];
-                if (resource.Depleted())
+                if (resource.Depleted() && !resource.KeepsTree())
                     continue;
                 int cell = resource.Aquatic() ? 15 : resource.Item() == ResourceItem::Stone ? 11 : 10;
                 sprite("resource/" + std::to_string(i),
@@ -738,8 +742,14 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                        cell == 10 ? 6.f : 2.2f,
                        0,
                        -resource.position.y);
-                if (resource.Item() == ResourceItem::Banana || resource.Item() == ResourceItem::Coconut)
-                    sprite("resource/" + std::to_string(i), 14, 1.6f);
+                for (unsigned fruit = 0; fruit < resource.FruitCount(); ++fruit)
+                    if (resource.FruitAvailable(fruit))
+                        sprite("resource/" + std::to_string(i),
+                               14,
+                               1.1f,
+                               0,
+                               0,
+                               resource.FruitPosition(fruit) - resource.position);
             }
             for (const auto& entry : level.infiniteWorld.Chunks())
             {
@@ -752,12 +762,18 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     tile(p, {.42f, .45f, .25f}, false, &chunkMatrix);
                 for (const auto& resource : chunk.resources)
                 {
-                    if (resource.harvest.Depleted())
+                    if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())
                         continue;
                     bool rock = resource.kind == BasicResourceKind::Rock;
                     sprite(resource.id, rock ? 11 : 10, rock ? 2.4f : 6.f, 0, -resource.harvest.position.y);
-                    if (resource.kind == BasicResourceKind::FruitTree)
-                        sprite(resource.id, 14, 1.5f);
+                    for (unsigned fruit = 0; fruit < resource.harvest.FruitCount(); ++fruit)
+                        if (resource.harvest.FruitAvailable(fruit))
+                            sprite(resource.id,
+                                   14,
+                                   1.1f,
+                                   0,
+                                   0,
+                                   resource.harvest.FruitPosition(fruit) - resource.harvest.position);
                 }
                 for (const auto& human : chunk.humans)
                     if (human.health > 0)

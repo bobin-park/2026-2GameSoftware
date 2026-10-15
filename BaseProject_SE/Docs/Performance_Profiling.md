@@ -1,5 +1,44 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 미니맵 소형 표식·축소 필터 (2026-10-15)
+
+markers-small-v4.png를 초기화 시 알파 가중 면적 평균으로 32x32 아이콘 8개에 축소한다.
+16px 패딩을 포함한 256x128 RGBA atlas로 업로드하며 큰 원본 CPU 픽셀은 로딩 종료 때 해제한다.
+프레임/표식만 GL_LINEAR_MIPMAP_LINEAR, 최대 level 4를 사용하고 초기화 때 한 번 밉맵을 생성한다.
+ui_texture_bytes는 실제 base 및 mip 1~4의 RGBA 상주 bytes 합계다. gpu_upload_bytes는 CPU에서
+업로드한 base 픽셀 bytes만 기록하며 GPU 내부 밉맵 생성량을 CPU 업로드로 세지 않는다.
+초기화 비용은 기존 shader_compile_link, 렌더는 기존 ui_collect/ui_submit/GPU ui로 계측한다.
+기존 글자/인벤토리/계절 PNG 샘플링·표시 밀도·Draw Call 경로는 유지한다.
+Tests/MinimapLayoutTests.cpp에 UV/패딩/면적 평균/완전 투명 회귀 소스를 추가했다.
+빌드·실행·성능 측정은 수행하지 않았다. 같은 Release 조건으로 비교해야 한다.
+
+## 손그림 미니맵 적용 (2026-10-15)
+
+프레임/표식 PNG 두 장을 초기화 때 한 번 디코딩/업로드하고 Renderer 종료 시 해제한다.
+추가 상주 RGBA 용량은 1254x1254x4x2 = 12,580,128 bytes이며 ui_texture_bytes에 포함한다.
+기존 ui_collect/ui_submit/GPU ui/ui_quads/ui_batches/gpu_upload_bytes 계측을 공유한다.
+지형은 최대 26x26 후보 셀을 유지하며 표식의 화면 좌표와 UV를 CPU 클리핑한다.
+자원/주민/적은 기존 활성 컨테이너에서 순회하고 새 Actor/GL 패스/매 프레임 로딩은 없다.
+PNG 텍스처 전환으로 UI 배치 수가 바뀔 수 있다. FPS 향상을 주장하지 않으며
+같은 Release·해상도·seed·동선 조건에서 실제 전후 로그 비교가 필요하다.
+빌드/실행/성능 측정은 수행하지 않았다.
+
+## 열매별 단발 수확 (2026-10-15)
+
+열매 수/남은 슬롯 비트는 자원 객체에 고정 unsigned 2개를 추가하며 변경된 청크 상태에 함께 저장한다.
+나무마다 최대 2개 열매를 기존 공유 atlas/인스턴스로 제출한다. 새 draw/pass/텍스처는 없다.
+기존 sprite_world_collect/sprite_world_instances, interaction/harvest, inventory_mutation,
+stream_resource_overrides 계측을 유지한다. harvest_rewards는 여전히 보상 성공 횟수이며
+이후 과일 1회 보상 수량은 1개이므로 과거 로그의 아이템 총량으로 해석하지 않는다.
+빌드/실행/성능 비교는 수행하지 않았다.
+
+## 과일 채집 후 나무 유지 (2026-10-15)
+
+바나나/코코넛 고갈은 열매 quad만 제외하며 나무 인스턴스·청크 충돌은 유지한다.
+기존 sprite_world_collect/sprite_world_instances/world_stream_update/충돌 계측을 재사용한다.
+고갈 나무는 자원마다 1개의 기존 공유 인스턴스이며 새 텍스처/draw/pass는 추가하지 않는다.
+청크 해제·변경 상태 저장 규칙은 유지한다. 테스트 소스만 갱신했고 빌드/실행은 하지 않았다.
+
 ## 분리 꼬리 적용 (2026-10-15)
 
 스키마 v1 추가 필드 tail_segments는 화면 내 꼬리 중간/연결 구간 제출 수(최대 20, 끝 부품 제외),

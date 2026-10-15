@@ -92,8 +92,9 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate) const
             Vec3 target = center + Vec3{0, kind == BasicResourceKind::FruitTree ? 2.4f : .8f, 0};
             std::string id = chunk.id + "/resource/" + std::to_string(z * TilesPerChunk + x);
             auto saved = changed.find(id);
-            chunk.resources.push_back(
-                {id, kind, saved == changed.end() ? HarvestableObject(item, target) : saved->second});
+            HarvestableObject harvest(item, target);
+            harvest.SetFruitCount(1u + ((hash / 16) & 1u));
+            chunk.resources.push_back({id, kind, saved == changed.end() ? harvest : saved->second});
         }
     std::vector<Vec3> humanSites;
     for (Vec3 tile : chunk.tiles)
@@ -156,7 +157,7 @@ void InfiniteWorldManager::Attach(WorldChunk& chunk, SceneGraph& scene, ActorId 
         {
             actor = &scene.Ensure(resource.id, parent.Id());
             scene.SetWorldPosition(actor->Id(), resource.harvest.position);
-            if (resource.harvest.Depleted())
+            if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())
                 actor->SetActive(false);
             scene.SetCollider(actor->Id(), {.65f, .65f, true});
         }
@@ -228,7 +229,8 @@ bool InfiniteWorldManager::CanWalk(Vec3 p) const
         return false;
     for (const auto& entry : active)
         for (const auto& resource : entry.second.resources)
-            if (!resource.harvest.Depleted() && Distance(p, resource.harvest.position) < 1.05f)
+            if ((!resource.harvest.Depleted() || resource.harvest.KeepsTree()) &&
+                Distance(p, resource.harvest.position) < 1.05f)
                 return false;
     return true;
 }
@@ -275,7 +277,7 @@ HarvestResult InfiniteWorldManager::Harvest(const std::string& id,
             {
                 changed.erase(id);
                 changed.emplace(id, resource.harvest);
-                if (resource.harvest.Depleted())
+                if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())
                     scene.Find(id)->SetActive(false);
             }
             return result;

@@ -251,13 +251,38 @@ void World::Update(float dt, Input& input)
             for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
                 for (const auto& resource : chunk.second.resources)
                     if (!resource.harvest.Depleted())
-                        consider(resource.id, resource.harvest.position, 1.8f, NeckAction::Gather);
+                    {
+                        if (resource.harvest.KeepsTree())
+                        {
+                            for (unsigned fruit = 0; fruit < resource.harvest.FruitCount(); ++fruit)
+                                if (resource.harvest.FruitAvailable(fruit))
+                                    consider(resource.id,
+                                             resource.harvest.FruitPosition(fruit),
+                                             .8f,
+                                             NeckAction::Gather);
+                        }
+                        else
+                            consider(resource.id, resource.harvest.position, 1.8f, NeckAction::Gather);
+                    }
             for (size_t i = 0; i < firstLevel->resources.size(); ++i)
                 if (!firstLevel->resources[i].Depleted())
-                    consider("resource/" + std::to_string(i),
-                             firstLevel->resources[i].position,
-                             1.8f,
-                             NeckAction::Gather);
+                {
+                    const auto& resource = firstLevel->resources[i];
+                    if (resource.KeepsTree())
+                    {
+                        for (unsigned fruit = 0; fruit < resource.FruitCount(); ++fruit)
+                            if (resource.FruitAvailable(fruit))
+                                consider("resource/" + std::to_string(i),
+                                         resource.FruitPosition(fruit),
+                                         .8f,
+                                         NeckAction::Gather);
+                    }
+                    else
+                        consider("resource/" + std::to_string(i),
+                                 resource.position,
+                                 1.8f,
+                                 NeckAction::Gather);
+                }
             if (firstLevel->guardActive)
                 for (size_t i = 0; i < firstLevel->enemies.size(); ++i)
                     if (firstLevel->enemies[i].health > 0)

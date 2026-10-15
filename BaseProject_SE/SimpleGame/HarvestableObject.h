@@ -107,6 +107,17 @@ public:
     ResourceItem Item() const;
     int Durability() const;
     bool Depleted() const;
+    void SetFruitCount(unsigned count);
+    unsigned FruitCount() const;
+    bool FruitAvailable(unsigned index) const;
+    Vec3 FruitPosition(unsigned index) const;
+    int RewardCount() const;
+
+    bool KeepsTree() const
+    {
+        return Item() == ResourceItem::Banana || Item() == ResourceItem::Coconut;
+    }
+
     bool Aquatic() const;
     bool InNeckRange(Vec3 head) const;
     HarvestResult ApplyHit(HitSource source,
@@ -121,5 +132,7 @@ private:
     ResourceItem item;
     int durability = 28;
     std::uint64_t lastStrike = 0;
+    unsigned fruitCount = 1;
+    unsigned fruitMask = 1;
 };
 } // namespace tutorial

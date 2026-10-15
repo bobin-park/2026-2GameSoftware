@@ -95,18 +95,18 @@ public:
         }
     }
 
-    void Gathered(ResourceItem item)
+    void Gathered(ResourceItem item, int amount = 2)
     {
         if (!Active())
             return;
         if (item == ResourceItem::Banana)
-            bananas += 2;
+            bananas += amount;
         if (item == ResourceItem::Seaweed)
-            seaweed += 2;
+            seaweed += amount;
         if (item == ResourceItem::Wood)
-            wood += 2;
+            wood += amount;
         if (item == ResourceItem::Stone)
-            stone += 2;
+            stone += amount;
     }
 
     void Crafted(ResourceItem item)

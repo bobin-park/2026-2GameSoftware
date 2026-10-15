@@ -42,7 +42,9 @@ int main()
     Press(world, input, 'e');
     assert(!level.intro.speaking && level.intro.stage == 1);
 
-    level.intro.Gathered(ResourceItem::Banana);
+    level.intro.Gathered(ResourceItem::Banana, 1);
+    assert(level.intro.bananas == 1);
+    level.intro.Gathered(ResourceItem::Banana, 1);
     level.intro.Gathered(ResourceItem::Seaweed);
     world.Update(1.f / 60, input);
     assert(level.intro.stage == 1);

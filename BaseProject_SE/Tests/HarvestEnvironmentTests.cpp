@@ -28,13 +28,12 @@ void TestHarvest()
     Vec3 head{0, 1.75f, 2.4f};
     HarvestableObject fruit(ResourceItem::Banana, {0, 3.4f, 2.4f});
     assert(fruit.ApplyHit(HitSource::Body, 1, head, 999, stats, inventory) == HarvestResult::Miss);
-    assert(fruit.Durability() == 28);
+    assert(fruit.Durability() == 1);
     assert(fruit.ApplyHit(HitSource::Neck, 1, {9, 0, 9}, 999, stats, inventory) == HarvestResult::Miss);
-    assert(fruit.ApplyHit(HitSource::Neck, 1, head, 14, stats, inventory) == HarvestResult::Damaged);
+    assert(fruit.ApplyHit(HitSource::Neck, 1, head, 14, stats, inventory) == HarvestResult::Collected);
     assert(fruit.ApplyHit(HitSource::Neck, 1, head, 14, stats, inventory) == HarvestResult::Miss);
-    assert(stats.totalExperience == 0 && inventory.Count(ResourceItem::Banana) == 0);
-    assert(fruit.ApplyHit(HitSource::Neck, 2, head, 14, stats, inventory) == HarvestResult::Collected);
-    assert(stats.totalExperience == 40 && inventory.Count(ResourceItem::Banana) == 2);
+    assert(stats.totalExperience == 40 && inventory.Count(ResourceItem::Banana) == 1);
+    assert(fruit.ApplyHit(HitSource::Neck, 2, head, 14, stats, inventory) == HarvestResult::Miss);
     assert(fruit.ApplyHit(HitSource::Neck, 3, head, 999, stats, inventory) == HarvestResult::Miss);
 
     HarvestableObject seaweed(ResourceItem::Seaweed, {0, -.25f, 2.4f});
@@ -114,6 +113,7 @@ void TestWorldHarvest()
     world.firstLevel->infiniteWorld.SetTutorialGuidance(false);
     auto& level = *world.firstLevel;
     auto& resource = level.resources.front();
+    resource.SetFruitCount(1);
     int cell = level.CellIndex(resource.position);
     for (int neighbor : {cell - 1, cell + 1, cell - FirstLevel::Side, cell + FirstLevel::Side})
     {
@@ -130,15 +130,10 @@ void TestWorldHarvest()
         resource.position - Vec3{resource.position.y, resource.position.y, resource.position.y};
     input.cursorWorld = input.moveTarget;
     world.Update(1.f / 60, input);
-    assert(world.neckAction.Busy() && resource.Durability() == 28);
+    assert(world.neckAction.Busy() && resource.Durability() == 1);
     for (int i = 0; i < 40; ++i)
         world.Update(1.f / 60, input);
-    assert(resource.Durability() == 14 && level.stats.totalExperience == 0);
-    input.moveClicked = true;
-    world.Update(1.f / 60, input);
-    for (int i = 0; i < 40; ++i)
-        world.Update(1.f / 60, input);
-    assert(resource.Depleted() && level.inventory.Count(resource.Item()) == 2);
+    assert(resource.Depleted() && level.inventory.Count(resource.Item()) == 1);
     assert(level.stats.totalExperience == 40);
 }
 

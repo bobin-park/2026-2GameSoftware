@@ -288,6 +288,40 @@ bool CraftingSystem::Craft(Inventory& inventory, std::size_t recipeIndex)
 HarvestableObject::HarvestableObject(ResourceItem kind, Vec3 at) : position(at), item(kind)
 {
     durability = kind == ResourceItem::Coconut ? 42 : 28;
+    if (KeepsTree())
+        SetFruitCount(1);
+}
+
+void HarvestableObject::SetFruitCount(unsigned count)
+{
+    if (!KeepsTree())
+        return;
+    fruitCount = std::max(1u, std::min(2u, count));
+    fruitMask = (1u << fruitCount) - 1;
+    durability = static_cast<int>(fruitCount);
+}
+
+unsigned HarvestableObject::FruitCount() const
+{
+    return KeepsTree() ? fruitCount : 0;
+}
+
+bool HarvestableObject::FruitAvailable(unsigned index) const
+{
+    return KeepsTree() && index < fruitCount && (fruitMask & (1u << index)) != 0;
+}
+
+Vec3 HarvestableObject::FruitPosition(unsigned index) const
+{
+    if (fruitCount == 1)
+        return position;
+    const float side = index == 0 ? -1.f : 1.f;
+    return position + Vec3{side * .65f, index == 0 ? .1f : -.1f, -side * .65f};
+}
+
+int HarvestableObject::RewardCount() const
+{
+    return KeepsTree() ? 1 : 2;
 }
 
 ResourceItem HarvestableObject::Item() const
@@ -312,6 +346,17 @@ bool HarvestableObject::Aquatic() const
 
 bool HarvestableObject::InNeckRange(Vec3 head) const
 {
+    if (KeepsTree())
+    {
+        for (unsigned i = 0; i < fruitCount; ++i)
+        {
+            Vec3 target = FruitPosition(i);
+            if (FruitAvailable(i) && std::abs(head.x - target.x) <= .85f &&
+                std::abs(head.z - target.z) <= .85f && std::abs(head.y - target.y) <= 2.2f)
+                return true;
+        }
+        return false;
+    }
     // Dedicated vertical neck sweep, not the player's ground/body collider.
     return std::abs(head.x - position.x) <= .85f && std::abs(head.z - position.z) <= .85f &&
            std::abs(head.y - position.y) <= 2.2f;
@@ -334,6 +379,35 @@ HarvestResult HarvestableObject::ApplyHit(HitSource source,
         return HarvestResult::ToolRequired;
     }
     lastStrike = strike;
+    if (KeepsTree())
+    {
+        unsigned selected = fruitCount;
+        float closest = 100000.f;
+        for (unsigned i = 0; i < fruitCount; ++i)
+        {
+            if (!FruitAvailable(i))
+                continue;
+            Vec3 delta = head - FruitPosition(i);
+            if (std::abs(delta.x) > .85f || std::abs(delta.z) > .85f || std::abs(delta.y) > 2.2f)
+                continue;
+            float distance = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
+            if (distance < closest)
+            {
+                selected = i;
+                closest = distance;
+            }
+        }
+        if (selected == fruitCount)
+            return HarvestResult::Miss;
+        if (!inventory.Add(item, 1))
+            return HarvestResult::InventoryFull;
+        fruitMask &= ~(1u << selected);
+        --durability;
+        stats.AddExperience(40);
+        Profiler::Add(PerfCounter::HarvestHits);
+        Profiler::Add(PerfCounter::HarvestRewards);
+        return HarvestResult::Collected;
+    }
     if (damage < durability)
     {
         durability -= damage;

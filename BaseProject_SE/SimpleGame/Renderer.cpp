@@ -184,9 +184,10 @@ void Renderer::Shutdown()
         return;
     ready = false;
     spriteWorld.Shutdown();
-    GLuint uiTextures[] = {environmentUI, inventoryUI, playerPortrait};
-    glDeleteTextures(3, uiTextures);
+    GLuint uiTextures[] = {environmentUI, inventoryUI, playerPortrait, minimapFrame, minimapMarkers};
+    glDeleteTextures(5, uiTextures);
     environmentUI = inventoryUI = playerPortrait = 0;
+    minimapFrame = minimapMarkers = 0;
     ui::Shutdown();
     text::Shutdown();
     GpuProfiler::Shutdown();
@@ -276,7 +277,9 @@ bool Renderer::Initialize(World&)
     environmentUI = ui::LoadTexture(L"Assets\\UI\\environment-runtime.png");
     inventoryUI = ui::LoadTexture(L"Assets\\UI\\inventory-ui-v1.png");
     playerPortrait = ui::LoadTexture(L"Assets\\Sprites\\Walk\\monkey.png");
-    if (!environmentUI || !inventoryUI || !playerPortrait)
+    minimapFrame = ui::LoadTexture(L"Assets\\UI\\Minimap\\frame-v1.png", true);
+    minimapMarkers = ui::LoadTexture(L"Assets\\UI\\Minimap\\markers-small-v4.png", true, true);
+    if (!environmentUI || !inventoryUI || !playerPortrait || !minimapFrame || !minimapMarkers)
     {
         Shutdown();
         return false;
@@ -406,13 +409,8 @@ void Renderer::HUD(const World& w)
     char timer[80];
     std::snprintf(timer, sizeof(timer), "늦은 오후 / %02d:%02d", seconds / 60, seconds % 60);
     Text(1028, 80, timer, {.91f, .91f, .81f}, GLUT_BITMAP_HELVETICA_12);
-    Panel(24, 708, 1232, 68, {.13f, .21f, .19f}, .93f);
+    Panel(24, 708, 600, 40, {.13f, .21f, .19f}, .93f);
     Text(44, 735, w.Prompt(), {.99f, .85f, .47f});
-    Text(44,
-         759,
-         "땅 클릭: 지정 위치로 이동  대상 클릭: 채집  WASD 이동  Shift 달리기  E 대화  TAB 수첩  ESC 휴식",
-         {.79f, .85f, .77f},
-         GLUT_BITMAP_HELVETICA_12);
     // Compact north-up map with player and current objective: always available.
     Panel(1070, 118, 186, 166, {.15f, .25f, .21f}, .88f);
     Panel(1080, 138, 166, 136, {.41f, .53f, .35f});
@@ -463,11 +461,18 @@ void Renderer::HUD(const World& w)
     if (w.paused)
     {
         Panel(0, 0, 1280, 800, {.04f, .09f, .08f}, .7f);
-        Panel(420, 260, 440, 255, {.13f, .22f, .19f}, .98f);
-        Text(470, 309, "잠시 쉬어 가요", {.97f, .81f, .46f}, GLUT_BITMAP_TIMES_ROMAN_24);
-        Text(470, 361, "ESC   마을로 돌아가기");
-        Text(470, 407, "R       처음부터 시작");
-        Text(470, 453, "Q       게임 종료");
+        Panel(250, 180, 780, 420, {.13f, .22f, .19f}, .98f);
+        Text(286, 224, "휴식 · 조작 안내", {.97f, .81f, .46f}, GLUT_BITMAP_TIMES_ROMAN_24);
+        Text(286, 270, "WASD / 땅 클릭   이동 · 지정 위치 도착 후 정지");
+        Text(286, 308, "Shift   달리기 / 대상 클릭   채집");
+        Text(286, 346, "E   대화·상호작용 / Tab   의뢰 수첩");
+        Text(286, 384, "마우스 휠   확대·축소");
+        Text(286, 438, "ESC   계속하기");
+        Text(286, 476, "R   처음부터 시작 / 1   첫 레벨 시작");
+        Text(286, 514, "Q   게임 종료");
+#ifndef NDEBUG
+        Text(286, 558, "개발(플레이 중): K   진행 의뢰 완료");
+#endif
     }
     glPopMatrix();
     glMatrixMode(GL_PROJECTION);
