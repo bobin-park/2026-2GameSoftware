@@ -1,5 +1,15 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 지형 리소스 연결 (2026-10-15)
+
+Biomes PNG 6장을 공유 6층 texture array(각 1254x1254 RGBA8)에 초기화 때만 업로드한다.
+37,740,384 bytes를 sprite_atlas_bytes에 포함하고 실제 업로드는 gpu_upload_bytes에 기록한다.
+해당 GPU 배열은 Renderer 종료 시 해제하며 청크별 GPU 캐시는 만들지 않는다.
+기존 ground/sprites Draw Call과 sprite_world_collect/GPU world/인스턴스 계측을 유지한다.
+시각 장식은 청크당 최대 4개이며 기존 청크 Actor에 종속되고 충돌/AI/채집 상태는 바꾸지 않는다.
+GL_LINEAR 샘플링이며 지형 경계 마스크/무봉제 타일 경계 보정은 후속 과제다.
+빌드/실행/성능 측정은 하지 않았다.
+
 ## 꼬리 곡선·확대 보정 (2026-10-15)
 
 꼬리 구간은 20→40개로 세분화하고 끝 부품의 중심 앵커를 보정했다.

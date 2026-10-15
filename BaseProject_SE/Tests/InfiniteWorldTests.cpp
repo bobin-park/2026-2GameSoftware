@@ -186,6 +186,17 @@ void TestTemperatureLifecycle()
 
 int main()
 {
+    int biomeCounts[3]{};
+    for (unsigned roll = 0; roll < 100; ++roll)
+        ++biomeCounts[static_cast<int>(BiomeFromRoll(roll))];
+    assert(biomeCounts[0] == 20 && biomeCounts[1] == 50 && biomeCounts[2] == 30);
+    InfiniteWorldManager biomeWorld;
+    biomeWorld.Reset(42);
+    SceneGraph biomeGraph;
+    const ActorId biomeRoot = biomeGraph.Create("biome_test").Id();
+    Settle(biomeWorld, {-100, 0, -100}, biomeGraph, biomeRoot);
+    for (const auto& entry : biomeWorld.Chunks())
+        assert(entry.second.biome == InfiniteWorldManager::BiomeForChunk(42, entry.first));
     TestStreamingAndPersistence();
     TestCoordinatesAndConnections();
     TestCraftingInput();

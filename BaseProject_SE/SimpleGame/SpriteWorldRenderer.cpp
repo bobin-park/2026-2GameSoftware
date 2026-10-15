@@ -60,6 +60,8 @@ flat in vec2 walking;
 uniform sampler2D atlas;
 uniform sampler2DArray walkSheets;
 uniform sampler2D tailParts;
+uniform sampler2DArray biomeSheets;
+uniform vec4 biomeRects[12];
 uniform vec4 tailRects[6];
 uniform vec4 walkRects[64];
 uniform vec4 atlasRects[16];
@@ -86,6 +88,13 @@ void main(){
  }else if(kind>2.5 && kind<3.5){
   float ripple=sin(worldPoint.x*2.+worldPoint.z*3.+clockTime*1.4);
   c.rgb+=vec3(.04,.055,.045)*smoothstep(.92,1.,ripple);
+ }else if(kind>7.5){
+  c*=texture(biomeSheets,vec3(worldPoint.xz/16.,tile));
+ }else if(kind>6.5){
+  int index=clamp(int(tile),0,11);
+  vec4 rect=biomeRects[index];
+  c*=texture(biomeSheets,vec3(rect.xy+vec2(uv.x,1.-uv.y)*rect.zw,float(index/4+3)));
+  if(c.a<.12) discard;
  }else if(kind>5.5){
   vec4 rect=tailRects[clamp(int(tile),0,5)];
   c*=texture(tailParts,rect.xy+vec2(uv.x,1.-uv.y)*rect.zw);
@@ -469,6 +478,69 @@ bool SpriteWorldRenderer::Initialize()
     glUniform1i(glGetUniformLocation(program, "tailParts"), 2);
     glUniform4fv(glGetUniformLocation(program, "tailRects[0]"), 6, tailRects);
     glActiveTexture(GL_TEXTURE0);
+    const wchar_t* biomePaths[] = {L"Assets\\Biomes\\desert-ground-v1.png",
+                                   L"Assets\\Biomes\\grassland-ground-v1.png",
+                                   L"Assets\\Biomes\\forest-ground-v1.png",
+                                   L"Assets\\Biomes\\desert-props-v1.png",
+                                   L"Assets\\Biomes\\grassland-props-v1.png",
+                                   L"Assets\\Biomes\\forest-props-v1.png"};
+    glGenTextures(1, &biomeAtlas);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, biomeAtlas);
+    UINT biomeWidth = 0, biomeHeight = 0;
+    for (int layer = 0; layer < 6; ++layer)
+    {
+        std::vector<unsigned char> pixels;
+        UINT width = 0, height = 0;
+        std::uint64_t bytes = 0;
+        if (!LoadAtlas(unused, bytes, biomePaths[layer], &pixels, &width, &height) ||
+            (layer > 0 && (width != biomeWidth || height != biomeHeight)))
+        {
+            std::cerr << "biome_atlas_load_failed layer=" << layer << '\n';
+            Shutdown();
+            return false;
+        }
+        if (layer == 0)
+        {
+            biomeWidth = width;
+            biomeHeight = height;
+            glTexImage3D(GL_TEXTURE_2D_ARRAY,
+                         0,
+                         GL_RGBA8,
+                         width,
+                         height,
+                         6,
+                         0,
+                         GL_RGBA,
+                         GL_UNSIGNED_BYTE,
+                         nullptr);
+        }
+        glTexSubImage3D(GL_TEXTURE_2D_ARRAY,
+                        0,
+                        0,
+                        0,
+                        layer,
+                        width,
+                        height,
+                        1,
+                        GL_RGBA,
+                        GL_UNSIGNED_BYTE,
+                        pixels.data());
+        Profiler::Add(PerfCounter::UploadBytes, pixels.size());
+        biomeAtlasBytes += pixels.size();
+    }
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    // Hand-measured normalized regions: the forest tree extends past a half-height cell.
+    const float biomeRects[] = {.06f, .07f, .40f, .43f, .51f, .10f, .47f, .41f, .06f, .56f, .41f, .39f,
+                                .52f, .56f, .44f, .39f, .05f, .12f, .43f, .38f, .54f, .19f, .42f, .31f,
+                                .07f, .59f, .39f, .34f, .53f, .61f, .43f, .32f, .01f, .02f, .52f, .58f,
+                                .52f, .21f, .47f, .38f, .01f, .61f, .48f, .35f, .50f, .65f, .49f, .31f};
+    glUniform1i(glGetUniformLocation(program, "biomeSheets"), 3);
+    glUniform4fv(glGetUniformLocation(program, "biomeRects[0]"), 12, biomeRects);
+    glActiveTexture(GL_TEXTURE0);
     matrixLocation = glGetUniformLocation(program, "viewProjection");
     timeLocation = glGetUniformLocation(program, "clockTime");
     lightLocation = glGetUniformLocation(program, "daylight");
@@ -520,6 +592,10 @@ bool SpriteWorldRenderer::Initialize()
 
 void SpriteWorldRenderer::Shutdown()
 {
+    if (biomeAtlas)
+        glDeleteTextures(1, &biomeAtlas);
+    biomeAtlas = 0;
+    biomeAtlasBytes = 0;
     if (tailAtlas)
         glDeleteTextures(1, &tailAtlas);
     tailAtlas = 0;
@@ -586,7 +662,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             float margin = radius / world.ViewZoom();
             return std::abs(x) < 1 + margin && std::abs(y) < 1 + margin;
         };
-        auto tile = [&](Vec3 p, Color color, bool water, const SceneMatrix* placement = nullptr)
+        auto tile =
+            [&](Vec3 p, Color color, bool water, const SceneMatrix* placement = nullptr, int biome = -1)
         {
             Vec3 center = placement ? placement->Point(p) : p;
             if (!visible(center, 6))
@@ -599,14 +676,24 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 tileRight = SpriteAxis(*placement, tileRight);
                 tileUp = SpriteAxis(*placement, tileUp);
             }
-            ground.push_back({p, water ? 3.f : 0.f, tileRight, 0, tileUp, 1, color, 0});
+            ground.push_back({p,
+                              biome >= 0 ? 8.f
+                              : water    ? 3.f
+                                         : 0.f,
+                              tileRight,
+                              float(std::max(0, biome)),
+                              tileUp,
+                              1,
+                              biome >= 0 ? Color{1, 1, 1} : color,
+                              0});
         };
         auto sprite = [&](const std::string& name,
                           int cell,
                           float size,
                           float bob = 0.f,
                           float verticalOffset = 0.f,
-                          Vec3 offset = Vec3{})
+                          Vec3 offset = Vec3{},
+                          int biomeProp = -1)
         {
             const Actor* actor = world.scene.Find(name);
             if (!actor || !world.scene.IsVisible(actor->Id()))
@@ -696,9 +783,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             if (animated && clip == 6)
                 Profiler::Add(PerfCounter::SpriteHunterWalkers);
             sprites.push_back({animated ? p : p + up * (bob - size * .04f),
-                               1,
+                               biomeProp >= 0 ? 7.f : 1.f,
                                right * (animated ? size * .9f : size),
-                               float(cell),
+                               biomeProp >= 0 ? float(biomeProp) : float(cell),
                                up * (animated ? size * .9f : size),
                                1,
                                {1, 1, 1},
@@ -777,13 +864,45 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     continue;
                 const SceneMatrix chunkMatrix = world.scene.WorldMatrix(owner->Id());
                 for (Vec3 p : chunk.tiles)
-                    tile(p, {.42f, .45f, .25f}, false, &chunkMatrix);
+                    tile(p, chunk.groundColor, false, &chunkMatrix, static_cast<int>(chunk.biome));
+                // Visual-only plants belong to the chunk Actor and disappear with it.
+                // No collider or harvest reward is added, preserving the navigation network.
+                for (size_t index = 0; index < chunk.tiles.size(); ++index)
+                {
+                    if (index % 16 != 7)
+                        continue;
+                    const int biome = static_cast<int>(chunk.biome);
+                    const int variant =
+                        (index / 16 + unsigned(chunk.coordinate.x) + unsigned(chunk.coordinate.z)) % 2;
+                    const int prop = biome * 4 + (biome == 0 && variant == 0 ? 0 : 2 + variant);
+                    const Vec3 position = chunkMatrix.Point(chunk.tiles[index]);
+                    sprite(chunk.id,
+                           10,
+                           biome == 0 && variant == 0 ? 3.f : 2.f,
+                           0,
+                           0,
+                           position - world.scene.WorldPosition(owner->Id()),
+                           prop);
+                }
                 for (const auto& resource : chunk.resources)
                 {
                     if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())
                         continue;
                     bool rock = resource.kind == BasicResourceKind::Rock;
-                    sprite(resource.id, rock ? 11 : 10, rock ? 2.4f : 6.f, 0, -resource.harvest.position.y);
+                    const int biome = static_cast<int>(chunk.biome);
+                    // Fruit-bearing trees retain their original canopy and individual fruit slots.
+                    const int prop = resource.kind == BasicResourceKind::FruitTree
+                                         ? -1
+                                         : biome * 4 + (rock         ? 1
+                                                        : biome == 0 ? 3
+                                                                     : 0);
+                    sprite(resource.id,
+                           rock ? 11 : 10,
+                           rock ? 2.4f : 6.f,
+                           0,
+                           -resource.harvest.position.y,
+                           {},
+                           prop);
                     for (unsigned fruit = 0; fruit < resource.harvest.FruitCount(); ++fruit)
                         if (resource.harvest.FruitAvailable(fruit))
                             sprite(resource.id,
@@ -1010,6 +1129,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     glUniform1f(lightLocation, climate.daylight);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D_ARRAY, walkAtlas);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, biomeAtlas);
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, tailAtlas);
     glActiveTexture(GL_TEXTURE0);
@@ -1036,6 +1157,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     Profiler::Set(PerfCounter::SunShadowsEnabled, sun.shadowsEnabled ? 1 : 0);
     Profiler::Set(PerfCounter::SpriteInstances, sprites.size());
     Profiler::Set(PerfCounter::SpriteGround, ground.size());
-    Profiler::Set(PerfCounter::SpriteAtlasBytes, atlasBytes + walkAtlasBytes + tailAtlasBytes);
+    Profiler::Set(PerfCounter::SpriteAtlasBytes,
+                  atlasBytes + walkAtlasBytes + tailAtlasBytes + biomeAtlasBytes);
 }
 } // namespace tutorial

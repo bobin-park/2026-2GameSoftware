@@ -16,6 +16,18 @@ enum class BasicResourceKind
     FruitTree
 };
 
+enum class Biome
+{
+    Desert,
+    Grassland,
+    Forest
+};
+
+constexpr Biome BiomeFromRoll(unsigned roll)
+{
+    return roll % 100 < 20 ? Biome::Desert : roll % 100 < 70 ? Biome::Grassland : Biome::Forest;
+}
+
 struct ChunkCoordinate
 {
     int x = 0, z = 0;
@@ -35,6 +47,7 @@ struct WorldChunk
     std::string id;
     std::vector<Vec3> tiles;
     Color groundColor;
+    Biome biome = Biome::Grassland;
     std::vector<StreamResource> resources;
     std::vector<HumanNPC> humans;
 };
@@ -81,6 +94,7 @@ public:
                   StatComponent& stats,
                   SceneGraph& scene);
     static ChunkCoordinate Coordinate(Vec3 position);
+    static Biome BiomeForChunk(std::uint32_t seed, ChunkCoordinate coordinate);
     static bool OutsideVillageMap(Vec3 position);
     static Vec3 NextStep(Vec3 from, Vec3 to, const std::function<bool(Vec3)>& canWalk);
 

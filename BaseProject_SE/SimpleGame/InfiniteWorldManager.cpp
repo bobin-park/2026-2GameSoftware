@@ -63,13 +63,56 @@ void InfiniteWorldManager::Reset(std::uint32_t value)
     previousPlayer = direction = {};
 }
 
+Biome InfiniteWorldManager::BiomeForChunk(std::uint32_t worldSeed, ChunkCoordinate coordinate)
+{
+    // Jittered region centers form contiguous patches rather than independent noisy tiles.
+    // Three chunks (96 world units) is the nominal region spacing; no persistent region cache.
+    constexpr double regionSide = 3;
+    const double px = (double(coordinate.x) + .5) / regionSide;
+    const double pz = (double(coordinate.z) + .5) / regionSide;
+    const int regionX = int(std::floor(px)), regionZ = int(std::floor(pz));
+    double nearest = 1e30;
+    Biome result = Biome::Grassland;
+    for (int z = -1; z <= 1; ++z)
+    {
+        for (int x = -1; x <= 1; ++x)
+        {
+            const int sx = regionX + x, sz = regionZ + z;
+            const auto jitterX = TileHash(worldSeed ^ 0x641bu, sx, sz);
+            const auto jitterZ = TileHash(worldSeed ^ 0xa831u, sx, sz);
+            const double dx = sx + .2 + .6 * (jitterX % 10000) / 9999. - px;
+            const double dz = sz + .2 + .6 * (jitterZ % 10000) / 9999. - pz;
+            const double distance = dx * dx + dz * dz;
+            if (distance < nearest)
+            {
+                nearest = distance;
+                // Independent biome hash avoids correlating region size with its category.
+                result = BiomeFromRoll(TileHash(worldSeed ^ 0x7d91u, sx, sz));
+            }
+        }
+    }
+    return result;
+}
+
 WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate) const
 {
     CpuScope scope(CpuMetric::StreamGenerate);
     WorldChunk chunk;
     chunk.coordinate = coordinate;
+    chunk.biome = BiomeForChunk(seed, coordinate);
     float shade = float(TileHash(seed, coordinate.x, coordinate.z) % 100) / 100.f;
-    chunk.groundColor = {.28f + .06f * shade, .40f + .06f * shade, .24f + .05f * shade};
+    switch (chunk.biome)
+    {
+    case Biome::Desert:
+        chunk.groundColor = {.67f + .05f * shade, .53f + .05f * shade, .30f + .04f * shade};
+        break;
+    case Biome::Grassland:
+        chunk.groundColor = {.42f + .05f * shade, .52f + .05f * shade, .29f + .04f * shade};
+        break;
+    case Biome::Forest:
+        chunk.groundColor = {.25f + .04f * shade, .35f + .04f * shade, .20f + .03f * shade};
+        break;
+    }
     chunk.id = "stream/" + std::to_string(seed) + "/" + std::to_string(coordinate.x) + "/" +
                std::to_string(coordinate.z);
     for (int z = 0; z < TilesPerChunk; ++z)

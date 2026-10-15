@@ -240,6 +240,7 @@
     <ItemGroup>
       <WalkSprites Include="$(ProjectDir)Assets\Sprites\Walk\*.png" />
       <MonkeyParts Include="$(ProjectDir)Assets\Sprites\MonkeyParts\*.png" />
+      <BiomeSprites Include="$(ProjectDir)Assets\Biomes\*-v1.png" />
       <HudSprites Include="$(ProjectDir)Assets\UI\environment-runtime.png;$(ProjectDir)Assets\UI\inventory-ui-v1.png;$(ProjectDir)Assets\UI\wood-item-v1.png" />
       <MinimapSprites Include="$(ProjectDir)Assets\UI\Minimap\frame-v1.png;$(ProjectDir)Assets\UI\Minimap\markers-small-v4.png" />
     </ItemGroup>
@@ -247,6 +248,8 @@
     <MakeDir Directories="$(TargetDir)Assets\Sprites\MonkeyParts" />
     <Copy SourceFiles="@(MonkeyParts)" DestinationFolder="$(TargetDir)Assets\Sprites\MonkeyParts" SkipUnchangedFiles="true" />
     <MakeDir Directories="$(TargetDir)Assets\UI" />
+    <MakeDir Directories="$(TargetDir)Assets\Biomes" />
+    <Copy SourceFiles="@(BiomeSprites)" DestinationFolder="$(TargetDir)Assets\Biomes" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(HudSprites)" DestinationFolder="$(TargetDir)Assets\UI" SkipUnchangedFiles="true" />
     <MakeDir Directories="$(TargetDir)Assets\UI\Minimap" />
     <Copy SourceFiles="@(MinimapSprites)" DestinationFolder="$(TargetDir)Assets\UI\Minimap" SkipUnchangedFiles="true" />
