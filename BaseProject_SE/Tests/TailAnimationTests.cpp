@@ -5,6 +5,19 @@ using namespace tutorial;
 
 int main()
 {
+    const Vec3 idleLeft = IdleTailRoot({}, {3, 0, 0}, {0, 3, 0}, -1);
+    const Vec3 idleRight = IdleTailRoot({}, {3, 0, 0}, {0, 3, 0}, 1);
+    assert(idleLeft.x == -idleRight.x && idleLeft.y == idleRight.y);
+    assert(idleLeft.y > .7f && idleLeft.y < .75f);
+    const Vec3 idleBack = IdleTailRoot({}, {3, 0, 0}, {0, 3, 0}, 1, true);
+    assert(std::abs(idleBack.x) < std::abs(idleRight.x));
+    assert(idleBack.y > idleRight.y);
+    const Vec3 restLeft = RestTailTip({}, {1, 0, 0}, {0, 1, 0}, -1);
+    const Vec3 restRight = RestTailTip({}, {1, 0, 0}, {0, 1, 0}, 1);
+    assert(restLeft.x == -restRight.x && restLeft.y == restRight.y);
+    assert(restRight.x == -1.f && restRight.y == 1.f);
+    const Vec3 walkBackLeft = IdleTailRoot({}, {3, 0, 0}, {0, 3, 0}, -1, true);
+    assert(walkBackLeft.x == -idleBack.x && walkBackLeft.y == idleBack.y);
     Vec3 root{1, 2, 3}, tip{4, 5, 6};
     Vec3 atStart = TailCurve(root, {2, 3, 4}, {3, 4, 5}, tip, 0);
     Vec3 atEnd = TailCurve(root, {2, 3, 4}, {3, 4, 5}, tip, 1);

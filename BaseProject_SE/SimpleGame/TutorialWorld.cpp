@@ -306,6 +306,7 @@ void World::Reset()
     running = false;
     movementPhase = 0;
     time = elapsed = finishedTime = yaw = 0;
+    idleTime = 0;
     zoom = 23;
     friendships = 0;
     speaker.clear();
@@ -658,6 +659,7 @@ void World::UpdateGameplay(float dt, Input& input)
     if (!complete)
         elapsed += dt;
     time += dt;
+    idleTime += dt;
     routeCountdown -= dt;
     if (routeCountdown <= 0)
     {

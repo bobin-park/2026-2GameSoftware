@@ -239,7 +239,7 @@
   <Target Name="CopyMonitoringDashboard" AfterTargets="Build">
     <ItemGroup>
       <WalkSprites Include="$(ProjectDir)Assets\Sprites\Walk\*.png" />
-      <MonkeyParts Include="$(ProjectDir)Assets\Sprites\MonkeyParts\*.png" />
+      <MonkeyParts Include="$(ProjectDir)Assets\Sprites\MonkeyParts\body-motion.png;$(ProjectDir)Assets\Sprites\MonkeyParts\tail-parts.png" />
       <BiomeSprites Include="$(ProjectDir)Assets\Biomes\*-v1.png" />
       <HudSprites Include="$(ProjectDir)Assets\UI\environment-runtime.png;$(ProjectDir)Assets\UI\inventory-ui-v1.png;$(ProjectDir)Assets\UI\wood-item-v1.png" />
       <MinimapSprites Include="$(ProjectDir)Assets\UI\Minimap\frame-v1.png;$(ProjectDir)Assets\UI\Minimap\markers-small-v4.png" />

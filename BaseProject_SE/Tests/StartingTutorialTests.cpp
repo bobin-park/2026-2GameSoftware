@@ -21,6 +21,17 @@ int main()
     Input input;
     assert(level.Connected());
     assert(level.intro.stage == 0 && level.intro.speaking);
+    const float initialIdleTime = world.idleTime;
+    const float initialGameTime = world.time;
+    Input idleInput;
+    world.Update(1.f / 60, idleInput);
+    assert(world.idleTime > initialIdleTime);
+    assert(world.time == initialGameTime);
+    world.paused = true;
+    const float pausedIdleTime = world.idleTime;
+    world.Update(1.f / 60, idleInput);
+    assert(world.idleTime == pausedIdleTime);
+    world.paused = false;
     const Vec3 initialPosition = world.player;
     input.Key('d', true);
     world.Update(1.f / 60, input);

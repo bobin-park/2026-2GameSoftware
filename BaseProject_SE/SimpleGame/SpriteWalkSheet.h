@@ -71,6 +71,38 @@ inline int WalkSheetFrame(float phase, float yaw)
     return step + (x + z < 0 ? 4 : 0) + (x - z < 0 ? 8 : 0);
 }
 
+inline int IdleSheetFrame(float seconds, float yaw)
+{
+    // Four breathing poses over 0.7 seconds, independent of distance-driven walking.
+    return WalkSheetFrame(seconds * (6.2831853f / .7f), yaw);
+}
+
+inline void AlignIdleSheet(std::array<WalkFrameRegion, 8>& frames, int width, int height)
+{
+    // Front/back rows have different authored baselines. Align each row independently,
+    // then shift each frame's crop to its own sole, preserving a fixed card size per row.
+    for (int row = 0; row < 2; ++row)
+    {
+        WalkFrameRegion common{width, height, 0, 0};
+        for (int column = 0; column < 4; ++column)
+        {
+            const auto& box = frames[row * 4 + column];
+            const int ox = column * width / 4, oy = row * height / 2;
+            common.left = std::min(common.left, box.left - ox);
+            common.right = std::max(common.right, box.right - ox);
+            common.top = std::min(common.top, box.top - oy);
+            common.bottom = std::max(common.bottom, box.bottom - oy);
+        }
+        for (int column = 0; column < 4; ++column)
+        {
+            auto& box = frames[row * 4 + column];
+            const int ox = column * width / 4, oy = row * height / 2;
+            const int shift = box.bottom - oy - common.bottom;
+            box = {common.left + ox, common.top + oy + shift, common.right + ox, common.bottom + oy + shift};
+        }
+    }
+}
+
 // Texture-array layers are authored in this order; do not derive them from
 // unrelated future world-atlas entries by unchecked arithmetic.
 constexpr int WalkClipForCell(int cell)

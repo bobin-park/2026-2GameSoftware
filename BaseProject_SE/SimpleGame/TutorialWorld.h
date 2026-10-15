@@ -120,6 +120,7 @@ public:
     bool paused = false, journal = false, moving = false;
     bool running = false;
     float movementPhase = 0;
+    float idleTime = 0;
     float time = 0, elapsed = 0, finishedTime = 0, yaw = 0, zoom = 23;
     std::string speaker, dialogue;
     int friendships = 0;

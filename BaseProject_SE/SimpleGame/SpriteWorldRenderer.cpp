@@ -30,8 +30,8 @@ layout(location=3) in vec4 axisUp;
 layout(location=4) in vec4 tint;
 layout(location=5) in vec2 walk;
 uniform mat4 viewProjection;
-uniform vec4 walkRects[64];
-uniform vec2 walkSizes[64];
+uniform vec4 walkRects[72];
+uniform vec2 walkSizes[72];
 out vec2 uv;
 out vec3 worldPoint;
 out vec4 shade;
@@ -42,7 +42,7 @@ flat out vec2 walking;
 void main(){
  vec2 shape=corner;
  if(walk.y>.5){
-  int frame=clamp(int(walk.y)-1,0,7)*8+int(mod(walk.x,8.));
+  int frame=clamp(int(walk.y)-1,0,8)*8+int(mod(walk.x,8.));
   shape*=walkSizes[frame];
  }
  worldPoint=anchor.xyz+axisRight.xyz*shape.x+axisUp.xyz*shape.y;
@@ -63,7 +63,7 @@ uniform sampler2D tailParts;
 uniform sampler2DArray biomeSheets;
 uniform vec4 biomeRects[12];
 uniform vec4 tailRects[6];
-uniform vec4 walkRects[64];
+uniform vec4 walkRects[72];
 uniform vec4 atlasRects[16];
 uniform float clockTime, daylight;
 out vec4 color;
@@ -75,7 +75,7 @@ void main(){
   if(crop==1.) local.y=mix(.64,1.,local.y);
   if(crop==2.) local.y*=.64;
   if(walking.y>.5){
-   int clip=clamp(int(walking.y)-1,0,7);
+   int clip=clamp(int(walking.y)-1,0,8);
    rect=walkRects[clip*8+int(mod(walking.x,8.))];
    if(walking.x>=8.) local.x=1.-local.x;
    c*=texture(walkSheets,vec3(rect.xy+local*rect.zw,float(clip)));
@@ -272,17 +272,40 @@ bool LoadWalkAtlas(GLuint& texture, std::uint64_t& bytes, GLuint program)
                               L"Assets\\Sprites\\Walk\\fox.png",
                               L"Assets\\Sprites\\Walk\\owl.png",
                               L"Assets\\Sprites\\Walk\\hunter.png",
-                              L"Assets\\Sprites\\Walk\\traveler.png",
-                              L"Assets\\Sprites\\MonkeyParts\\body-walk.png"};
-    std::array<std::vector<unsigned char>, 8> pixels;
-    UINT widths[8]{}, heights[8]{};
+                              L"Assets\\Sprites\\Walk\\traveler.png"};
+    std::array<std::vector<unsigned char>, 9> pixels;
+    UINT widths[9]{}, heights[9]{};
     UINT arrayWidth = 0, arrayHeight = 0;
-    std::array<std::array<WalkFrameRegion, 8>, 8> frames;
-    for (int clip = 0; clip < 8; ++clip)
+    std::array<std::array<WalkFrameRegion, 8>, 9> frames;
+    // One authored 4x4 PNG; keep walk/idle as two slices of the existing GPU array.
+    GLuint combinedUnused = 0;
+    std::uint64_t combinedBytes = 0;
+    std::vector<unsigned char> combined;
+    UINT combinedWidth = 0, combinedHeight = 0;
+    if (!LoadAtlas(combinedUnused,
+                   combinedBytes,
+                   L"Assets\\Sprites\\MonkeyParts\\body-motion.png",
+                   &combined,
+                   &combinedWidth,
+                   &combinedHeight) ||
+        combinedHeight == 0 || combinedHeight % 2 != 0 || combinedWidth == 0 || combinedWidth > 2048 ||
+        combinedHeight > 4096)
+    {
+        return false;
+    }
+    const size_t halfBytes = size_t(combinedWidth) * (combinedHeight / 2) * 4;
+    pixels[7].assign(combined.begin(), combined.begin() + halfBytes);
+    pixels[8].assign(combined.begin() + halfBytes, combined.end());
+    widths[7] = widths[8] = combinedWidth;
+    heights[7] = heights[8] = combinedHeight / 2;
+    combined.clear();
+    combined.shrink_to_fit();
+    for (int clip = 0; clip < 9; ++clip)
     {
         GLuint unused = 0;
         std::uint64_t decodedBytes = 0;
-        if (!LoadAtlas(unused, decodedBytes, paths[clip], &pixels[clip], &widths[clip], &heights[clip]) ||
+        if ((clip < 7 &&
+             !LoadAtlas(unused, decodedBytes, paths[clip], &pixels[clip], &widths[clip], &heights[clip])) ||
             widths[clip] > 2048 || heights[clip] > 2048 ||
             !MeasureWalkSheet(pixels[clip], widths[clip], heights[clip], frames[clip]))
         {
@@ -290,6 +313,8 @@ bool LoadWalkAtlas(GLuint& texture, std::uint64_t& bytes, GLuint program)
             return false;
         }
         arrayWidth = std::max(arrayWidth, widths[clip]);
+        if (clip == 8)
+            AlignIdleSheet(frames[clip], widths[clip], heights[clip]);
         if (clip == 7)
         {
             // Body-only sheet keeps its authored cell pivot, not each pose's alpha center.
@@ -321,13 +346,21 @@ bool LoadWalkAtlas(GLuint& texture, std::uint64_t& bytes, GLuint program)
                  GL_RGBA8,
                  arrayWidth,
                  arrayHeight,
-                 8,
+                 9,
                  0,
                  GL_RGBA,
                  GL_UNSIGNED_BYTE,
                  nullptr);
-    float rects[64 * 4]{}, sizes[64 * 2]{};
-    for (int clip = 0; clip < 8; ++clip)
+    float rects[72 * 4]{}, sizes[72 * 2]{};
+    int monkeyHeight = 1;
+    for (int clip = 7; clip < 9; ++clip)
+    {
+        for (const auto& box : frames[clip])
+        {
+            monkeyHeight = std::max(monkeyHeight, box.bottom - box.top);
+        }
+    }
+    for (int clip = 0; clip < 9; ++clip)
     {
         std::vector<unsigned char> layer(size_t(arrayWidth) * arrayHeight * 4, 0);
         for (UINT y = 0; y < heights[clip]; ++y)
@@ -349,6 +382,10 @@ bool LoadWalkAtlas(GLuint& texture, std::uint64_t& bytes, GLuint program)
         int maxHeight = 1;
         for (const auto& box : frames[clip])
             maxHeight = std::max(maxHeight, box.bottom - box.top);
+        if (clip >= 7)
+        {
+            maxHeight = monkeyHeight;
+        }
         for (int frame = 0; frame < 8; ++frame)
         {
             const auto& box = frames[clip][frame];
@@ -365,11 +402,11 @@ bool LoadWalkAtlas(GLuint& texture, std::uint64_t& bytes, GLuint program)
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    bytes = std::uint64_t(arrayWidth) * arrayHeight * 4 * 8;
+    bytes = std::uint64_t(arrayWidth) * arrayHeight * 4 * 9;
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "walkSheets"), 1);
-    glUniform4fv(glGetUniformLocation(program, "walkRects[0]"), 64, rects);
-    glUniform2fv(glGetUniformLocation(program, "walkSizes[0]"), 64, sizes);
+    glUniform4fv(glGetUniformLocation(program, "walkRects[0]"), 72, rects);
+    glUniform2fv(glGetUniformLocation(program, "walkSizes[0]"), 72, sizes);
     glActiveTexture(GL_TEXTURE0);
     return true;
 }
@@ -768,12 +805,15 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 if (walkAmount > 0)
                     walkAmount = float(clip);
             }
-            // Monkey has no legacy atlas entry: use contact pose when idle as well.
+            // Dedicated planted-foot idle layer, retaining the same direction/mirroring rules.
             if (cell == 16)
             {
-                if (walkAmount == 0)
-                    walkPhase = float(WalkSheetFrame(0, world.yaw));
-                walkAmount = float(clip);
+                if (!world.moving || world.neckAction.Busy() || walkAmount == 0)
+                {
+                    walkPhase =
+                        float(IdleSheetFrame(world.neckAction.Busy() ? 0.f : world.idleTime, world.yaw));
+                    walkAmount = 9;
+                }
             }
             bool animated = walkAmount > 0;
             if (animated && clip == 3)
@@ -961,6 +1001,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         float x = std::sin(world.yaw), z = std::cos(world.yaw);
         size_t playerBegin = sprites.size();
         sprite("player", 16, 3.6f);
+        // Breathing is authored into the idle frames; never lift the planted feet off the ground.
         const Actor* tailActor = world.scene.Find("player/tail");
         if (sprites.size() > playerBegin && tailActor && world.scene.IsVisible(tailActor->Id()))
         {
@@ -968,10 +1009,15 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             const float side = x - z >= 0 ? 1.f : -1.f;
             const bool gathering = world.neckAction.TailGathering();
             const float reach = gathering ? world.neckAction.Amount() : 0;
-            const float sway =
-                world.moving ? std::sin(world.movementPhase) * .18f : std::sin(world.time * 1.4f) * .04f;
             Vec3 root = world.scene.WorldPosition(tailActor->Id()) - right * (side * .25f);
-            Vec3 idleTip = root - right * (side * (1.f + sway)) + up * (1.f + sway);
+            if ((player.walkAmount == 8 || player.walkAmount == 9) && !world.neckAction.Busy())
+                root = IdleTailRoot(player.position,
+                                    player.right,
+                                    player.up,
+                                    side,
+                                    int(player.walkPhase) % 8 >= 4);
+            // Fixed rest curve for idle and walking; only gathering may extend the tail.
+            Vec3 idleTip = RestTailTip(root, right, up, side);
             Vec3 tip = gathering ? idleTip + (world.neckAction.HeadPosition(world.scene) - idleTip) * reach
                                  : idleTip;
             // Keep idle controls inside the root-to-tip extent: the former second
@@ -1005,7 +1051,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 {
                     tangent = delta * (1.f / length);
                     const Vec3 normal = up * dot(tangent, right) - right * dot(tangent, up);
-                    const float thickness = .16f;
+                    const float thickness = .23f;
                     sprites.push_back({(previous + next) * .5f - normal * (thickness * .5f),
                                        6,
                                        delta * 1.08f,
@@ -1024,8 +1070,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             const float part = hooked ? (reach > .85f ? 5.f : reach > .45f ? 4.f : 3.f) : 2.f;
             // Hook parts enter along their lower edge, not through their image center.
             // Idle uses the straight rounded cap with the same thickness as the shaft.
-            // Compensate the transparent UV margin so the visible outline matches the .16 shaft.
-            const float capHeight = hooked ? .46f : .17f;
+            // Match the widened shaft, including the transparent outline margin.
+            const float capHeight = hooked ? .66125f : .244375f;
             const float entryHeight = hooked ? .10f : .5f;
             // Shared quad X is [-.5,.5]: move its CENTER forward by half the cap length.
             // Otherwise half the cap folds back over the curved shaft and creates a kink.

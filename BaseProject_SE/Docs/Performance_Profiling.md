@@ -1,5 +1,14 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 원숭이 idle 시트 (2026-10-15)
+
+공유 캐릭터 texture array를 8→9층, 프레임 UV/크기 uniform을 64→72개로 늘렸다.
+body-motion.png의 상/하단을 걷기/idle 층으로 분리해 초기화 때만 업로드하고 Renderer 종료 시 해제한다.
+sprite_atlas_bytes와 gpu_upload_bytes는 실제 배열 용량/업로드를 기록한다.
+정지 호흡은 기존 sprite_world_collect와 GPU world에서 프레임만 선택하며
+인스턴스 크기/Draw Call/Actor/채집 판정은 추가하지 않는다. 성능 비교는 동일 Release 조건에서 한다.
+빌드·실행·성능 측정은 하지 않았다.
+
 ## 지형 리소스 연결 (2026-10-15)
 
 Biomes PNG 6장을 공유 6층 texture array(각 1254x1254 RGBA8)에 초기화 때만 업로드한다.

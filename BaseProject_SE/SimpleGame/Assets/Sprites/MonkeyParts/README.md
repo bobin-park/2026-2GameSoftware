@@ -1,16 +1,30 @@
 # 원숭이 몸통/꼬리 분리 리소스
 
-내장 imagegen으로 현재 Walk/monkey.png를 참조해 제작했다. 현재 두 PNG를 런타임에 연결했다.
-body-walk는 원숭이 clip 8, tail-parts는 같은 월드 배칭에서 별도 sampler로 사용한다.
+내장 imagegen으로 제작한 body-motion.png와 tail-parts.png를 런타임에 연결한다.
+body-motion은 걷기/idle 통합 시트이며 tail-parts는 같은 월드 배칭의 별도 sampler를 사용한다.
 원본 Walk/monkey.png는 초상화용으로 보존한다. 상세 규칙은 Docs/Monkey_Player.md를 따른다.
 
-## body-walk.png
+## body-motion.png
 
-꼬리를 제거한 앞/뒤 2행×4프레임 걷기 시트. 기존 얼굴/몸/보행 자세를 유지한다.
-행별 몸통 pivot과 허리 연결점은 실제 적용 전 측정해야 한다. 꼬리 제거로 바운딩 박스가
-달라지므로 기존 전체 캐릭터 알파 중심을 그대로 새 몸통 pivot으로 사용하지 않는다.
+4열×4행 통합 시트. 위에서부터 앞쪽 걷기, 뒤쪽 걷기, 앞쪽 idle, 뒤쪽 idle이다.
+각 행은 왼쪽부터 시간 순서의 4프레임이다. 꼬리는 포함하지 않는다.
+걷기는 접지→통과→반대 접지→반대 통과를 반복하고 팔은 다리와 반대로 흔든다.
+낮은 발 들기와 작은 몸통 움직임을 목표로 제작했다. 실제 발 미끄러짐은 게임 확인이 필요하다.
+걷기와 idle의 색감/비율을 통일하고 런타임에서도 동일 높이 기준으로 정규화한다.
+로딩 시 위/아래 절반을 기존 texture array의 clip 8/9로 나눠 업로드한다.
+별도 렌더 패스나 매 프레임 이미지 로딩은 추가하지 않는다.
+기존 body-walk.png와 body-idle.png는 통합 시트로 대체되어 삭제했다.
+사용하지 않는 Actions/monkey-tail-gather.png와 그 설명/프롬프트도 삭제했다.
+이전 제작 프롬프트는 변경 이력으로 유지한다.
+
+보행 참고: https://learn.toonboom.com/modules/walk-cycle-animation/topic/walk-analysis1
+제작 프롬프트: Walk_Atlas_Rework_Prompt.md.
 
 ## tail-parts.png
+
+body-motion.png의 갈색/크림색을 기준으로 색상을 맞췄다. Tail_Color_Prompt.md 참조.
+평상시 idle/걷기는 고정 곡선을 사용하며 이동 위상에 따른 길이 증가를 제거했다.
+채집 때의 확장과 판정은 유지한다.
 
 | 위치 | 용도 |
 | --- | --- |

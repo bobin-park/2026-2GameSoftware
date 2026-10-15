@@ -11,6 +11,24 @@ static_assert(tutorial::WalkClipForCell(0) == 1, "Giraffe resident must retain g
 
 int main()
 {
+    std::array<tutorial::WalkFrameRegion, 8> idleBoxes;
+    for (int i = 0; i < 8; ++i)
+    {
+        const int ox = (i % 4) * 20, oy = (i / 4) * 20;
+        idleBoxes[i] = {ox + 3, oy + 2, ox + 15, oy + (i < 4 ? 18 : 15) - i % 2};
+    }
+    const auto authoredIdle = idleBoxes;
+    tutorial::AlignIdleSheet(idleBoxes, 80, 40);
+    for (int i = 0; i < 8; ++i)
+    {
+        assert(idleBoxes[i].bottom == authoredIdle[i].bottom);
+        assert(idleBoxes[i].bottom - idleBoxes[i].top == (i < 4 ? 16 : 13));
+    }
+    assert(tutorial::IdleSheetFrame(.1f, 1.f) == 0);
+    assert(tutorial::IdleSheetFrame(.2f, 1.f) == 1);
+    assert(tutorial::IdleSheetFrame(.4f, 1.f) == 2);
+    assert(tutorial::IdleSheetFrame(.6f, 1.f) == 3);
+    assert(tutorial::IdleSheetFrame(.8f, 1.f) == 0);
     const float npcPhase = tutorial::AdvanceNpcWalk(0, .003f, .1f, 1.65f, true);
     assert(std::abs(npcPhase - .9424778f) < .0001f);
     assert(tutorial::WalkSheetFrame(tutorial::AdvanceNpcWalk(npcPhase, .003f, .1f, 1.65f, true), 1.f) == 1);

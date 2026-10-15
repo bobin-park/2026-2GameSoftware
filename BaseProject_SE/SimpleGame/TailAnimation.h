@@ -20,6 +20,23 @@ inline Vec3 TailCapNormal(Vec3 tangent, Vec3 right, Vec3 up, float facingSide)
     return (up * horizontal - right * vertical) * (facingSide >= 0 ? -1.f : 1.f);
 }
 
+inline Vec3 IdleTailRoot(Vec3 bodyPosition,
+                         Vec3 bodyRight,
+                         Vec3 bodyUp,
+                         float facingSide,
+                         bool backView = false)
+{
+    // Idle is narrower than the walking pose; attach visually to its lower back.
+    return bodyPosition + bodyUp * (backView ? .27f : .24f) -
+           bodyRight * (facingSide * (backView ? .015f : .08f));
+}
+
+inline Vec3 RestTailTip(Vec3 root, Vec3 right, Vec3 up, float facingSide)
+{
+    // Rest length must not depend on speed, movement phase or the current body frame.
+    return root - right * facingSide + up;
+}
+
 // Tail atlas is six isolated parts, not an eight-frame walking sheet.
 inline bool MeasureTailParts(const std::vector<unsigned char>& rgba,
                              int width,

@@ -225,6 +225,7 @@ void FirstLevel::Enter(World& world)
     world.player = world.camera = {};
     world.paused = world.journal = world.moving = world.running = false;
     world.movementPhase = world.time = world.elapsed = world.yaw = 0;
+    world.idleTime = 0;
     world.dialogue.clear();
     world.speaker.clear();
     ++world.sceneRevision;
@@ -1168,6 +1169,9 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         return;
     }
 
+    // Visual idle clock also advances while tutorial guidance holds gameplay time.
+    // The pause branch above and application focus guard still stop it.
+    world.idleTime += dt;
     if (intro.Active() && (intro.speaking || input.pressed['h']))
     {
         CpuScope tutorialScope(CpuMetric::StartingTutorial);

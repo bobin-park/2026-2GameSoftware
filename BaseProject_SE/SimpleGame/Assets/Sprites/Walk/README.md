@@ -12,7 +12,7 @@
 | owl.png | 부엉이 주민 |
 | hunter.png | 적/사냥꾼 인간 |
 | traveler.png | 비선공 인간 |
-| monkey.png | 원숭이 초상화용 원본 · 월드 clip 8은 MonkeyParts/body-walk.png 사용 |
+| monkey.png | 원숭이 초상화용 원본 · 월드 clip 8/9는 MonkeyParts/body-motion.png 사용 |
 
 동물은 기본 무의상, 인간은 기존 의상이다. 기린은 다리 자세를 추가 편집했다.
 각 행은 접지/통과/반대 접지/반대 통과 루프를 의도한 4프레임이다.
@@ -25,7 +25,7 @@ WIC로 시작 시 한 번 읽고 알파 여백을 분석해 프레임을 분리�
 
 MSBuild가 PNG 8개를 실행 파일 옆 Assets/Sprites/Walk로 복사한다.
 현재 코드의 8개 파일은 필수이며 삭제하면 콘솔에 누락 경로/clip 번호를 표시하고 초기화가 실패한다.
-현재는 원숭이를 포함한 8종이 필수다. 원숭이 clip 8은 ../MonkeyParts/body-walk.png이며
+현재는 원숭이를 포함한 8종이 필수다. 원숭이 clip 8/9는 ../MonkeyParts/body-motion.png이며
 정지 시에도 접지 포즈를 사용한다. 별도 꼬리는 ../MonkeyParts/tail-parts.png를 사용한다.
 monkey.png는 초상화에 필요하다. 게임 등록 전 기록은 Monkey_Prompt.md를 따른다.
 제작 프롬프트는 Generation_Prompts.md를 따른다. 폴더 내 복구용 시안은 보관하지 않는다.
