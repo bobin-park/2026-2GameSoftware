@@ -10,6 +10,13 @@ int main()
     Vec3 atEnd = TailCurve(root, {2, 3, 4}, {3, 4, 5}, tip, 1);
     assert(atStart.x == root.x && atStart.y == root.y && atStart.z == root.z);
     assert(atEnd.x == tip.x && atEnd.y == tip.y && atEnd.z == tip.z);
+    const Vec3 leftNormal = TailCapNormal({-.8f, .6f, 0}, {1, 0, 0}, {0, 1, 0}, -1);
+    const Vec3 rightNormal = TailCapNormal({.8f, .6f, 0}, {1, 0, 0}, {0, 1, 0}, 1);
+    assert(leftNormal.x == -rightNormal.x && leftNormal.y == rightNormal.y);
+    // The entry anchor mirrors as well as the hook silhouette.
+    const Vec3 leftEntry = Vec3{-1, 2, 0} - leftNormal * .046f;
+    const Vec3 rightEntry = Vec3{1, 2, 0} - rightNormal * .046f;
+    assert(leftEntry.x == -rightEntry.x && leftEntry.y == rightEntry.y);
     std::vector<unsigned char> pixels(60 * 40 * 4, 0);
     for (int i = 0; i < 6; ++i)
         for (int y = (i / 3) * 20 + 4; y < (i / 3) * 20 + 16; ++y)

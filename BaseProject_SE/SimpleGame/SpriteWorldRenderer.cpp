@@ -446,6 +446,24 @@ bool SpriteWorldRenderer::Initialize()
         tailRects[i * 4 + 1] = (box.top + .5f) / tailHeight;
         tailRects[i * 4 + 2] = (box.right - box.left - 1.f) / tailWidth;
         tailRects[i * 4 + 3] = (box.bottom - box.top - 1.f) / tailHeight;
+        if (i == 2)
+        {
+            // Use the pale tip and its short brown transition, not the long brown shaft.
+            tailRects[i * 4] += tailRects[i * 4 + 2] * .6f;
+            tailRects[i * 4 + 2] *= .4f;
+            // Preserve the antialiased rounded outline outside the alpha>=128 bounds.
+            constexpr float padding = 2.f;
+            tailRects[i * 4] -= padding / tailWidth;
+            tailRects[i * 4 + 1] -= padding / tailHeight;
+            tailRects[i * 4 + 2] += padding * 2 / tailWidth;
+            tailRects[i * 4 + 3] += padding * 2 / tailHeight;
+        }
+        if (i == 1)
+        {
+            // Repeat only the straight interior, not the cut ends of each tiny segment.
+            tailRects[i * 4] += tailRects[i * 4 + 2] * .25f;
+            tailRects[i * 4 + 2] *= .5f;
+        }
     }
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "tailParts"), 2);
@@ -837,8 +855,12 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             Vec3 idleTip = root - right * (side * (1.f + sway)) + up * (1.f + sway);
             Vec3 tip = gathering ? idleTip + (world.neckAction.HeadPosition(world.scene) - idleTip) * reach
                                  : idleTip;
-            Vec3 first = root - right * (side * .9f) - up * .35f;
-            Vec3 second = tip - right * (side * .45f) + up * (.35f * (1 - reach));
+            // Keep idle controls inside the root-to-tip extent: the former second
+            // control overshot the tip and forced the last section to turn backwards.
+            Vec3 first = root - right * (side * .55f) - up * .18f;
+            const Vec3 idleSecond = idleTip + right * (side * .2f) - up * .35f;
+            const Vec3 reachSecond = tip - (tip - root) * .25f;
+            Vec3 second = idleSecond * (1 - reach) + reachSecond * reach;
             // Project the curve into the billboard plane; world-space tip remains the hit anchor.
             auto dot = [](Vec3 a, Vec3 b)
             {
@@ -852,7 +874,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             first = planar(first);
             second = planar(second);
             tip = planar(tip);
-            constexpr int segments = 20;
+            constexpr int segments = 40;
             Vec3 previous = root;
             Vec3 tangent = right;
             for (int i = 0; i < segments; ++i)
@@ -868,7 +890,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     sprites.push_back({(previous + next) * .5f - normal * (thickness * .5f),
                                        6,
                                        delta * 1.08f,
-                                       i == 0 ? 0.f : 1.f,
+                                       1.f,
                                        normal * thickness,
                                        1,
                                        {1, 1, 1},
@@ -878,13 +900,22 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 }
                 previous = next;
             }
-            const Vec3 normal = up * dot(tangent, right) - right * dot(tangent, up);
-            const float part = reach > .85f ? 5.f : reach > .45f ? 4.f : 3.f;
-            sprites.push_back({tip - normal * .22f,
+            const Vec3 normal = TailCapNormal(tangent, right, up, side);
+            const bool hooked = gathering && reach > .15f;
+            const float part = hooked ? (reach > .85f ? 5.f : reach > .45f ? 4.f : 3.f) : 2.f;
+            // Hook parts enter along their lower edge, not through their image center.
+            // Idle uses the straight rounded cap with the same thickness as the shaft.
+            // Compensate the transparent UV margin so the visible outline matches the .16 shaft.
+            const float capHeight = hooked ? .46f : .17f;
+            const float entryHeight = hooked ? .10f : .5f;
+            // Shared quad X is [-.5,.5]: move its CENTER forward by half the cap length.
+            // Otherwise half the cap folds back over the curved shaft and creates a kink.
+            const float capLength = hooked ? .46f : .28f;
+            sprites.push_back({tip + tangent * (capLength * .5f - .02f) - normal * (capHeight * entryHeight),
                                6,
-                               tangent * .46f,
+                               tangent * capLength,
                                part,
-                               normal * .46f,
+                               normal * capHeight,
                                1,
                                {1, 1, 1},
                                0,

@@ -1,5 +1,14 @@
 # 손그림 UI 리소스
 
+## 인벤토리 아이템 그림 (2026-10-15)
+
+바나나·돌은 기존 markers-small-v4의 32px 런타임 atlas/밉맵을 재사용한다.
+목재는 새 wood-item-v1.png 통나무 묶음을 초기화 때 한 번 로드하고 종료 때 해제한다.
+하단/Tab 가방 공통 ItemIcon 경로에서 기존 사각형 대체 그림을 교체했다.
+이름·수량·선택·클릭 영역·페이지·장비 내구도는 유지한다. 다른 미제작 아이템은
+기존 임시 그림을 유지한다. 목재 프롬프트는 Wood_Item_Prompt.md를 따른다.
+MSBuild 후 목재 PNG를 실행 폴더 Assets/UI에 복사한다. 빌드/실행은 수행하지 않았다.
+
 > 2026-10-15 정리: 미사용 environment-ui-v1/v2.png 시안은 삭제했다.
 > 아래 해당 시안 설명은 제작 이력이다. 실제 계절 UI는 environment-runtime.png,
 > 인벤토리는 inventory-ui-v1.png를 유지하며 미니맵은 Minimap/frame-v1.png와

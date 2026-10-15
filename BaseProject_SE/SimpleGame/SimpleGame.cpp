@@ -99,7 +99,7 @@ void Mouse(int button, int state, int x, int y)
 void Wheel(int, int direction, int, int)
 {
     if (world)
-        world->zoom = std::max(16.f, std::min(30.f, world->zoom - direction * 1.5f));
+        world->zoom = std::max(8.f, std::min(30.f, world->zoom - direction * 1.5f));
 }
 } // namespace
 

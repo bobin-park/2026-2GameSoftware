@@ -11,6 +11,15 @@ inline Vec3 TailCurve(Vec3 root, Vec3 first, Vec3 second, Vec3 tip, float t)
     return root * (u * u * u) + first * (3 * u * u * t) + second * (3 * u * t * t) + tip * (t * t * t);
 }
 
+inline Vec3 TailCapNormal(Vec3 tangent, Vec3 right, Vec3 up, float facingSide)
+{
+    const float horizontal = tangent.x * right.x + tangent.y * right.y + tangent.z * right.z;
+    const float vertical = tangent.x * up.x + tangent.y * up.y + tangent.z * up.z;
+    // Reflect the hook with the character instead of rotating it upside down.
+    // Preserve the existing left-facing orientation.
+    return (up * horizontal - right * vertical) * (facingSide >= 0 ? -1.f : 1.f);
+}
+
 // Tail atlas is six isolated parts, not an eight-frame walking sheet.
 inline bool MeasureTailParts(const std::vector<unsigned char>& rgba,
                              int width,

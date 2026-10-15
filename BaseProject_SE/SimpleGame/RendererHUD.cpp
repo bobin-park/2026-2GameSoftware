@@ -90,22 +90,44 @@ void EnvironmentPanel(GLuint texture, const TimeWeatherState& weather)
     const std::string clock = std::string(hour < 12 ? "오전 " : "오후 ") +
                               std::to_string(hour % 12 == 0 ? 12 : hour % 12) + ":" +
                               (minute < 10 ? "0" : "") + std::to_string(minute);
-    Label(x + 170, y + 79, std::to_string(weather.dayOfYear + 1) + "일", 22, ink);
-    Label(x + 166, y + 113, clock, 17, ink);
-    Label(x + 163,
-          y + 132,
-          std::to_string(static_cast<int>(weather.temperatureCelsius)) + "°C · " +
-              TimeWeatherManager::WeatherName(weather.weather),
-          13,
+    Label(x + 188, y + 79, std::to_string(weather.dayOfYear + 1) + "일", 22, ink);
+    Label(x + 184,
+          y + 121,
+          clock + "  " + std::to_string(static_cast<int>(weather.temperatureCelsius)) + "°C",
+          14,
           ink);
 }
 
-void ItemIcon(float x, float y, ResourceItem item, bool owned)
+void ItemIcon(float x, float y, ResourceItem item, bool owned, GLuint markers, GLuint woodTexture)
 {
     ActorUIScope actor;
     if (!actor.Visible() || item == ResourceItem::Count)
         return;
     float alpha = owned ? 1.f : .3f;
+    if (item == ResourceItem::Banana || item == ResourceItem::Stone)
+    {
+        const auto icon =
+            minimap::IconRect(item == ResourceItem::Banana ? minimap::Icon::Fruit : minimap::Icon::Stone);
+        const float scale = 32.f / std::max(icon.width, icon.height);
+        const float width = icon.width * scale, height = icon.height * scale;
+        ui::Quad(x + (34 - width) * .5f,
+                 y + (34 - height) * .5f,
+                 width,
+                 height,
+                 {1, 1, 1},
+                 alpha,
+                 markers,
+                 icon.u0,
+                 icon.v0,
+                 icon.u1,
+                 icon.v1);
+        return;
+    }
+    if (item == ResourceItem::Wood)
+    {
+        ui::Quad(x, y, 34, 34, {1, 1, 1}, alpha, woodTexture, .1f, .1f, .9f, .9f);
+        return;
+    }
     auto rect = [&](float dx, float dy, float w, float h, Color color)
     {
         ui::Quad(x + dx, y + dy, w, h, color, alpha);
@@ -135,14 +157,6 @@ void ItemIcon(float x, float y, ResourceItem item, bool owned)
         rect(10, 12, 6, 6, {.9f, 1, 1});
         rect(19, 20, 6, 6, {.9f, 1, 1});
         break;
-    case ResourceItem::Wood:
-        rect(4, 8, 26, 9, wood);
-        rect(7, 20, 22, 9, wood);
-        break;
-    case ResourceItem::Stone:
-        rect(4, 13, 27, 17, metal);
-        rect(10, 6, 16, 8, metal);
-        break;
     case ResourceItem::ClimateHerb:
     case ResourceItem::Seaweed:
         for (int i = 0; i < 3; ++i)
@@ -155,17 +169,26 @@ void ItemIcon(float x, float y, ResourceItem item, bool owned)
     }
 }
 
-void InventorySlotUI(const Inventory& inventory, int index, float x, float y, const std::string& key)
+void InventorySlotUI(const Inventory& inventory,
+                     int index,
+                     float x,
+                     float y,
+                     const std::string& key,
+                     GLuint markers,
+                     GLuint woodTexture,
+                     bool quickbar = false)
 {
     const auto& slot = inventory.At(index);
-    ItemIcon(x + 20, y + 2, slot.item, slot.count > 0);
+    // The 34px icon is centered inside the 74x64 slot when no item name is shown.
+    ItemIcon(x + 20, y + (quickbar ? 15 : 2), slot.item, slot.count > 0, markers, woodTexture);
     const Color ink{.22f, .13f, .07f};
     Label(x + 8, y + 14, key, 11, ink);
     if (slot.count == 0)
         return;
-    Label(x + 7, y + 55, HarvestableObject::Name(slot.item), 11, ink);
+    if (!quickbar)
+        Label(x + 7, y + 55, HarvestableObject::Name(slot.item), 11, ink);
     if (Inventory::StackLimit(slot.item) > 1)
-        Label(x + 49, y + 29, std::to_string(slot.count), 12, ink);
+        Label(x + (quickbar ? 57 : 49), y + (quickbar ? 54 : 29), std::to_string(slot.count), 12, ink);
     if (inventory.WornIndex() == index)
         Label(x + 39, y + 14, "착용", 11, ink);
     int maximum = Inventory::MaxDurability(slot.item);
@@ -175,8 +198,9 @@ void InventorySlotUI(const Inventory& inventory, int index, float x, float y, co
         Color color = ratio > .5f    ? Color{.25f, .85f, .3f}
                       : ratio > .25f ? Color{1, .8f, .15f}
                                      : Color{.95f, .2f, .15f};
-        Card(x + 9, y + 35, 56, 4, {.06f, .07f, .05f}, 1);
-        Card(x + 9, y + 35, 56 * ratio, 4, color, 1);
+        const float barY = y + (quickbar ? 55 : 35);
+        Card(x + 9, barY, 56, 4, {.06f, .07f, .05f}, 1);
+        Card(x + 9, barY, 56 * ratio, 4, color, 1);
     }
 }
 
@@ -418,7 +442,9 @@ void Renderer::FirstLevelHUD(const World& world)
                             i,
                             float(InventoryUILayout::GridLeft + (i % 8) * InventoryUILayout::GridCell),
                             float(InventoryUILayout::GridTop + (i / 8) * InventoryUILayout::GridCell),
-                            std::to_string(i + 1));
+                            std::to_string(i + 1),
+                            minimapMarkers,
+                            woodItemUI);
         int selectedIndex = level.inventory.SelectedIndex();
         const auto& selectedSlot = level.inventory.At(selectedIndex);
         if (selectedSlot.count > 0)
@@ -452,7 +478,10 @@ void Renderer::FirstLevelHUD(const World& world)
                         level.inventoryPage * 8 + slot,
                         float(InventoryUILayout::Left + slot * InventoryUILayout::SlotWidth),
                         float(InventoryUILayout::Top),
-                        std::to_string(slot + 1));
+                        std::to_string(slot + 1),
+                        minimapMarkers,
+                        woodItemUI,
+                        true);
     const char* protection = level.inventory.ProtectsFromCold(weather.temperatureCelsius) ? "방한 적용"
                              : level.inventory.ProtectsFromHeat(weather.temperatureCelsius, !weather.isNight)
                                  ? "더위 보호 적용"
@@ -504,7 +533,7 @@ void Renderer::FirstLevelHUD(const World& world)
             float y = float(InventoryUILayout::RecipeTop + i * InventoryUILayout::RecipeHeight);
             bool available = CraftingSystem::CanCraft(level.inventory, recipe);
             Card(302, y, 676, 48, available ? Color{.22f, .38f, .26f} : Color{.25f, .22f, .2f});
-            ItemIcon(340, y + 5, recipe.output, true);
+            ItemIcon(340, y + 5, recipe.output, true, minimapMarkers, woodItemUI);
             Label(310, y + 28, std::to_string(i + 1), 17);
             Label(380,
                   y + 19,

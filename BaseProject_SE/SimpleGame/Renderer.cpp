@@ -184,10 +184,12 @@ void Renderer::Shutdown()
         return;
     ready = false;
     spriteWorld.Shutdown();
-    GLuint uiTextures[] = {environmentUI, inventoryUI, playerPortrait, minimapFrame, minimapMarkers};
-    glDeleteTextures(5, uiTextures);
+    GLuint uiTextures[] =
+        {environmentUI, inventoryUI, playerPortrait, minimapFrame, minimapMarkers, woodItemUI};
+    glDeleteTextures(6, uiTextures);
     environmentUI = inventoryUI = playerPortrait = 0;
     minimapFrame = minimapMarkers = 0;
+    woodItemUI = 0;
     ui::Shutdown();
     text::Shutdown();
     GpuProfiler::Shutdown();
@@ -279,7 +281,8 @@ bool Renderer::Initialize(World&)
     playerPortrait = ui::LoadTexture(L"Assets\\Sprites\\Walk\\monkey.png");
     minimapFrame = ui::LoadTexture(L"Assets\\UI\\Minimap\\frame-v1.png", true);
     minimapMarkers = ui::LoadTexture(L"Assets\\UI\\Minimap\\markers-small-v4.png", true, true);
-    if (!environmentUI || !inventoryUI || !playerPortrait || !minimapFrame || !minimapMarkers)
+    woodItemUI = ui::LoadTexture(L"Assets\\UI\\wood-item-v1.png", true);
+    if (!environmentUI || !inventoryUI || !playerPortrait || !minimapFrame || !minimapMarkers || !woodItemUI)
     {
         Shutdown();
         return false;
