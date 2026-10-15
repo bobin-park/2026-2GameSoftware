@@ -54,7 +54,7 @@ monitoring::Snapshot Collect(const World& world)
     const auto& residents = level ? level->residents : world.residents;
     // Runtime progress is owned by StartingTutorial; Dr. Park has no world entity.
     const char* sceneTitles[] = {"새로운 이웃",
-                                 "목을 이용한 첫 채집",
+                                 "꼬리를 이용한 첫 채집",
                                  "내 손으로 만드는 도구",
                                  "도구로 넓어지는 채집",
                                  "한기에 대비하는 옷",
@@ -63,7 +63,7 @@ monitoring::Snapshot Collect(const World& world)
                                  "이제 나의 첫 하루"};
     const char* sceneDescriptions[] = {
         "형체 없는 안내자 박박사가 먼저 말을 건다. E로 설명을 확인하고 첫 채집 단계로 넘어간다.",
-        "과일/수중 자원을 클릭해 목 채집. 바나나 2개·미역 4개 누적 획득을 배운다.",
+        "과일/수중 자원을 클릭해 꼬리·도구 채집. 바나나 2개·미역 4개 누적 획득을 배운다.",
         "Tab 가방과 C 제작창을 열어 곡괭이·도끼 각 1개 제작. 초기 목재5·돌5 사용.",
         "숫자 슬롯으로 도구 선택 후 클릭 채집. 목재4·돌2를 얻으며 도구 제한과 내구도를 배운다.",
         "도입용 한기 사건에서 체온 바 확인. 목재2+미역4로 방한복 제작·착용하여 실제 냉기 보호를 확인한다.",
@@ -90,9 +90,9 @@ monitoring::Snapshot Collect(const World& world)
          "기획",
          "Docs/Initial_Game_Design.md"},
         {"플레이어",
-         "이족보행 기린 · 클릭 이동 · 목 고개 숙이기 채집/공격 · 피로도 없음",
+         "원숭이 · 클릭 이동 · 꼬리·도구 채집/공격 · 도구 제작·착용",
          "구현",
-         "Docs/Harvest_Progression_Shadows.md"},
+         "Docs/Monkey_Player.md"},
         {"지역", "중앙 마을 / 강가 / 탐험지 · 외부 위험 청크 생성과 해제", "구현", "Docs/Infinite_World.md"},
         {"생활", "자원 채집 · 슬롯 인벤토리 · 도구/계절 생존용품 제작", "구현", "Docs/Crafting_Inventory.md"},
         {"생존",
@@ -212,7 +212,7 @@ monitoring::Snapshot Collect(const World& world)
              "박박사와 함께 · 가시울의 첫 하루",
              level->intro.Active() ? (level->intro.speaking ? "설명 확인 대기" : "진행 중") : "완료",
              std::to_string(std::min(7, level->intro.stage)),
-             "새로운 이웃|목 채집|도구 제작|도구 채집|방한복|대화·선물|인간 교감·귀환|마무리",
+             "새로운 이웃|꼬리·도구 채집|도구 제작|도구 채집|방한복|대화·선물|인간 교감·귀환|마무리",
              level->intro.Active() ? level->intro.Progress() : "전체 단계 완료",
              "채집 EXP/아이템 · 첫 대화 호감도 +5 · 선물 +5 · 자유 생활 해금",
              "StartingTutorial / FirstLevel",
@@ -247,7 +247,7 @@ monitoring::Snapshot Collect(const World& world)
                                       ? "레벨 5 달성"
                                       : "레벨 " + std::to_string(level->stats.level) + " / 목표 5"});
         snapshot.story.push_back({"현재 안내", level->noticeTimer > 0 ? level->notice : "—"});
-        const char* names[] = {"토끼", "곰", "여우", "부엉이"};
+        const char* names[] = {"토끼", "곰", "여우", "부엉이", "기린"};
         const auto& time = TimeWeatherManager::Instance().State();
         snapshot.story.push_back({"계절", TimeWeatherManager::SeasonName(time.season)});
         for (size_t i = 0; i < residents.size() && i < level->animals.size(); ++i)
@@ -257,14 +257,16 @@ monitoring::Snapshot Collect(const World& world)
             snapshot.relationships.push_back(
                 {revision + "resident/" + std::to_string(i),
                  residents[i].name ? residents[i].name : "주민",
-                 species < 4 ? names[species] : "미확인",
+                 species < 5 ? names[species] : "미확인",
                  animal.house >= 0 ? "집 " + std::to_string(animal.house + 1) : "미배정",
                  std::to_string(animal.affection) + "/100",
                  animal.affection >= 100 ? "최대 호감도"
                  : animal.Active(time)   ? "선물 활동 시간"
                                          : "비활동 시간",
                  animal.RewardName(),
-                 level->stats.HasAnimalTrait(species) ? "해금됨 (종족 공유)" : "미해금"});
+                 species == 4                           ? "보상 미설정"
+                 : level->stats.HasAnimalTrait(species) ? "해금됨 (종족 공유)"
+                                                        : "미해금"});
         }
     }
     else

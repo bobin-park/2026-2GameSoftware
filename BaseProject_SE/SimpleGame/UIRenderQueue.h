@@ -10,6 +10,9 @@ void Begin();
 void Flush();
 void Shutdown();
 void SetWhite(GLuint texture, float coordinate);
+// Initialization only. The caller owns the returned GL texture.
+GLuint LoadTexture(const wchar_t* relativePath);
+void Triangle(float ax, float ay, float bx, float by, float cx, float cy, Color color);
 void Quad(float x,
           float y,
           float width,

@@ -17,7 +17,22 @@ bool NeckActionComponent::Start(NeckAction kind, float yaw, const std::string& t
     elapsed = 0;
     active = true;
     fired = false;
+    tailGathering = false;
     return true;
+}
+
+bool NeckActionComponent::StartTailGather(float yaw, const std::string& targetName, Vec3 point)
+{
+    if (!Start(NeckAction::Gather, yaw, targetName))
+        return false;
+    gatherPoint = point;
+    tailGathering = true;
+    return true;
+}
+
+bool NeckActionComponent::TailGathering() const
+{
+    return active && tailGathering;
 }
 
 bool NeckActionComponent::Update(float dt)
@@ -43,6 +58,7 @@ void NeckActionComponent::Reset()
 {
     elapsed = 0;
     active = fired = false;
+    tailGathering = false;
     target.clear();
 }
 
@@ -72,19 +88,31 @@ float NeckActionComponent::Amount() const
 
 void NeckActionComponent::ApplyPose(SceneGraph& graph, ActorId player) const
 {
-    if (!graph.Find(player) || graph.WasDestroyed("player/giraffe/neck"))
+    if (!graph.Find(player) || graph.WasDestroyed("player/action"))
         return;
-    Actor& neck = graph.Ensure("player/giraffe/neck", player);
+    Actor& neck = graph.Ensure("player/action", player);
     Transform pose;
     pose.position = {0, 1.1f, 0};
-    pose.pitch = Amount() * 1.13446401f; // 65 degrees, always toward player's local +Z.
     neck.SetLocalTransform(pose);
-    if (graph.WasDestroyed("player/giraffe/head"))
+    if (!graph.WasDestroyed("player/tail"))
+    {
+        Actor& tail = graph.Ensure("player/tail", player);
+        Transform root;
+        root.position = {0, .9f, -.2f};
+        tail.SetLocalTransform(root);
+    }
+    if (graph.WasDestroyed("player/action/contact"))
         return;
-    Actor& head = graph.Ensure("player/giraffe/head", neck.Id());
+    Actor& head = graph.Ensure("player/action/contact", neck.Id());
     pose = Transform{};
-    pose.position = {0, 2.4f, .4f};
+    pose.position = {0, .7f, .6f + 1.74f * Amount()};
     head.SetLocalTransform(pose);
+    if (TailGathering())
+    {
+        Vec3 rest = graph.WorldPosition(head.Id());
+        // Peak contact is exactly the rendered tail tip's world-space destination.
+        graph.SetWorldPosition(head.Id(), rest + (gatherPoint - rest) * Amount());
+    }
 }
 
 const std::string& NeckActionComponent::Target() const
@@ -99,15 +127,12 @@ std::uint64_t NeckActionComponent::StrikeId() const
 
 Vec3 NeckActionComponent::PeakOffset()
 {
-    Transform pose;
-    pose.position = {0, 1.1f, 0};
-    pose.pitch = 1.13446401f;
-    return SceneMatrix::FromTransform(pose).Point({0, 2.4f, .4f});
+    return {0, 1.8f, 2.34f};
 }
 
 Vec3 NeckActionComponent::HeadPosition(const SceneGraph& graph) const
 {
-    const Actor* head = graph.Find("player/giraffe/head");
+    const Actor* head = graph.Find("player/action/contact");
     return head ? graph.WorldPosition(head->Id()) : Vec3{};
 }
 

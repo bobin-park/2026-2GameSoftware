@@ -6,6 +6,7 @@ namespace tutorial
 class World;
 struct Input;
 
+// Legacy API name: shared point-and-click/WASD movement for the current monkey player.
 class GiraffeController
 {
 public:

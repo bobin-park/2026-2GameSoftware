@@ -12,7 +12,7 @@ void TestNeck()
     NeckActionComponent action;
     action.ApplyPose(graph, player.Id());
     Vec3 rest = action.HeadPosition(graph);
-    assert(std::abs(rest.y - 3.5f) < .001f);
+    assert(std::abs(rest.y - 1.8f) < .001f);
     assert(action.Start(NeckAction::Attack, 0));
     assert(!action.Start(NeckAction::Gather, 1));
     int triggers = 0;
@@ -26,10 +26,10 @@ void TestNeck()
             assert(std::abs(action.Amount() - 1) < .001f);
             Vec3 head = action.HeadPosition(graph);
             assert(std::abs(head.z - NeckActionComponent::PeakOffset().z) < .001f);
-            assert(head.z > 0 && head.y < rest.y);
+            assert(head.z > rest.z && std::abs(head.y - rest.y) < .001f);
             assert(NeckActionComponent::Overlaps(head, {0, 1, head.z}));
             assert(!NeckActionComponent::Overlaps(head, {4, 1, head.z}));
-            auto matrix = graph.WorldMatrix(graph.Find("player/giraffe/head")->Id());
+            auto matrix = graph.WorldMatrix(graph.Find("player/action/contact")->Id());
             for (int col = 0; col < 3; ++col)
             {
                 int at = col * 4;
@@ -103,6 +103,25 @@ void TestClickAndSpeed()
     assert(Distance(center, {3, 0, 4}) < .001f);
 }
 
+void TestTailGather()
+{
+    SceneGraph graph;
+    Actor& player = graph.Create("player");
+    NeckActionComponent action;
+    const Vec3 target{2, 3, 1};
+    assert(action.StartTailGather(.5f, "fruit", target));
+    assert(!action.StartTailGather(.5f, "other", target));
+    assert(action.TailGathering());
+    assert(action.Update(.25f));
+    action.ApplyPose(graph, player.Id());
+    Vec3 contact = action.HeadPosition(graph);
+    assert(Distance(contact, target) < .001f && std::abs(contact.y - target.y) < .001f);
+    assert(graph.Find("player/tail"));
+    assert(!action.Update(.1f));
+    action.Reset();
+    assert(!action.TailGathering());
+}
+
 void TestHarvestPeak()
 {
     World world;
@@ -154,6 +173,7 @@ void TestRejectedAttacks()
 int main()
 {
     TestNeck();
+    TestTailGather();
     TestClickAndSpeed();
     TestHarvestPeak();
     TestRejectedAttacks();

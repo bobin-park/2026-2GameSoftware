@@ -184,6 +184,9 @@ void Renderer::Shutdown()
         return;
     ready = false;
     spriteWorld.Shutdown();
+    GLuint uiTextures[] = {environmentUI, inventoryUI, playerPortrait};
+    glDeleteTextures(3, uiTextures);
+    environmentUI = inventoryUI = playerPortrait = 0;
     ui::Shutdown();
     text::Shutdown();
     GpuProfiler::Shutdown();
@@ -270,6 +273,14 @@ bool Renderer::Initialize(World&)
         return false;
     }
     GpuProfiler::Initialize();
+    environmentUI = ui::LoadTexture(L"Assets\\UI\\environment-runtime.png");
+    inventoryUI = ui::LoadTexture(L"Assets\\UI\\inventory-ui-v1.png");
+    playerPortrait = ui::LoadTexture(L"Assets\\Sprites\\Walk\\monkey.png");
+    if (!environmentUI || !inventoryUI || !playerPortrait)
+    {
+        Shutdown();
+        return false;
+    }
     ready = true;
     return true;
 }

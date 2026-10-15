@@ -169,6 +169,7 @@
     <ClInclude Include="SpriteAtlasLayout.h" />
     <ClInclude Include="SpriteWorldLayout.h" />
     <ClInclude Include="SpriteWalkSheet.h" />
+    <ClInclude Include="TailAnimation.h" />
     <ClInclude Include="SceneTypes.h" />
     <ClInclude Include="DrawCallCounter.h" />
     <ClInclude Include="Profiler.h" />
@@ -237,8 +238,14 @@
   <Target Name="CopyMonitoringDashboard" AfterTargets="Build">
     <ItemGroup>
       <WalkSprites Include="$(ProjectDir)Assets\Sprites\Walk\*.png" />
+      <MonkeyParts Include="$(ProjectDir)Assets\Sprites\MonkeyParts\*.png" />
+      <HudSprites Include="$(ProjectDir)Assets\UI\environment-runtime.png;$(ProjectDir)Assets\UI\inventory-ui-v1.png" />
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Walk" />
+    <MakeDir Directories="$(TargetDir)Assets\Sprites\MonkeyParts" />
+    <Copy SourceFiles="@(MonkeyParts)" DestinationFolder="$(TargetDir)Assets\Sprites\MonkeyParts" SkipUnchangedFiles="true" />
+    <MakeDir Directories="$(TargetDir)Assets\UI" />
+    <Copy SourceFiles="@(HudSprites)" DestinationFolder="$(TargetDir)Assets\UI" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(WalkSprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Walk" SkipUnchangedFiles="true" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites" />
     <Copy SourceFiles="$(ProjectDir)Assets\Sprites\world-atlas-eyes-v5.png"

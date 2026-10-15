@@ -1,5 +1,37 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 분리 꼬리 적용 (2026-10-15)
+
+스키마 v1 추가 필드 tail_segments는 화면 내 꼬리 중간/연결 구간 제출 수(최대 20, 끝 부품 제외),
+tail_gather_active는 화면 내 플레이어의 꼬리 채집 상태(0/1)다. 숨김/화면 밖이면 0이다.
+곡선 수집/배치는 기존 sprite_world_collect, Actor 접촉 갱신은 scene_sync,
+채집 갱신은 neck_action/interaction/harvest, GPU 샘플링은 GPU world에 포함한다.
+tail-parts 초기 RGBA bytes는 sprite_atlas_bytes, 실제 업로드는 gpu_upload_bytes에 포함한다.
+보행 texture array는 여전히 8층이며 원숭이 층만 body-walk.png로 교체한다.
+꼬리 최대 21 인스턴스를 기존 sprites draw에 넣고 추가 draw/pass/GL 동기화는 하지 않는다.
+shader_compile_link에 초기 부품 경계 분석 비용이 포함된다. 실행 성능 비교는 하지 않았다.
+
+## 원숭이 플레이어 전환 (2026-10-15)
+
+보행 배열은 7→8층(원숭이 추가). sprite_atlas_bytes/gpu_upload_bytes에 실제 배열 용량을 기록한다.
+원숭이 초상화의 별도 2D 텍스처는 ui_texture_bytes에 포함한다. 기존 glyph 데이터와 분리한다.
+선택 도구는 기존 월드 인스턴스 2개이며 새 draw/pass는 없다. CPU sprite_world_collect,
+GPU world, ui_collect/ui_submit 및 업로드/메모리 카운터를 동일 Release 조건으로 비교한다.
+giraffe_movement/neck_action/neck_trigger_events/neck_target_hits 이름은 로그 호환을 위해 유지하나
+이제 원숭이 이동/손·도구 접촉을 의미한다. 과거 종족과 동작 차이는 이 전환 이력으로 구분한다.
+FPS 개선을 주장하지 않으며 실행 성능 측정은 하지 않았다.
+
+## 손그림 HUD 연결 (2026-10-15)
+
+계절/날씨/시간 패널과 인벤토리 프레임은 초기화 시 두 PNG를 한 번 WIC 디코딩/업로드한다.
+초기화 비용은 shader_compile_link, 실제 업로드는 gpu_upload_bytes에 포함한다.
+스키마 v1 추가 필드 ui_texture_bytes는 HUD PNG 두 장의 상주 RGBA bytes(글자/월드 제외),
+ui_triangles는 프레임에 제출된 계절 바늘 삼각형 수다. ui_quads에는 삼각형을 넣지 않는다.
+렌더 비용은 기존 ui_collect/ui_submit/GPU ui/ui_batches에서 확인한다. 별도 GPU 패스나
+즉시 모드 draw를 추가하지 않았다. 배경을 먼저 제출해 슬롯별 텍스처 교체를 피한다.
+새 UI가 FPS를 개선했다는 의미는 아니며 동일 Release 조건의 전후 로그 비교가 필요하다.
+빌드/실행/성능 측정은 수행하지 않았다.
+
 ## 캐릭터별 보행 확인
 
 스키마 v1 추가 카운터 sprite_bear_walkers / sprite_fox_walkers / sprite_hunter_walkers는

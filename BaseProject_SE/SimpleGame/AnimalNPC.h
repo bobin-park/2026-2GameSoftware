@@ -11,7 +11,8 @@ enum class AnimalSpecies
     Rabbit,
     Bear,
     Fox,
-    Owl
+    Owl,
+    Giraffe
 };
 
 struct AnimalNPC
@@ -39,6 +40,8 @@ struct AnimalNPC
     {
         switch (species)
         {
+        case AnimalSpecies::Giraffe:
+            return "고유 패시브 미설정";
         case AnimalSpecies::Bear:
             return "추위 저항 (체온 하강 20% 감소)";
         case AnimalSpecies::Owl:

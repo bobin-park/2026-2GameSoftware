@@ -28,6 +28,72 @@ void Label(float x, float y, const std::string& value, int size = 19, Color colo
         text::Draw(x, y, value, color, size);
 }
 
+void Art(GLuint texture,
+         float x,
+         float y,
+         float width,
+         float height,
+         float u0 = 0,
+         float v0 = 0,
+         float u1 = 1,
+         float v1 = 1)
+{
+    ActorUIScope actor;
+    if (actor.Visible())
+        ui::Quad(x, y, width, height, {1, 1, 1}, 1, texture, u0, v0, u1, v1);
+}
+
+void SelectionFrame(GLuint texture, float x, float y)
+{
+    // Crop to the gold frame, not the surrounding transparent padding/leaf tips.
+    // Its inner opening then matches the parchment slot rather than shrinking inside it.
+    Art(texture, x - 7, y - 7, 88, 78, .286f, .609f, .426f, .860f);
+}
+
+void SlotFrame(GLuint texture, float x, float y, bool selected)
+{
+    // Normalized measured regions of inventory-ui-v1.png.
+    Art(texture, x, y, 74, 64, .098f, .595f, .239f, .871f);
+    if (selected)
+        SelectionFrame(texture, x, y);
+}
+
+void EnvironmentPanel(GLuint texture, const TimeWeatherState& weather)
+{
+    constexpr float x = 665, y = 24, width = 343, height = 172;
+    Art(texture, x, y, width, height);
+    ActorUIScope actor;
+    if (!actor.Visible())
+        return;
+    const float cx = x + width * .26f, cy = y + height * .515f;
+    const float angle = (-135.f + 90.f * static_cast<int>(weather.season)) * .01745329252f;
+    const float dx = std::cos(angle), dy = std::sin(angle);
+    ui::Triangle(cx + dx * 48,
+                 cy + dy * 48,
+                 cx - dy * 7,
+                 cy + dx * 7,
+                 cx + dy * 7,
+                 cy - dx * 7,
+                 {.22f, .12f, .06f});
+    ui::Triangle(cx + dx * 43,
+                 cy + dy * 43,
+                 cx - dy * 4,
+                 cy + dx * 4,
+                 cx + dy * 4,
+                 cy - dx * 4,
+                 {.96f, .68f, .2f});
+    ui::Quad(cx - 4, cy - 4, 8, 8, {.55f, .31f, .12f});
+    const Color ink{.22f, .13f, .07f};
+    int hour = static_cast<int>(weather.hour);
+    int minute = static_cast<int>((weather.hour - hour) * 60);
+    const std::string clock = std::string(hour < 12 ? "오전 " : "오후 ") +
+                              std::to_string(hour % 12 == 0 ? 12 : hour % 12) + ":" +
+                              (minute < 10 ? "0" : "") + std::to_string(minute);
+    Label(x + 170, y + 79, std::to_string(weather.dayOfYear + 1) + "일", 22, ink);
+    Label(x + 166, y + 113, clock, 17, ink);
+    Label(x + 163, y + 132, TimeWeatherManager::WeatherName(weather.weather), 13, ink);
+}
+
 void ItemIcon(float x, float y, ResourceItem item, bool owned)
 {
     ActorUIScope actor;
@@ -86,16 +152,16 @@ void ItemIcon(float x, float y, ResourceItem item, bool owned)
 void InventorySlotUI(const Inventory& inventory, int index, float x, float y, const std::string& key)
 {
     const auto& slot = inventory.At(index);
-    Card(x, y, 74, 64, inventory.SelectedIndex() == index ? Color{.7f, .6f, .2f} : Color{.13f, .23f, .2f});
     ItemIcon(x + 20, y + 2, slot.item, slot.count > 0);
-    Label(x + 3, y + 14, key, 11);
+    const Color ink{.22f, .13f, .07f};
+    Label(x + 8, y + 14, key, 11, ink);
     if (slot.count == 0)
         return;
-    Label(x + 4, y + 55, HarvestableObject::Name(slot.item), 12);
+    Label(x + 7, y + 55, HarvestableObject::Name(slot.item), 11, ink);
     if (Inventory::StackLimit(slot.item) > 1)
-        Label(x + 49, y + 29, std::to_string(slot.count), 12);
+        Label(x + 49, y + 29, std::to_string(slot.count), 12, ink);
     if (inventory.WornIndex() == index)
-        Label(x + 39, y + 14, "착용", 11);
+        Label(x + 39, y + 14, "착용", 11, ink);
     int maximum = Inventory::MaxDurability(slot.item);
     if (maximum > 0)
     {
@@ -120,36 +186,6 @@ void TemperatureBar(const StatComponent& stats, float x, float y, float width)
     Card(x + 34, y, (width - 34) * ratio, 8, color, 1);
 }
 
-void GiraffePortrait(float x, float y)
-{
-    // Original code-native image: a single UI Actor, no extra render target or model creation.
-    ActorUIScope actor;
-    if (!actor.Visible())
-        return;
-    auto rect = [&](float dx, float dy, float w, float h, Color color)
-    {
-        ui::Quad(x + dx, y + dy, w, h, color);
-    };
-    Color gold{.9f, .67f, .3f}, brown{.42f, .25f, .13f};
-    rect(32, 120, 53, 54, gold);
-    rect(45, 39, 22, 87, gold);
-    rect(33, 20, 52, 29, gold);
-    rect(76, 31, 23, 19, {.96f, .79f, .47f});
-    rect(28, 16, 14, 9, gold);
-    rect(46, 2, 5, 20, brown);
-    rect(64, 2, 5, 20, brown);
-    rect(71, 26, 5, 5, {.06f, .08f, .07f});
-    rect(35, 174, 16, 41, gold);
-    rect(67, 174, 16, 41, gold);
-    rect(31, 211, 21, 8, brown);
-    rect(65, 211, 21, 8, brown);
-    rect(21, 124, 11, 40, gold);
-    rect(85, 124, 11, 40, gold);
-    for (int i = 0; i < 4; ++i)
-        rect(47 + (i % 2) * 9.f, 54 + i * 17.f, 9, 9, brown);
-    rect(41, 132, 12, 12, brown);
-    rect(66, 149, 12, 12, brown);
-}
 } // namespace
 
 void Renderer::FirstLevelHUD(const World& world)
@@ -288,28 +324,14 @@ void Renderer::FirstLevelHUD(const World& world)
                        4);
     Label(1032, 278, "씨앗 " + std::to_string(level.seed), 14);
     const auto& weather = TimeWeatherManager::Instance().State();
-    Card(665, 24, 343, 106, {.12f, .2f, .18f});
-    Label(679, 50, world.Region(), 17);
-    Label(679,
-          78,
-          std::string(TimeWeatherManager::SeasonName(weather.season)) + " · " +
-              TimeWeatherManager::WeatherName(weather.weather) + " · " +
-              std::to_string(static_cast<int>(weather.temperatureCelsius)) + "°C",
-          17);
-    int hour = static_cast<int>(weather.hour);
-    int minute = static_cast<int>((weather.hour - hour) * 60);
-    Label(679,
-          106,
-          std::to_string(weather.dayOfYear + 1) + "일 " + std::to_string(hour) + ":" +
-              (minute < 10 ? "0" : "") + std::to_string(minute) + (weather.isNight ? " 밤" : " 낮"),
-          17);
+    EnvironmentPanel(environmentUI, weather);
 
     if (world.journal)
     {
         Card(170, 195, 1010, 367, {.08f, .16f, .14f}, 1);
         Label(194, 229, "플레이어 정보", 23);
         Card(195, 244, 300, 232, {.15f, .24f, .22f}, 1);
-        GiraffePortrait(290, 250);
+        Art(playerPortrait, 265, 250, 140, 220, .035f, .06f, .225f, .495f);
         Label(205,
               499,
               "레벨 " + std::to_string(stats.level) + " / HP " + std::to_string(stats.health) + "/" +
@@ -330,6 +352,11 @@ void Renderer::FirstLevelHUD(const World& world)
         TemperatureBar(stats, 205, 546, 278);
         Label(540, 229, "인벤토리 24칸 / 클릭 선택·사용 / Tab·ESC 닫기", 19);
         Label(540, 252, "음식·재료 최대 64개 / 장비 1개 1칸 / 내구도 0이면 파손", 15);
+        for (int i = 0; i < Inventory::Capacity; ++i)
+            SlotFrame(inventoryUI,
+                      float(InventoryUILayout::GridLeft + (i % 8) * InventoryUILayout::GridCell),
+                      float(InventoryUILayout::GridTop + (i / 8) * InventoryUILayout::GridCell),
+                      level.inventory.SelectedIndex() == i);
         for (int i = 0; i < Inventory::Capacity; ++i)
             InventorySlotUI(level.inventory,
                             i,
@@ -357,14 +384,15 @@ void Renderer::FirstLevelHUD(const World& world)
               level.intro.Active() ? "박박사 안내: E 확인 / H 다시 보기 / 파란 표식 목표 / G 선물"
                                    : "E 생활 의뢰 / F 숲길 의뢰 / G 주민 선물 확인·전달",
               17);
-        Label(44, 255, "초록 지도 표식: 나무·수중 자원 / 가까이서 자원 클릭 → 목 채집·경험치", 16);
+        Label(44, 255, "초록 지도 표식: 나무·수중 자원 / 가까이서 자원 클릭 → 꼬리·도구 채집·경험치", 16);
     }
-    Card(665, 137, 343, 48, {.12f, .2f, .18f});
-    Label(679,
-          167,
-          "좌표 " + std::to_string(int(world.player.x)) + ", " + std::to_string(int(world.player.z)) +
-              " / 청크 " + std::to_string(level.infiniteWorld.Chunks().size()),
-          15);
+    Card(765, 198, 243, 49, {.12f, .2f, .18f});
+    Label(779, 216, world.Region(), 13);
+    Label(779,
+          237,
+          "기온 " + std::to_string(int(weather.temperatureCelsius)) + "°C / 청크 " +
+              std::to_string(level.infiniteWorld.Chunks().size()),
+          13);
 
     if (level.noticeTimer > 0)
     {
@@ -372,10 +400,19 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(44, 598, level.notice, 17);
     }
     Label(328,
-          640,
+          625,
           "1~8 선택·사용 / B 가방 " + std::to_string(level.inventoryPage + 1) +
               "/3쪽 / C 제작 / 생존용품 1개 착용",
           15);
+    // Atlas backgrounds precede item/text overlays to keep texture changes bounded.
+    Art(inventoryUI, 266, 626, 736, 102, 0, .155f, 1, .46f);
+    const int quickbarSelection = level.inventory.SelectedIndex();
+    if (quickbarSelection >= 0 && quickbarSelection < Inventory::Capacity &&
+        quickbarSelection / 8 == level.inventoryPage)
+        SelectionFrame(
+            inventoryUI,
+            float(InventoryUILayout::Left + (quickbarSelection % 8) * InventoryUILayout::SlotWidth),
+            float(InventoryUILayout::Top));
     for (int slot = 0; slot < 8; ++slot)
         InventorySlotUI(level.inventory,
                         level.inventoryPage * 8 + slot,

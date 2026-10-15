@@ -9,10 +9,13 @@ enum class NeckAction
     Attack
 };
 
+// Legacy API name retained for callers/profiling: monkey tail gather / hand-tool attack.
 class NeckActionComponent
 {
 public:
     bool Start(NeckAction action, float yaw, const std::string& target = "");
+    bool StartTailGather(float yaw, const std::string& target, Vec3 point);
+    bool TailGathering() const;
     const std::string& Target() const;
     std::uint64_t StrikeId() const;
     static Vec3 PeakOffset();
@@ -30,6 +33,8 @@ private:
     float elapsed = 0;
     float facing = 0;
     bool active = false, fired = false;
+    bool tailGathering = false;
+    Vec3 gatherPoint;
     NeckAction action = NeckAction::Gather;
     std::string target;
     std::uint64_t strikeId = 0;

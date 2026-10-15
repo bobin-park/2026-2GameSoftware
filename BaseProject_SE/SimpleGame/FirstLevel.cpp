@@ -244,11 +244,14 @@ void FirstLevel::Enter(World& world)
         residents[i].position = residents[i].home;
         residents[i].wander = i > 1;
         auto& animal = animals[i];
-        animal.species = static_cast<AnimalSpecies>(residents[i].species % 4);
+        animal.species = static_cast<AnimalSpecies>(residents[i].species);
         animal.house = -1;
         for (size_t house = 0; house < houses.size(); ++house)
         {
-            if (house % 4 == static_cast<size_t>(animal.species))
+            // Reserve the last house for the giraffe; never mix species in that home.
+            if ((animal.species == AnimalSpecies::Giraffe && house + 1 == houses.size()) ||
+                (animal.species != AnimalSpecies::Giraffe && house + 1 < houses.size() &&
+                 house % 4 == static_cast<size_t>(animal.species)))
             {
                 animal.house = static_cast<int>(house);
                 const auto closest = std::min_element(homes.begin(),
@@ -761,7 +764,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                    stats.Attack(),
                                    stats,
                                    world.scene))
-            Notify("목 타격 적중. 비선공 주민은 공격하면 도망치고 친밀도가 내려갑니다.");
+            Notify("도구 타격 적중. 비선공 주민은 공격하면 도망치고 친밀도가 내려갑니다.");
         return;
     }
     if (world.neckAction.Target().compare(0, 7, "stream/") == 0)
@@ -844,7 +847,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
         {
             herbsCollected[i] = true;
             Profiler::Add(PerfCounter::NeckHits);
-            Notify("목으로 약초를 모았어요. 피프에게 가져다주세요.");
+            Notify("손으로 약초를 모았어요. 피프에게 가져다주세요.");
         }
     }
 }

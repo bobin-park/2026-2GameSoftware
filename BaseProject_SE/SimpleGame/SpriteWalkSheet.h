@@ -75,14 +75,15 @@ inline int WalkSheetFrame(float phase, float yaw)
 // unrelated future world-atlas entries by unchecked arithmetic.
 constexpr int WalkClipForCell(int cell)
 {
-    return cell >= 0 && cell <= 3 ? 1
-           : cell == 4            ? 2
-           : cell == 5            ? 3
-           : cell == 6            ? 4
-           : cell == 7            ? 5
-           : cell == 8            ? 6
-           : cell == 9            ? 7
-                                  : 0;
+    return cell == 16               ? 8
+           : cell >= 0 && cell <= 3 ? 1
+           : cell == 4              ? 2
+           : cell == 5              ? 3
+           : cell == 6              ? 4
+           : cell == 7              ? 5
+           : cell == 8              ? 6
+           : cell == 9              ? 7
+                                    : 0;
 }
 
 inline float AdvanceWalkSheet(float phase, float distance, float strideLength)

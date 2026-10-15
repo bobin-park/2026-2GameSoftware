@@ -5,6 +5,17 @@ using namespace tutorial;
 
 int main()
 {
+    AnimalNPC giraffe;
+    giraffe.species = AnimalSpecies::Giraffe;
+    TimeWeatherState daytime;
+    daytime.hour = 12;
+    assert(giraffe.Active(daytime));
+    daytime.hour = 18;
+    assert(!giraffe.Active(daytime));
+    StatComponent giraffeStats;
+    giraffeStats.UnlockAnimalTrait(4);
+    assert(!giraffeStats.HasAnimalTrait(4)); // No unplanned reward mapped to an existing species.
+
     AnimalNPC bear;
     bear.species = AnimalSpecies::Bear;
     bear.house = 1;

@@ -6,6 +6,8 @@ static_assert(tutorial::WalkClipForCell(6) == 4, "Fox must use fox sheet");
 static_assert(tutorial::WalkClipForCell(8) == 6, "Human boy/enemy must use hunter sheet");
 static_assert(tutorial::WalkClipForCell(9) == 7, "Civilian must use traveler sheet");
 static_assert(tutorial::WalkClipForCell(10) == 0, "Scenery must not animate");
+static_assert(tutorial::WalkClipForCell(16) == 8, "Monkey player must use monkey sheet");
+static_assert(tutorial::WalkClipForCell(0) == 1, "Giraffe resident must retain giraffe sheet");
 
 int main()
 {

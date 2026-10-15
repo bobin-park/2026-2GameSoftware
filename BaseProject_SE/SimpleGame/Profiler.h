@@ -146,6 +146,10 @@ enum class PerfCounter
     SpriteFoxWalkers,
     SpriteHunterWalkers,
     SpriteNpcFrameChanges,
+    UITextureBytes,
+    UITriangles,
+    TailSegments,
+    TailGatherActive,
     Count
 };
 

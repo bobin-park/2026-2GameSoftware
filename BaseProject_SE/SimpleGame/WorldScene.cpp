@@ -95,7 +95,7 @@ void World::SynchronizeScene(bool readBack)
         neckAction.ApplyPose(scene, actor->Id());
         for (int side : {-1, 1})
         {
-            std::string name = side < 0 ? "player/giraffe/left_leg" : "player/giraffe/right_leg";
+            std::string name = side < 0 ? "player/monkey/left_leg" : "player/monkey/right_leg";
             if (scene.WasDestroyed(name))
                 continue;
             Actor& leg = scene.Ensure(name, actor->Id());
@@ -290,6 +290,16 @@ void World::Update(float dt, Input& input)
             predicted.position = player;
             predicted.yaw = facing;
             Vec3 head = SceneMatrix::FromTransform(predicted).Point(NeckActionComponent::PeakOffset());
+            const bool tailGather = kind == NeckAction::Gather;
+            bool tailInReach = true;
+            if (tailGather)
+            {
+                // Bounded reach in 3D; never allow clicks anywhere in the streamed world.
+                const Vec3 delta = target - player;
+                tailInReach = ActorActive("player/tail") &&
+                              std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z) <= 5.f;
+                head = target;
+            }
             bool resourceSelected = false;
             bool resourceReachable = false;
             if (firstLevel)
@@ -309,12 +319,14 @@ void World::Update(float dt, Input& input)
                         resourceReachable = firstLevel->CanHarvest(firstLevel->resources[i], player, head);
                         break;
                     }
-            if ((resourceSelected ? resourceReachable
+            if (tailInReach &&
+                (resourceSelected ? resourceReachable
                                   : (NeckActionComponent::Overlaps(
                                          head,
                                          target + Vec3{0, kind == NeckAction::Attack ? 1.3f : .7f, 0}) &&
                                      GiraffeController::ClearPath(*this, player, target))) &&
-                neckAction.Start(kind, facing, selected))
+                (tailGather ? neckAction.StartTailGather(facing, selected, head)
+                            : neckAction.Start(kind, facing, selected)))
                 yaw = facing;
         }
     }
@@ -336,8 +348,9 @@ void World::Update(float dt, Input& input)
     }
     bool strike = enabled && neckAction.Update(dt);
     SynchronizeScene(false);
-    const Actor* headActor = scene.Find("player/giraffe/head");
-    if (strike && dialogue.empty() && headActor && scene.IsActive(headActor->Id()))
+    const Actor* headActor = scene.Find("player/action/contact");
+    if (strike && dialogue.empty() && headActor && scene.IsActive(headActor->Id()) &&
+        (!neckAction.TailGathering() || ActorActive("player/tail")))
     {
         Vec3 head = neckAction.HeadPosition(scene);
         if (firstLevel)

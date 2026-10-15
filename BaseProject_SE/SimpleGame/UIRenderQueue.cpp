@@ -6,6 +6,14 @@
 #include <vector>
 #include <cstddef>
 #include <algorithm>
+#include <Windows.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+#include <string>
+#include <iostream>
+
+#pragma comment(lib, "windowscodecs.lib")
+#pragma comment(lib, "ole32.lib")
 
 namespace tutorial
 {
@@ -28,6 +36,7 @@ std::vector<UIVertex> vertices;
 std::vector<Command> commands;
 GLuint buffer = 0, vao = 0, whiteTexture = 0;
 float whiteUV = 0;
+std::uint64_t textureBytes = 0;
 
 void Submit(const UIVertex* data, size_t count, GLuint texture)
 {
@@ -52,12 +61,104 @@ void Begin()
 {
     vertices.clear();
     commands.clear();
+    Profiler::Set(PerfCounter::UITextureBytes, textureBytes);
 }
 
 void SetWhite(GLuint texture, float coordinate)
 {
     whiteTexture = texture;
     whiteUV = coordinate;
+}
+
+GLuint LoadTexture(const wchar_t* relativePath)
+{
+    CpuScope scope(CpuMetric::ShaderCompile);
+    using Microsoft::WRL::ComPtr;
+    wchar_t executable[32768]{};
+    DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
+    if (!length || length >= 32768)
+        return 0;
+    std::wstring path(executable, length);
+    path.resize(path.find_last_of(L"\\/") + 1);
+    path += relativePath;
+    HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE)
+        return 0;
+    GLuint texture = 0;
+    HRESULT result = S_OK;
+    {
+        ComPtr<IWICImagingFactory> factory;
+        ComPtr<IWICBitmapDecoder> decoder;
+        ComPtr<IWICBitmapFrameDecode> frame;
+        ComPtr<IWICFormatConverter> converter;
+        UINT width = 0, height = 0;
+        result = CoCreateInstance(CLSID_WICImagingFactory,
+                                  nullptr,
+                                  CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(factory.GetAddressOf()));
+        if (SUCCEEDED(result))
+            result = factory->CreateDecoderFromFilename(path.c_str(),
+                                                        nullptr,
+                                                        GENERIC_READ,
+                                                        WICDecodeMetadataCacheOnLoad,
+                                                        &decoder);
+        if (SUCCEEDED(result))
+            result = decoder->GetFrame(0, &frame);
+        if (SUCCEEDED(result))
+            result = factory->CreateFormatConverter(&converter);
+        if (SUCCEEDED(result))
+            result = converter->Initialize(frame.Get(),
+                                           GUID_WICPixelFormat32bppRGBA,
+                                           WICBitmapDitherTypeNone,
+                                           nullptr,
+                                           0,
+                                           WICBitmapPaletteTypeCustom);
+        if (SUCCEEDED(result))
+            result = converter->GetSize(&width, &height);
+        if (SUCCEEDED(result) && (!width || !height || width > 4096 || height > 4096))
+            result = E_INVALIDARG;
+        if (SUCCEEDED(result))
+        {
+            std::vector<unsigned char> pixels(size_t(width) * height * 4);
+            result =
+                converter->CopyPixels(nullptr, width * 4, static_cast<UINT>(pixels.size()), pixels.data());
+            if (SUCCEEDED(result))
+            {
+                glGenTextures(1, &texture);
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, texture);
+                glTexImage2D(GL_TEXTURE_2D,
+                             0,
+                             GL_RGBA8,
+                             width,
+                             height,
+                             0,
+                             GL_RGBA,
+                             GL_UNSIGNED_BYTE,
+                             pixels.data());
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                Profiler::Add(PerfCounter::UploadBytes, pixels.size());
+                textureBytes += pixels.size();
+            }
+        }
+    }
+    if (SUCCEEDED(initialized))
+        CoUninitialize();
+    if (!texture)
+        std::cerr << "ui_texture_load_failed hresult=" << static_cast<unsigned long>(result) << '\n';
+    return texture;
+}
+
+void Triangle(float ax, float ay, float bx, float by, float cx, float cy, Color color)
+{
+    UIVertex triangle[] = {{ax, ay, whiteUV, whiteUV, color.r, color.g, color.b, 1},
+                           {bx, by, whiteUV, whiteUV, color.r, color.g, color.b, 1},
+                           {cx, cy, whiteUV, whiteUV, color.r, color.g, color.b, 1}};
+    Submit(triangle, 3, whiteTexture);
+    Profiler::Add(PerfCounter::UITriangles);
 }
 
 void Quad(float x,
@@ -184,6 +285,7 @@ void Shutdown()
     if (vao)
         glDeleteVertexArrays(1, &vao);
     buffer = vao = whiteTexture = 0;
+    textureBytes = 0;
     vertices.clear();
     commands.clear();
 }

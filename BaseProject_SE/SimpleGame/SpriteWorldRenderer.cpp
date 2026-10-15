@@ -3,6 +3,7 @@
 #include "SpriteAtlasLayout.h"
 #include "SpriteWorldLayout.h"
 #include "SpriteWalkSheet.h"
+#include "TailAnimation.h"
 #include "FirstLevel.h"
 #include "DayNightShadowController.h"
 #include "DrawCallCounter.h"
@@ -29,8 +30,8 @@ layout(location=3) in vec4 axisUp;
 layout(location=4) in vec4 tint;
 layout(location=5) in vec2 walk;
 uniform mat4 viewProjection;
-uniform vec4 walkRects[56];
-uniform vec2 walkSizes[56];
+uniform vec4 walkRects[64];
+uniform vec2 walkSizes[64];
 out vec2 uv;
 out vec3 worldPoint;
 out vec4 shade;
@@ -41,7 +42,7 @@ flat out vec2 walking;
 void main(){
  vec2 shape=corner;
  if(walk.y>.5){
-  int frame=clamp(int(walk.y)-1,0,6)*8+int(mod(walk.x,8.));
+  int frame=clamp(int(walk.y)-1,0,7)*8+int(mod(walk.x,8.));
   shape*=walkSizes[frame];
  }
  worldPoint=anchor.xyz+axisRight.xyz*shape.x+axisUp.xyz*shape.y;
@@ -58,7 +59,9 @@ flat in float crop;
 flat in vec2 walking;
 uniform sampler2D atlas;
 uniform sampler2DArray walkSheets;
-uniform vec4 walkRects[56];
+uniform sampler2D tailParts;
+uniform vec4 tailRects[6];
+uniform vec4 walkRects[64];
 uniform vec4 atlasRects[16];
 uniform float clockTime, daylight;
 out vec4 color;
@@ -70,7 +73,7 @@ void main(){
   if(crop==1.) local.y=mix(.64,1.,local.y);
   if(crop==2.) local.y*=.64;
   if(walking.y>.5){
-   int clip=clamp(int(walking.y)-1,0,6);
+   int clip=clamp(int(walking.y)-1,0,7);
    rect=walkRects[clip*8+int(mod(walking.x,8.))];
    if(walking.x>=8.) local.x=1.-local.x;
    c*=texture(walkSheets,vec3(rect.xy+local*rect.zw,float(clip)));
@@ -83,6 +86,10 @@ void main(){
  }else if(kind>2.5 && kind<3.5){
   float ripple=sin(worldPoint.x*2.+worldPoint.z*3.+clockTime*1.4);
   c.rgb+=vec3(.04,.055,.045)*smoothstep(.92,1.,ripple);
+ }else if(kind>5.5){
+  vec4 rect=tailRects[clamp(int(tile),0,5)];
+  c*=texture(tailParts,rect.xy+vec2(uv.x,1.-uv.y)*rect.zw);
+  if(c.a<.5) discard;
  }else if(kind>4.5){
   float edge=abs(uv.x-.5);
   float width=mix(.4,.28,uv.y);
@@ -256,12 +263,13 @@ bool LoadWalkAtlas(GLuint& texture, std::uint64_t& bytes, GLuint program)
                               L"Assets\\Sprites\\Walk\\fox.png",
                               L"Assets\\Sprites\\Walk\\owl.png",
                               L"Assets\\Sprites\\Walk\\hunter.png",
-                              L"Assets\\Sprites\\Walk\\traveler.png"};
-    std::array<std::vector<unsigned char>, 7> pixels;
-    UINT widths[7]{}, heights[7]{};
+                              L"Assets\\Sprites\\Walk\\traveler.png",
+                              L"Assets\\Sprites\\MonkeyParts\\body-walk.png"};
+    std::array<std::vector<unsigned char>, 8> pixels;
+    UINT widths[8]{}, heights[8]{};
     UINT arrayWidth = 0, arrayHeight = 0;
-    std::array<std::array<WalkFrameRegion, 8>, 7> frames;
-    for (int clip = 0; clip < 7; ++clip)
+    std::array<std::array<WalkFrameRegion, 8>, 8> frames;
+    for (int clip = 0; clip < 8; ++clip)
     {
         GLuint unused = 0;
         std::uint64_t decodedBytes = 0;
@@ -273,6 +281,27 @@ bool LoadWalkAtlas(GLuint& texture, std::uint64_t& bytes, GLuint program)
             return false;
         }
         arrayWidth = std::max(arrayWidth, widths[clip]);
+        if (clip == 7)
+        {
+            // Body-only sheet keeps its authored cell pivot, not each pose's alpha center.
+            WalkFrameRegion common{int(widths[clip]), int(heights[clip]), 0, 0};
+            for (int i = 0; i < 8; ++i)
+            {
+                const int ox = (i % 4) * widths[clip] / 4;
+                const int oy = (i / 4) * heights[clip] / 2;
+                const auto& box = frames[clip][i];
+                common.left = std::min(common.left, box.left - ox);
+                common.right = std::max(common.right, box.right - ox);
+                common.top = std::min(common.top, box.top - oy);
+                common.bottom = std::max(common.bottom, box.bottom - oy);
+            }
+            for (int i = 0; i < 8; ++i)
+            {
+                const int ox = (i % 4) * widths[clip] / 4;
+                const int oy = (i / 4) * heights[clip] / 2;
+                frames[clip][i] = {common.left + ox, common.top + oy, common.right + ox, common.bottom + oy};
+            }
+        }
         arrayHeight = std::max(arrayHeight, heights[clip]);
     }
     glGenTextures(1, &texture);
@@ -283,13 +312,13 @@ bool LoadWalkAtlas(GLuint& texture, std::uint64_t& bytes, GLuint program)
                  GL_RGBA8,
                  arrayWidth,
                  arrayHeight,
-                 7,
+                 8,
                  0,
                  GL_RGBA,
                  GL_UNSIGNED_BYTE,
                  nullptr);
-    float rects[56 * 4]{}, sizes[56 * 2]{};
-    for (int clip = 0; clip < 7; ++clip)
+    float rects[64 * 4]{}, sizes[64 * 2]{};
+    for (int clip = 0; clip < 8; ++clip)
     {
         std::vector<unsigned char> layer(size_t(arrayWidth) * arrayHeight * 4, 0);
         for (UINT y = 0; y < heights[clip]; ++y)
@@ -327,11 +356,11 @@ bool LoadWalkAtlas(GLuint& texture, std::uint64_t& bytes, GLuint program)
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    bytes = std::uint64_t(arrayWidth) * arrayHeight * 4 * 7;
+    bytes = std::uint64_t(arrayWidth) * arrayHeight * 4 * 8;
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "walkSheets"), 1);
-    glUniform4fv(glGetUniformLocation(program, "walkRects[0]"), 56, rects);
-    glUniform2fv(glGetUniformLocation(program, "walkSizes[0]"), 56, sizes);
+    glUniform4fv(glGetUniformLocation(program, "walkRects[0]"), 64, rects);
+    glUniform2fv(glGetUniformLocation(program, "walkSizes[0]"), 64, sizes);
     glActiveTexture(GL_TEXTURE0);
     return true;
 }
@@ -376,6 +405,52 @@ bool SpriteWorldRenderer::Initialize()
         Shutdown();
         return false;
     }
+    std::vector<unsigned char> tailPixels;
+    UINT tailWidth = 0, tailHeight = 0;
+    GLuint unused = 0;
+    std::array<WalkFrameRegion, 6> tailRegions;
+    if (!LoadAtlas(unused,
+                   tailAtlasBytes,
+                   L"Assets\\Sprites\\MonkeyParts\\tail-parts.png",
+                   &tailPixels,
+                   &tailWidth,
+                   &tailHeight) ||
+        !MeasureTailParts(tailPixels, tailWidth, tailHeight, tailRegions))
+    {
+        std::cerr << "tail_parts_load_failed\n";
+        Shutdown();
+        return false;
+    }
+    glGenTextures(1, &tailAtlas);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, tailAtlas);
+    glTexImage2D(GL_TEXTURE_2D,
+                 0,
+                 GL_RGBA8,
+                 tailWidth,
+                 tailHeight,
+                 0,
+                 GL_RGBA,
+                 GL_UNSIGNED_BYTE,
+                 tailPixels.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    Profiler::Add(PerfCounter::UploadBytes, tailPixels.size());
+    float tailRects[24]{};
+    for (int i = 0; i < 6; ++i)
+    {
+        const auto& box = tailRegions[i];
+        tailRects[i * 4] = (box.left + .5f) / tailWidth;
+        tailRects[i * 4 + 1] = (box.top + .5f) / tailHeight;
+        tailRects[i * 4 + 2] = (box.right - box.left - 1.f) / tailWidth;
+        tailRects[i * 4 + 3] = (box.bottom - box.top - 1.f) / tailHeight;
+    }
+    glUseProgram(program);
+    glUniform1i(glGetUniformLocation(program, "tailParts"), 2);
+    glUniform4fv(glGetUniformLocation(program, "tailRects[0]"), 6, tailRects);
+    glActiveTexture(GL_TEXTURE0);
     matrixLocation = glGetUniformLocation(program, "viewProjection");
     timeLocation = glGetUniformLocation(program, "clockTime");
     lightLocation = glGetUniformLocation(program, "daylight");
@@ -427,6 +502,10 @@ bool SpriteWorldRenderer::Initialize()
 
 void SpriteWorldRenderer::Shutdown()
 {
+    if (tailAtlas)
+        glDeleteTextures(1, &tailAtlas);
+    tailAtlas = 0;
+    tailAtlasBytes = 0;
     if (atlas)
         glDeleteTextures(1, &atlas);
     if (walkAtlas)
@@ -512,6 +591,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 return;
             Vec3 p = world.scene.WorldPosition(actor->Id());
             p.y += verticalOffset;
+            // Rock atlas entry: enlarge visuals only, preserving collision/harvest rules.
+            if (cell == 11)
+            {
+                size *= 2.5f;
+            }
             if (!visible(p, size))
             {
                 Profiler::Add(PerfCounter::InstancesCulled);
@@ -574,6 +658,13 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 bob = 0;
                 if (walkAmount > 0)
                     walkAmount = float(clip);
+            }
+            // Monkey has no legacy atlas entry: use contact pose when idle as well.
+            if (cell == 16)
+            {
+                if (walkAmount == 0)
+                    walkPhase = float(WalkSheetFrame(0, world.yaw));
+                walkAmount = float(clip);
             }
             bool animated = walkAmount > 0;
             if (animated && clip == 3)
@@ -710,48 +801,113 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         const auto& people = world.firstLevel ? world.firstLevel->residents : world.residents;
         for (size_t i = 0; i < people.size(); ++i)
             sprite("resident/" + std::to_string(i),
-                   4 + people[i].species % 4,
+                   people[i].species == 4 ? 0 : 4 + people[i].species % 4,
                    3.3f * people[i].size,
                    people[i].wander ? std::sin(world.time * 4 + float(i)) * .06f : 0);
         // World yaw zero points +Z; camera is on +X/+Z.
         float x = std::sin(world.yaw), z = std::cos(world.yaw);
-        int direction = x + z >= 0 ? (x - z >= 0 ? 0 : 1) : (x - z >= 0 ? 3 : 2);
         size_t playerBegin = sprites.size();
-        sprite("player", direction, 5.f, world.moving ? std::abs(std::sin(world.movementPhase)) * .12f : 0);
-        if (sprites.size() > playerBegin && sprites.back().walkAmount < .5f)
+        sprite("player", 16, 3.6f);
+        const Actor* tailActor = world.scene.Find("player/tail");
+        if (sprites.size() > playerBegin && tailActor && world.scene.IsVisible(tailActor->Id()))
         {
-            Instance body = sprites.back();
-            sprites.pop_back();
-            Instance neck = body;
-            body.up = body.up * .36f;
-            body.phase = 1;
-            neck.position = neck.position + body.up;
-            float angle = world.neckAction.Amount() * 1.13446401f;
-            float size = std::sqrt(neck.right.x * neck.right.x + neck.right.y * neck.right.y +
-                                   neck.right.z * neck.right.z);
-            neck.up = up * (size * .64f * std::cos(angle)) + Vec3{x, 0, z} * (size * .64f * std::sin(angle));
-            neck.phase = 2;
-            const Actor* neckActor = world.scene.Find("player/giraffe/neck");
-            const Actor* headActor = world.scene.Find("player/giraffe/head");
-            sprites.push_back(body);
-            if (neckActor && headActor && world.scene.IsVisible(neckActor->Id()) &&
-                world.scene.IsVisible(headActor->Id()))
-                sprites.push_back(neck);
-            if (world.firstLevel && world.firstLevel->inventory.Equipped(ResourceItem::WinterCoat))
-                sprites.push_back({body.position + up * .45f,
-                                   5,
-                                   right * 1.5f,
-                                   0,
-                                   up * .85f,
-                                   1,
-                                   {.38f, .24f, .14f},
-                                   0,
-                                   body.footDepth});
+            const Instance player = sprites[playerBegin];
+            const float side = x - z >= 0 ? 1.f : -1.f;
+            const bool gathering = world.neckAction.TailGathering();
+            const float reach = gathering ? world.neckAction.Amount() : 0;
+            const float sway =
+                world.moving ? std::sin(world.movementPhase) * .18f : std::sin(world.time * 1.4f) * .04f;
+            Vec3 root = world.scene.WorldPosition(tailActor->Id()) - right * (side * .25f);
+            Vec3 idleTip = root - right * (side * (1.f + sway)) + up * (1.f + sway);
+            Vec3 tip = gathering ? idleTip + (world.neckAction.HeadPosition(world.scene) - idleTip) * reach
+                                 : idleTip;
+            Vec3 first = root - right * (side * .9f) - up * .35f;
+            Vec3 second = tip - right * (side * .45f) + up * (.35f * (1 - reach));
+            // Project the curve into the billboard plane; world-space tip remains the hit anchor.
+            auto dot = [](Vec3 a, Vec3 b)
+            {
+                return a.x * b.x + a.y * b.y + a.z * b.z;
+            };
+            auto planar = [&](Vec3 point)
+            {
+                const Vec3 delta = point - root;
+                return root + right * dot(delta, right) + up * dot(delta, up);
+            };
+            first = planar(first);
+            second = planar(second);
+            tip = planar(tip);
+            constexpr int segments = 20;
+            Vec3 previous = root;
+            Vec3 tangent = right;
+            for (int i = 0; i < segments; ++i)
+            {
+                Vec3 next = TailCurve(root, first, second, tip, float(i + 1) / segments);
+                Vec3 delta = next - previous;
+                const float length = std::sqrt(dot(delta, delta));
+                if (length > .0001f)
+                {
+                    tangent = delta * (1.f / length);
+                    const Vec3 normal = up * dot(tangent, right) - right * dot(tangent, up);
+                    const float thickness = .16f;
+                    sprites.push_back({(previous + next) * .5f - normal * (thickness * .5f),
+                                       6,
+                                       delta * 1.08f,
+                                       i == 0 ? 0.f : 1.f,
+                                       normal * thickness,
+                                       1,
+                                       {1, 1, 1},
+                                       0,
+                                       player.footDepth + (i < 3 ? -.001f : .001f)});
+                    Profiler::Add(PerfCounter::TailSegments);
+                }
+                previous = next;
+            }
+            const Vec3 normal = up * dot(tangent, right) - right * dot(tangent, up);
+            const float part = reach > .85f ? 5.f : reach > .45f ? 4.f : 3.f;
+            sprites.push_back({tip - normal * .22f,
+                               6,
+                               tangent * .46f,
+                               part,
+                               normal * .46f,
+                               1,
+                               {1, 1, 1},
+                               0,
+                               player.footDepth + .001f});
+            Profiler::Set(PerfCounter::TailGatherActive, gathering ? 1 : 0);
         }
-        else if (sprites.size() > playerBegin && world.firstLevel &&
-                 world.firstLevel->inventory.Equipped(ResourceItem::WinterCoat))
+        if (sprites.size() > playerBegin && world.firstLevel)
         {
-            const Instance player = sprites.back();
+            const ResourceItem tool = world.firstLevel->inventory.Selected();
+            if (tool == ResourceItem::Axe || tool == ResourceItem::Pickaxe)
+            {
+                const Instance player = sprites[playerBegin];
+                const float swing = world.neckAction.TailGathering() ? 0 : world.neckAction.Amount();
+                const float side = x - z >= 0 ? 1.f : -1.f;
+                const Vec3 hand = player.position + up * 1.05f + right * (side * (.65f + swing * .35f));
+                const Vec3 handle = up * (.9f - swing * .4f) + right * (side * swing * .65f);
+                sprites.push_back(
+                    {hand, 5, right * .12f, 0, handle, 1, {.48f, .28f, .12f}, 0, player.footDepth});
+                sprites.push_back({hand + handle * .8f,
+                                   5,
+                                   right * (tool == ResourceItem::Pickaxe ? .65f : .38f),
+                                   0,
+                                   up * .22f,
+                                   1,
+                                   {.65f, .72f, .70f},
+                                   0,
+                                   player.footDepth});
+            }
+        }
+        if (sprites.size() > playerBegin && world.neckAction.Busy())
+        {
+            // Whole-body anticipation: no giraffe neck split or scaling.
+            sprites[playerBegin].up =
+                sprites[playerBegin].up + Vec3{x, 0, z} * (world.neckAction.Amount() * .35f);
+        }
+        if (sprites.size() > playerBegin && world.firstLevel &&
+            world.firstLevel->inventory.Equipped(ResourceItem::WinterCoat))
+        {
+            const Instance player = sprites[playerBegin];
             sprites.push_back({player.position + up * .45f,
                                5,
                                right * 1.5f,
@@ -807,6 +963,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     glUniform1f(lightLocation, climate.daylight);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D_ARRAY, walkAtlas);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, tailAtlas);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, atlas);
     glDisable(GL_CULL_FACE);
@@ -831,6 +989,6 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     Profiler::Set(PerfCounter::SunShadowsEnabled, sun.shadowsEnabled ? 1 : 0);
     Profiler::Set(PerfCounter::SpriteInstances, sprites.size());
     Profiler::Set(PerfCounter::SpriteGround, ground.size());
-    Profiler::Set(PerfCounter::SpriteAtlasBytes, atlasBytes + walkAtlasBytes);
+    Profiler::Set(PerfCounter::SpriteAtlasBytes, atlasBytes + walkAtlasBytes + tailAtlasBytes);
 }
 } // namespace tutorial

@@ -49,6 +49,8 @@ private:
     void Submit(const std::vector<Instance>& batch);
     GLuint program = 0, vao = 0, quad = 0, buffer = 0, atlas = 0;
     GLuint walkAtlas = 0;
+    GLuint tailAtlas = 0;
+    std::uint64_t tailAtlasBytes = 0;
     std::uint64_t walkAtlasBytes = 0;
     GLint matrixLocation = -1, timeLocation = -1, lightLocation = -1;
     std::uint64_t atlasBytes = 0;
