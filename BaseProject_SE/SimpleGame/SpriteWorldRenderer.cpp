@@ -99,6 +99,10 @@ void main(){
   vec4 rect=tailRects[clamp(int(tile),0,5)];
   c*=texture(tailParts,rect.xy+vec2(uv.x,1.-uv.y)*rect.zw);
   if(c.a<.5) discard;
+  // Match tail fur median (201,92,38) to body-motion fur (167,76,42).
+  // Exclude cream tips and black ink; correct before the shared daylight/gamma pass.
+  float furMask=smoothstep(.12,.30,c.r)*(1.-smoothstep(.62,.78,c.g/max(c.r,.001)));
+  c.rgb*=mix(vec3(1.),vec3(.830846,.826087,1.105263),furMask);
  }else if(kind>4.5){
   float edge=abs(uv.x-.5);
   float width=mix(.4,.28,uv.y);

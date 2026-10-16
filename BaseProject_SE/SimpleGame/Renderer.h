@@ -26,6 +26,7 @@ public:
 private:
     void FirstLevelHUD(const World& world);
     void HUD(const World& world);
+    void DialoguePanel(float x, float y, float width, float height);
     bool CreateTargets();
     void DeleteTargets();
     void Postprocess();
@@ -34,6 +35,7 @@ private:
     GLuint environmentUI = 0, inventoryUI = 0, playerPortrait = 0;
     GLuint minimapFrame = 0, minimapMarkers = 0;
     GLuint woodItemUI = 0;
+    GLuint dialogueUI = 0;
     bool ready = false;
     GLuint vao = 0, postProgram = 0, blurProgram = 0;
     GLuint sceneFbo = 0, sceneColor = 0, sceneDepth = 0;

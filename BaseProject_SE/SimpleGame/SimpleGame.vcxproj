@@ -243,11 +243,14 @@
       <BiomeSprites Include="$(ProjectDir)Assets\Biomes\*-v1.png" />
       <HudSprites Include="$(ProjectDir)Assets\UI\environment-runtime.png;$(ProjectDir)Assets\UI\inventory-ui-v1.png;$(ProjectDir)Assets\UI\wood-item-v1.png" />
       <MinimapSprites Include="$(ProjectDir)Assets\UI\Minimap\frame-v1.png;$(ProjectDir)Assets\UI\Minimap\markers-small-v4.png" />
+      <DialogueSprites Include="$(ProjectDir)Assets\UI\Dialogue\speech-bubble-v1.png" />
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Walk" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites\MonkeyParts" />
     <Copy SourceFiles="@(MonkeyParts)" DestinationFolder="$(TargetDir)Assets\Sprites\MonkeyParts" SkipUnchangedFiles="true" />
     <MakeDir Directories="$(TargetDir)Assets\UI" />
+    <MakeDir Directories="$(TargetDir)Assets\UI\Dialogue" />
+    <Copy SourceFiles="@(DialogueSprites)" DestinationFolder="$(TargetDir)Assets\UI\Dialogue" SkipUnchangedFiles="true" />
     <MakeDir Directories="$(TargetDir)Assets\Biomes" />
     <Copy SourceFiles="@(BiomeSprites)" DestinationFolder="$(TargetDir)Assets\Biomes" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(HudSprites)" DestinationFolder="$(TargetDir)Assets\UI" SkipUnchangedFiles="true" />

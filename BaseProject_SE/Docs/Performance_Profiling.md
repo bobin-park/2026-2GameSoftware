@@ -1,5 +1,12 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 대화 UI 패널 (2026-10-16)
+
+직사각형 dialogue PNG는 기존 ui::LoadTexture로 초기화 때 한 번 업로드하고 Renderer가 해제한다.
+UITextureBytes/gpu_upload_bytes와 기존 UI queue/DrawCallCounter를 재사용한다.
+기존 대화 카드 대신 텍스처 quad를 사용하며 별도 렌더 패스나 매 프레임 로딩은 추가하지 않는다.
+빌드·실행·성능 비교는 하지 않았다.
+
 ## 원숭이 idle 시트 (2026-10-15)
 
 공유 캐릭터 texture array를 8→9층, 프레임 UV/크기 uniform을 64→72개로 늘렸다.

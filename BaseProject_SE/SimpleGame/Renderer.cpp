@@ -97,7 +97,7 @@ void Text(float x,
     text::Draw(x, y, value, color, size);
 }
 
-void Wrapped(float x, float y, const std::string& value, float maxWidth)
+void Wrapped(float x, float y, const std::string& value, float maxWidth, Color color = {.95f, .93f, .83f})
 {
     std::istringstream words(value);
     std::string word, line;
@@ -109,7 +109,7 @@ void Wrapped(float x, float y, const std::string& value, float maxWidth)
 
         if (width > maxWidth && !line.empty())
         {
-            Text(x, y, line);
+            Text(x, y, line, color);
             y += 26;
             line = word;
         }
@@ -117,7 +117,7 @@ void Wrapped(float x, float y, const std::string& value, float maxWidth)
             line = next;
     }
     if (!line.empty())
-        Text(x, y, line);
+        Text(x, y, line, color);
 }
 } // namespace
 
@@ -185,11 +185,12 @@ void Renderer::Shutdown()
     ready = false;
     spriteWorld.Shutdown();
     GLuint uiTextures[] =
-        {environmentUI, inventoryUI, playerPortrait, minimapFrame, minimapMarkers, woodItemUI};
-    glDeleteTextures(6, uiTextures);
+        {environmentUI, inventoryUI, playerPortrait, minimapFrame, minimapMarkers, woodItemUI, dialogueUI};
+    glDeleteTextures(7, uiTextures);
     environmentUI = inventoryUI = playerPortrait = 0;
     minimapFrame = minimapMarkers = 0;
     woodItemUI = 0;
+    dialogueUI = 0;
     ui::Shutdown();
     text::Shutdown();
     GpuProfiler::Shutdown();
@@ -282,7 +283,9 @@ bool Renderer::Initialize(World&)
     minimapFrame = ui::LoadTexture(L"Assets\\UI\\Minimap\\frame-v1.png", true);
     minimapMarkers = ui::LoadTexture(L"Assets\\UI\\Minimap\\markers-small-v4.png", true, true);
     woodItemUI = ui::LoadTexture(L"Assets\\UI\\wood-item-v1.png", true);
-    if (!environmentUI || !inventoryUI || !playerPortrait || !minimapFrame || !minimapMarkers || !woodItemUI)
+    dialogueUI = ui::LoadTexture(L"Assets\\UI\\Dialogue\\speech-bubble-v1.png", true);
+    if (!environmentUI || !inventoryUI || !playerPortrait || !minimapFrame || !minimapMarkers ||
+        !woodItemUI || !dialogueUI)
     {
         Shutdown();
         return false;
@@ -455,11 +458,10 @@ void Renderer::HUD(const World& w)
     }
     if (!w.dialogue.empty())
     {
-        Panel(170, 510, 940, 180, {.11f, .18f, .17f}, .98f);
-        Panel(170, 510, 5, 180, {.96f, .74f, .36f});
-        Text(196, 542, w.speaker, {.99f, .8f, .44f});
-        Wrapped(196, 576, w.dialogue, 878);
-        Text(946, 671, "[E] 계속", {.98f, .84f, .51f}, GLUT_BITMAP_HELVETICA_12);
+        DialoguePanel(170, 530, 940, 180);
+        Text(214, 585, w.speaker, {.35f, .19f, .08f});
+        Wrapped(214, 617, w.dialogue, 850, {.22f, .15f, .10f});
+        Text(946, 683, "[E] 계속", {.35f, .23f, .12f}, GLUT_BITMAP_HELVETICA_12);
     }
     if (w.paused)
     {

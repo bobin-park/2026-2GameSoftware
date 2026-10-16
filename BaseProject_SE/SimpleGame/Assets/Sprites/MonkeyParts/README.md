@@ -15,12 +15,20 @@ body-motion은 걷기/idle 통합 시트이며 tail-parts는 같은 월드 배�
 별도 렌더 패스나 매 프레임 이미지 로딩은 추가하지 않는다.
 기존 body-walk.png와 body-idle.png는 통합 시트로 대체되어 삭제했다.
 사용하지 않는 Actions/monkey-tail-gather.png와 그 설명/프롬프트도 삭제했다.
-이전 제작 프롬프트는 변경 이력으로 유지한다.
+이전 개별 시트용 idle/걷기 수정 문서 7개는 백업 후 삭제했다.
+현재 통합 시트와 꼬리 제작 프롬프트만 유지한다.
 
 보행 참고: https://learn.toonboom.com/modules/walk-cycle-animation/topic/walk-analysis1
 제작 프롬프트: Walk_Atlas_Rework_Prompt.md.
 
 ## tail-parts.png
+
+마지막 부품 추가 수정: 크림색 끝을 안쪽으로 더 말아 작은 중심 공간을 가진 나선형으로 변경했다.
+바깥 곡선/진입 줄기는 유지하며 끝과 아래 줄기가 겹치지 않도록 간격을 남겼다.
+
+2026-10-16: 아래 오른쪽 감긴 끝의 삼각형 접합선을 제거하고 크림색 끝과 아래 몸통 사이를
+띄워 매끄러운 곡선으로 수정했다. Tail_Curl_Prompt.md 참조. 3열×2행/런타임 부품 번호는 유지한다.
+PNG 시각 확인만 수행했으며 실제 채집 동작의 조립/재생 확인은 수행하지 않았다.
 
 body-motion.png의 갈색/크림색을 기준으로 색상을 맞췄다. Tail_Color_Prompt.md 참조.
 평상시 idle/걷기는 고정 곡선을 사용하며 이동 위상에 따른 길이 증가를 제거했다.

@@ -1,0 +1,10 @@
+# 말풍선 UI 제작
+
+## 직사각형 수정 (내장 imagegen)
+
+Use case: precise-object-edit. Edit this UI panel: REMOVE completely the downward speech-bubble pointer/tail at bottom center. Replace that entire protrusion with a continuous straight horizontal lower border matching the existing brown wood border and dark ink. Make the panel a clean LANDSCAPE RECTANGLE with only subtly softened small corners (not a pill), straight horizontal top/bottom and vertical left/right sides. Keep warm cream blank parchment interior, brown thin frame, hand-painted texture, olive leaves at upper-left, original palette and width/height of main body. No text, new ornaments, pointer, tabs, buttons, shadows or glow. True transparent background outside panel; cream fully opaque inside. One panel only.
+
+도구: 내장 imagegen. 스타일 참조: inventory-ui-v1.png, environment-runtime.png.
+결과: speech-bubble-v1.png. 이번 작업은 리소스 제작만이며 런타임 연결은 하지 않는다.
+
+Use case: ui-mockup. Production raster UI asset, NOT a screenshot. Create ONE blank speech balloon for cozy hand-drawn animal village RPG matching the two reference UI assets' visual language: warm pale cream parchment interior, dark brown irregular ink outline, narrow warm wood-brown secondary border, subtle paper grain, muted olive green tiny leaf accent only at upper left outer corner. Landscape rounded rectangle approx 2.8:1 body aspect, gentle organic corners, large clean low-contrast center blank for 2-3 lines Korean text rendered later by game. One short curved downward pointer at bottom center, integrated parchment and dark outline, clearly a speech bubble NOT rigid wooden sign. Keep border LIGHTWEIGHT and much thinner than reference inventory frame so usable over NPC heads; no thick logs or huge decorations. Whole balloon including pointer isolated with generous transparent margins. Front-facing flat 2D hand-painted cut-paper, same warm colors as reference. No lettering, punctuation, icons, nameplates, characters, scenery, buttons, watermark, checkerboard, drop shadow or glow. True alpha transparent background outside bubble; inside fully opaque cream. Single balloon only.

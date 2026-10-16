@@ -13,6 +13,16 @@
 
 namespace tutorial
 {
+void Renderer::DialoguePanel(float x, float y, float width, float height)
+{
+    ActorUIScope actor;
+    if (actor.Visible())
+    {
+        // Exclude empty canvas padding while retaining the upper-left leaves.
+        ui::Quad(x, y, width, height, {1, 1, 1}, 1, dialogueUI, .015f, .12f, .99f, .83f);
+    }
+}
+
 namespace
 {
 void Card(float x, float y, float width, float height, Color color, float alpha = .95f)
@@ -458,7 +468,7 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(540, 552, "시간은 계속 흐릅니다 / B: 하단 8칸 페이지 전환 / C: 제작", 14);
     }
 
-    if (level.noticeTimer > 0)
+    if (level.noticeTimer > 0 && !(level.intro.Active() && level.intro.speaking))
     {
         Card(24, 572, 1232, 40, {.12f, .2f, .18f});
         Label(44, 598, level.notice, 17);
@@ -554,26 +564,38 @@ void Renderer::FirstLevelHUD(const World& world)
 
     if (level.intro.Active() && level.intro.speaking && !world.paused)
     {
-        Card(24, 450, 1232, 178, {.08f, .16f, .23f}, .98f);
-        Label(44, 482, std::string("박박사 · ") + level.intro.Title(), 23, {.95f, .83f, .42f});
+        constexpr float panelTop = 480;
+        constexpr float textLeft = 100;
+        DialoguePanel(24, panelTop, 1232, 190);
+        const Color dialogueInk{.22f, .15f, .10f};
+        Label(textLeft,
+              panelTop + 55,
+              std::string("박박사 · ") + level.intro.Title(),
+              23,
+              {.35f, .19f, .08f});
         const std::string explanation = level.intro.Explanation();
         size_t split = explanation.size();
-        int characters = 0;
         for (size_t i = 0; i < explanation.size(); ++i)
         {
-            if ((static_cast<unsigned char>(explanation[i]) & 0xc0) != 0x80 && ++characters > 64)
+            if ((static_cast<unsigned char>(explanation[i]) & 0xc0) != 0x80 &&
+                text::Measure(explanation.substr(0, i), 17) > 1080)
             {
                 split = i;
                 break;
             }
         }
-        Label(44, 517, explanation.substr(0, split), 17);
-        Label(44, 544, explanation.substr(split), 17);
-        Label(44, 575, "E / Space / Enter  확인하고 계속 · H  현재 설명 다시 듣기", 17);
-        Label(44,
-              603,
+        Label(textLeft, panelTop + 85, explanation.substr(0, split), 17, dialogueInk);
+        Label(textLeft, panelTop + 109, explanation.substr(split), 17, dialogueInk);
+        Label(textLeft,
+              panelTop + 137,
+              "E / Space / Enter  확인하고 계속 · H  현재 설명 다시 듣기",
+              17,
+              dialogueInk);
+        Label(textLeft,
+              panelTop + 161,
               "안내 중에도 WASD·땅 클릭·Shift로 이동할 수 있습니다. E로 확인하면 학습을 계속합니다.",
-              15);
+              15,
+              dialogueInk);
     }
     if (world.paused)
     {
