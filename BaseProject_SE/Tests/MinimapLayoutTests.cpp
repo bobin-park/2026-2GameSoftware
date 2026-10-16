@@ -5,6 +5,11 @@
 int main()
 {
     using namespace tutorial::minimap;
+    // The full transparent opening of the actual PNG must be covered on all four sides.
+    assert(X <= FrameX + FrameWidth * 180 / 1254.f);
+    assert(Y <= FrameY + FrameHeight * 218 / 1254.f);
+    assert(X + Width >= FrameX + FrameWidth * 1076 / 1254.f);
+    assert(Y + Height >= FrameY + FrameHeight * 1088 / 1254.f);
     Rect left{X - 5, Y + 5, 10, 10, .2f, .3f, .6f, .7f};
     assert(Clip(left));
     assert(left.x == X && left.width == 5);

@@ -8,11 +8,13 @@ namespace tutorial
 namespace minimap
 {
 constexpr float FrameX = 1010, FrameY = 8, FrameWidth = 266, FrameHeight = 274;
-// Measured transparent opening of frame-v1.png, with a small overlap under its inner lip.
-constexpr float X = FrameX + FrameWidth * 180 / 1280;
-constexpr float Y = FrameY + FrameHeight * 218 / 1280;
-constexpr float Width = FrameWidth * 896 / 1280;
-constexpr float Height = FrameHeight * 868 / 1280;
+// Actual 1254x1254 PNG: opening x=180..1075, y=218..1087.
+// Overlap two pixels beneath the opaque inner lip so filtering cannot expose the world.
+constexpr float FrameSourceSize = 1254;
+constexpr float X = FrameX + FrameWidth * 178 / FrameSourceSize;
+constexpr float Y = FrameY + FrameHeight * 216 / FrameSourceSize;
+constexpr float Width = FrameWidth * 900 / FrameSourceSize;
+constexpr float Height = FrameHeight * 874 / FrameSourceSize;
 constexpr float Scale = 2;
 
 enum class Icon

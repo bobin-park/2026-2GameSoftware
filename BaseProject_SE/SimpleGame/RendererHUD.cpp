@@ -82,7 +82,8 @@ void SelectionFrame(GLuint texture, float x, float y)
 {
     // Crop to the gold frame, not the surrounding transparent padding/leaf tips.
     // Its inner opening then matches the parchment slot rather than shrinking inside it.
-    Art(texture, x - 7, y - 7, 88, 78, .286f, .609f, .426f, .860f);
+    // The visible quickbar parchment center is (x+32,y+30), not the input cell center.
+    Art(texture, x - 12, y - 9, 88, 78, .286f, .609f, .426f, .860f);
 }
 
 void SlotFrame(GLuint texture, float x, float y, bool selected)
@@ -95,7 +96,7 @@ void SlotFrame(GLuint texture, float x, float y, bool selected)
 
 void EnvironmentPanel(GLuint texture, const TimeWeatherState& weather)
 {
-    constexpr float x = 665, y = 24, width = 343, height = 172;
+    constexpr float x = 665, y = 8, width = 343, height = 172;
     Art(texture, x, y, width, height);
     ActorUIScope actor;
     if (!actor.Visible())
@@ -252,18 +253,6 @@ void InventorySlotUI(const Inventory& inventory,
     }
 }
 
-void TemperatureBar(const StatComponent& stats, float x, float y, float width)
-{
-    double temperature = stats.Temperature();
-    Color color = temperature <= 10   ? Color{.2f, .55f, 1.f}
-                  : temperature >= 40 ? Color{1.f, .2f, .15f}
-                                      : Color{1.f, .9f, .1f};
-    float ratio = std::max(0.f, std::min(1.f, float(temperature / 45)));
-    Label(x, y + 8, "체온", 11, color);
-    Card(x + 34, y, width - 34, 8, {.07f, .1f, .08f}, 1);
-    Card(x + 34, y, (width - 34) * ratio, 8, color, 1);
-}
-
 } // namespace
 
 void Renderer::FirstLevelHUD(const World& world)
@@ -281,29 +270,42 @@ void Renderer::FirstLevelHUD(const World& world)
     glPushMatrix();
     glLoadIdentity();
 
-    Card(24, 24, 630, 175, {.12f, .2f, .18f});
-    Label(44, 57, "첫 레벨 — 이웃과 함께", 26);
-    Label(44, 87, level.Objective(), 18);
-    Label(44,
-          117,
-          "레벨 " + std::to_string(stats.level) + "   체력 " + std::to_string(stats.health) + "/" +
-              std::to_string(stats.MaxHealth()));
-    Card(44, 124, 280, 10, {.2f, .14f, .12f});
-    Card(44, 124, 280.f * stats.health / stats.MaxHealth(), 10, {.66f, .3f, .22f});
-    Label(44,
-          155,
-          "경험치 " + std::to_string(stats.experience) + "/" + std::to_string(stats.RequiredExperience()) +
-              "   생활 의뢰 " + std::to_string(level.errandsCompleted),
-          17);
-    float experienceRatio =
-        stats.RequiredExperience() > 0
-            ? std::max(0.f, std::min(1.f, float(stats.experience) / stats.RequiredExperience()))
-            : 1.f;
-    Card(44, 162, 280, 8, {.07f, .1f, .08f}, 1);
-    Card(44, 162, 280 * experienceRatio, 8, {.35f, .85f, .3f}, 1);
-    TemperatureBar(stats, 44, 181, 280);
-    Label(360, 132, "공격 " + std::to_string(stats.Attack()) + " / 방어 " + std::to_string(stats.Defense()));
-    Label(360, 166, "회복약 " + std::to_string(stats.potions) + " / 금화 " + std::to_string(stats.gold), 17);
+    const std::string objective = level.Objective();
+    constexpr float minimumMissionWidth = 520;
+    constexpr float maximumMissionWidth = 630;
+    constexpr float missionTextPadding = 90;
+    int missionFontSize = 17;
+    while (missionFontSize > 8 &&
+           text::Measure(objective, missionFontSize) > maximumMissionWidth - missionTextPadding)
+    {
+        --missionFontSize;
+    }
+    const float missionWidth = std::max(
+        minimumMissionWidth,
+        std::min(maximumMissionWidth, float(text::Measure(objective, missionFontSize)) + missionTextPadding));
+    // Keep the frame corners fixed while fitting the objective on a single line.
+    const float missionX[] = {24, 94, missionWidth, 24 + missionWidth};
+    const float missionY[] = {24, 52, 114, 134};
+    const float missionU[] = {.02f, .13f, .94f, .985f};
+    const float missionV[] = {.1f, .3f, .75f, .85f};
+    for (int row = 0; row < 3; ++row)
+    {
+        for (int column = 0; column < 3; ++column)
+        {
+            Art(missionUI,
+                missionX[column],
+                missionY[row],
+                missionX[column + 1] - missionX[column],
+                missionY[row + 1] - missionY[row],
+                missionU[column],
+                missionV[row],
+                missionU[column + 1],
+                missionV[row + 1]);
+        }
+    }
+    const Color missionInk{.22f, .15f, .10f};
+    Label(66, 68, "현재 미션", 22, {.35f, .19f, .08f});
+    Label(66, 94, objective, missionFontSize, missionInk);
 
     constexpr float mapX = minimap::X, mapY = minimap::Y, mapScale = minimap::Scale;
     const float left = world.player.x - minimap::Width / (2 * mapScale);

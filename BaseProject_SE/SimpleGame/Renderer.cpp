@@ -191,13 +191,15 @@ void Renderer::Shutdown()
                            minimapMarkers,
                            woodItemUI,
                            dialogueUI,
-                           inventoryProfileUI};
-    glDeleteTextures(8, uiTextures);
+                           inventoryProfileUI,
+                           missionUI};
+    glDeleteTextures(9, uiTextures);
     environmentUI = inventoryUI = playerPortrait = 0;
     minimapFrame = minimapMarkers = 0;
     woodItemUI = 0;
     dialogueUI = 0;
     inventoryProfileUI = 0;
+    missionUI = 0;
     ui::Shutdown();
     text::Shutdown();
     GpuProfiler::Shutdown();
@@ -292,8 +294,9 @@ bool Renderer::Initialize(World&)
     woodItemUI = ui::LoadTexture(L"Assets\\UI\\wood-item-v1.png", true);
     dialogueUI = ui::LoadTexture(L"Assets\\UI\\Dialogue\\speech-bubble-v1.png", true);
     inventoryProfileUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-profile-v1.png", true);
+    missionUI = ui::LoadTexture(L"Assets\\UI\\Mission\\mission-panel-v1.png", true);
     if (!environmentUI || !inventoryUI || !playerPortrait || !minimapFrame || !minimapMarkers ||
-        !woodItemUI || !dialogueUI || !inventoryProfileUI)
+        !woodItemUI || !dialogueUI || !inventoryProfileUI || !missionUI)
     {
         Shutdown();
         return false;
