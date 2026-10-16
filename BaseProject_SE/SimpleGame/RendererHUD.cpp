@@ -471,16 +471,21 @@ void Renderer::FirstLevelHUD(const World& world)
         float xp = requiredExperience > 0
                        ? std::max(0.f, std::min(1.f, float(stats.experience) / requiredExperience))
                        : 1.f;
-        Card(245, 574, 205, 8, {.18f, .13f, .08f}, 1);
-        Card(245, 574, 205 * xp, 8, {.44f, .55f, .22f}, 1);
+        Card(245, 560, 205, 8, {.18f, .13f, .08f}, 1);
+        Card(245, 560, 205 * xp, 8, {.44f, .55f, .22f}, 1);
         Label(245,
-              566,
+              554,
               requiredExperience > 0
                   ? "EXP " + std::to_string(stats.experience) + "/" + std::to_string(requiredExperience)
                   : "최대 레벨 달성",
               16,
               profileInk);
-        Label(245, 608, "체온 " + std::to_string(int(stats.Temperature())) + "°C", 16, profileInk);
+        Label(245, 588, "체온 " + std::to_string(int(stats.Temperature())) + "°C", 16, profileInk);
+        Label(245,
+              612,
+              "공격력 " + std::to_string(stats.Attack()) + " / 방어 " + std::to_string(stats.Defense()),
+              16,
+              profileInk);
         for (int i = 0; i < Inventory::Capacity; ++i)
         {
             const float slotX = float(InventoryUILayout::GridLeft +
@@ -493,17 +498,6 @@ void Renderer::FirstLevelHUD(const World& world)
             }
             InventorySlotUI(level.inventory, i, slotX + 8, slotY + 14, minimapMarkers, woodItemUI);
         }
-        int selectedIndex = level.inventory.SelectedIndex();
-        const auto& selectedSlot = level.inventory.At(selectedIndex);
-        if (selectedSlot.count > 0)
-            Label(540,
-                  680,
-                  std::string("선택: ") + HarvestableObject::Name(selectedSlot.item) + " / 수량 " +
-                      std::to_string(selectedSlot.count) + " / 내구도 " +
-                      std::to_string(selectedSlot.durability) + "/" +
-                      std::to_string(Inventory::MaxDurability(selectedSlot.item)),
-                  15);
-        Label(540, 699, "Tab·ESC 닫기 / 클릭 선택·사용 / B: 하단 페이지 / C: 제작", 14);
     }
 
     if (level.noticeTimer > 0 && !world.journal && !(level.intro.Active() && level.intro.speaking))
