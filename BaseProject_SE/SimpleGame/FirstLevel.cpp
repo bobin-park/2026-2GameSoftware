@@ -1050,10 +1050,12 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             int x = int((input.clickUIX - InventoryUILayout::GridLeft) / InventoryUILayout::GridCell);
             int y = int((input.clickUIY - InventoryUILayout::GridTop) / InventoryUILayout::GridCell);
             if (input.clickUIX >= InventoryUILayout::GridLeft &&
-                input.clickUIY >= InventoryUILayout::GridTop && x >= 0 && x < 8 && y >= 0 && y < 3)
+                input.clickUIY >= InventoryUILayout::GridTop && x >= 0 &&
+                x < InventoryUILayout::GridColumns && y >= 0 && y < InventoryUILayout::GridRows)
             {
-                inventoryPage = y;
-                input.pressed['1' + x] = true;
+                const int index = y * InventoryUILayout::GridColumns + x;
+                inventoryPage = index / 8;
+                input.pressed['1' + index % 8] = true;
             }
             input.moveClicked = false;
         }

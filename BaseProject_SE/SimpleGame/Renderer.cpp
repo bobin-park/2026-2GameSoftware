@@ -184,13 +184,20 @@ void Renderer::Shutdown()
         return;
     ready = false;
     spriteWorld.Shutdown();
-    GLuint uiTextures[] =
-        {environmentUI, inventoryUI, playerPortrait, minimapFrame, minimapMarkers, woodItemUI, dialogueUI};
-    glDeleteTextures(7, uiTextures);
+    GLuint uiTextures[] = {environmentUI,
+                           inventoryUI,
+                           playerPortrait,
+                           minimapFrame,
+                           minimapMarkers,
+                           woodItemUI,
+                           dialogueUI,
+                           inventoryProfileUI};
+    glDeleteTextures(8, uiTextures);
     environmentUI = inventoryUI = playerPortrait = 0;
     minimapFrame = minimapMarkers = 0;
     woodItemUI = 0;
     dialogueUI = 0;
+    inventoryProfileUI = 0;
     ui::Shutdown();
     text::Shutdown();
     GpuProfiler::Shutdown();
@@ -284,8 +291,9 @@ bool Renderer::Initialize(World&)
     minimapMarkers = ui::LoadTexture(L"Assets\\UI\\Minimap\\markers-small-v4.png", true, true);
     woodItemUI = ui::LoadTexture(L"Assets\\UI\\wood-item-v1.png", true);
     dialogueUI = ui::LoadTexture(L"Assets\\UI\\Dialogue\\speech-bubble-v1.png", true);
+    inventoryProfileUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-profile-v1.png", true);
     if (!environmentUI || !inventoryUI || !playerPortrait || !minimapFrame || !minimapMarkers ||
-        !woodItemUI || !dialogueUI)
+        !woodItemUI || !dialogueUI || !inventoryProfileUI)
     {
         Shutdown();
         return false;
@@ -458,10 +466,9 @@ void Renderer::HUD(const World& w)
     }
     if (!w.dialogue.empty())
     {
-        DialoguePanel(170, 530, 940, 180);
-        Text(214, 585, w.speaker, {.35f, .19f, .08f});
-        Wrapped(214, 617, w.dialogue, 850, {.22f, .15f, .10f});
-        Text(946, 683, "[E] 계속", {.35f, .23f, .12f}, GLUT_BITMAP_HELVETICA_12);
+        DialoguePanel(170, 510, 940, 200, w.speaker);
+        Wrapped(246, 617, w.dialogue, 800, {.22f, .15f, .10f});
+        Text(946, 680, "[E] 계속", {.35f, .23f, .12f}, GLUT_BITMAP_HELVETICA_12);
     }
     if (w.paused)
     {

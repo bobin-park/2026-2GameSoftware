@@ -13,13 +13,37 @@
 
 namespace tutorial
 {
-void Renderer::DialoguePanel(float x, float y, float width, float height)
+void Renderer::DialoguePanel(float x, float y, float width, float height, const std::string& speaker)
 {
     ActorUIScope actor;
     if (actor.Visible())
     {
-        // Exclude empty canvas padding while retaining the upper-left leaves.
-        ui::Quad(x, y, width, height, {1, 1, 1}, 1, dialogueUI, .015f, .12f, .99f, .83f);
+        // Nine-slice: corners and leaf ornament retain their size at both dialogue widths.
+        const float xs[] = {x, x + 110, x + width - 42, x + width};
+        const float ys[] = {y, y + 60, y + height - 27, y + height};
+        const float us[] = {.02f, .13f, .94f, .98f};
+        const float vs[] = {.07f, .27f, .65f, .725f};
+        for (int row = 0; row < 3; ++row)
+        {
+            for (int column = 0; column < 3; ++column)
+            {
+                ui::Quad(xs[column],
+                         ys[row],
+                         xs[column + 1] - xs[column],
+                         ys[row + 1] - ys[row],
+                         {1, 1, 1},
+                         1,
+                         dialogueUI,
+                         us[column],
+                         vs[row],
+                         us[column + 1],
+                         vs[row + 1]);
+            }
+        }
+        if (!speaker.empty())
+        {
+            text::Draw(x + 76, y + 70, speaker, {.35f, .19f, .08f}, 23);
+        }
     }
 }
 
@@ -108,7 +132,13 @@ void EnvironmentPanel(GLuint texture, const TimeWeatherState& weather)
           ink);
 }
 
-void ItemIcon(float x, float y, ResourceItem item, bool owned, GLuint markers, GLuint woodTexture)
+void ItemIcon(float x,
+              float y,
+              ResourceItem item,
+              bool owned,
+              GLuint markers,
+              GLuint woodTexture,
+              float iconScale = 1.f)
 {
     ActorUIScope actor;
     if (!actor.Visible() || item == ResourceItem::Count)
@@ -118,10 +148,10 @@ void ItemIcon(float x, float y, ResourceItem item, bool owned, GLuint markers, G
     {
         const auto icon =
             minimap::IconRect(item == ResourceItem::Banana ? minimap::Icon::Fruit : minimap::Icon::Stone);
-        const float scale = 32.f / std::max(icon.width, icon.height);
+        const float scale = 32.f * iconScale / std::max(icon.width, icon.height);
         const float width = icon.width * scale, height = icon.height * scale;
-        ui::Quad(x + (34 - width) * .5f,
-                 y + (34 - height) * .5f,
+        ui::Quad(x + (34 * iconScale - width) * .5f,
+                 y + (34 * iconScale - height) * .5f,
                  width,
                  height,
                  {1, 1, 1},
@@ -135,12 +165,12 @@ void ItemIcon(float x, float y, ResourceItem item, bool owned, GLuint markers, G
     }
     if (item == ResourceItem::Wood)
     {
-        ui::Quad(x, y, 34, 34, {1, 1, 1}, alpha, woodTexture, .1f, .1f, .9f, .9f);
+        ui::Quad(x, y, 34 * iconScale, 34 * iconScale, {1, 1, 1}, alpha, woodTexture, .1f, .1f, .9f, .9f);
         return;
     }
     auto rect = [&](float dx, float dy, float w, float h, Color color)
     {
-        ui::Quad(x + dx, y + dy, w, h, color, alpha);
+        ui::Quad(x + dx * iconScale, y + dy * iconScale, w * iconScale, h * iconScale, color, alpha);
     };
     Color metal{.65f, .75f, .78f}, wood{.65f, .4f, .2f};
     switch (item)
@@ -183,20 +213,28 @@ void InventorySlotUI(const Inventory& inventory,
                      int index,
                      float x,
                      float y,
-                     const std::string& key,
                      GLuint markers,
                      GLuint woodTexture,
                      bool quickbar = false)
 {
     const auto& slot = inventory.At(index);
-    // The 34px icon is centered inside the 74x64 slot when no item name is shown.
-    ItemIcon(x + 20, y + (quickbar ? 15 : 2), slot.item, slot.count > 0, markers, woodTexture);
+    if (!quickbar)
+    {
+        // Tab slots show only a centered item and its quantity; details stay in the footer.
+        if (slot.count > 0)
+        {
+            // Enlarge around the existing center without moving the quantity label.
+            ItemIcon(x + 15.75f, y + 9.75f, slot.item, true, markers, woodTexture, 1.25f);
+            Label(x + 65, y + 65, std::to_string(slot.count), 12, {.22f, .13f, .07f});
+        }
+        return;
+    }
+
+    // Match the parchment center in the cropped quickbar art, not the input cell center.
+    ItemIcon(x + 10.75f, y + 8.75f, slot.item, slot.count > 0, markers, woodTexture, 1.25f);
     const Color ink{.22f, .13f, .07f};
-    Label(x + 8, y + 14, key, 11, ink);
     if (slot.count == 0)
         return;
-    if (!quickbar)
-        Label(x + 7, y + 55, HarvestableObject::Name(slot.item), 11, ink);
     if (Inventory::StackLimit(slot.item) > 1)
         Label(x + (quickbar ? 57 : 49), y + (quickbar ? 54 : 29), std::to_string(slot.count), 12, ink);
     if (inventory.WornIndex() == index)
@@ -418,62 +456,61 @@ void Renderer::FirstLevelHUD(const World& world)
 
     if (world.journal)
     {
-        Card(170, 195, 1010, 367, {.08f, .16f, .14f}, 1);
-        Label(194, 229, "플레이어 정보", 23);
-        Card(195, 244, 300, 232, {.15f, .24f, .22f}, 1);
-        Art(playerPortrait, 265, 250, 140, 220, .035f, .06f, .225f, .495f);
-        Label(205,
-              499,
+        Art(inventoryProfileUI, 170, 195, 1010, 460);
+        const Color profileInk{.22f, .15f, .10f};
+        Art(playerPortrait, 280, 255, 140, 220, .035f, .06f, .225f, .495f);
+        Label(245,
+              522,
               "레벨 " + std::to_string(stats.level) + " / HP " + std::to_string(stats.health) + "/" +
                   std::to_string(stats.MaxHealth()),
-              17);
-        Card(205, 507, 278, 8, {.07f, .1f, .08f}, 1);
+              17,
+              profileInk);
+        Card(245, 532, 205, 8, {.18f, .13f, .08f}, 1);
+        Card(245, 532, 205.f * stats.health / stats.MaxHealth(), 8, {.66f, .3f, .22f}, 1);
         int requiredExperience = stats.RequiredExperience();
         float xp = requiredExperience > 0
                        ? std::max(0.f, std::min(1.f, float(stats.experience) / requiredExperience))
                        : 1.f;
-        Card(205, 507, 278 * xp, 8, {.35f, .85f, .3f}, 1);
-        Label(205,
-              534,
+        Card(245, 574, 205, 8, {.18f, .13f, .08f}, 1);
+        Card(245, 574, 205 * xp, 8, {.44f, .55f, .22f}, 1);
+        Label(245,
+              566,
               requiredExperience > 0
                   ? "EXP " + std::to_string(stats.experience) + "/" + std::to_string(requiredExperience)
                   : "최대 레벨 달성",
-              16);
-        TemperatureBar(stats, 205, 546, 278);
-        Label(540, 229, "인벤토리 24칸 / 클릭 선택·사용 / Tab·ESC 닫기", 19);
-        Label(540, 252, "음식·재료 최대 64개 / 장비 1개 1칸 / 내구도 0이면 파손", 15);
+              16,
+              profileInk);
+        Label(245, 608, "체온 " + std::to_string(int(stats.Temperature())) + "°C", 16, profileInk);
         for (int i = 0; i < Inventory::Capacity; ++i)
-            SlotFrame(inventoryUI,
-                      float(InventoryUILayout::GridLeft + (i % 8) * InventoryUILayout::GridCell),
-                      float(InventoryUILayout::GridTop + (i / 8) * InventoryUILayout::GridCell),
-                      level.inventory.SelectedIndex() == i);
-        for (int i = 0; i < Inventory::Capacity; ++i)
-            InventorySlotUI(level.inventory,
-                            i,
-                            float(InventoryUILayout::GridLeft + (i % 8) * InventoryUILayout::GridCell),
-                            float(InventoryUILayout::GridTop + (i / 8) * InventoryUILayout::GridCell),
-                            std::to_string(i + 1),
-                            minimapMarkers,
-                            woodItemUI);
+        {
+            const float slotX = float(InventoryUILayout::GridLeft +
+                                      (i % InventoryUILayout::GridColumns) * InventoryUILayout::GridCell);
+            const float slotY = float(InventoryUILayout::GridTop +
+                                      (i / InventoryUILayout::GridColumns) * InventoryUILayout::GridCell);
+            if (level.inventory.SelectedIndex() == i)
+            {
+                Art(inventoryUI, slotX - 3, slotY - 3, 96, 96, .286f, .609f, .426f, .860f);
+            }
+            InventorySlotUI(level.inventory, i, slotX + 8, slotY + 14, minimapMarkers, woodItemUI);
+        }
         int selectedIndex = level.inventory.SelectedIndex();
         const auto& selectedSlot = level.inventory.At(selectedIndex);
         if (selectedSlot.count > 0)
             Label(540,
-                  531,
+                  680,
                   std::string("선택: ") + HarvestableObject::Name(selectedSlot.item) + " / 수량 " +
                       std::to_string(selectedSlot.count) + " / 내구도 " +
                       std::to_string(selectedSlot.durability) + "/" +
                       std::to_string(Inventory::MaxDurability(selectedSlot.item)),
                   15);
-        Label(540, 552, "시간은 계속 흐릅니다 / B: 하단 8칸 페이지 전환 / C: 제작", 14);
+        Label(540, 699, "Tab·ESC 닫기 / 클릭 선택·사용 / B: 하단 페이지 / C: 제작", 14);
     }
 
-    if (level.noticeTimer > 0 && !(level.intro.Active() && level.intro.speaking))
+    if (level.noticeTimer > 0 && !world.journal && !(level.intro.Active() && level.intro.speaking))
     {
         Card(24, 572, 1232, 40, {.12f, .2f, .18f});
         Label(44, 598, level.notice, 17);
     }
-    Label(328, InventoryUILayout::Top - 25.f, "가방 " + std::to_string(level.inventoryPage + 1) + "/3", 13);
     // Atlas backgrounds precede item/text overlays to keep texture changes bounded.
     Art(inventoryUI, 266, InventoryUILayout::Top - 24.f, 736, 102, 0, .155f, 1, .46f);
     const int quickbarSelection = level.inventory.SelectedIndex();
@@ -488,7 +525,6 @@ void Renderer::FirstLevelHUD(const World& world)
                         level.inventoryPage * 8 + slot,
                         float(InventoryUILayout::Left + slot * InventoryUILayout::SlotWidth),
                         float(InventoryUILayout::Top),
-                        std::to_string(slot + 1),
                         minimapMarkers,
                         woodItemUI,
                         true);
@@ -566,10 +602,10 @@ void Renderer::FirstLevelHUD(const World& world)
     {
         constexpr float panelTop = 480;
         constexpr float textLeft = 100;
-        DialoguePanel(24, panelTop, 1232, 190);
+        DialoguePanel(24, panelTop, 1232, 210, "");
         const Color dialogueInk{.22f, .15f, .10f};
         Label(textLeft,
-              panelTop + 55,
+              panelTop + 70,
               std::string("박박사 · ") + level.intro.Title(),
               23,
               {.35f, .19f, .08f});
@@ -584,17 +620,12 @@ void Renderer::FirstLevelHUD(const World& world)
                 break;
             }
         }
-        Label(textLeft, panelTop + 85, explanation.substr(0, split), 17, dialogueInk);
-        Label(textLeft, panelTop + 109, explanation.substr(split), 17, dialogueInk);
+        Label(textLeft, panelTop + 100, explanation.substr(0, split), 17, dialogueInk);
+        Label(textLeft, panelTop + 124, explanation.substr(split), 17, dialogueInk);
         Label(textLeft,
-              panelTop + 137,
+              panelTop + 152,
               "E / Space / Enter  확인하고 계속 · H  현재 설명 다시 듣기",
               17,
-              dialogueInk);
-        Label(textLeft,
-              panelTop + 161,
-              "안내 중에도 WASD·땅 클릭·Shift로 이동할 수 있습니다. E로 확인하면 학습을 계속합니다.",
-              15,
               dialogueInk);
     }
     if (world.paused)

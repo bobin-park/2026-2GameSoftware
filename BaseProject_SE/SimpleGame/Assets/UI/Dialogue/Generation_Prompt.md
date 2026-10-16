@@ -1,5 +1,9 @@
 # 말풍선 UI 제작
 
+## 늘어짐 방지 / 별도 화자 이름칸 (내장 imagegen)
+
+Use case: ui-mockup. Redesign reference dialogue UI as a PRODUCTION TWO-PART SPRITE ATLAS on true transparent background, not a screenshot. SAME warm cream parchment, thin brown wood frame, dark hand-ink outline, small olive leaf accent. TOP TWO THIRDS of canvas: ONE large blank horizontal rectangular dialogue panel with gently rounded corners, straight top/bottom, tiny leaf accent upper-left, no speech tail. Thin consistent frame, large empty text area; around 4:1 panel shape. BOTTOM THIRD: ONE separate small blank horizontal SPEAKER NAMEPLATE on the RIGHT, about 25% of main panel width, cream interior and matching brown ink frame with subtly rounded corners. Generous clear transparent gutter between main panel and separate nameplate. Nameplate is separate so game can place it OVER the upper-right edge without stretching it. Main panel intended for nine-slice scaling: flat uninterrupted center of each edge; all ornament only in corners. No words, labels, characters, icons, extra panels, shadow/glow/checkerboard. Exactly two isolated sprites: big body above, small nameplate below right. Opaque parchment inside each sprite, true alpha outside.
+
 ## 직사각형 수정 (내장 imagegen)
 
 Use case: precise-object-edit. Edit this UI panel: REMOVE completely the downward speech-bubble pointer/tail at bottom center. Replace that entire protrusion with a continuous straight horizontal lower border matching the existing brown wood border and dark ink. Make the panel a clean LANDSCAPE RECTANGLE with only subtly softened small corners (not a pill), straight horizontal top/bottom and vertical left/right sides. Keep warm cream blank parchment interior, brown thin frame, hand-painted texture, olive leaves at upper-left, original palette and width/height of main body. No text, new ornaments, pointer, tabs, buttons, shadows or glow. True transparent background outside panel; cream fully opaque inside. One panel only.

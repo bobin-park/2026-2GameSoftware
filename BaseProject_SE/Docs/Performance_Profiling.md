@@ -2,6 +2,10 @@
 
 ## 대화 UI 패널 (2026-10-16)
 
+2026-10-17: 본문은 9-slice 9 quad, 이름표는 같은 텍스처의 1 quad로 표시한다.
+모두 기존 UI queue와 draw 계측을 사용하며 새 패스/매 프레임 업로드는 추가하지 않는다.
+quad 수는 늘어나므로 Draw Call/FPS 개선을 주장하지 않는다. 실행 비교는 하지 않았다.
+
 직사각형 dialogue PNG는 기존 ui::LoadTexture로 초기화 때 한 번 업로드하고 Renderer가 해제한다.
 UITextureBytes/gpu_upload_bytes와 기존 UI queue/DrawCallCounter를 재사용한다.
 기존 대화 카드 대신 텍스처 quad를 사용하며 별도 렌더 패스나 매 프레임 로딩은 추가하지 않는다.

@@ -150,6 +150,12 @@ void TestCraftingInput()
     input.clickUIY = InventoryUILayout::GridTop + 10;
     world.Update(0, input);
     assert(level.inventory.SelectedIndex() == 2);
+    input.moveClicked = input.pointerValid = true;
+    input.clickUIX = InventoryUILayout::GridLeft + 5 * InventoryUILayout::GridCell + 10;
+    input.clickUIY = InventoryUILayout::GridTop + 3 * InventoryUILayout::GridCell + 10;
+    world.Update(0, input);
+    assert(level.inventoryPage == 2);
+    assert(level.inventory.SelectedIndex() == 23);
     input.pressed[27] = true;
     world.Update(0, input);
     assert(!world.journal && !world.paused);
