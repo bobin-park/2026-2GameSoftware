@@ -974,7 +974,13 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
 {
     if (intro.Active() && intro.speaking)
     {
-        if (input.moveClicked && input.clickUIY >= 450)
+        if (input.moveClicked &&
+            (input.clickUIY >= 450 || InventoryUILayout::Contains(input.clickUIX,
+                                                                  input.clickUIY,
+                                                                  InventoryUILayout::CraftLeft,
+                                                                  InventoryUILayout::CraftListTop,
+                                                                  InventoryUILayout::CraftWidth,
+                                                                  InventoryUILayout::CraftListHeight)))
         {
             input.moveClicked = false;
         }
@@ -1025,24 +1031,52 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
     }
     if (input.pressed['c'])
     {
-        craftingOpen = !craftingOpen;
+        craftingOpen = false;
+        selectedRecipe = -1;
         world.journal = false;
         world.giraffe.Cancel();
         world.neckAction.Reset();
         input.moveClicked = false;
     }
+    int craftRequest = -1;
     if (input.pressed['b'] && !craftingOpen)
         inventoryPage = (inventoryPage + 1) % Inventory::PageCount;
 
     if (input.moveClicked && input.pointerValid)
     {
-        if (craftingOpen)
+        if (!world.journal && InventoryUILayout::Contains(input.clickUIX,
+                                                          input.clickUIY,
+                                                          InventoryUILayout::CraftLeft,
+                                                          InventoryUILayout::CraftListTop,
+                                                          InventoryUILayout::CraftWidth,
+                                                          InventoryUILayout::CraftListHeight))
         {
-            int row = int((input.clickUIY - InventoryUILayout::RecipeTop) / InventoryUILayout::RecipeHeight);
-            if (input.clickUIX >= InventoryUILayout::CraftLeft &&
-                input.clickUIX < InventoryUILayout::CraftLeft + InventoryUILayout::CraftWidth &&
-                input.clickUIY >= InventoryUILayout::RecipeTop && row >= 0 && row < 5)
-                input.pressed['1' + row] = true;
+            const int row =
+                int((input.clickUIY - InventoryUILayout::RecipeTop) / InventoryUILayout::RecipeHeight);
+            if (input.clickUIY >= InventoryUILayout::RecipeTop && row >= 0 && row < 5)
+            {
+                selectedRecipe = row;
+                craftingOpen = true;
+            }
+            input.moveClicked = false;
+        }
+        else if (craftingOpen && selectedRecipe >= 0 &&
+                 InventoryUILayout::Contains(input.clickUIX,
+                                             input.clickUIY,
+                                             InventoryUILayout::DetailLeft,
+                                             InventoryUILayout::DetailTop,
+                                             InventoryUILayout::DetailWidth,
+                                             InventoryUILayout::DetailHeight))
+        {
+            if (InventoryUILayout::Contains(input.clickUIX,
+                                            input.clickUIY,
+                                            InventoryUILayout::MakeLeft,
+                                            InventoryUILayout::MakeTop,
+                                            InventoryUILayout::MakeWidth,
+                                            InventoryUILayout::MakeHeight))
+            {
+                craftRequest = selectedRecipe;
+            }
             input.moveClicked = false;
         }
         else if (world.journal)
@@ -1071,33 +1105,30 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         }
     }
 
+    if (craftRequest >= 0)
+    {
+        if (!RecipeUnlocked(craftRequest))
+        {
+            Notify("박박사: 현재 단계의 제작법을 먼저 완료하자.");
+        }
+        else
+        {
+            const bool crafted = CraftingSystem::Craft(inventory, craftRequest);
+            if (crafted)
+            {
+                intro.Crafted(CraftingSystem::Recipes()[craftRequest].output);
+            }
+            Notify(crafted ? std::string(
+                                 HarvestableObject::Name(CraftingSystem::Recipes()[craftRequest].output)) +
+                                 " 제작 완료"
+                           : "재료가 부족하거나 보관 한도에 도달했습니다.");
+        }
+    }
+
     for (int slot = 0; slot < 8; ++slot)
     {
         if (!input.pressed['1' + slot])
             continue;
-        if (craftingOpen)
-        {
-            if (slot < 5)
-            {
-                if (intro.Active() &&
-                    !((intro.stage == 2 && ((slot == 0 && !intro.pickaxe) || (slot == 1 && !intro.axe))) ||
-                      (intro.stage == 4 && slot == 2 && !intro.coat)))
-                {
-                    Notify("박박사: 지금 단계의 도구를 한 번씩 제작하자. 자유 제작은 튜토리얼 이후 가능해.");
-                    continue;
-                }
-                const bool crafted = CraftingSystem::Craft(inventory, slot);
-                if (crafted)
-                {
-                    intro.Crafted(CraftingSystem::Recipes()[slot].output);
-                }
-                Notify(crafted
-                           ? std::string(HarvestableObject::Name(CraftingSystem::Recipes()[slot].output)) +
-                                 " 제작 완료"
-                           : "재료가 부족하거나 보관 한도에 도달했습니다.");
-            }
-            continue;
-        }
         if (!inventory.Select(inventoryPage, slot))
         {
             Notify("빈 슬롯입니다. C로 도구와 생존용품을 제작하세요.");
@@ -1126,7 +1157,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         else
             Notify(std::string(HarvestableObject::Name(item)) + " 선택 / 생존용품은 재선택하면 해제");
     }
-    if (craftingOpen || world.journal)
+    if (world.journal)
         input.moveClicked = false;
 }
 
@@ -1276,7 +1307,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         input.Consume();
         return;
     }
-    if (!craftingOpen && !world.journal && humanInteractionTarget.empty())
+    if (!world.journal && humanInteractionTarget.empty())
         MovePlayer(world, input, dt);
     UpdateResidents(world);
     int humanDamage = infiniteWorld.UpdateHumans(dt,
@@ -1298,7 +1329,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             return;
         }
     }
-    if (craftingOpen || world.journal || !humanInteractionTarget.empty())
+    if (world.journal || !humanInteractionTarget.empty())
     {
         UpdateEnemies(world, dt);
         input.Consume();

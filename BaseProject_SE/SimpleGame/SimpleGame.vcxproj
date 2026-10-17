@@ -246,6 +246,7 @@
       <DialogueSprites Include="$(ProjectDir)Assets\UI\Dialogue\speech-bubble-v1.png" />
       <InventoryProfileSprites Include="$(ProjectDir)Assets\UI\Inventory\inventory-profile-v1.png" />
       <MissionSprites Include="$(ProjectDir)Assets\UI\Mission\mission-panel-v1.png" />
+      <CraftingSprites Include="$(ProjectDir)Assets\UI\Crafting\crafting-ui-v1.png" />
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Walk" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites\MonkeyParts" />
@@ -254,6 +255,8 @@
     <MakeDir Directories="$(TargetDir)Assets\UI\Dialogue" />
     <MakeDir Directories="$(TargetDir)Assets\UI\Inventory" />
     <MakeDir Directories="$(TargetDir)Assets\UI\Mission" />
+    <MakeDir Directories="$(TargetDir)Assets\UI\Crafting" />
+    <Copy SourceFiles="@(CraftingSprites)" DestinationFolder="$(TargetDir)Assets\UI\Crafting" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(MissionSprites)" DestinationFolder="$(TargetDir)Assets\UI\Mission" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(InventoryProfileSprites)" DestinationFolder="$(TargetDir)Assets\UI\Inventory" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(DialogueSprites)" DestinationFolder="$(TargetDir)Assets\UI\Dialogue" SkipUnchangedFiles="true" />

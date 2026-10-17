@@ -47,8 +47,17 @@ struct LootBag
 struct InventoryUILayout
 {
     static constexpr int Left = 328, Top = 710, SlotWidth = 78, Height = 64;
-    static constexpr int CraftLeft = 290, CraftTop = 200, CraftWidth = 700, CraftHeight = 350;
-    static constexpr int RecipeTop = 252, RecipeHeight = 52;
+    static constexpr int CraftLeft = 16, CraftWidth = 140;
+    static constexpr int RecipeTop = 252, RecipeHeight = 62;
+    static constexpr int CraftListTop = 220, CraftListHeight = 370;
+    static constexpr int DetailLeft = 166, DetailTop = 220, DetailWidth = 300, DetailHeight = 370;
+    static constexpr int MakeLeft = 206, MakeTop = 524, MakeWidth = 220, MakeHeight = 42;
+
+    static bool Contains(float x, float y, int left, int top, int width, int height)
+    {
+        return x >= left && y >= top && x < left + width && y < top + height;
+    }
+
     static constexpr int GridLeft = 513, GridTop = 241, GridCell = 99;
     static constexpr int GridColumns = 6, GridRows = 4;
 };
@@ -103,6 +112,16 @@ public:
     void SyncWelcome(World& world) const;
     Inventory inventory;
     bool craftingOpen = false;
+    int selectedRecipe = -1;
+
+    bool RecipeUnlocked(int index) const
+    {
+        return index >= 0 && index < 5 &&
+               (!intro.Active() ||
+                (intro.stage == 2 && ((index == 0 && !intro.pickaxe) || (index == 1 && !intro.axe))) ||
+                (intro.stage == 4 && index == 2 && !intro.coat));
+    }
+
     int inventoryPage = 0;
     std::string humanInteractionTarget;
     InfiniteWorldManager infiniteWorld;

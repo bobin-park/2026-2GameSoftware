@@ -1,0 +1,5 @@
+# 왼쪽 제작 UI
+
+내장 imagegen. 기존 inventory-profile-v1.png 스타일 참조. 기존 게임의 식별 가능한 그림/프레임을 복제하지 않는다.
+
+Use case: ui-mockup. Create ORIGINAL cozy animal village game crafting UI sprite atlas matching reference brown wood/cream parchment/dark hand ink/olive leaves. Do not copy any existing game's distinctive icons or ornament. Two SEPARATE blank reusable assets side by side on true transparent background: LEFT one compact tall narrow vertical wood-framed toolbar with exactly FIVE square cream empty icon slots stacked vertically, subtle olive leaf corner accents. RIGHT one medium vertical rectangular recipe detail parchment card with simple wood rim, uninterrupted large blank cream center, subtle leaf at top corner, no internal boxes or dividers or buttons (game draws text/materials/button later). toolbar height and detail card height equal, detail card about 3.5 times toolbar width. Large transparent gap between two assets, no overlap. No labels, words, letters, numbers, icons, tools, character art, filled bars, locks, backdrop, shadows or glow. Flat front facing hand-painted paper UI texture, clean readable blank regions. Exactly two sprites.

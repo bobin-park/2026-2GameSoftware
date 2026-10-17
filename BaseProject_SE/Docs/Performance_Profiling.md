@@ -1,5 +1,12 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 소형 제작 UI (2026-10-18)
+
+crafting-ui-v1은 초기화 1회 로딩/업로드하고 Renderer 종료 시 해제한다.
+기존 UITextureBytes/gpu_upload_bytes/UI queue/DrawCallCounter를 사용하며 새 패스는 없다.
+기존 Crafting CpuScope/시도·성공 카운터는 CraftingSystem::Craft 경로를 유지한다.
+제작창 중 월드 업데이트 비용은 계속 발생한다. 실행·Release 성능 비교는 하지 않았다.
+
 ## 대화 UI 패널 (2026-10-16)
 
 2026-10-17: 본문은 9-slice 9 quad, 이름표는 같은 텍스처의 1 quad로 표시한다.

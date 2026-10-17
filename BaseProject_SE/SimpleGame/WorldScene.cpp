@@ -199,8 +199,8 @@ void World::Update(float dt, Input& input)
         firstLevel->HandleInventoryInput(*this, input);
     bool canAct =
         ActorActive("player") && !paused && dialogue.empty() && (!firstLevel || firstLevel->deathTimer <= 0);
-    canAct = canAct && (!firstLevel || (!firstLevel->intro.speaking && !firstLevel->craftingOpen &&
-                                        !journal && firstLevel->humanInteractionTarget.empty()));
+    canAct = canAct && (!firstLevel || (!firstLevel->intro.speaking && !journal &&
+                                        firstLevel->humanInteractionTarget.empty()));
     const bool narrationMovement = firstLevel && firstLevel->intro.speaking && !paused &&
                                    ActorActive("player") && firstLevel->deathTimer <= 0;
     if (!canAct && !narrationMovement)
@@ -360,9 +360,8 @@ void World::Update(float dt, Input& input)
     else
         input.Consume();
     bool enabled = ActorActive("player") && !paused &&
-                   (!firstLevel ||
-                    (firstLevel->deathTimer <= 0 && !firstLevel->intro.speaking &&
-                     !firstLevel->craftingOpen && !journal && firstLevel->humanInteractionTarget.empty()));
+                   (!firstLevel || (firstLevel->deathTimer <= 0 && !firstLevel->intro.speaking && !journal &&
+                                    firstLevel->humanInteractionTarget.empty()));
     if (!enabled)
     {
         if (!firstLevel || !firstLevel->intro.speaking || paused || firstLevel->deathTimer > 0)

@@ -118,16 +118,45 @@ void TestCraftingInput()
     assert(level.inventory.Count(ResourceItem::Wood) == 5);
     input.pressed['c'] = true;
     world.Update(0, input);
-    assert(level.craftingOpen);
+    assert(!level.craftingOpen);
     input.pressed['1'] = true;
     world.Update(0, input);
+    assert(level.inventory.Count(ResourceItem::Pickaxe) == 0);
+    auto clickCraftUI = [&](float x, float y)
+    {
+        input.moveClicked = input.pointerValid = true;
+        input.clickUIX = x;
+        input.clickUIY = y;
+        world.Update(0, input);
+    };
+    clickCraftUI(InventoryUILayout::CraftLeft + 20, InventoryUILayout::RecipeTop + 10);
+    assert(level.craftingOpen);
+    assert(level.selectedRecipe == 0);
+    assert(level.inventory.Count(ResourceItem::Pickaxe) == 0);
+    clickCraftUI(InventoryUILayout::MakeLeft + 10, InventoryUILayout::MakeTop + 10);
     assert(level.inventory.Count(ResourceItem::Pickaxe) == 1);
     assert(level.inventory.Count(ResourceItem::Wood) == 3);
     input.moveClicked = input.pointerValid = true;
     input.clickUIX = InventoryUILayout::CraftLeft + 20;
     input.clickUIY = InventoryUILayout::RecipeTop + InventoryUILayout::RecipeHeight + 10;
     world.Update(0, input);
+    assert(level.selectedRecipe == 1);
+    assert(level.inventory.Count(ResourceItem::Axe) == 0);
+    clickCraftUI(InventoryUILayout::MakeLeft + 10, InventoryUILayout::MakeTop + 10);
     assert(level.inventory.Count(ResourceItem::Axe) == 1);
+    // Failed output/material transaction preserves the remaining inventory.
+    const int remainingWood = level.inventory.Count(ResourceItem::Wood);
+    clickCraftUI(InventoryUILayout::MakeLeft + 10, InventoryUILayout::MakeTop + 10);
+    assert(level.inventory.Count(ResourceItem::Wood) == remainingWood);
+    input.moveClicked = input.pointerValid = true;
+    input.clickUIX = 700;
+    input.clickUIY = 400;
+    level.HandleInventoryInput(world, input);
+    assert(input.moveClicked); // The uncovered world remains clickable.
+    input.moveClicked = false;
+    const float craftTime = world.time;
+    world.Update(.05f, input);
+    assert(level.craftingOpen && world.time > craftTime);
     input.pressed[27] = true;
     world.Update(0, input);
     assert(!level.craftingOpen && !world.paused);
@@ -155,10 +184,17 @@ void TestCraftingInput()
     input.clickUIY = InventoryUILayout::GridTop + 3 * InventoryUILayout::GridCell + 10;
     world.Update(0, input);
     assert(level.inventoryPage == 2);
-    assert(level.inventory.SelectedIndex() == 23);
+    assert(level.inventory.SelectedIndex() == 2); // Empty slots do not replace the current item.
     input.pressed[27] = true;
     world.Update(0, input);
     assert(!world.journal && !world.paused);
+    level.intro.stage = 2;
+    assert(level.RecipeUnlocked(0) && level.RecipeUnlocked(1));
+    assert(!level.RecipeUnlocked(2));
+    level.intro.pickaxe = true;
+    assert(!level.RecipeUnlocked(0));
+    level.intro.stage = 4;
+    assert(level.RecipeUnlocked(2) && !level.RecipeUnlocked(1));
 }
 
 void TestTemperatureLifecycle()
