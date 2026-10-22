@@ -1,5 +1,19 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 포만감 생존 (2026-10-23)
+
+추가 CPU scope `survival`(ms), counter `hunger_damage`(구간 HP 피해), gauge `fullness_milli`
+(현재 포만감×1000, 0~100000)을 기록한다. 기존 schema_version 1의 필드 추가이며 기존 필드 의미는 유지한다.
+UI/제작은 기존 배칭과 계측을 재사용하며 별도 리소스 로딩/패스가 없다. Release 비교는 하지 않았다.
+
+## 강 내부/외곽 (2026-10-18)
+
+공유 물/강둑 texture 두 장을 초기화 때만 업로드하고 Renderer 종료 시 해제한다.
+sprite_atlas_bytes 및 gpu_upload_bytes에 포함한다. 기존 sprite_world_collect/GPU ground,
+SpriteGround/DrawCallCounter를 재사용하며 추가 GL draw/패스/청크 GPU 캐시는 없다.
+컬링된 물 셀 경계에 최대 4개 ground 인스턴스를 추가한다. 자원/충돌/생성 데이터는 변경하지 않는다.
+실행·Release 성능 비교는 하지 않았다.
+
 ## 소형 제작 UI (2026-10-18)
 
 crafting-ui-v1은 초기화 1회 로딩/업로드하고 Renderer 종료 시 해제한다.

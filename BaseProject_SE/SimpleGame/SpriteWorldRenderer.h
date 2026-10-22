@@ -51,6 +51,8 @@ private:
     GLuint walkAtlas = 0;
     GLuint tailAtlas = 0;
     GLuint biomeAtlas = 0;
+    GLuint riverWater = 0, riverBanks = 0;
+    std::uint64_t riverWaterBytes = 0, riverBankBytes = 0;
     std::uint64_t biomeAtlasBytes = 0;
     std::uint64_t tailAtlasBytes = 0;
     std::uint64_t walkAtlasBytes = 0;

@@ -1,4 +1,5 @@
 #pragma once
+#include "SurvivalComponent.h"
 
 namespace tutorial
 {
@@ -12,6 +13,7 @@ public:
     int experience = 0;
     int totalExperience = 0;
     int health = 100;
+    SurvivalComponent survival;
 
     void UnlockAnimalTrait(unsigned species)
     {

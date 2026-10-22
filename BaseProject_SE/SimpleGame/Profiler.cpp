@@ -71,7 +71,8 @@ const char* cpuNames[] = {"render",
                           "monitor_snapshot_collect",
                           "monitor_snapshot_publish",
                           "starting_tutorial_flow",
-                          "sprite_world_collect"};
+                          "sprite_world_collect",
+                          "survival"};
 const char* counterNames[] = {"draw_calls",
                               "array_draw_calls",
                               "instanced_draw_calls",
@@ -161,7 +162,9 @@ const char* counterNames[] = {"draw_calls",
                               "ui_texture_bytes",
                               "ui_triangles",
                               "tail_segments",
-                              "tail_gather_active"};
+                              "tail_gather_active",
+                              "hunger_damage",
+                              "fullness_milli"};
 const char* passNames[] = {"none", "shadow", "world", "particles", "bloom", "composite", "ui"};
 static_assert(sizeof(cpuNames) / sizeof(*cpuNames) == CPUCount, "CPU schema mismatch");
 static_assert(sizeof(counterNames) / sizeof(*counterNames) == CounterCount, "Counter schema mismatch");

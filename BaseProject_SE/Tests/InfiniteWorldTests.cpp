@@ -197,6 +197,50 @@ void TestCraftingInput()
     assert(level.RecipeUnlocked(2) && !level.RecipeUnlocked(1));
 }
 
+void TestSurvivalGameplay()
+{
+    World world;
+    world.StartFirstLevel(42);
+    auto& level = *world.firstLevel;
+    Input input;
+    world.Update(1, input);
+    assert(level.stats.survival.Fullness() == 100); // Tutorial protection.
+    level.intro.stage = 8;
+    level.intro.speaking = false;
+    level.stats.survival.Update(100, level.stats.health);
+    assert(level.inventory.Add(ResourceItem::Banana, 1));
+    input.pressed['3'] = true;
+    world.Update(0, input);
+    assert(level.inventory.Count(ResourceItem::Banana) == 0);
+    assert(level.stats.survival.Fullness() == 100); // Eating works even at full HP.
+    world.paused = true;
+    world.Update(1, input);
+    assert(level.stats.survival.Fullness() == 100);
+    world.paused = false;
+    world.journal = true;
+    world.Update(1, input);
+    assert(level.stats.survival.Fullness() < 100); // Inventory is not pause.
+    world.journal = false;
+    input.pointerValid = input.moveClicked = true;
+    input.clickUIX = InventoryUILayout::CraftLeft + InventoryUILayout::CraftWidth - 5;
+    input.clickUIY = InventoryUILayout::CraftPageTop + 5;
+    world.Update(0, input);
+    assert(level.craftingOpen && level.craftingCatalog);
+    input.pointerValid = input.moveClicked = true;
+    input.clickUIX = InventoryUILayout::CategoryLeft + InventoryUILayout::CategoryWidth * 2 + 5;
+    input.clickUIY = InventoryUILayout::CategoryTop + 5;
+    world.Update(0, input);
+    assert(level.craftingCategory == 2 && level.selectedRecipe == -1);
+    input.pointerValid = input.moveClicked = true;
+    input.clickUIX = InventoryUILayout::CatalogGridLeft + 10;
+    input.clickUIY = InventoryUILayout::CatalogGridTop + 10;
+    world.Update(0, input);
+    assert(level.selectedRecipe == 5 && level.craftingOpen);
+    input.pressed[27] = true;
+    world.Update(0, input);
+    assert(!level.craftingOpen);
+}
+
 void TestTemperatureLifecycle()
 {
     auto& clock = TimeWeatherManager::Instance();
@@ -243,4 +287,5 @@ int main()
     TestCoordinatesAndConnections();
     TestCraftingInput();
     TestTemperatureLifecycle();
+    TestSurvivalGameplay();
 }

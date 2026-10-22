@@ -4,6 +4,7 @@
 #include "SpriteWorldLayout.h"
 #include "SpriteWalkSheet.h"
 #include "TailAnimation.h"
+#include "RiverLayout.h"
 #include "FirstLevel.h"
 #include "DayNightShadowController.h"
 #include "DrawCallCounter.h"
@@ -61,6 +62,8 @@ uniform sampler2D atlas;
 uniform sampler2DArray walkSheets;
 uniform sampler2D tailParts;
 uniform sampler2DArray biomeSheets;
+uniform sampler2D riverWater, riverBanks;
+uniform vec4 riverRects[16];
 uniform vec4 biomeRects[12];
 uniform vec4 tailRects[6];
 uniform vec4 walkRects[72];
@@ -86,8 +89,13 @@ void main(){
   c.a*=1.-smoothstep(.35,1.,d);
   if(c.a<.01) discard;
  }else if(kind>2.5 && kind<3.5){
+  c=shade*texture(riverWater,worldPoint.xz/16.);
   float ripple=sin(worldPoint.x*2.+worldPoint.z*3.+clockTime*1.4);
   c.rgb+=vec3(.04,.055,.045)*smoothstep(.92,1.,ripple);
+ }else if(kind>8.5){
+  vec4 rect=riverRects[clamp(int(tile),0,15)];
+  c*=texture(riverBanks,rect.xy+vec2(uv.x,1.-uv.y)*rect.zw);
+  if(c.a<.5) discard;
  }else if(kind>7.5){
   c*=texture(biomeSheets,vec3(worldPoint.xz/16.,tile));
  }else if(kind>6.5){
@@ -584,6 +592,50 @@ bool SpriteWorldRenderer::Initialize()
     glActiveTexture(GL_TEXTURE0);
     matrixLocation = glGetUniformLocation(program, "viewProjection");
     timeLocation = glGetUniformLocation(program, "clockTime");
+    glActiveTexture(GL_TEXTURE4);
+    if (!LoadAtlas(riverWater, riverWaterBytes, L"Assets\\Biomes\\River\\river-water-v1.png"))
+    {
+        Shutdown();
+        return false;
+    }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    std::vector<unsigned char> riverPixels;
+    UINT riverWidth = 0, riverHeight = 0;
+    std::array<float, 64> riverRects{};
+    if (!LoadAtlas(unused,
+                   riverBankBytes,
+                   L"Assets\\Biomes\\River\\riverbank-parts-v1.png",
+                   &riverPixels,
+                   &riverWidth,
+                   &riverHeight) ||
+        !MeasureRiverBanks(riverPixels, riverWidth, riverHeight, riverRects))
+    {
+        Shutdown();
+        return false;
+    }
+    glActiveTexture(GL_TEXTURE5);
+    glGenTextures(1, &riverBanks);
+    glBindTexture(GL_TEXTURE_2D, riverBanks);
+    glTexImage2D(GL_TEXTURE_2D,
+                 0,
+                 GL_RGBA8,
+                 riverWidth,
+                 riverHeight,
+                 0,
+                 GL_RGBA,
+                 GL_UNSIGNED_BYTE,
+                 riverPixels.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    Profiler::Add(PerfCounter::UploadBytes, riverPixels.size());
+    glUseProgram(program);
+    glUniform1i(glGetUniformLocation(program, "riverWater"), 4);
+    glUniform1i(glGetUniformLocation(program, "riverBanks"), 5);
+    glUniform4fv(glGetUniformLocation(program, "riverRects[0]"), 16, riverRects.data());
+    glActiveTexture(GL_TEXTURE0);
     lightLocation = glGetUniformLocation(program, "daylight");
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "atlas"), 0);
@@ -633,6 +685,10 @@ bool SpriteWorldRenderer::Initialize()
 
 void SpriteWorldRenderer::Shutdown()
 {
+    glDeleteTextures(1, &riverWater);
+    glDeleteTextures(1, &riverBanks);
+    riverWater = riverBanks = 0;
+    riverWaterBytes = riverBankBytes = 0;
     if (biomeAtlas)
         glDeleteTextures(1, &biomeAtlas);
     biomeAtlas = 0;
@@ -725,7 +781,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                               float(std::max(0, biome)),
                               tileUp,
                               1,
-                              biome >= 0 ? Color{1, 1, 1} : color,
+                              biome >= 0 || water ? Color{1, 1, 1} : color,
                               0});
         };
         auto sprite = [&](const std::string& name,
@@ -874,7 +930,35 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 if (water)
                     color = {.28f, .43f, .42f};
                 if (world.scene.IsVisible(terrain.Id()))
+                {
                     tile(p, color, water, &terrainMatrix);
+                    if (water && visible(terrainMatrix.Point(p), 6))
+                    {
+                        const unsigned edges = RiverShoreMask(level.cells.data(),
+                                                              FirstLevel::Side,
+                                                              i % FirstLevel::Side,
+                                                              i / FirstLevel::Side);
+                        const Vec3 normals[] = {{0, 0, -1}, {1, 0, 0}, {0, 0, 1}, {-1, 0, 0}};
+                        for (int edge = 0; edge < 4; ++edge)
+                        {
+                            if (!(edges & (1u << edge)))
+                            {
+                                continue;
+                            }
+                            const Vec3 normal = normals[edge];
+                            const Vec3 tangent{normal.z, 0, -normal.x};
+                            const Vec3 anchor = p + normal * 1.85f + Vec3{0, -.01f, 0};
+                            ground.push_back({terrainMatrix.Point(anchor),
+                                              9,
+                                              SpriteAxis(terrainMatrix, tangent * 4.06f),
+                                              float(i % 4),
+                                              SpriteAxis(terrainMatrix, normal * 1.1f),
+                                              1,
+                                              {1, 1, 1},
+                                              0});
+                        }
+                    }
+                }
                 if (level.cells[i] == 1)
                     sprite("cell/" + std::to_string(i),
                            level.layers[i] == WorldLayer::Wilderness && i % 3 != 0 ? 10 : 11,
@@ -1179,6 +1263,10 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     glUniform1f(lightLocation, climate.daylight);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D_ARRAY, walkAtlas);
+    glActiveTexture(GL_TEXTURE5);
+    glBindTexture(GL_TEXTURE_2D, riverBanks);
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, riverWater);
     glActiveTexture(GL_TEXTURE3);
     glBindTexture(GL_TEXTURE_2D_ARRAY, biomeAtlas);
     glActiveTexture(GL_TEXTURE2);
@@ -1208,6 +1296,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     Profiler::Set(PerfCounter::SpriteInstances, sprites.size());
     Profiler::Set(PerfCounter::SpriteGround, ground.size());
     Profiler::Set(PerfCounter::SpriteAtlasBytes,
-                  atlasBytes + walkAtlasBytes + tailAtlasBytes + biomeAtlasBytes);
+                  atlasBytes + walkAtlasBytes + tailAtlasBytes + biomeAtlasBytes + riverWaterBytes +
+                      riverBankBytes);
 }
 } // namespace tutorial

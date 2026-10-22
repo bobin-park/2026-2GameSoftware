@@ -78,6 +78,30 @@ void Art(GLuint texture,
         ui::Quad(x, y, width, height, {1, 1, 1}, 1, texture, u0, v0, u1, v1);
 }
 
+void ParchmentFrame(GLuint texture, float x, float y, float width, float height)
+{
+    // Reuse the inventory slot artwork without stretching its inked corners.
+    const float xs[] = {x, x + 10, x + width - 10, x + width};
+    const float ys[] = {y, y + 10, y + height - 10, y + height};
+    const float us[] = {.098f, .112f, .225f, .239f};
+    const float vs[] = {.595f, .625f, .841f, .871f};
+    for (int row = 0; row < 3; ++row)
+    {
+        for (int column = 0; column < 3; ++column)
+        {
+            Art(texture,
+                xs[column],
+                ys[row],
+                xs[column + 1] - xs[column],
+                ys[row + 1] - ys[row],
+                us[column],
+                vs[row],
+                us[column + 1],
+                vs[row + 1]);
+        }
+    }
+}
+
 void SelectionFrame(GLuint texture, float x, float y)
 {
     // Crop to the gold frame, not the surrounding transparent padding/leaf tips.
@@ -176,6 +200,20 @@ void ItemIcon(float x,
     Color metal{.65f, .75f, .78f}, wood{.65f, .4f, .2f};
     switch (item)
     {
+    case ResourceItem::TrailRation:
+        rect(4, 7, 26, 21, {.4f, .5f, .2f});
+        rect(14, 7, 4, 21, {.85f, .7f, .4f});
+        break;
+    case ResourceItem::FruitMeal:
+        rect(3, 13, 28, 17, wood);
+        rect(6, 6, 10, 12, {1, .75f, .15f});
+        rect(19, 6, 9, 12, {.7f, .45f, .2f});
+        break;
+    case ResourceItem::HerbalPoultice:
+        rect(4, 5, 26, 25, {.9f, .85f, .65f});
+        rect(14, 9, 5, 17, {.4f, .55f, .2f});
+        rect(9, 15, 15, 5, {.4f, .55f, .2f});
+        break;
     case ResourceItem::Pickaxe:
     case ResourceItem::Axe:
         rect(13, 4, 5, 27, wood);
@@ -482,7 +520,12 @@ void Renderer::FirstLevelHUD(const World& world)
                   : "최대 레벨 달성",
               16,
               profileInk);
-        Label(245, 588, "체온 " + std::to_string(int(stats.Temperature())) + "°C", 16, profileInk);
+        Label(245,
+              588,
+              "포만 " + std::to_string(int(stats.survival.Fullness())) + " · 체온 " +
+                  std::to_string(int(stats.Temperature())) + "°C",
+              14,
+              profileInk);
         Label(245,
               612,
               "공격력 " + std::to_string(stats.Attack()) + " / 방어 " + std::to_string(stats.Defense()),
@@ -506,8 +549,9 @@ void Renderer::FirstLevelHUD(const World& world)
     {
         if (level.craftingOpen)
         {
-            Card(114, 598, 440, 40, {.12f, .2f, .18f});
-            Label(130, 624, level.notice, 13);
+            const float noticeX = level.craftingCatalog ? 700.f : 166.f;
+            Card(noticeX, 598, 440, 40, {.12f, .2f, .18f});
+            Label(noticeX + 16, 624, level.notice, 13);
         }
         else
         {
@@ -532,6 +576,11 @@ void Renderer::FirstLevelHUD(const World& world)
                         minimapMarkers,
                         woodItemUI,
                         true);
+    Label(1000,
+          InventoryUILayout::Top + 66.f,
+          "포만감 " + std::to_string(int(stats.survival.Fullness())) + "/100",
+          15,
+          stats.survival.Fullness() <= 25 ? Color{1, .4f, .2f} : Color{.96f, .91f, .78f});
     const char* protection = level.inventory.ProtectsFromCold(weather.temperatureCelsius) ? "방한 적용"
                              : level.inventory.ProtectsFromHeat(weather.temperatureCelsius, !weather.isNight)
                                  ? "더위 보호 적용"
@@ -580,17 +629,145 @@ void Renderer::FirstLevelHUD(const World& world)
             0,
             .28f,
             1);
-        for (size_t i = 0; i < CraftingSystem::Recipes().size(); ++i)
+        ParchmentFrame(inventoryUI,
+                       16,
+                       InventoryUILayout::CraftPageTop,
+                       140,
+                       InventoryUILayout::CraftPageHeight);
+        Label(32, 618, "전체 제작  >", 16, ink);
+        for (int row = 0; row < InventoryUILayout::RecipesPerPage; ++row)
         {
+            const int i = level.craftingPage * InventoryUILayout::RecipesPerPage + row;
+            if (i >= int(CraftingSystem::Recipes().size()))
+            {
+                break;
+            }
             const auto& recipe = CraftingSystem::Recipes()[i];
-            float y = float(InventoryUILayout::RecipeTop + i * InventoryUILayout::RecipeHeight);
+            float y = float(InventoryUILayout::RecipeTop + row * InventoryUILayout::RecipeHeight);
             if (level.craftingOpen && level.selectedRecipe == int(i))
             {
                 Art(inventoryUI, 54, y - 2, 60, 64, .286f, .609f, .426f, .860f);
             }
             ItemIcon(67, y + 14, recipe.output, level.RecipeUnlocked(int(i)), minimapMarkers, woodItemUI);
         }
-        if (level.craftingOpen && level.selectedRecipe >= 0 &&
+        if (level.craftingOpen && level.craftingCatalog)
+        {
+            // Reuse the existing batched UI path; the world remains visible on the right.
+            DialoguePanel(InventoryUILayout::CatalogLeft,
+                          InventoryUILayout::CatalogTop,
+                          InventoryUILayout::CatalogWidth,
+                          InventoryUILayout::CatalogHeight,
+                          "");
+            Label(194, 216, "제작 도감", 24, ink);
+            Label(512, 214, "C / ESC 닫기", 14, ink);
+            const char* categories[] = {"도구", "옷", "음식", "생존"};
+            const ResourceItem categoryIcons[] = {ResourceItem::Axe,
+                                                  ResourceItem::WinterCoat,
+                                                  ResourceItem::FruitMeal,
+                                                  ResourceItem::IceBag};
+            for (int category = 0; category < 4; ++category)
+            {
+                const float x =
+                    float(InventoryUILayout::CategoryLeft + category * InventoryUILayout::CategoryWidth);
+                ParchmentFrame(inventoryUI, x, 230, 108, 40);
+                if (level.craftingCategory == category)
+                {
+                    Art(inventoryUI, x - 2, 228, 112, 44, .286f, .609f, .426f, .860f);
+                }
+                ItemIcon(x + 8, 236, categoryIcons[category], true, minimapMarkers, woodItemUI, .7f);
+                Label(x + 43, 257, categories[category], 18, ink);
+            }
+
+            int visible = 0;
+            for (int i = 0; i < int(CraftingSystem::Recipes().size()); ++i)
+            {
+                const auto& recipe = CraftingSystem::Recipes()[i];
+                if (CraftingSystem::Category(recipe.output) != level.craftingCategory)
+                {
+                    continue;
+                }
+                const float x =
+                    float(InventoryUILayout::CatalogGridLeft + visible % 5 * InventoryUILayout::CatalogCell);
+                const float y =
+                    float(InventoryUILayout::CatalogGridTop + visible / 5 * InventoryUILayout::CatalogCell);
+                ParchmentFrame(inventoryUI, x, y, 76, 76);
+                if (level.selectedRecipe == i)
+                {
+                    Art(inventoryUI, x - 3, y - 3, 82, 82, .286f, .609f, .426f, .860f);
+                }
+                ItemIcon(x + 15,
+                         y + 10,
+                         recipe.output,
+                         level.RecipeUnlocked(i),
+                         minimapMarkers,
+                         woodItemUI,
+                         1.3f);
+                const std::string name = HarvestableObject::Name(recipe.output);
+                int size = 13;
+                while (size > 1 && text::Measure(name, size) > 68)
+                {
+                    --size;
+                }
+                Label(x + (76 - text::Measure(name, size)) * .5f, y + 68, name, size, ink);
+                ++visible;
+            }
+
+            Card(194, 459, 448, 2, {.48f, .31f, .16f}, 1);
+            if (level.selectedRecipe >= 0 && level.selectedRecipe < int(CraftingSystem::Recipes().size()))
+            {
+                const auto& recipe = CraftingSystem::Recipes()[level.selectedRecipe];
+                const bool unlocked = level.RecipeUnlocked(level.selectedRecipe);
+                const bool available = unlocked && CraftingSystem::CanCraft(level.inventory, recipe);
+                Label(194, 492, HarvestableObject::Name(recipe.output), 22, ink);
+                Label(194, 519, recipe.description, 16, ink);
+                Label(194, 546, "제작 재료  (보유 / 필요)", 14, ink);
+                const ResourceItem materials[] = {ResourceItem::Wood,
+                                                  ResourceItem::Stone,
+                                                  ResourceItem::Seaweed,
+                                                  ResourceItem::Banana,
+                                                  ResourceItem::Coconut};
+                const int required[] = {recipe.wood,
+                                        recipe.stone,
+                                        recipe.seaweed,
+                                        recipe.banana,
+                                        recipe.coconut};
+                int column = 0;
+                for (int material = 0; material < 5; ++material)
+                {
+                    if (required[material] == 0)
+                    {
+                        continue;
+                    }
+                    const float x = 194.f + column++ * 145;
+                    const int owned = level.inventory.Count(materials[material]);
+                    ItemIcon(x, 557, materials[material], true, minimapMarkers, woodItemUI, .8f);
+                    Label(x + 32,
+                          580,
+                          std::string(HarvestableObject::Name(materials[material])) + " " +
+                              std::to_string(owned) + "/" + std::to_string(required[material]),
+                          14,
+                          owned >= required[material] ? ink : Color{.7f, .18f, .12f});
+                }
+                Label(194,
+                      618,
+                      unlocked ? "재료를 모아 만들기를 누르세요." : "튜토리얼 진행 후 제작 가능",
+                      14,
+                      ink);
+                Label(194, 643, available ? "제작 가능" : "재료 / 가방 / 잠금 확인", 13, ink);
+                ParchmentFrame(inventoryUI,
+                               InventoryUILayout::CatalogMakeLeft,
+                               InventoryUILayout::CatalogMakeTop,
+                               160,
+                               38);
+                Label(526, 639, "만들기", 20, available ? ink : Color{.55f, .47f, .36f});
+            }
+            else
+            {
+                Label(194, 499, "위의 아이템을 선택하세요.", 20, ink);
+                Label(194, 530, "소개와 제작 재료를 확인할 수 있습니다.", 16, ink);
+            }
+        }
+        if (level.craftingOpen && !level.craftingCatalog && level.selectedRecipe >= 0 &&
             level.selectedRecipe < int(CraftingSystem::Recipes().size()))
         {
             const auto& recipe = CraftingSystem::Recipes()[level.selectedRecipe];
@@ -605,41 +782,61 @@ void Renderer::FirstLevelHUD(const World& world)
                 0,
                 .94f,
                 1);
-            Label(202, 269, HarvestableObject::Name(recipe.output), 23, ink);
-            ItemIcon(291, 289, recipe.output, true, minimapMarkers, woodItemUI, 1.4f);
-            Label(202, 366, recipe.description, 14, ink);
-            const ResourceItem materials[] = {ResourceItem::Wood, ResourceItem::Stone, ResourceItem::Seaweed};
-            const int required[] = {recipe.wood, recipe.stone, recipe.seaweed};
-            for (int material = 0; material < 3; ++material)
+            constexpr float contentLeft = InventoryUILayout::DetailLeft + 50.f;
+            constexpr float contentWidth = InventoryUILayout::DetailWidth - 100.f;
+            const auto fittedLabel = [&](float y, const std::string& value, int size)
+            {
+                while (size > 1 && text::Measure(value, size) > contentWidth)
+                {
+                    --size;
+                }
+
+                Label(contentLeft, y, value, size, ink);
+            };
+
+            fittedLabel(290, HarvestableObject::Name(recipe.output), 23);
+            ItemIcon(291, 306, recipe.output, true, minimapMarkers, woodItemUI, 1.4f);
+            fittedLabel(373, recipe.description, 14);
+            const ResourceItem materials[] = {ResourceItem::Wood,
+                                              ResourceItem::Stone,
+                                              ResourceItem::Seaweed,
+                                              ResourceItem::Banana,
+                                              ResourceItem::Coconut};
+            const int required[] = {recipe.wood, recipe.stone, recipe.seaweed, recipe.banana, recipe.coconut};
+            int materialRow = 0;
+            for (int material = 0; material < 5; ++material)
             {
                 if (required[material] == 0)
                 {
                     continue;
                 }
-                const float y = 391.f + material * 36;
+                const float y = 391.f + materialRow++ * 36;
                 const int owned = level.inventory.Count(materials[material]);
-                ItemIcon(202, y - 14, materials[material], true, minimapMarkers, woodItemUI, .75f);
-                Label(239,
+                ItemIcon(contentLeft, y - 14, materials[material], true, minimapMarkers, woodItemUI, .75f);
+                Label(contentLeft + 37,
                       y + 5,
                       std::string(HarvestableObject::Name(materials[material])) + " " +
                           std::to_string(owned) + "/" + std::to_string(required[material]),
                       16,
                       owned >= required[material] ? ink : Color{.7f, .18f, .12f});
             }
-            Label(202,
-                  507,
-                  unlocked ? (available ? "제작할 수 있습니다" : "재료 부족 / 가방 확인")
-                           : "현재 튜토리얼에서는 잠김",
-                  14,
-                  ink);
+            fittedLabel(501,
+                        unlocked ? (available ? "제작할 수 있습니다" : "재료 부족 / 가방 확인")
+                                 : "현재 튜토리얼에서는 잠김",
+                        14);
             Card(InventoryUILayout::MakeLeft,
                  InventoryUILayout::MakeTop,
                  InventoryUILayout::MakeWidth,
                  InventoryUILayout::MakeHeight,
                  available ? Color{.46f, .55f, .23f} : Color{.52f, .46f, .35f},
                  1);
-            Label(274, 552, "만들기", 20, available ? Color{1, .96f, .8f} : Color{.82f, .77f, .65f});
-            Label(202, 578, "C / ESC 닫기 · 이동 가능", 12, ink);
+            Label(InventoryUILayout::MakeLeft +
+                      (InventoryUILayout::MakeWidth - text::Measure("만들기", 20)) * .5f,
+                  InventoryUILayout::MakeTop + (InventoryUILayout::MakeHeight + 20) * .5f,
+                  "만들기",
+                  20,
+                  available ? Color{1, .96f, .8f} : Color{.82f, .77f, .65f});
+            fittedLabel(566, "C / ESC 닫기 · 이동 가능", 12);
         }
     }
 

@@ -241,25 +241,30 @@ bool Inventory::ProtectsFromRain() const
     return Equipped(ResourceItem::Umbrella);
 }
 
-const std::array<CraftRecipe, 5>& CraftingSystem::Recipes()
+const std::array<CraftRecipe, 8>& CraftingSystem::Recipes()
 {
-    static const std::array<CraftRecipe, 5> recipes = {
+    static const std::array<CraftRecipe, 8> recipes = {
         {{ResourceItem::Pickaxe, 2, 3, 0, "바위 채집용 / 선택하여 사용"},
          {ResourceItem::Axe, 3, 2, 0, "목재 채집용 / 선택하여 사용"},
          {ResourceItem::WinterCoat, 2, 0, 4, "영하 방한 / 재선택 시 해제"},
          {ResourceItem::Umbrella, 3, 0, 2, "비·뜨거운 햇빛 차단"},
-         {ResourceItem::IceBag, 0, 3, 2, "30도 이상 더위 보호"}}};
+         {ResourceItem::IceBag, 0, 3, 2, "30도 이상 더위 보호"},
+         {ResourceItem::TrailRation, 0, 0, 2, "포만감 +55 / 체력 +12", 2, 0},
+         {ResourceItem::FruitMeal, 0, 0, 0, "포만감 +65 / 체력 +30", 2, 1},
+         {ResourceItem::HerbalPoultice, 1, 0, 3, "체력 +40 / 선택해 사용"}}};
     return recipes;
 }
 
 bool CraftingSystem::CanCraft(const Inventory& inventory, const CraftRecipe& recipe)
 {
     Inventory next = inventory;
-    if (recipe.wood < 0 || recipe.stone < 0 || recipe.seaweed < 0)
+    if (recipe.wood < 0 || recipe.stone < 0 || recipe.seaweed < 0 || recipe.banana < 0 || recipe.coconut < 0)
         return false;
     return (recipe.wood == 0 || next.Remove(ResourceItem::Wood, recipe.wood)) &&
            (recipe.stone == 0 || next.Remove(ResourceItem::Stone, recipe.stone)) &&
            (recipe.seaweed == 0 || next.Remove(ResourceItem::Seaweed, recipe.seaweed)) &&
+           (recipe.banana == 0 || next.Remove(ResourceItem::Banana, recipe.banana)) &&
+           (recipe.coconut == 0 || next.Remove(ResourceItem::Coconut, recipe.coconut)) &&
            next.Add(recipe.output, 1);
 }
 
@@ -278,6 +283,10 @@ bool CraftingSystem::Craft(Inventory& inventory, std::size_t recipeIndex)
         next.Remove(ResourceItem::Stone, recipe.stone);
     if (recipe.seaweed > 0)
         next.Remove(ResourceItem::Seaweed, recipe.seaweed);
+    if (recipe.banana > 0)
+        next.Remove(ResourceItem::Banana, recipe.banana);
+    if (recipe.coconut > 0)
+        next.Remove(ResourceItem::Coconut, recipe.coconut);
     if (!next.Add(recipe.output, 1))
         return false;
     inventory = next;
@@ -454,6 +463,12 @@ const char* HarvestableObject::Name(ResourceItem value)
         return "얼음주머니";
     case ResourceItem::ClimateHerb:
         return "기후 약초";
+    case ResourceItem::TrailRation:
+        return "휴대 식량";
+    case ResourceItem::FruitMeal:
+        return "과일 도시락";
+    case ResourceItem::HerbalPoultice:
+        return "응급 찜질팩";
     default:
         return "알 수 없음";
     }

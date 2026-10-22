@@ -43,13 +43,23 @@ void TestRecipes()
         supplies.Add(ResourceItem::Wood, 10);
         supplies.Add(ResourceItem::Stone, 10);
         supplies.Add(ResourceItem::Seaweed, 10);
+        supplies.Add(ResourceItem::Banana, 10);
+        supplies.Add(ResourceItem::Coconut, 10);
         const auto& recipe = CraftingSystem::Recipes()[i];
         assert(CraftingSystem::Craft(supplies, i));
         assert(supplies.Count(recipe.output) == 1);
         assert(supplies.Count(ResourceItem::Wood) == 10 - recipe.wood);
         assert(supplies.Count(ResourceItem::Stone) == 10 - recipe.stone);
         assert(supplies.Count(ResourceItem::Seaweed) == 10 - recipe.seaweed);
+        assert(supplies.Count(ResourceItem::Banana) == 10 - recipe.banana);
+        assert(supplies.Count(ResourceItem::Coconut) == 10 - recipe.coconut);
     }
+    Inventory insufficient;
+    insufficient.Add(ResourceItem::Seaweed, 2);
+    insufficient.Add(ResourceItem::Banana, 1);
+    assert(!CraftingSystem::Craft(insufficient, 5));
+    assert(insufficient.Count(ResourceItem::Seaweed) == 2);
+    assert(insufficient.Count(ResourceItem::Banana) == 1);
 }
 
 void TestToolGateAndEquipment()

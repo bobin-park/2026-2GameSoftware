@@ -55,6 +55,7 @@ enum class CpuMetric
     MonitorPublish,
     StartingTutorial,
     SpriteCollect,
+    Survival,
     Count
 };
 
@@ -150,6 +151,8 @@ enum class PerfCounter
     UITriangles,
     TailSegments,
     TailGatherActive,
+    HungerDamage,
+    Fullness,
     Count
 };
 

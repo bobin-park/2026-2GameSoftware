@@ -233,6 +233,7 @@ void FirstLevel::Enter(World& world)
     invulnerability = 2.f;
     stats.health = stats.MaxHealth();
     stats.ResetTemperature();
+    stats.survival.Reset();
     residents = world.residents;
     animals.resize(residents.size());
     giftTarget = -1;
@@ -980,7 +981,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
                                                                   InventoryUILayout::CraftLeft,
                                                                   InventoryUILayout::CraftListTop,
                                                                   InventoryUILayout::CraftWidth,
-                                                                  InventoryUILayout::CraftListHeight)))
+                                                                  InventoryUILayout::CraftListHeight + 38)))
         {
             input.moveClicked = false;
         }
@@ -1047,20 +1048,91 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         if (!world.journal && InventoryUILayout::Contains(input.clickUIX,
                                                           input.clickUIY,
                                                           InventoryUILayout::CraftLeft,
-                                                          InventoryUILayout::CraftListTop,
+                                                          InventoryUILayout::CraftPageTop,
                                                           InventoryUILayout::CraftWidth,
-                                                          InventoryUILayout::CraftListHeight))
+                                                          InventoryUILayout::CraftPageHeight))
+        {
+            craftingCatalog = true;
+            craftingOpen = true;
+            selectedRecipe = -1;
+            input.moveClicked = false;
+        }
+        else if (!world.journal && InventoryUILayout::Contains(input.clickUIX,
+                                                               input.clickUIY,
+                                                               InventoryUILayout::CraftLeft,
+                                                               InventoryUILayout::CraftListTop,
+                                                               InventoryUILayout::CraftWidth,
+                                                               InventoryUILayout::CraftListHeight))
         {
             const int row =
                 int((input.clickUIY - InventoryUILayout::RecipeTop) / InventoryUILayout::RecipeHeight);
             if (input.clickUIY >= InventoryUILayout::RecipeTop && row >= 0 && row < 5)
             {
-                selectedRecipe = row;
-                craftingOpen = true;
+                const int index = craftingPage * InventoryUILayout::RecipesPerPage + row;
+                if (index < int(CraftingSystem::Recipes().size()))
+                {
+                    selectedRecipe = index;
+                    craftingCatalog = false;
+                    craftingOpen = true;
+                }
             }
             input.moveClicked = false;
         }
-        else if (craftingOpen && selectedRecipe >= 0 &&
+        else if (craftingOpen && craftingCatalog &&
+                 InventoryUILayout::Contains(input.clickUIX,
+                                             input.clickUIY,
+                                             InventoryUILayout::CatalogLeft,
+                                             InventoryUILayout::CatalogTop,
+                                             InventoryUILayout::CatalogWidth,
+                                             InventoryUILayout::CatalogHeight))
+        {
+            if (InventoryUILayout::Contains(input.clickUIX,
+                                            input.clickUIY,
+                                            InventoryUILayout::CategoryLeft,
+                                            InventoryUILayout::CategoryTop,
+                                            InventoryUILayout::CategoryWidth * 4,
+                                            InventoryUILayout::CategoryHeight))
+            {
+                craftingCategory =
+                    int(input.clickUIX - InventoryUILayout::CategoryLeft) / InventoryUILayout::CategoryWidth;
+                selectedRecipe = -1;
+            }
+            else if (InventoryUILayout::Contains(input.clickUIX,
+                                                 input.clickUIY,
+                                                 InventoryUILayout::CatalogGridLeft,
+                                                 InventoryUILayout::CatalogGridTop,
+                                                 InventoryUILayout::CatalogCell * 5,
+                                                 InventoryUILayout::CatalogCell * 2))
+            {
+                const int cell = int(input.clickUIX - InventoryUILayout::CatalogGridLeft) /
+                                     InventoryUILayout::CatalogCell +
+                                 5 * (int(input.clickUIY - InventoryUILayout::CatalogGridTop) /
+                                      InventoryUILayout::CatalogCell);
+                int visible = 0;
+                for (int i = 0; i < int(CraftingSystem::Recipes().size()); ++i)
+                {
+                    if (CraftingSystem::Category(CraftingSystem::Recipes()[i].output) == craftingCategory)
+                    {
+                        if (visible == cell)
+                        {
+                            selectedRecipe = i;
+                        }
+                        ++visible;
+                    }
+                }
+            }
+            else if (selectedRecipe >= 0 && InventoryUILayout::Contains(input.clickUIX,
+                                                                        input.clickUIY,
+                                                                        InventoryUILayout::CatalogMakeLeft,
+                                                                        InventoryUILayout::CatalogMakeTop,
+                                                                        160,
+                                                                        38))
+            {
+                craftRequest = selectedRecipe;
+            }
+            input.moveClicked = false;
+        }
+        else if (craftingOpen && !craftingCatalog && selectedRecipe >= 0 &&
                  InventoryUILayout::Contains(input.clickUIX,
                                              input.clickUIY,
                                              InventoryUILayout::DetailLeft,
@@ -1146,13 +1218,16 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             Notify("기후 약초 사용: 60초 동안 폭염·혹한 보호 (체온은 서서히 회복)");
             continue;
         }
-        bool food =
-            item == ResourceItem::Banana || item == ResourceItem::Coconut || item == ResourceItem::Snail;
-        if (food && stats.health < stats.MaxHealth())
+        const auto nutrition = ItemNutrition(item);
+        if ((nutrition.health > 0 && stats.health < stats.MaxHealth()) ||
+            (nutrition.fullness > 0 && stats.survival.Fullness() < 100))
         {
             inventory.RemoveSelected();
-            stats.health = std::min(stats.MaxHealth(), stats.health + (stats.HasAnimalTrait(0) ? 24 : 20));
-            Notify(stats.HasAnimalTrait(0) ? "음식 사용: 체력 +24 (주민 특성)" : "음식 사용: 체력 +20");
+            const int recovery =
+                nutrition.health + (nutrition.fullness > 0 && stats.HasAnimalTrait(0) ? 4 : 0);
+            stats.health = std::min(stats.MaxHealth(), stats.health + recovery);
+            stats.survival.Feed(nutrition.fullness);
+            Notify(std::string(HarvestableObject::Name(item)) + " 사용 / 체력·포만감 회복");
         }
         else
             Notify(std::string(HarvestableObject::Name(item)) + " 선택 / 생존용품은 재선택하면 해제");
@@ -1267,6 +1342,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             world.player = world.camera = {};
             stats.health = stats.MaxHealth();
             stats.ResetTemperature();
+            stats.survival.Reset();
             invulnerability = 3.f;
         }
         input.Consume();
@@ -1295,7 +1371,16 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                 inventory.ProtectsFromHeat(weather.temperatureCelsius, !weather.isNight),
                                 inventory.ProtectsFromCold(weather.temperatureCelsius));
     inventory.UpdateProtection(dt, weather.temperatureCelsius, !weather.isNight);
-    if (thermalDamage > 0)
+    int hungerDamage = 0;
+    if (!intro.Active())
+    {
+        CpuScope survivalScope(CpuMetric::Survival);
+        hungerDamage = stats.survival.Update(dt, stats.health);
+        stats.health -= hungerDamage;
+        Profiler::Add(PerfCounter::HungerDamage, hungerDamage);
+        Profiler::Set(PerfCounter::Fullness, static_cast<std::uint64_t>(stats.survival.Fullness() * 1000));
+    }
+    if (thermalDamage > 0 || hungerDamage > 0)
         hurtVisual = .25f;
     if (stats.health <= 0)
     {
@@ -1303,7 +1388,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         deathTimer = 2.f;
         world.giraffe.Cancel();
         world.neckAction.Reset();
-        Notify("위험 체온으로 쓰러졌습니다. 마을에서 체력과 체온을 회복합니다.");
+        Notify("체온 또는 굶주림으로 쓰러졌습니다. 마을에서 회복합니다.");
         input.Consume();
         return;
     }

@@ -21,6 +21,9 @@ enum class ResourceItem
     Umbrella,
     IceBag,
     ClimateHerb,
+    TrailRation,
+    FruitMeal,
+    HerbalPoultice,
     Count
 };
 enum class HitSource
@@ -89,15 +92,64 @@ struct CraftRecipe
     int stone;
     int seaweed;
     const char* description;
+    int banana = 0;
+    int coconut = 0;
 };
 
 class CraftingSystem
 {
 public:
-    static const std::array<CraftRecipe, 5>& Recipes();
+    static const std::array<CraftRecipe, 8>& Recipes();
+
+    // Category order: tools, clothing, food, survival.
+    static int Category(ResourceItem item)
+    {
+        switch (item)
+        {
+        case ResourceItem::Pickaxe:
+        case ResourceItem::Axe:
+            return 0;
+        case ResourceItem::WinterCoat:
+        case ResourceItem::Umbrella:
+            return 1;
+        case ResourceItem::TrailRation:
+        case ResourceItem::FruitMeal:
+            return 2;
+        default:
+            return 3;
+        }
+    }
+
     static bool CanCraft(const Inventory& inventory, const CraftRecipe& recipe);
     static bool Craft(Inventory& inventory, std::size_t recipeIndex);
 };
+
+struct ConsumableEffect
+{
+    int health = 0;
+    int fullness = 0;
+};
+
+inline ConsumableEffect ItemNutrition(ResourceItem item)
+{
+    switch (item)
+    {
+    case ResourceItem::Banana:
+        return {20, 18};
+    case ResourceItem::Coconut:
+        return {20, 24};
+    case ResourceItem::Snail:
+        return {20, 14};
+    case ResourceItem::TrailRation:
+        return {12, 55};
+    case ResourceItem::FruitMeal:
+        return {30, 65};
+    case ResourceItem::HerbalPoultice:
+        return {40, 0};
+    default:
+        return {};
+    }
+}
 
 class HarvestableObject
 {
