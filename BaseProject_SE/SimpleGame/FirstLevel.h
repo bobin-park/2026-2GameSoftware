@@ -50,12 +50,13 @@ struct InventoryUILayout
     static constexpr int CraftLeft = 16, CraftWidth = 140;
     static constexpr int RecipeTop = 252, RecipeHeight = 62;
     static constexpr int CraftListTop = 220, CraftListHeight = 370;
-    static constexpr int CraftPageTop = 596, CraftPageHeight = 32, RecipesPerPage = 5;
+    static constexpr int CraftPageTop = 596, CraftPageHeight = 76, RecipesPerPage = 5;
+    static constexpr int CatalogButtonLeft = 48, CatalogButtonWidth = 76;
     static constexpr int DetailLeft = 166, DetailTop = 220, DetailWidth = 300, DetailHeight = 370;
     static constexpr int MakeLeft = 216, MakeTop = 516, MakeWidth = 200, MakeHeight = 34;
     static constexpr int CatalogLeft = 166, CatalogTop = 170, CatalogWidth = 510, CatalogHeight = 510;
-    static constexpr int CategoryLeft = 190, CategoryTop = 230, CategoryWidth = 112, CategoryHeight = 40;
-    static constexpr int CatalogGridLeft = 194, CatalogGridTop = 288, CatalogCell = 82;
+    static constexpr int CategoryLeft = 220, CategoryTop = 254, CategoryWidth = 100, CategoryHeight = 40;
+    static constexpr int CatalogGridLeft = 220, CatalogGridTop = 310, CatalogCell = 80;
     static constexpr int CatalogMakeLeft = 476, CatalogMakeTop = 612;
 
     static bool Contains(float x, float y, int left, int top, int width, int height)
@@ -124,10 +125,34 @@ public:
 
     bool RecipeUnlocked(int index) const
     {
-        return index >= 0 && index < int(CraftingSystem::Recipes().size()) &&
-               (!intro.Active() ||
-                (intro.stage == 2 && ((index == 0 && !intro.pickaxe) || (index == 1 && !intro.axe))) ||
-                (intro.stage == 4 && index == 2 && !intro.coat));
+        if (index < 0 || index >= int(CraftingSystem::Recipes().size()))
+        {
+            return false;
+        }
+        if (!intro.Active())
+        {
+            return true;
+        }
+        switch (CraftingSystem::Recipes()[index].unlock)
+        {
+        case RecipeUnlock::FirstPickaxe:
+            return intro.stage == 2 && !intro.pickaxe;
+        case RecipeUnlock::FirstAxe:
+            return intro.stage == 2 && !intro.axe;
+        case RecipeUnlock::FirstCoat:
+            return intro.stage == 4 && !intro.coat;
+        default:
+            return false;
+        }
+    }
+
+    CraftAvailability RecipeAvailability(int index) const
+    {
+        if (index < 0 || index >= int(CraftingSystem::Recipes().size()))
+        {
+            return {};
+        }
+        return CraftingSystem::Evaluate(inventory, CraftingSystem::Recipes()[index], RecipeUnlocked(index));
     }
 
     int inventoryPage = 0;

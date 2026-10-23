@@ -249,6 +249,7 @@
       <InventoryProfileSprites Include="$(ProjectDir)Assets\UI\Inventory\inventory-profile-v1.png" />
       <MissionSprites Include="$(ProjectDir)Assets\UI\Mission\mission-panel-v1.png" />
       <CraftingSprites Include="$(ProjectDir)Assets\UI\Crafting\crafting-ui-v1.png" />
+      <CraftingSprites Include="$(ProjectDir)Assets\UI\Crafting\catalog-book-v1.png" />
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Walk" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites\MonkeyParts" />

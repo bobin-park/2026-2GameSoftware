@@ -1,6 +1,8 @@
 #include "../SimpleGame/HarvestableObject.h"
 #include <cassert>
 #include <limits>
+#include <set>
+#include <string>
 
 using namespace tutorial;
 
@@ -60,6 +62,48 @@ void TestRecipes()
     assert(!CraftingSystem::Craft(insufficient, 5));
     assert(insufficient.Count(ResourceItem::Seaweed) == 2);
     assert(insufficient.Count(ResourceItem::Banana) == 1);
+}
+
+void TestCraftAvailability()
+{
+    std::set<std::string> ids;
+    for (const auto& recipe : CraftingSystem::Recipes())
+    {
+        assert(recipe.id[0] != '\0');
+        assert(ids.insert(recipe.id).second);
+        assert(CraftingSystem::Category(recipe.output) == static_cast<int>(recipe.category));
+    }
+
+    Inventory empty;
+    const auto& pickaxe = CraftingSystem::Recipes()[0];
+    const auto locked = CraftingSystem::Evaluate(empty, pickaxe, false);
+    assert(locked.status == CraftStatus::Locked);
+    const auto missing = CraftingSystem::Evaluate(empty, pickaxe);
+    assert(missing.status == CraftStatus::MissingMaterials && missing.missingCount == 2);
+    assert(missing.missing[0].item == ResourceItem::Wood && missing.missing[0].count == 2);
+    assert(missing.missing[1].item == ResourceItem::Stone && missing.missing[1].count == 3);
+
+    Inventory packed;
+    packed.GiveStarterMaterials();
+    assert(packed.Add(ResourceItem::Axe, 22));
+    assert(CraftingSystem::Evaluate(packed, pickaxe).status == CraftStatus::InventoryFull);
+    assert(!CraftingSystem::Craft(packed, 0));
+    assert(packed.Count(ResourceItem::Wood) == 5 && packed.Count(ResourceItem::Stone) == 5);
+
+    Inventory exact;
+    assert(exact.Add(ResourceItem::Wood, 2));
+    assert(exact.Add(ResourceItem::Stone, 3));
+    assert(exact.Add(ResourceItem::Axe, 22));
+    assert(CraftingSystem::Evaluate(exact, pickaxe).Ready());
+    assert(CraftingSystem::Craft(exact, 0));
+    assert(exact.Count(ResourceItem::Pickaxe) == 1);
+
+    CraftRecipe invalid = pickaxe;
+    invalid.banana = -1;
+    assert(CraftingSystem::Evaluate(empty, invalid).status == CraftStatus::InvalidRecipe);
+    invalid = pickaxe;
+    invalid.output = ResourceItem::Count;
+    assert(CraftingSystem::Evaluate(empty, invalid).status == CraftStatus::InvalidRecipe);
 }
 
 void TestToolGateAndEquipment()
@@ -138,6 +182,7 @@ void TestStacksAndDurability()
 
 int main()
 {
+    TestCraftAvailability();
     TestStacksAndDurability();
     TestRecipes();
     TestToolGateAndEquipment();

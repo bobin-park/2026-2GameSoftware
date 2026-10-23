@@ -222,7 +222,7 @@ void TestSurvivalGameplay()
     assert(level.stats.survival.Fullness() < 100); // Inventory is not pause.
     world.journal = false;
     input.pointerValid = input.moveClicked = true;
-    input.clickUIX = InventoryUILayout::CraftLeft + InventoryUILayout::CraftWidth - 5;
+    input.clickUIX = InventoryUILayout::CatalogButtonLeft + InventoryUILayout::CatalogButtonWidth - 5;
     input.clickUIY = InventoryUILayout::CraftPageTop + 5;
     world.Update(0, input);
     assert(level.craftingOpen && level.craftingCatalog);
@@ -236,6 +236,19 @@ void TestSurvivalGameplay()
     input.clickUIY = InventoryUILayout::CatalogGridTop + 10;
     world.Update(0, input);
     assert(level.selectedRecipe == 5 && level.craftingOpen);
+    assert(level.inventory.Add(ResourceItem::Banana, 2));
+    assert(level.inventory.Add(ResourceItem::Seaweed, 2));
+    assert(level.RecipeAvailability(5).Ready());
+    input.pointerValid = input.moveClicked = true;
+    input.clickUIX = InventoryUILayout::CatalogMakeLeft + 5;
+    input.clickUIY = InventoryUILayout::CatalogMakeTop + 5;
+    world.Update(0, input);
+    assert(level.inventory.Count(ResourceItem::TrailRation) == 1);
+    assert(level.selectedRecipe == 5 && level.craftingOpen);
+    assert(!input.moveClicked);
+    world.Update(0, input);
+    assert(level.inventory.Count(ResourceItem::TrailRation) == 1); // No repeated held-click crafting.
+    assert(level.RecipeAvailability(5).status == CraftStatus::MissingMaterials);
     input.pressed[27] = true;
     world.Update(0, input);
     assert(!level.craftingOpen);

@@ -193,7 +193,8 @@ void Renderer::Shutdown()
                            dialogueUI,
                            inventoryProfileUI,
                            missionUI,
-                           craftingUI};
+                           craftingUI,
+                           craftingCatalogIcon};
     glDeleteTextures(10, uiTextures);
     environmentUI = inventoryUI = playerPortrait = 0;
     minimapFrame = minimapMarkers = 0;
@@ -202,6 +203,7 @@ void Renderer::Shutdown()
     inventoryProfileUI = 0;
     missionUI = 0;
     craftingUI = 0;
+    craftingCatalogIcon = 0;
     ui::Shutdown();
     text::Shutdown();
     GpuProfiler::Shutdown();
@@ -298,8 +300,10 @@ bool Renderer::Initialize(World&)
     inventoryProfileUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-profile-v1.png", true);
     missionUI = ui::LoadTexture(L"Assets\\UI\\Mission\\mission-panel-v1.png", true);
     craftingUI = ui::LoadTexture(L"Assets\\UI\\Crafting\\crafting-ui-v1.png", true);
+    craftingCatalogIcon = ui::LoadTexture(L"Assets\\UI\\Crafting\\catalog-book-v1.png", true);
     if (!environmentUI || !inventoryUI || !playerPortrait || !minimapFrame || !minimapMarkers ||
-        !woodItemUI || !dialogueUI || !inventoryProfileUI || !missionUI || !craftingUI)
+        !woodItemUI || !dialogueUI || !inventoryProfileUI || !missionUI || !craftingUI ||
+        !craftingCatalogIcon)
     {
         Shutdown();
         return false;

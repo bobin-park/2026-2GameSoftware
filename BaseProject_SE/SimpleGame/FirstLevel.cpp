@@ -1047,9 +1047,9 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
     {
         if (!world.journal && InventoryUILayout::Contains(input.clickUIX,
                                                           input.clickUIY,
-                                                          InventoryUILayout::CraftLeft,
+                                                          InventoryUILayout::CatalogButtonLeft,
                                                           InventoryUILayout::CraftPageTop,
-                                                          InventoryUILayout::CraftWidth,
+                                                          InventoryUILayout::CatalogButtonWidth,
                                                           InventoryUILayout::CraftPageHeight))
         {
             craftingCatalog = true;
@@ -1179,9 +1179,17 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
 
     if (craftRequest >= 0)
     {
-        if (!RecipeUnlocked(craftRequest))
+        const auto availability = RecipeAvailability(craftRequest);
+        if (!availability.Ready())
         {
-            Notify("박박사: 현재 단계의 제작법을 먼저 완료하자.");
+            std::string reason = CraftingSystem::StatusText(availability.status);
+            for (int i = 0; i < availability.missingCount; ++i)
+            {
+                reason += std::string(i == 0 ? " · " : ", ") +
+                          HarvestableObject::Name(availability.missing[i].item) + " " +
+                          std::to_string(availability.missing[i].count) + "개 부족";
+            }
+            Notify(reason);
         }
         else
         {
@@ -1193,7 +1201,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             Notify(crafted ? std::string(
                                  HarvestableObject::Name(CraftingSystem::Recipes()[craftRequest].output)) +
                                  " 제작 완료"
-                           : "재료가 부족하거나 보관 한도에 도달했습니다.");
+                           : "제작 상태가 변경되었습니다. 재료와 가방을 다시 확인해주세요.");
         }
     }
 

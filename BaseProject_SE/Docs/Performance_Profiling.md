@@ -1,5 +1,13 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 제작 상태 조회 (2026-10-23)
+
+CraftAvailability는 고정 길이 재료/부족 목록을 반환하며 제작 트랜잭션은 기존
+CpuMetric::Crafting 및 시도/성공 카운터를 재사용한다. UI 상태 조회는 기존 HUD CPU 범위에서
+현재 8개 제작법과 24슬롯 인벤토리를 검사한다. 신규 렌더 패스·GPU 리소스·매 프레임 로딩은 없다.
+상태 표시로 UI quad/문자 수와 CPU 조회량은 증가한다. 성능 개선을 주장하지 않으며
+실행·Release 비교는 수행하지 않았다. 레시피 확장 시 동일 조건 로그로 비용을 확인한다.
+
 ## 포만감 생존 (2026-10-23)
 
 추가 CPU scope `survival`(ms), counter `hunger_damage`(구간 HP 피해), gauge `fullness_milli`

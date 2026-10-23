@@ -39,6 +39,7 @@ private:
     GLuint inventoryProfileUI = 0;
     GLuint missionUI = 0;
     GLuint craftingUI = 0;
+    GLuint craftingCatalogIcon = 0;
     bool ready = false;
     GLuint vao = 0, postProgram = 0, blurProgram = 0;
     GLuint sceneFbo = 0, sceneColor = 0, sceneDepth = 0;

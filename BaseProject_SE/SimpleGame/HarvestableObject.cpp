@@ -243,29 +243,152 @@ bool Inventory::ProtectsFromRain() const
 
 const std::array<CraftRecipe, 8>& CraftingSystem::Recipes()
 {
-    static const std::array<CraftRecipe, 8> recipes = {
-        {{ResourceItem::Pickaxe, 2, 3, 0, "바위 채집용 / 선택하여 사용"},
-         {ResourceItem::Axe, 3, 2, 0, "목재 채집용 / 선택하여 사용"},
-         {ResourceItem::WinterCoat, 2, 0, 4, "영하 방한 / 재선택 시 해제"},
-         {ResourceItem::Umbrella, 3, 0, 2, "비·뜨거운 햇빛 차단"},
-         {ResourceItem::IceBag, 0, 3, 2, "30도 이상 더위 보호"},
-         {ResourceItem::TrailRation, 0, 0, 2, "포만감 +55 / 체력 +12", 2, 0},
-         {ResourceItem::FruitMeal, 0, 0, 0, "포만감 +65 / 체력 +30", 2, 1},
-         {ResourceItem::HerbalPoultice, 1, 0, 3, "체력 +40 / 선택해 사용"}}};
+    static const std::array<CraftRecipe, 8> recipes = {{{ResourceItem::Pickaxe,
+                                                         2,
+                                                         3,
+                                                         0,
+                                                         "바위 채집용 / 선택하여 사용",
+                                                         0,
+                                                         0,
+                                                         "tool.pickaxe",
+                                                         RecipeCategory::Tools,
+                                                         RecipeUnlock::FirstPickaxe},
+                                                        {ResourceItem::Axe,
+                                                         3,
+                                                         2,
+                                                         0,
+                                                         "목재 채집용 / 선택하여 사용",
+                                                         0,
+                                                         0,
+                                                         "tool.axe",
+                                                         RecipeCategory::Tools,
+                                                         RecipeUnlock::FirstAxe},
+                                                        {ResourceItem::WinterCoat,
+                                                         2,
+                                                         0,
+                                                         4,
+                                                         "영하 방한 / 재선택 시 해제",
+                                                         0,
+                                                         0,
+                                                         "clothing.winter_coat",
+                                                         RecipeCategory::Clothing,
+                                                         RecipeUnlock::FirstCoat},
+                                                        {ResourceItem::Umbrella,
+                                                         3,
+                                                         0,
+                                                         2,
+                                                         "비·뜨거운 햇빛 차단",
+                                                         0,
+                                                         0,
+                                                         "clothing.umbrella",
+                                                         RecipeCategory::Clothing},
+                                                        {ResourceItem::IceBag,
+                                                         0,
+                                                         3,
+                                                         2,
+                                                         "30도 이상 더위 보호",
+                                                         0,
+                                                         0,
+                                                         "survival.ice_bag",
+                                                         RecipeCategory::Survival},
+                                                        {ResourceItem::TrailRation,
+                                                         0,
+                                                         0,
+                                                         2,
+                                                         "포만감 +55 / 체력 +12",
+                                                         2,
+                                                         0,
+                                                         "food.trail_ration",
+                                                         RecipeCategory::Food},
+                                                        {ResourceItem::FruitMeal,
+                                                         0,
+                                                         0,
+                                                         0,
+                                                         "포만감 +65 / 체력 +30",
+                                                         2,
+                                                         1,
+                                                         "food.fruit_meal",
+                                                         RecipeCategory::Food},
+                                                        {ResourceItem::HerbalPoultice,
+                                                         1,
+                                                         0,
+                                                         3,
+                                                         "체력 +40 / 선택해 사용",
+                                                         0,
+                                                         0,
+                                                         "survival.herbal_poultice",
+                                                         RecipeCategory::Survival}}};
     return recipes;
+}
+
+CraftAvailability CraftingSystem::Evaluate(const Inventory& inventory,
+                                           const CraftRecipe& recipe,
+                                           bool unlocked)
+{
+    CraftAvailability result;
+    if (recipe.output < ResourceItem::Banana || recipe.output >= ResourceItem::Count)
+    {
+        return result;
+    }
+    const auto ingredients = recipe.Ingredients();
+    for (const auto& ingredient : ingredients)
+    {
+        if (ingredient.count < 0)
+        {
+            return result;
+        }
+    }
+    if (!unlocked)
+    {
+        result.status = CraftStatus::Locked;
+        return result;
+    }
+    for (const auto& ingredient : ingredients)
+    {
+        const int shortage = ingredient.count - inventory.Count(ingredient.item);
+        if (shortage > 0)
+        {
+            result.missing[result.missingCount++] = {ingredient.item, shortage};
+        }
+    }
+    if (result.missingCount > 0)
+    {
+        result.status = CraftStatus::MissingMaterials;
+        return result;
+    }
+
+    Inventory next = inventory;
+    for (const auto& ingredient : ingredients)
+    {
+        if (ingredient.count > 0 && !next.Remove(ingredient.item, ingredient.count))
+        {
+            return result;
+        }
+    }
+    result.status = next.Add(recipe.output, 1) ? CraftStatus::Ready : CraftStatus::InventoryFull;
+    return result;
+}
+
+const char* CraftingSystem::StatusText(CraftStatus status)
+{
+    switch (status)
+    {
+    case CraftStatus::Ready:
+        return "제작 가능";
+    case CraftStatus::Locked:
+        return "튜토리얼 진행 후 제작 가능";
+    case CraftStatus::MissingMaterials:
+        return "필요한 재료가 부족합니다";
+    case CraftStatus::InventoryFull:
+        return "가방에 완성품을 넣을 공간이 없습니다";
+    default:
+        return "제작법 정보를 확인할 수 없습니다";
+    }
 }
 
 bool CraftingSystem::CanCraft(const Inventory& inventory, const CraftRecipe& recipe)
 {
-    Inventory next = inventory;
-    if (recipe.wood < 0 || recipe.stone < 0 || recipe.seaweed < 0 || recipe.banana < 0 || recipe.coconut < 0)
-        return false;
-    return (recipe.wood == 0 || next.Remove(ResourceItem::Wood, recipe.wood)) &&
-           (recipe.stone == 0 || next.Remove(ResourceItem::Stone, recipe.stone)) &&
-           (recipe.seaweed == 0 || next.Remove(ResourceItem::Seaweed, recipe.seaweed)) &&
-           (recipe.banana == 0 || next.Remove(ResourceItem::Banana, recipe.banana)) &&
-           (recipe.coconut == 0 || next.Remove(ResourceItem::Coconut, recipe.coconut)) &&
-           next.Add(recipe.output, 1);
+    return Evaluate(inventory, recipe).Ready();
 }
 
 bool CraftingSystem::Craft(Inventory& inventory, std::size_t recipeIndex)
@@ -277,16 +400,13 @@ bool CraftingSystem::Craft(Inventory& inventory, std::size_t recipeIndex)
     const auto& recipe = Recipes()[recipeIndex];
     // Commit a complete transaction; a failed output insertion cannot consume materials.
     Inventory next = inventory;
-    if (recipe.wood > 0)
-        next.Remove(ResourceItem::Wood, recipe.wood);
-    if (recipe.stone > 0)
-        next.Remove(ResourceItem::Stone, recipe.stone);
-    if (recipe.seaweed > 0)
-        next.Remove(ResourceItem::Seaweed, recipe.seaweed);
-    if (recipe.banana > 0)
-        next.Remove(ResourceItem::Banana, recipe.banana);
-    if (recipe.coconut > 0)
-        next.Remove(ResourceItem::Coconut, recipe.coconut);
+    for (const auto& ingredient : recipe.Ingredients())
+    {
+        if (ingredient.count > 0 && !next.Remove(ingredient.item, ingredient.count))
+        {
+            return false;
+        }
+    }
     if (!next.Add(recipe.output, 1))
         return false;
     inventory = next;

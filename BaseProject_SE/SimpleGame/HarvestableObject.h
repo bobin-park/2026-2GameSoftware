@@ -85,6 +85,28 @@ private:
     float climateProtectionSeconds = 0;
 };
 
+enum class RecipeCategory
+{
+    Tools,
+    Clothing,
+    Food,
+    Survival
+};
+
+enum class RecipeUnlock
+{
+    AfterTutorial,
+    FirstPickaxe,
+    FirstAxe,
+    FirstCoat
+};
+
+struct CraftIngredient
+{
+    ResourceItem item;
+    int count;
+};
+
 struct CraftRecipe
 {
     ResourceItem output;
@@ -94,6 +116,39 @@ struct CraftRecipe
     const char* description;
     int banana = 0;
     int coconut = 0;
+    const char* id = "";
+    RecipeCategory category = RecipeCategory::Survival;
+    RecipeUnlock unlock = RecipeUnlock::AfterTutorial;
+
+    std::array<CraftIngredient, 5> Ingredients() const
+    {
+        return {{{ResourceItem::Wood, wood},
+                 {ResourceItem::Stone, stone},
+                 {ResourceItem::Seaweed, seaweed},
+                 {ResourceItem::Banana, banana},
+                 {ResourceItem::Coconut, coconut}}};
+    }
+};
+
+enum class CraftStatus
+{
+    Ready,
+    Locked,
+    MissingMaterials,
+    InventoryFull,
+    InvalidRecipe
+};
+
+struct CraftAvailability
+{
+    CraftStatus status = CraftStatus::InvalidRecipe;
+    std::array<CraftIngredient, 5> missing{};
+    int missingCount = 0;
+
+    bool Ready() const
+    {
+        return status == CraftStatus::Ready;
+    }
 };
 
 class CraftingSystem
@@ -101,25 +156,22 @@ class CraftingSystem
 public:
     static const std::array<CraftRecipe, 8>& Recipes();
 
-    // Category order: tools, clothing, food, survival.
     static int Category(ResourceItem item)
     {
-        switch (item)
+        for (const auto& recipe : Recipes())
         {
-        case ResourceItem::Pickaxe:
-        case ResourceItem::Axe:
-            return 0;
-        case ResourceItem::WinterCoat:
-        case ResourceItem::Umbrella:
-            return 1;
-        case ResourceItem::TrailRation:
-        case ResourceItem::FruitMeal:
-            return 2;
-        default:
-            return 3;
+            if (recipe.output == item)
+            {
+                return static_cast<int>(recipe.category);
+            }
         }
+        return static_cast<int>(RecipeCategory::Survival);
     }
 
+    static CraftAvailability Evaluate(const Inventory& inventory,
+                                      const CraftRecipe& recipe,
+                                      bool unlocked = true);
+    static const char* StatusText(CraftStatus status);
     static bool CanCraft(const Inventory& inventory, const CraftRecipe& recipe);
     static bool Craft(Inventory& inventory, std::size_t recipeIndex);
 };
