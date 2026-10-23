@@ -54,6 +54,8 @@ struct WorldChunk
 
 class InfiniteWorldManager
 {
+    friend class SaveSystem;
+
 public:
     static constexpr int TilesPerChunk = 8;
     static constexpr float TileSize = 4;
@@ -100,7 +102,7 @@ public:
 
 private:
     bool tutorialGuidance = false;
-    WorldChunk Generate(ChunkCoordinate coordinate) const;
+    WorldChunk Generate(ChunkCoordinate coordinate, bool countLoad = true) const;
     void Attach(WorldChunk& chunk, SceneGraph& scene, ActorId root);
     std::uint32_t seed = 0;
     Vec3 previousPlayer;

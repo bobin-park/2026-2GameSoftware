@@ -1,0 +1,695 @@
+#include "stdafx.h"
+#include "SaveSystem.h"
+#include "FirstLevel.h"
+#include "Profiler.h"
+#include <Windows.h>
+#include <fstream>
+#include <sstream>
+#include <iomanip>
+#include <locale>
+#include <limits>
+#include <stdexcept>
+#include <algorithm>
+
+namespace tutorial
+{
+namespace
+{
+constexpr size_t MaximumBytes = 16 * 1024 * 1024;
+constexpr int MaximumRecords = 10000;
+constexpr unsigned SaveVersion = 1;
+
+void Require(bool condition)
+{
+    if (!condition)
+    {
+        throw std::runtime_error("invalid_save_data");
+    }
+}
+
+class Reader
+{
+public:
+    explicit Reader(std::istream& input) : input(input)
+    {
+    }
+
+    template <typename T> void Number(T& value, double low, double high)
+    {
+        Require(bool(input >> value));
+        Require(std::isfinite(double(value)) && double(value) >= low && double(value) <= high);
+    }
+
+    void Flag(bool& value)
+    {
+        int integer = 0;
+        Number(integer, 0, 1);
+        value = integer != 0;
+    }
+
+    std::string Text()
+    {
+        std::string value;
+        Require(bool(input >> std::quoted(value)) && value.size() <= 160);
+        return value;
+    }
+
+    void Tag(const char* expected)
+    {
+        Require(Text() == expected);
+    }
+
+    void Position(Vec3& p)
+    {
+        Number(p.x, -1000000, 1000000);
+        Number(p.y, -10, 10);
+        Number(p.z, -1000000, 1000000);
+    }
+
+private:
+    std::istream& input;
+};
+
+void Position(std::ostream& out, Vec3 p)
+{
+    out << p.x << ' ' << p.y << ' ' << p.z << ' ';
+}
+
+const char* ItemId(ResourceItem item)
+{
+    static const char* ids[] = {"banana",
+                                "coconut",
+                                "seaweed",
+                                "snail",
+                                "stone",
+                                "wood",
+                                "pickaxe",
+                                "axe",
+                                "winter_coat",
+                                "umbrella",
+                                "ice_bag",
+                                "climate_herb",
+                                "trail_ration",
+                                "fruit_meal",
+                                "herbal_poultice",
+                                "empty"};
+    static_assert(sizeof(ids) / sizeof(*ids) == size_t(ResourceItem::Count) + 1, "Save item IDs missing");
+    Require(item >= ResourceItem::Banana && item <= ResourceItem::Count);
+    return ids[static_cast<size_t>(item)];
+}
+
+ResourceItem ReadItem(Reader& reader)
+{
+    const auto id = reader.Text();
+    for (int i = 0; i <= int(ResourceItem::Count); ++i)
+    {
+        if (id == ItemId(static_cast<ResourceItem>(i)))
+        {
+            return static_cast<ResourceItem>(i);
+        }
+    }
+    throw std::runtime_error("unknown_item_id");
+}
+
+std::uint64_t Checksum(const std::string& value)
+{
+    // Corruption detection only; not a security/authentication mechanism.
+    std::uint64_t hash = 14695981039346656037ull;
+    for (unsigned char byte : value)
+    {
+        hash = (hash ^ byte) * 1099511628211ull;
+    }
+    return hash;
+}
+
+ChunkCoordinate ReadStreamId(const std::string& id, std::uint32_t seed, const char* kind)
+{
+    std::string normalized = id;
+    std::replace(normalized.begin(), normalized.end(), '/', ' ');
+    std::istringstream input(normalized);
+    std::string prefix, recordKind;
+    std::uint32_t savedSeed = 0;
+    ChunkCoordinate coordinate;
+    int local = -1;
+    Require(bool(input >> prefix >> savedSeed >> coordinate.x >> coordinate.z >> recordKind >> local));
+    Require(prefix == "stream" && savedSeed == seed && recordKind == kind);
+    Require(std::abs(double(coordinate.x)) <= 30000 && std::abs(double(coordinate.z)) <= 30000);
+    Require(local >= 0 && local < 64);
+    const std::string canonical = "stream/" + std::to_string(seed) + "/" + std::to_string(coordinate.x) +
+                                  "/" + std::to_string(coordinate.z) + "/" + kind + "/" +
+                                  std::to_string(local);
+    Require(canonical == id);
+    return coordinate;
+}
+
+bool ReadBytes(const std::wstring& path, std::string& bytes)
+{
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    if (!file)
+    {
+        return false;
+    }
+    const auto length = file.tellg();
+    if (length <= 0 || length > std::streamoff(MaximumBytes))
+    {
+        return false;
+    }
+    bytes.resize(static_cast<size_t>(length));
+    file.seekg(0);
+    file.read(&bytes[0], static_cast<std::streamsize>(bytes.size()));
+    return bool(file);
+}
+} // namespace
+
+bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& error)
+{
+    bytes.clear();
+    error.clear();
+    if (!world.firstLevel || world.firstLevel->deathTimer > 0 || world.firstLevel->stats.health <= 0)
+    {
+        error = "살아 있는 첫 레벨에서만 저장할 수 있습니다.";
+        return false;
+    }
+    try
+    {
+        const auto& level = *world.firstLevel;
+        const auto& stats = level.stats;
+        const auto& inventory = level.inventory;
+        const auto& clock = TimeWeatherManager::Instance();
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out << std::setprecision(std::numeric_limits<double>::max_digits10);
+        out << "world " << level.seed << ' ';
+        Position(out, world.player);
+        out << world.yaw << ' ' << world.zoom << ' ' << world.time << ' ' << world.elapsed << ' '
+            << world.friendships << '\n';
+        out << "calendar " << clock.Settings().secondsPerDay << ' ' << clock.Settings().daysPerSeason << ' '
+            << clock.CalendarSeconds() << '\n';
+        out << "stats " << stats.level << ' ' << stats.experience << ' ' << stats.totalExperience << ' '
+            << stats.health << ' ' << stats.gold << ' ' << stats.potions << ' ' << stats.charms << ' '
+            << stats.kills << ' ' << stats.animalTraits << ' ' << stats.temperature << ' '
+            << stats.pendingThermalDamage << ' ' << stats.survival.fullness << ' '
+            << stats.survival.pendingDamage << '\n';
+        out << "inventory " << inventory.selected << ' ' << inventory.worn << ' '
+            << inventory.protectionSeconds << ' ' << inventory.climateProtectionSeconds << '\n';
+        for (int i = 0; i < Inventory::Capacity; ++i)
+        {
+            const auto& slot = inventory.items[i];
+            out << "slot " << i << ' ' << ItemId(slot.item) << ' ' << slot.count << ' ' << slot.durability
+                << '\n';
+        }
+        const auto& intro = level.intro;
+        out << "tutorial " << intro.stage << ' ' << intro.speaking << ' ' << intro.bananas << ' '
+            << intro.seaweed << ' ' << intro.wood << ' ' << intro.stone << ' ' << intro.pickaxe << ' '
+            << intro.axe << ' ' << intro.coat << ' ' << intro.talked << ' ' << intro.gifted << ' '
+            << intro.humanContact << ' ' << intro.resident << ' ' << intro.talkRewarded << ' '
+            << intro.protectedSeconds << '\n';
+        out << "quests " << level.errandActive << ' ' << level.errandsCompleted << ' ' << level.guardActive
+            << ' ' << level.guardCompleted << ' ' << level.welcomeActive << ' ' << level.welcomeResin << ' '
+            << level.welcomeStone << ' ' << level.welcomeRepaired << ' ' << level.welcomeComplete << '\n';
+        Position(out, level.welcomeResinPosition);
+        Position(out, level.welcomeStonePosition);
+        for (bool collected : level.herbsCollected)
+        {
+            out << collected << ' ';
+        }
+        out << '\n' << "residents " << level.residents.size() << '\n';
+        Require(level.animals.size() == level.residents.size());
+        for (size_t i = 0; i < level.animals.size(); ++i)
+        {
+            out << "resident " << i << ' ' << int(level.animals[i].species) << ' ' << level.animals[i].house
+                << ' ' << level.animals[i].affection << ' ';
+            Position(out, level.residents[i].position);
+            out << '\n';
+        }
+        const auto writeHarvest = [&](const HarvestableObject& harvest)
+        {
+            out << ItemId(harvest.item) << ' ';
+            Position(out, harvest.position);
+            out << harvest.durability << ' ' << harvest.fruitCount << ' ' << harvest.fruitMask << '\n';
+        };
+        out << "resources " << level.resources.size() << '\n';
+        for (size_t i = 0; i < level.resources.size(); ++i)
+        {
+            out << "village/" << level.seed << "/resource/" << i << ' ';
+            writeHarvest(level.resources[i]);
+        }
+        out << "stream_resources " << level.infiniteWorld.changed.size() << '\n';
+        for (const auto& entry : level.infiniteWorld.changed)
+        {
+            out << entry.first << ' ';
+            writeHarvest(entry.second);
+        }
+        out << "humans " << level.infiniteWorld.changedHumans.size() << '\n';
+        for (const auto& entry : level.infiniteWorld.changedHumans)
+        {
+            const auto& human = entry.second;
+            out << entry.first << ' ' << int(human.role) << ' ' << human.health << ' ' << human.amity << ' '
+                << human.rewarded << ' ' << human.fear << ' ' << human.socialCooldown << '\n';
+        }
+        out << "enemies " << level.enemies.size() << '\n';
+        for (const auto& enemy : level.enemies)
+        {
+            out << enemy.level << ' ' << enemy.health << ' ' << enemy.maxHealth << ' ';
+            Position(out, enemy.actor.home);
+            Position(out, enemy.actor.position);
+            out << enemy.actor.yaw << ' ' << enemy.actor.patrolRadius << ' ' << enemy.actor.speed << ' '
+                << enemy.actor.waypoint << ' ' << enemy.attackCooldown << '\n';
+        }
+        out << "loot " << level.nextLootInstance << ' ' << level.loot.size() << '\n';
+        for (const auto& bag : level.loot)
+        {
+            out << bag.instance << ' ';
+            Position(out, bag.position);
+            out << bag.gold << ' ' << bag.potions << ' ' << bag.charms << ' ' << bag.remainingTime << '\n';
+        }
+        out << "recipes " << CraftingSystem::Recipes().size() << '\n';
+        for (const auto& recipe : CraftingSystem::Recipes())
+        {
+            out << recipe.id << '\n';
+        }
+        out << "end\n";
+        const std::string payload = out.str();
+        Require(payload.size() < MaximumBytes - 128);
+        std::ostringstream header;
+        header.imbue(std::locale::classic());
+        header << "ANIMAL_VILLAGE_SAVE " << SaveVersion << ' ' << payload.size() << ' ' << Checksum(payload)
+               << '\n';
+        bytes = header.str() + payload;
+        return true;
+    }
+    catch (...)
+    {
+        error = "저장 데이터를 만들 수 없습니다. 현재 상태는 유지됩니다.";
+        bytes.clear();
+        return false;
+    }
+}
+
+std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
+                                          TimeWeatherSettings& settings,
+                                          double& calendarSeconds,
+                                          std::string& error)
+{
+    error.clear();
+    try
+    {
+        Require(bytes.size() <= MaximumBytes);
+        const size_t newline = bytes.find('\n');
+        Require(newline != std::string::npos && newline < 128);
+        std::istringstream header(bytes.substr(0, newline));
+        header.imbue(std::locale::classic());
+        std::string magic;
+        unsigned version = 0;
+        size_t length = 0;
+        std::uint64_t checksum = 0;
+        Require(bool(header >> magic >> version >> length >> checksum));
+        header >> std::ws;
+        Require(header.eof());
+        Require(magic == "ANIMAL_VILLAGE_SAVE" && version == SaveVersion);
+        const std::string payload = bytes.substr(newline + 1);
+        Require(length == payload.size() && checksum == Checksum(payload));
+        std::istringstream input(payload);
+        input.imbue(std::locale::classic());
+        Reader reader(input);
+        reader.Tag("world");
+        std::uint32_t seed = 0;
+        reader.Number(seed, 1, 4294967295.0);
+        auto next = std::make_unique<World>();
+        next->StartFirstLevel(seed);
+        auto& level = *next->firstLevel;
+        reader.Position(next->player);
+        Require(next->player.y == 0);
+        next->camera = next->player;
+        reader.Number(next->yaw, -100, 100);
+        reader.Number(next->zoom, 1, 1000);
+        reader.Number(next->time, 0, 1e9);
+        reader.Number(next->elapsed, 0, 1e9);
+        reader.Number(next->friendships, 0, 1000000);
+        reader.Tag("calendar");
+        TimeWeatherSettings savedSettings;
+        double savedSeconds = 0;
+        reader.Number(savedSettings.secondsPerDay, .01, 86400);
+        reader.Number(savedSettings.daysPerSeason, 1, 365);
+        reader.Number(savedSeconds, 0, savedSettings.secondsPerDay * savedSettings.daysPerSeason * 4);
+        Require(savedSeconds < savedSettings.secondsPerDay * savedSettings.daysPerSeason * 4);
+        reader.Tag("stats");
+        auto& stats = level.stats;
+        reader.Number(stats.level, 1, 30);
+        reader.Number(stats.experience, 0, 1000000000);
+        reader.Number(stats.totalExperience, 0, 1000000000);
+        reader.Number(stats.health, 1, stats.MaxHealth());
+        reader.Number(stats.gold, 0, 1000000000);
+        reader.Number(stats.potions, 0, 1000000);
+        reader.Number(stats.charms, 0, 1000000);
+        reader.Number(stats.kills, 0, 1000000000);
+        reader.Number(stats.animalTraits, 0, 15);
+        reader.Number(stats.temperature, 0, 45);
+        reader.Number(stats.pendingThermalDamage, 0, 1);
+        reader.Number(stats.survival.fullness, 0, 100);
+        reader.Number(stats.survival.pendingDamage, 0, 1);
+        Require(stats.pendingThermalDamage < 1 && stats.survival.pendingDamage < 1);
+        reader.Tag("inventory");
+        auto& inventory = level.inventory;
+        reader.Number(inventory.selected, -1, Inventory::Capacity - 1);
+        reader.Number(inventory.worn, -1, Inventory::Capacity - 1);
+        reader.Number(inventory.protectionSeconds, 0, 10);
+        reader.Number(inventory.climateProtectionSeconds, 0, 60);
+        for (int i = 0; i < Inventory::Capacity; ++i)
+        {
+            reader.Tag("slot");
+            int index = 0;
+            reader.Number(index, i, i);
+            auto& slot = inventory.items[i];
+            slot.item = ReadItem(reader);
+            reader.Number(slot.count, 0, Inventory::StackLimit(slot.item));
+            reader.Number(slot.durability, 0, Inventory::MaxDurability(slot.item));
+            Require((slot.item == ResourceItem::Count) == (slot.count == 0));
+            Require(slot.count > 0 || slot.durability == 0);
+            Require(Inventory::MaxDurability(slot.item) == 0 || slot.durability > 0);
+        }
+        Require(inventory.selected < 0 || inventory.items[inventory.selected].count > 0);
+        if (inventory.worn >= 0)
+        {
+            const auto item = inventory.items[inventory.worn].item;
+            Require(item == ResourceItem::WinterCoat || item == ResourceItem::Umbrella ||
+                    item == ResourceItem::IceBag);
+        }
+        reader.Tag("tutorial");
+        auto& intro = level.intro;
+        reader.Number(intro.stage, 0, 8);
+        reader.Flag(intro.speaking);
+        reader.Number(intro.bananas, 0, 1000000);
+        reader.Number(intro.seaweed, 0, 1000000);
+        reader.Number(intro.wood, 0, 1000000);
+        reader.Number(intro.stone, 0, 1000000);
+        reader.Flag(intro.pickaxe);
+        reader.Flag(intro.axe);
+        reader.Flag(intro.coat);
+        reader.Flag(intro.talked);
+        reader.Flag(intro.gifted);
+        reader.Flag(intro.humanContact);
+        reader.Number(intro.resident, -1, int(level.residents.size()) - 1);
+        reader.Flag(intro.talkRewarded);
+        reader.Number(intro.protectedSeconds, 0, 1e9);
+        Require(intro.Active() || !intro.speaking);
+        reader.Tag("quests");
+        reader.Flag(level.errandActive);
+        reader.Number(level.errandsCompleted, 0, 1000000);
+        reader.Flag(level.guardActive);
+        reader.Flag(level.guardCompleted);
+        reader.Flag(level.welcomeActive);
+        reader.Flag(level.welcomeResin);
+        reader.Flag(level.welcomeStone);
+        reader.Flag(level.welcomeRepaired);
+        reader.Flag(level.welcomeComplete);
+        reader.Position(level.welcomeResinPosition);
+        reader.Position(level.welcomeStonePosition);
+        for (auto& collected : level.herbsCollected)
+        {
+            reader.Flag(collected);
+        }
+        reader.Tag("residents");
+        int count = 0;
+        reader.Number(count, level.residents.size(), level.residents.size());
+        for (int i = 0; i < count; ++i)
+        {
+            reader.Tag("resident");
+            int index = 0, species = 0, house = -1;
+            reader.Number(index, i, i);
+            reader.Number(species, int(level.animals[i].species), int(level.animals[i].species));
+            reader.Number(house, level.animals[i].house, level.animals[i].house);
+            reader.Number(level.animals[i].affection, 0, 100);
+            reader.Position(level.residents[i].position);
+        }
+        const auto readHarvest = [&]()
+        {
+            const auto item = ReadItem(reader);
+            Require(item >= ResourceItem::Banana && item <= ResourceItem::Wood);
+            Vec3 position;
+            reader.Position(position);
+            HarvestableObject harvest(item, position);
+            reader.Number(harvest.durability, 0, item == ResourceItem::Coconut ? 42 : 28);
+            reader.Number(harvest.fruitCount, 1, 2);
+            reader.Number(harvest.fruitMask, 0, (1u << harvest.fruitCount) - 1);
+            if (harvest.KeepsTree())
+            {
+                const int remaining = int(harvest.fruitMask & 1u) + int((harvest.fruitMask >> 1) & 1u);
+                Require(harvest.durability == remaining);
+            }
+            else
+            {
+                Require(harvest.fruitCount == 1 && harvest.fruitMask == 1);
+            }
+            return harvest;
+        };
+        reader.Tag("resources");
+        reader.Number(count, 0, FirstLevel::CellCount + 6);
+        level.resources.clear();
+        for (int i = 0; i < count; ++i)
+        {
+            reader.Tag(("village/" + std::to_string(seed) + "/resource/" + std::to_string(i)).c_str());
+            auto harvest = readHarvest();
+            Require(!InfiniteWorldManager::OutsideVillageMap(harvest.position));
+            level.resources.push_back(harvest);
+        }
+        reader.Tag("stream_resources");
+        reader.Number(count, 0, MaximumRecords);
+        for (int i = 0; i < count; ++i)
+        {
+            const auto id = reader.Text();
+            const auto coordinate = ReadStreamId(id, seed, "resource");
+            auto harvest = readHarvest();
+            const auto chunk = level.infiniteWorld.Generate(coordinate, false);
+            const auto expected = std::find_if(chunk.resources.begin(),
+                                               chunk.resources.end(),
+                                               [&](const StreamResource& r)
+                                               {
+                                                   return r.id == id;
+                                               });
+            Require(expected != chunk.resources.end());
+            Require(expected->harvest.item == harvest.item &&
+                    Distance(expected->harvest.position, harvest.position) < .001f &&
+                    expected->harvest.position.y == harvest.position.y &&
+                    expected->harvest.fruitCount == harvest.fruitCount);
+            Require(level.infiniteWorld.changed.emplace(id, harvest).second);
+        }
+        level.infiniteWorld.SetTutorialGuidance(intro.Active());
+        reader.Tag("humans");
+        reader.Number(count, 0, MaximumRecords);
+        for (int i = 0; i < count; ++i)
+        {
+            const auto id = reader.Text();
+            const auto chunk = level.infiniteWorld.Generate(ReadStreamId(id, seed, "human"), false);
+            const auto expected = std::find_if(chunk.humans.begin(),
+                                               chunk.humans.end(),
+                                               [&](const HumanNPC& h)
+                                               {
+                                                   return h.id == id;
+                                               });
+            Require(expected != chunk.humans.end());
+            HumanNPC human = *expected;
+            int role = 0;
+            reader.Number(role, 0, 1);
+            human.role = static_cast<HumanRole>(role);
+            reader.Number(human.health, 0, 40);
+            reader.Number(human.amity, 0, 30);
+            reader.Flag(human.rewarded);
+            reader.Number(human.fear, 0, 8);
+            reader.Number(human.socialCooldown, 0, 5);
+            Require(level.infiniteWorld.changedHumans.emplace(id, human).second);
+        }
+        reader.Tag("enemies");
+        reader.Number(count, 0, 128);
+        level.enemies.resize(count);
+        for (auto& enemy : level.enemies)
+        {
+            reader.Number(enemy.level, 1, 100);
+            reader.Number(enemy.health, 0, 100000);
+            reader.Number(enemy.maxHealth, 1, 100000);
+            Require(enemy.health <= enemy.maxHealth);
+            reader.Position(enemy.actor.home);
+            reader.Position(enemy.actor.position);
+            reader.Number(enemy.actor.yaw, -100, 100);
+            reader.Number(enemy.actor.patrolRadius, 0, 100);
+            reader.Number(enemy.actor.speed, 0, 100);
+            reader.Number(enemy.actor.waypoint, 0, 3);
+            reader.Number(enemy.attackCooldown, 0, 100);
+            enemy.nextWaypoint = enemy.actor.position;
+        }
+        reader.Tag("loot");
+        reader.Number(level.nextLootInstance, 1, 1000000000);
+        reader.Number(count, 0, MaximumRecords);
+        level.loot.resize(count);
+        std::map<std::uint64_t, bool> lootIds;
+        for (auto& bag : level.loot)
+        {
+            reader.Number(bag.instance, 1, double(level.nextLootInstance - 1));
+            Require(lootIds.emplace(bag.instance, true).second);
+            reader.Position(bag.position);
+            reader.Number(bag.gold, 0, 1000000);
+            reader.Number(bag.potions, 0, 1000000);
+            reader.Number(bag.charms, 0, 1000000);
+            reader.Number(bag.remainingTime, .00001, 120);
+        }
+        reader.Tag("recipes");
+        reader.Number(count, CraftingSystem::Recipes().size(), CraftingSystem::Recipes().size());
+        for (const auto& recipe : CraftingSystem::Recipes())
+        {
+            reader.Tag(recipe.id);
+        }
+        reader.Tag("end");
+        input >> std::ws;
+        Require(input.eof());
+        level.invulnerability = 0;
+        level.notice.clear();
+        level.noticeTimer = 0;
+        next->paused = true;
+        next->SynchronizeScene(false);
+        const Actor* root = next->scene.Find("actors");
+        Require(root != nullptr);
+        level.infiniteWorld.Update(next->player, next->scene, root->Id());
+        level.UseScene(nullptr);
+        Require(level.CanWalk(next->player));
+        level.UseScene(&next->scene);
+        settings = savedSettings;
+        calendarSeconds = savedSeconds;
+        return next;
+    }
+    catch (...)
+    {
+        error = "저장 파일이 손상되었거나 지원하지 않는 버전입니다. 현재 게임은 유지됩니다.";
+        return nullptr;
+    }
+}
+
+std::wstring SaveSystem::DefaultPath()
+{
+    wchar_t module[32768]{};
+    const DWORD length = GetModuleFileNameW(nullptr, module, 32768);
+    if (!length || length >= 32768)
+    {
+        return {};
+    }
+    std::wstring path(module, length);
+    const auto slash = path.find_last_of(L"\\/");
+    if (slash == std::wstring::npos)
+    {
+        return {};
+    }
+    return path.substr(0, slash + 1) + L"Saves\\slot-1.sav";
+}
+
+void SaveSystem::RebuildScene(World& world, unsigned revision)
+{
+    world.sceneRevision = revision;
+    auto& stream = world.firstLevel->infiniteWorld;
+    stream.active.clear();
+    world.SynchronizeScene(false);
+    const auto* actors = world.scene.Find("actors");
+    if (actors)
+    {
+        stream.Update(world.player, world.scene, actors->Id());
+    }
+}
+
+bool SaveSystem::WriteFile(const std::wstring& path, const World& world, std::string& error)
+{
+    CpuScope scope(CpuMetric::SaveGame);
+    std::string bytes;
+    if (path.empty())
+    {
+        error = "저장 경로를 확인할 수 없습니다.";
+        return false;
+    }
+    if (!Encode(world, bytes, error))
+    {
+        return false;
+    }
+    // Verify our snapshot as well as any old slot before permitting replacement.
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    if (!Decode(bytes, settings, seconds, error))
+    {
+        return false;
+    }
+    const DWORD attributes = GetFileAttributesW(path.c_str());
+    const DWORD lookupError = attributes == INVALID_FILE_ATTRIBUTES ? GetLastError() : ERROR_SUCCESS;
+    if (attributes == INVALID_FILE_ATTRIBUTES && lookupError != ERROR_FILE_NOT_FOUND &&
+        lookupError != ERROR_PATH_NOT_FOUND)
+    {
+        error = "저장 경로를 확인할 수 없습니다.";
+        return false;
+    }
+    const bool exists = attributes != INVALID_FILE_ATTRIBUTES;
+    if (exists)
+    {
+        std::string oldBytes;
+        if (!ReadBytes(path, oldBytes) || !Decode(oldBytes, settings, seconds, error))
+        {
+            error = "기존 저장 파일을 확인할 수 없어 덮어쓰지 않았습니다.";
+            return false;
+        }
+    }
+    const auto slash = path.find_last_of(L"\\/");
+    if (slash != std::wstring::npos && !CreateDirectoryW(path.substr(0, slash).c_str(), nullptr) &&
+        GetLastError() != ERROR_ALREADY_EXISTS)
+    {
+        error = "저장 폴더를 만들 수 없습니다.";
+        return false;
+    }
+    // CREATE_NEW never overwrites an unfinished temporary file from a previous crash.
+    const std::wstring temporary = path + L".tmp";
+    HANDLE file =
+        CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        error = "임시 저장 파일을 만들 수 없습니다. 기존 파일은 유지됩니다.";
+        return false;
+    }
+    DWORD written = 0;
+    const bool stored =
+        ::WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) &&
+        written == bytes.size() && FlushFileBuffers(file);
+    const bool closed = CloseHandle(file) != 0;
+    bool committed = false;
+    if (stored && closed)
+    {
+        const bool backedUp = !exists || CopyFileW(path.c_str(), (path + L".bak").c_str(), FALSE);
+        if (backedUp)
+        {
+            committed = MoveFileExW(temporary.c_str(),
+                                    path.c_str(),
+                                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+        }
+    }
+    if (!committed)
+    {
+        DeleteFileW(temporary.c_str()); // Only this call's exclusively created temporary file.
+        error = "저장을 완료하지 못했습니다. 기존 저장 파일은 유지됩니다.";
+        return false;
+    }
+    Profiler::Add(PerfCounter::SaveBytes, bytes.size());
+    return true;
+}
+
+std::unique_ptr<World> SaveSystem::ReadFile(const std::wstring& path,
+                                            TimeWeatherSettings& settings,
+                                            double& seconds,
+                                            std::string& error)
+{
+    CpuScope scope(CpuMetric::LoadGame);
+    std::string bytes;
+    if (!ReadBytes(path, bytes))
+    {
+        error = "저장 파일이 없거나 읽을 수 없습니다. 현재 게임은 유지됩니다.";
+        return nullptr;
+    }
+    auto result = Decode(bytes, settings, seconds, error);
+    if (result)
+    {
+        Profiler::Add(PerfCounter::LoadBytes, bytes.size());
+    }
+    return result;
+}
+} // namespace tutorial

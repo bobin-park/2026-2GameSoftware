@@ -70,6 +70,8 @@ struct InventoryUILayout
 
 class FirstLevel
 {
+    friend class SaveSystem;
+
 public:
     static constexpr int Side = GeneratedWorld::Side;
     static constexpr int CellCount = Side * Side;

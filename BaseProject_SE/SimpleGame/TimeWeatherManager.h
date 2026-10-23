@@ -48,6 +48,8 @@ public:
     void Update(double seconds);
     const TimeWeatherState& State() const;
     const TimeWeatherSettings& Settings() const;
+    double CalendarSeconds() const;
+    bool Restore(const TimeWeatherSettings& value, double seconds);
     static const char* SeasonName(Season season);
     static const char* WeatherName(SeasonalWeather weather);
 

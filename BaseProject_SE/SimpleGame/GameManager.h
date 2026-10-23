@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <memory>
+#include <string>
 
 namespace tutorial
 {
@@ -18,6 +19,8 @@ public:
     void Update(float seconds, Input& input);
     void Shutdown();
     World& GetWorld();
+    bool Save(std::string& error, const std::wstring& path = L"");
+    bool Load(std::string& error, const std::wstring& path = L"");
 
 private:
     GameManager();

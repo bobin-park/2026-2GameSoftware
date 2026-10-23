@@ -68,6 +68,25 @@ const TimeWeatherSettings& TimeWeatherManager::Settings() const
     return settings;
 }
 
+double TimeWeatherManager::CalendarSeconds() const
+{
+    return yearSeconds;
+}
+
+bool TimeWeatherManager::Restore(const TimeWeatherSettings& value, double seconds)
+{
+    if (!std::isfinite(value.secondsPerDay) || value.secondsPerDay < .01 || value.secondsPerDay > 86400 ||
+        value.daysPerSeason == 0 || value.daysPerSeason > 365 || !std::isfinite(seconds) || seconds < 0 ||
+        seconds >= value.secondsPerDay * value.daysPerSeason * 4)
+    {
+        return false;
+    }
+    settings = value;
+    yearSeconds = seconds;
+    Refresh();
+    return true;
+}
+
 const char* TimeWeatherManager::SeasonName(Season value)
 {
     switch (value)

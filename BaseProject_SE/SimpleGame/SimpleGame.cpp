@@ -179,6 +179,8 @@ void Idle(void)
             }
         }
         tutorial::GameManager::Instance().Update(static_cast<float>(step), input);
+        // Loading commits a new World only after complete validation.
+        world = &tutorial::GameManager::Instance().GetWorld();
         accumulator -= step;
     }
 

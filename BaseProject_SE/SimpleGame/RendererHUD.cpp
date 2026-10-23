@@ -913,10 +913,21 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(775, 366, "R  성장 초기화 + 새 지도", 15);
         Label(775, 408, "T  첫 불빛 의뢰 재시작", 15);
         Label(775, 432, "학습 완료 후 / 지도·성장 유지", 13);
-        Label(775, 476, "Q  게임 종료 (저장되지 않음)", 15);
+        Label(775, 466, "S  현재 게임 저장", 15);
+        Label(775, 496, "L  저장한 게임 불러오기", 15);
+        Label(775, 526, "Q  종료 (자동 저장 없음)", 15);
 #ifndef NDEBUG
-        Label(775, 527, "개발(플레이 중): K 의뢰 완료", 13);
+        Label(775, 556, "개발(플레이 중): K 의뢰 완료", 13);
 #endif
+        if (level.noticeTimer > 0)
+        {
+            int statusSize = 14;
+            while (statusSize > 1 && text::Measure(level.notice, statusSize) > 880)
+            {
+                --statusSize;
+            }
+            Label(184, 580, level.notice, statusSize, {.97f, .8f, .46f});
+        }
         Label(184, 604, "지도: 파랑 목표 · 빨강 적 · 초록 자원 · 노랑 약초·전리품", 15);
         Label(184, 640, "열린 창은 ESC로 먼저 닫습니다. 조작 안내는 이 메뉴에서 확인하세요.", 14);
     }

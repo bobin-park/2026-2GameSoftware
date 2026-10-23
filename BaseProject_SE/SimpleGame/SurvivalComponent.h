@@ -7,6 +7,8 @@ namespace tutorial
 // Small standalone survival model. The caller controls pause/tutorial/death time ownership.
 class SurvivalComponent
 {
+    friend class SaveSystem;
+
 public:
     double Fullness() const
     {

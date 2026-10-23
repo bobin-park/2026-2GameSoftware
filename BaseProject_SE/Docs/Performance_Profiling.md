@@ -1,5 +1,15 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 최소 저장 (2026-10-23)
+
+스키마 v1에 save_game/load_game CPU 포함 시간(ms), save_bytes/load_bytes(성공 파일 크기 bytes)를 추가했다.
+파일 경로·사용자 입력·저장 내용을 성능 로그에 기록하지 않는다. 수동 작업에만 실행하고 매 프레임 I/O는 없다.
+디코딩은 임시 월드와 원본 월드를 함께 보유하므로 메모리/일시정지 지연을 비교해야 한다.
+검증용 청크 생성은 world_stream_generate CPU에 포함하지만 stream_chunks_loaded에는 넣지 않는다.
+불러오기 최종 Scene 재구성은 기존 scene_sync/world_stream_update 범위다. 새 GL 패스/청크 GPU 캐시는 없다.
+수동 저장은 휴식 중이므로 분석 시 -IncludePaused를 사용한다. 실행/Release 비교는 하지 않았다.
+사용·복구·테스트 링크 규칙은 Docs/Save_Game.md를 따른다.
+
 ## 제작 상태 조회 (2026-10-23)
 
 CraftAvailability는 고정 길이 재료/부족 목록을 반환하며 제작 트랜잭션은 기존

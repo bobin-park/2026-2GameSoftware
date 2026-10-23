@@ -94,7 +94,7 @@ Biome InfiniteWorldManager::BiomeForChunk(std::uint32_t worldSeed, ChunkCoordina
     return result;
 }
 
-WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate) const
+WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool countLoad) const
 {
     CpuScope scope(CpuMetric::StreamGenerate);
     WorldChunk chunk;
@@ -168,7 +168,10 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate) const
         }
         chunk.humans.push_back(npc);
     }
-    Profiler::Add(PerfCounter::StreamLoaded);
+    if (countLoad)
+    {
+        Profiler::Add(PerfCounter::StreamLoaded);
+    }
     return chunk;
 }
 

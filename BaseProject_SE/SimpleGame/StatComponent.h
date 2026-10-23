@@ -8,6 +8,8 @@ struct TimeWeatherState;
 // Core RPG progression. Equipment/inventory remain separate from base statistics.
 class StatComponent
 {
+    friend class SaveSystem;
+
 public:
     int level = 1;
     int experience = 0;

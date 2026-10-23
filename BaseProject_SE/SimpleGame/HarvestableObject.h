@@ -49,6 +49,8 @@ struct ItemSlot
 
 class Inventory
 {
+    friend class SaveSystem;
+
 public:
     bool Add(ResourceItem item, int count);
     int Count(ResourceItem item) const;
@@ -205,6 +207,8 @@ inline ConsumableEffect ItemNutrition(ResourceItem item)
 
 class HarvestableObject
 {
+    friend class SaveSystem;
+
 public:
     HarvestableObject(ResourceItem item, Vec3 position);
     Vec3 position;

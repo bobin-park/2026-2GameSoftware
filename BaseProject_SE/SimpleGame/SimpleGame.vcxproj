@@ -185,6 +185,7 @@
     <ClInclude Include="AnimalNPC.h" />
     <ClInclude Include="StartingTutorial.h" />
     <ClInclude Include="GameManager.h" />
+    <ClInclude Include="SaveSystem.h" />
     <ClInclude Include="TimeWeatherManager.h" />
     <ClInclude Include="WorldManager.h" />
     <ClInclude Include="InfiniteWorldManager.h" />
@@ -210,6 +211,7 @@
     <ClCompile Include="TutorialWorld.cpp" />
     <ClCompile Include="FirstLevel.cpp" />
     <ClCompile Include="GameManager.cpp" />
+    <ClCompile Include="SaveSystem.cpp" />
     <ClCompile Include="TimeWeatherManager.cpp" />
     <ClCompile Include="WorldManager.cpp" />
     <ClCompile Include="InfiniteWorldManager.cpp" />

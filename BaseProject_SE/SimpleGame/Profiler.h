@@ -56,6 +56,8 @@ enum class CpuMetric
     StartingTutorial,
     SpriteCollect,
     Survival,
+    SaveGame,
+    LoadGame,
     Count
 };
 
@@ -153,6 +155,8 @@ enum class PerfCounter
     TailGatherActive,
     HungerDamage,
     Fullness,
+    SaveBytes,
+    LoadBytes,
     Count
 };
 
