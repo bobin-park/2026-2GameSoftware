@@ -1,0 +1,29 @@
+{
+  "stage": "01_quality_revision_v02",
+  "source": "Forest_Tone_Pilots_v02.blend",
+  "blender": "5.2.2 LTS",
+  "seed": 102602,
+  "assets": {
+    "Pilot_v02_Broadleaf": {
+      "mesh_objects": 28,
+      "source_triangles": 16532,
+      "vertices": 13692
+    },
+    "Pilot_v02_MossRock": {
+      "mesh_objects": 12,
+      "source_triangles": 7067,
+      "vertices": 5426
+    }
+  },
+  "leaf_count": 585,
+  "rig_bones": 11,
+  "texture_resolution": 1024,
+  "texture_sets": [
+    "Bark",
+    "Leaf",
+    "Stone",
+    "Moss"
+  ],
+  "v01_preserved": true,
+  "runtime": "not imported; LOD and engine cost still require measurement"
+}

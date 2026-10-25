@@ -1,0 +1,99 @@
+{
+  "checks": [
+    {
+      "name": "Pilot_v02_Broadleaf_attributes",
+      "passed": true
+    },
+    {
+      "name": "Pilot_v02_Broadleaf_finite_geometry",
+      "passed": true
+    },
+    {
+      "name": "Pilot_v02_Broadleaf_valid_sway",
+      "passed": true
+    },
+    {
+      "name": "Pilot_v02_Broadleaf_ground",
+      "passed": true
+    },
+    {
+      "name": "Pilot_v02_MossRock_attributes",
+      "passed": true
+    },
+    {
+      "name": "Pilot_v02_MossRock_finite_geometry",
+      "passed": true
+    },
+    {
+      "name": "Pilot_v02_MossRock_valid_sway",
+      "passed": true
+    },
+    {
+      "name": "Pilot_v02_MossRock_ground",
+      "passed": true
+    },
+    {
+      "name": "leaf_sprays_count",
+      "passed": true
+    },
+    {
+      "name": "leaf_front_faces_up",
+      "passed": true
+    },
+    {
+      "name": "wind_rig",
+      "passed": true
+    },
+    {
+      "name": "leaf_skinning",
+      "passed": true
+    },
+    {
+      "name": "static_rocks",
+      "passed": true
+    },
+    {
+      "name": "moss_follows_host_surface",
+      "passed": true
+    },
+    {
+      "name": "wind_deformation",
+      "passed": true
+    },
+    {
+      "name": "wind_loop_closed",
+      "passed": true
+    },
+    {
+      "name": "packed_1024_textures",
+      "passed": true
+    },
+    {
+      "name": "png_texture_files",
+      "passed": true
+    },
+    {
+      "name": "render_artifacts",
+      "passed": true
+    },
+    {
+      "name": "v01_preserved",
+      "passed": true
+    }
+  ],
+  "assets": {
+    "Pilot_v02_Broadleaf": {
+      "source_triangles": 16532,
+      "ground_min_z": 0.008
+    },
+    "Pilot_v02_MossRock": {
+      "source_triangles": 7067,
+      "ground_min_z": 0.012
+    }
+  },
+  "wind": {
+    "max_displacement": 0.032339,
+    "loop_error": 0.0
+  },
+  "scope": "Blender source, evaluated wind, textures and renders; game import/performance not tested"
+}
