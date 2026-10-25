@@ -1,0 +1,40 @@
+{
+  "stage": "01_tone_pilot",
+  "blender": "5.2.2 LTS",
+  "seed": 1026,
+  "source": "Forest_Tone_Pilots_v01.blend",
+  "meshes": {
+    "Pilot_Broadleaf": 834,
+    "Pilot_MossRock": 306
+  },
+  "texture_sets": [
+    "Bark",
+    "Foliage",
+    "Stone",
+    "Moss"
+  ],
+  "texture_size": 512,
+  "maps": [
+    "BaseColor (neutral shared modulation + material tint)",
+    "Height",
+    "Roughness",
+    "NormalGL"
+  ],
+  "rig": {
+    "bones": [
+      "root",
+      "crown"
+    ],
+    "action": "Broadleaf_Wind_Loop_4s",
+    "fps": 30,
+    "loop_frames": [
+      1,
+      121
+    ],
+    "display_range": [
+      1,
+      120
+    ]
+  },
+  "runtime_status": "not exported or connected; no GPU skinning/normal map support added"
+}

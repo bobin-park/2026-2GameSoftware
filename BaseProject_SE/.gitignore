@@ -16,3 +16,9 @@
 *.suo 
 *.db 
 
+# Generated build mirrors and Blender Python caches (authoring assets stay tracked).
+/x64/
+__pycache__/
+*.py[cod]
+*.blend[0-9]
+

@@ -1,0 +1,70 @@
+{
+  "checks": [
+    {
+      "name": "Pilot_Broadleaf_uv_color_sway",
+      "passed": true
+    },
+    {
+      "name": "Pilot_Broadleaf_materials",
+      "passed": true
+    },
+    {
+      "name": "Pilot_Broadleaf_ground_origin",
+      "passed": true
+    },
+    {
+      "name": "Pilot_MossRock_uv_color_sway",
+      "passed": true
+    },
+    {
+      "name": "Pilot_MossRock_materials",
+      "passed": true
+    },
+    {
+      "name": "Pilot_MossRock_ground_origin",
+      "passed": true
+    },
+    {
+      "name": "tree_has_skeleton_action",
+      "passed": true
+    },
+    {
+      "name": "rock_is_static",
+      "passed": true
+    },
+    {
+      "name": "wind_deforms_mesh",
+      "passed": true
+    },
+    {
+      "name": "wind_loop_closes",
+      "passed": true
+    },
+    {
+      "name": "texture_files",
+      "passed": true
+    },
+    {
+      "name": "textures_packed",
+      "passed": true
+    },
+    {
+      "name": "renders_exist",
+      "passed": true
+    }
+  ],
+  "assets": {
+    "Pilot_Broadleaf": {
+      "mesh_objects": 32,
+      "source_triangles": 1136,
+      "ground_min_z": 0.0
+    },
+    "Pilot_MossRock": {
+      "mesh_objects": 6,
+      "source_triangles": 306,
+      "ground_min_z": 0.025
+    }
+  },
+  "wind_displacement": 0.008553,
+  "scope": "Blender source/rig/artifact checks only; not game visual or performance validation"
+}
