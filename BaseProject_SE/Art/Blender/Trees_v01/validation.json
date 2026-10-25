@@ -1,0 +1,133 @@
+{
+  "checks": [
+    {
+      "name": "Tree_Broadleaf_meshes_attributes",
+      "passed": true
+    },
+    {
+      "name": "Tree_Broadleaf_rig_action",
+      "passed": true
+    },
+    {
+      "name": "Tree_Broadleaf_skinning",
+      "passed": true
+    },
+    {
+      "name": "Tree_Broadleaf_finite_geometry",
+      "passed": true
+    },
+    {
+      "name": "Tree_Broadleaf_normalized_weights",
+      "passed": true
+    },
+    {
+      "name": "Tree_Broadleaf_ground_contact",
+      "passed": true
+    },
+    {
+      "name": "Tree_Broadleaf_wind_moves",
+      "passed": true
+    },
+    {
+      "name": "Tree_Broadleaf_wind_loop",
+      "passed": true
+    },
+    {
+      "name": "Tree_Banana_meshes_attributes",
+      "passed": true
+    },
+    {
+      "name": "Tree_Banana_rig_action",
+      "passed": true
+    },
+    {
+      "name": "Tree_Banana_skinning",
+      "passed": true
+    },
+    {
+      "name": "Tree_Banana_finite_geometry",
+      "passed": true
+    },
+    {
+      "name": "Tree_Banana_normalized_weights",
+      "passed": true
+    },
+    {
+      "name": "Tree_Banana_ground_contact",
+      "passed": true
+    },
+    {
+      "name": "Tree_Banana_wind_moves",
+      "passed": true
+    },
+    {
+      "name": "Tree_Banana_wind_loop",
+      "passed": true
+    },
+    {
+      "name": "Tree_Palm_meshes_attributes",
+      "passed": true
+    },
+    {
+      "name": "Tree_Palm_rig_action",
+      "passed": true
+    },
+    {
+      "name": "Tree_Palm_skinning",
+      "passed": true
+    },
+    {
+      "name": "Tree_Palm_finite_geometry",
+      "passed": true
+    },
+    {
+      "name": "Tree_Palm_normalized_weights",
+      "passed": true
+    },
+    {
+      "name": "Tree_Palm_ground_contact",
+      "passed": true
+    },
+    {
+      "name": "Tree_Palm_wind_moves",
+      "passed": true
+    },
+    {
+      "name": "Tree_Palm_wind_loop",
+      "passed": true
+    },
+    {
+      "name": "packed_maps",
+      "passed": true
+    },
+    {
+      "name": "three_species_render",
+      "passed": true
+    },
+    {
+      "name": "source_versions_preserved",
+      "passed": true
+    }
+  ],
+  "assets": {
+    "Tree_Broadleaf": {
+      "source_triangles": 16532,
+      "rig_bones": 11,
+      "ground_min_z": 0.008,
+      "wind_displacement": 0.032339
+    },
+    "Tree_Banana": {
+      "source_triangles": 6260,
+      "rig_bones": 12,
+      "ground_min_z": 0.008,
+      "wind_displacement": 0.055931
+    },
+    "Tree_Palm": {
+      "source_triangles": 18144,
+      "rig_bones": 12,
+      "ground_min_z": 0.008,
+      "wind_displacement": 0.072797
+    }
+  },
+  "scope": "Blender source and rig checks only; game import and performance not tested"
+}

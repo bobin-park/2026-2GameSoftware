@@ -1,0 +1,24 @@
+{
+  "stage": "next_asset_image_preview",
+  "source": "Woodland_Banana_Palm_v01.blend",
+  "assets": {
+    "Tree_Broadleaf": {
+      "mesh_objects": 28,
+      "source_triangles": 16532,
+      "vertices": 13692
+    },
+    "Tree_Banana": {
+      "mesh_objects": 45,
+      "source_triangles": 6260,
+      "vertices": 3683
+    },
+    "Tree_Palm": {
+      "mesh_objects": 41,
+      "source_triangles": 18144,
+      "vertices": 12670
+    }
+  },
+  "runtime": "not imported; existing sprites/items/collision unchanged",
+  "textures": "2 shared 1024px sets, each BaseColor/Height/Roughness/NormalGL",
+  "animation": "each tree has a 4 second wind loop; source rigs, no engine skinning"
+}
