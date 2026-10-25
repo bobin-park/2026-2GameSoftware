@@ -48,7 +48,7 @@ void TestRecipes()
         supplies.Add(ResourceItem::Banana, 10);
         supplies.Add(ResourceItem::Coconut, 10);
         const auto& recipe = CraftingSystem::Recipes()[i];
-        assert(CraftingSystem::Craft(supplies, i));
+        assert(CraftingSystem::Craft(supplies, i, true));
         assert(supplies.Count(recipe.output) == 1);
         assert(supplies.Count(ResourceItem::Wood) == 10 - recipe.wood);
         assert(supplies.Count(ResourceItem::Stone) == 10 - recipe.stone);
@@ -180,8 +180,114 @@ void TestStacksAndDurability()
     assert(CraftingSystem::Craft(packed, 0)); // Consumed stacks free output space.
 }
 
+void TestFreshness()
+{
+    Inventory fresh, old, full;
+    fresh.SetFreshnessContext(1000, 120);
+    assert(fresh.Add(ResourceItem::Banana, 64));
+    assert(old.Add(ResourceItem::Banana, 64));
+    const double expiry = old.At(0).freshUntil;
+    assert(old.TransferSlotTo(0, fresh));
+    assert(fresh.At(1).freshUntil == expiry);
+    assert(fresh.Remove(ResourceItem::Banana, 1));
+    assert(fresh.At(0).count == 64 && fresh.At(1).count == 63);
+    assert(full.Add(ResourceItem::Axe, Inventory::Capacity));
+    assert(!fresh.TransferSlotTo(1, full));
+    assert(fresh.At(1).count == 63 && fresh.At(1).freshUntil == expiry);
+
+    Inventory merged;
+    merged.SetFreshnessContext(0, 120);
+    assert(merged.Add(ResourceItem::Banana, 1));
+    merged.SetFreshnessContext(240, 120);
+    assert(merged.Freshness(0) == .5f);
+    assert(merged.Add(ResourceItem::Banana, 1));
+    assert(merged.At(0).count == 2 && merged.At(0).freshUntil == expiry);
+    assert(merged.Freshness(0) == .5f);
+    Inventory storage;
+    storage.SetFreshnessContext(240, 120);
+    assert(merged.TransferSlotTo(0, storage, 12));
+    assert(storage.At(0).freshUntil == expiry && storage.Freshness(0) == .5f);
+    assert(storage.TransferSlotTo(0, merged));
+    assert(merged.At(0).freshUntil == expiry);
+    merged.SetFreshnessContext(10000, 120);
+    assert(merged.Freshness(0) == 0 && merged.Count(ResourceItem::Banana) == 2);
+    assert(merged.Select(0, 0) && merged.RemoveSelected());
+    assert(merged.Count(ResourceItem::Banana) == 1);
+    assert(Inventory::ShelfLifeDays(ResourceItem::HerbalPoultice) == 0);
+    Inventory packed;
+    assert(packed.Add(ResourceItem::Banana, 1));
+    assert(packed.Add(ResourceItem::Axe, 23));
+    const double originalExpiry = packed.At(0).freshUntil;
+    packed.SetFreshnessContext(200, 120);
+    assert(!packed.Add(ResourceItem::Banana, 64));
+    assert(packed.At(0).count == 1 && packed.At(0).freshUntil == originalExpiry);
+}
+
+void TestPreservedStorageAndNutrition()
+{
+    Inventory bag, chest;
+    assert(bag.Add(ResourceItem::Banana, 1));
+    bag.SetFreshnessContext(240, 120);
+    chest.SetFreshnessContext(240, 120, true);
+    assert(bag.TransferSlotTo(0, chest, 12));
+    assert(chest.At(0).freshUntil == 720 && chest.At(0).freshSpan == 960);
+    assert(chest.Freshness(0) == .5f);
+    bag.SetFreshnessContext(360, 120);
+    chest.SetFreshnessContext(360, 120, true);
+    assert(chest.Freshness(0) == .375f);
+    assert(chest.TransferSlotTo(0, bag));
+    assert(bag.At(0).freshUntil == 540 && bag.At(0).freshSpan == 480);
+    for (int i = 0; i < 10; ++i)
+    {
+        assert(bag.TransferSlotTo(0, chest, 12));
+        assert(chest.TransferSlotTo(0, bag));
+        assert(bag.At(0).freshUntil == 540 && bag.Freshness(0) == .375f);
+    }
+    Inventory fullChest;
+    fullChest.SetFreshnessContext(360, 120, true);
+    assert(fullChest.Add(ResourceItem::Axe, 12));
+    assert(!bag.TransferSlotTo(0, fullChest, 12));
+    assert(bag.At(0).freshUntil == 540 && bag.At(0).freshSpan == 480);
+    bag.SetFreshnessContext(1000, 120);
+    chest.SetFreshnessContext(1000, 120, true);
+    assert(bag.TransferSlotTo(0, chest, 12));
+    assert(chest.Freshness(0) == 0);
+    assert(chest.TransferSlotTo(0, bag) && bag.Freshness(0) == 0);
+    assert(ItemNutrition(ResourceItem::Banana, .251f).health == 20);
+    assert(ItemNutrition(ResourceItem::Banana, .25f).health == 15);
+    assert(ItemNutrition(ResourceItem::Banana, .25f).fullness == 13);
+    assert(ItemNutrition(ResourceItem::Banana, 0).health == 10);
+    assert(ItemNutrition(ResourceItem::Banana, 0).fullness == 9);
+    assert(ItemNutrition(ResourceItem::HerbalPoultice, 0).health == 40);
+    Inventory longLife, shortLife;
+    longLife.SetFreshnessContext(0, 240);
+    assert(longLife.Add(ResourceItem::Banana, 1));
+    longLife.SetFreshnessContext(900, 240);
+    const float previousFreshness = longLife.Freshness(0);
+    shortLife.SetFreshnessContext(900, 10);
+    assert(shortLife.Add(ResourceItem::Banana, 1));
+    assert(shortLife.TransferSlotTo(0, longLife));
+    assert(longLife.Freshness(0) <= previousFreshness);
+}
+
 int main()
 {
+    TestPreservedStorageAndNutrition();
+    TestFreshness();
+    Inventory ingredients;
+    assert(ingredients.Add(ResourceItem::Banana, 1));
+    assert(ingredients.Add(ResourceItem::Coconut, 2));
+    const auto& treat = CraftingSystem::Recipes()[12];
+    assert(treat.output == ResourceItem::CoconutTreat);
+    assert(CraftingSystem::Evaluate(ingredients, treat).status == CraftStatus::StationRequired);
+    assert(!CraftingSystem::Craft(ingredients, 12));
+    assert(ingredients.Count(ResourceItem::Banana) == 1);
+    assert(ingredients.Count(ResourceItem::Coconut) == 2);
+    assert(CraftingSystem::Craft(ingredients, 12, true));
+    assert(ingredients.Count(ResourceItem::CoconutTreat) == 1);
+    assert(ingredients.Count(ResourceItem::Banana) == 0);
+    assert(ingredients.Count(ResourceItem::Coconut) == 0);
+    assert(ItemNutrition(ResourceItem::CoconutTreat).fullness == 20);
     TestCraftAvailability();
     TestStacksAndDurability();
     TestRecipes();

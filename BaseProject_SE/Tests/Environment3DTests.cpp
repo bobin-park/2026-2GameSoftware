@@ -1,0 +1,24 @@
+#include "../SimpleGame/Environment3D.h"
+#include <cassert>
+using namespace tutorial;
+
+int main()
+{
+    assert(EnvironmentModelForSprite("player", 16, 3.6f) == EnvironmentModel::Count);
+    assert(EnvironmentModelForSprite("resident/0", 0, 3.3f) == EnvironmentModel::Count);
+    assert(EnvironmentModelForSprite("resident/1", 5, 3.3f) == EnvironmentModel::Count);
+    assert(EnvironmentModelForSprite("human/0", 8, 3.6f) == EnvironmentModel::Count);
+    assert(EnvironmentModelForSprite("loot/0", 14, 1.1f) == EnvironmentModel::Count);
+    assert(EnvironmentModelForSprite("resource/0", 11, 2.2f) == EnvironmentModel::Rock);
+    assert(EnvironmentModelForSprite("stone", 11, 1.8f) == EnvironmentModel::Rock);
+    assert(EnvironmentModelForSprite("stream/42/0/0/resource/0", 11, 2.4f, 1) == EnvironmentModel::Rock);
+    assert(EnvironmentModelForSprite("loot/stone", 11, 1.1f) == EnvironmentModel::Count);
+    assert(EnvironmentModelForSprite("item/stone", 11, 1.1f) == EnvironmentModel::Count);
+    assert(EnvironmentModelForSprite("resource/0", 14, 1.1f) == EnvironmentModel::Count);
+    assert(EnvironmentModelForSprite("house/0", 12, 9) == EnvironmentModel::House);
+    assert(EnvironmentModelForSprite("tree/0", 10, 6) == EnvironmentModel::Tree);
+    assert(EnvironmentModelForSprite("stream/resource/0", 10, 6, 3) == EnvironmentModel::Tree);
+    assert(EnvironmentModelForSprite("stream/chunk", 10, 2, 3) == EnvironmentModel::Bush);
+    assert(EnvironmentModelForSprite("cell/0", 11, 3.8f) == EnvironmentModel::Rock);
+    assert(EnvironmentModelForSprite("lantern", 13, 5) == EnvironmentModel::Lantern);
+}

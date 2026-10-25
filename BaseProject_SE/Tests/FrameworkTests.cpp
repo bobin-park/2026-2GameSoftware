@@ -36,6 +36,44 @@ void TestWeather()
     assert(clock.Configure(TimeWeatherSettings{}));
 }
 
+void TestForecast()
+{
+    auto& clock = TimeWeatherManager::Instance();
+    const TimeWeatherSettings settings{120, 3};
+    const float minimum[] = {14, 32, 10, -20};
+    const float maximum[] = {22, 40, 18, -12};
+    for (int current = 0; current < 4; ++current)
+    {
+        assert(clock.Restore(settings, current * 360.0 + 40));
+        const auto revision = clock.State().revision;
+        const auto seconds = clock.CalendarSeconds();
+        const auto forecast = clock.Forecast();
+        const int next = (current + 1) % 4;
+        assert(forecast.season == static_cast<Season>(next));
+        assert(forecast.weather == static_cast<SeasonalWeather>(next));
+        assert(std::abs(forecast.daysRemaining - 8.0 / 3) < 1e-9);
+        assert(!forecast.imminent);
+        assert(forecast.minimumTemperature == minimum[next] && forecast.maximumTemperature == maximum[next]);
+        assert(TimeWeatherManager::PreparationAdvice(forecast.season)[0] != '\0');
+        assert(clock.State().revision == revision && clock.CalendarSeconds() == seconds);
+    }
+    assert(clock.Restore(settings, 239.999));
+    assert(!clock.Forecast().imminent);
+    assert(clock.Restore(settings, 240));
+    assert(clock.Forecast().imminent && clock.Forecast().daysRemaining == 1);
+    assert(clock.Restore(settings, 359.999));
+    assert(clock.Forecast().imminent && clock.Forecast().daysRemaining > 0);
+    assert(clock.Restore(settings, 360));
+    assert(clock.Forecast().season == Season::Autumn && clock.Forecast().daysRemaining == 3);
+    assert(clock.Restore(settings, 1439.5));
+    assert(clock.Forecast().season == Season::Spring && clock.Forecast().imminent);
+    clock.Update(.5);
+    assert(clock.Forecast().season == Season::Summer && clock.Forecast().daysRemaining == 3);
+    assert(clock.Restore({60, 5}, 900));
+    assert(clock.Forecast().season == Season::Spring && clock.Forecast().daysRemaining == 5);
+    assert(clock.Configure(TimeWeatherSettings{}));
+}
+
 void TestGeneration()
 {
     WorldManager manager;
@@ -102,6 +140,7 @@ void TestGameLifecycle()
 int main()
 {
     TestWeather();
+    TestForecast();
     TestGeneration();
     TestRepair();
     TestGameLifecycle();

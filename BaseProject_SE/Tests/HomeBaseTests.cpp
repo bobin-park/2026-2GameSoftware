@@ -1,0 +1,276 @@
+#include "../SimpleGame/FirstLevel.h"
+#include "../SimpleGame/SaveSystem.h"
+#include <cassert>
+
+using namespace tutorial;
+
+int FindItem(const Inventory& inventory, ResourceItem item)
+{
+    for (int i = 0; i < Inventory::Capacity; ++i)
+    {
+        if (inventory.At(i).item == item)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+Vec3 PlacementSite(World& world)
+{
+    auto& level = *world.firstLevel;
+    for (int i = 0; i < FirstLevel::CellCount; ++i)
+    {
+        const Vec3 site = level.CellCenter(i);
+        for (Vec3 offset : {Vec3{4, 0, 0}, Vec3{-4, 0, 0}, Vec3{0, 0, 4}, Vec3{0, 0, -4}})
+        {
+            const Vec3 approach = site + offset;
+            if (level.CanWalk(approach) && level.CanPlaceFacility(site, approach))
+            {
+                world.player = world.camera = approach;
+                return site;
+            }
+        }
+    }
+    assert(false && "No valid facility site in the test seed");
+    return {};
+}
+
+void TestStorageTransaction()
+{
+    Inventory bag, storage;
+    assert(bag.Add(ResourceItem::Axe, 1));
+    assert(bag.DamageSlot(0, 17));
+    assert(bag.TransferSlotTo(0, storage, HomeFacility::StorageCapacity));
+    assert(bag.Count(ResourceItem::Axe) == 0 && storage.At(0).durability == 47);
+    assert(storage.TransferSlotTo(0, bag) && bag.At(0).durability == 47);
+    assert(bag.Add(ResourceItem::WinterCoat, 1));
+    assert(bag.Select(0, 1));
+    assert(!bag.TransferSlotTo(1, storage, HomeFacility::StorageCapacity)); // Worn clothing stays equipped.
+    assert(storage.Add(ResourceItem::Pickaxe, 12));
+    assert(!bag.TransferSlotTo(0, storage, HomeFacility::StorageCapacity));
+    assert(bag.At(0).durability == 47 && storage.Count(ResourceItem::Pickaxe) == 12);
+    assert(!bag.TransferSlotTo(0, bag));
+    assert(!bag.TransferSlotTo(-1, storage));
+    assert(!bag.TransferSlotTo(0, storage, 25));
+}
+
+void TestPlacementAndSave()
+{
+    World world;
+    world.StartFirstLevel(42);
+    auto& level = *world.firstLevel;
+    level.intro.stage = 8;
+    level.intro.speaking = false;
+    world.SynchronizeScene(false);
+    assert(level.inventory.Add(ResourceItem::StorageKit, 1));
+    const int kit = FindItem(level.inventory, ResourceItem::StorageKit);
+    assert(level.inventory.Select(kit / 8, kit % 8));
+    level.pendingPlacement = ResourceItem::StorageKit;
+    assert(!level.PlaceFacility(world, {})); // Spawn and quest area is protected.
+    assert(level.inventory.Count(ResourceItem::StorageKit) == 1 && level.home.facilities.empty());
+    const Vec3 site = PlacementSite(world);
+    const Vec3 approach = world.player;
+    assert(!world.scene.Blocks(site)); // Warm the collision snapshot before adding the facility.
+    assert(level.PlaceFacility(world, site));
+    assert(level.home.facilities.size() == 1 && level.inventory.Count(ResourceItem::StorageKit) == 0);
+    assert(!level.CanWalk(site) && !level.CanPlaceFacility(site, approach));
+    world.SynchronizeScene(false);
+    assert(world.scene.Find(level.home.facilities[0].ActorName(level.seed)));
+    assert(world.scene.Blocks(site)); // SetCollider/Create invalidates the cached snapshot.
+    world.player = site + (approach - site) * .6f;
+    assert(level.InteractFacility(world) && level.openStorage == 1);
+    assert(
+        level.inventory.TransferSlotTo(0, level.home.facilities[0].storage, HomeFacility::StorageCapacity));
+    const int storedWood = level.home.facilities[0].storage.Count(ResourceItem::Wood);
+    assert(storedWood == 5);
+    level.inventory.SetFreshnessContext(0, 120);
+    assert(level.inventory.Add(ResourceItem::Banana, 1));
+    const int food = FindItem(level.inventory, ResourceItem::Banana);
+    const double expiry = level.inventory.At(food).freshUntil;
+    world.elapsed = 240;
+    level.inventory.SetFreshnessContext(world.elapsed, 120);
+    level.home.facilities[0].storage.SetFreshnessContext(world.elapsed, 120, true);
+    assert(level.inventory.TransferSlotTo(food,
+                                          level.home.facilities[0].storage,
+                                          HomeFacility::StorageCapacity));
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    auto loaded = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(loaded && loaded->firstLevel->home.facilities.size() == 1);
+    auto& copy = *loaded->firstLevel;
+    assert(copy.home.facilities[0].id == 1 && copy.home.nextId == 2);
+    assert(copy.home.facilities[0].storage.Count(ResourceItem::Wood) == storedWood);
+    assert(copy.home.facilities[0].storage.At(1).freshUntil == world.elapsed + (expiry - world.elapsed) * 2);
+    assert(copy.home.facilities[0].storage.Freshness(1) == .5f);
+    const double protectedExpiry = copy.home.facilities[0].storage.At(1).freshUntil;
+    copy.home.facilities[0].storage.SetFreshnessContext(360, 120, true);
+    assert(copy.home.facilities[0].storage.Freshness(1) == .375f);
+    assert(copy.home.facilities[0].storage.At(1).freshUntil == protectedExpiry);
+    std::string legacy = bytes.substr(bytes.find('\n') + 1);
+    const auto foodLine = legacy.find("\nbanana 1 0 ");
+    assert(foodLine != std::string::npos);
+    const auto start = foodLine + 1;
+    legacy.replace(start, legacy.find('\n', start) - start, "banana 1 0 480 480");
+    std::uint64_t checksum = 14695981039346656037ull;
+    for (unsigned char byte : legacy)
+    {
+        checksum = (checksum ^ byte) * 1099511628211ull;
+    }
+    const std::string oldBytes = "ANIMAL_VILLAGE_SAVE 6 " + std::to_string(legacy.size()) + " " +
+                                 std::to_string(checksum) + "\n" + legacy;
+    auto oldCopy = SaveSystem::Decode(oldBytes, settings, seconds, error);
+    assert(oldCopy && oldCopy->firstLevel->home.facilities[0].storage.Freshness(1) == .5f);
+    assert(oldCopy->firstLevel->home.facilities[0].storage.At(1).freshSpan == 960);
+    assert(!copy.CanWalk(site) && copy.openStorage == 0);
+}
+
+void TestCookingStation()
+{
+    World world;
+    world.StartFirstLevel(42);
+    auto& level = *world.firstLevel;
+    level.intro.stage = 8;
+    level.intro.speaking = false;
+    world.SynchronizeScene(false);
+    assert(level.inventory.Add(ResourceItem::CookingKit, 1));
+    const int kit = FindItem(level.inventory, ResourceItem::CookingKit);
+    assert(level.inventory.Select(kit / 8, kit % 8));
+    level.pendingPlacement = ResourceItem::CookingKit;
+    const Vec3 site = PlacementSite(world);
+    const Vec3 approach = world.player;
+    assert(level.PlaceFacility(world, site));
+    world.SynchronizeScene(false);
+    world.player = site + (approach - site) * .6f;
+    assert(level.NearFacility(world.player, FacilityKind::Cooking));
+    assert(level.inventory.Add(ResourceItem::Seaweed, 2));
+    assert(level.inventory.Add(ResourceItem::Banana, 1));
+    assert(level.inventory.Add(ResourceItem::Coconut, 1));
+    assert(level.RecipeAvailability(10, {1000, 0, 1000}).status == CraftStatus::StationRequired);
+    assert(level.RecipeAvailability(10, world.player).Ready());
+    assert(!CraftingSystem::Craft(level.inventory, 10));
+    assert(
+        CraftingSystem::Craft(level.inventory, 10, level.NearFacility(world.player, FacilityKind::Cooking)));
+    assert(level.inventory.Count(ResourceItem::WarmMeal) == 1);
+}
+
+void TestSeasonalHarvest()
+{
+    for (Season season : {Season::Spring, Season::Summer, Season::Autumn, Season::Winter})
+    {
+        for (ResourceItem crop : {ResourceItem::Banana, ResourceItem::Coconut})
+        {
+            HomeFacility plot;
+            plot.kind = FacilityKind::Garden;
+            Inventory bag;
+            assert(bag.Add(crop, 1) && bag.Select(0, 0));
+            assert(plot.Plant(bag, 0, 120));
+            const int expected = crop == ResourceItem::Banana ? 3 + (season == Season::Summer ? 1 : 0)
+                                                              : 4 + (season == Season::Autumn ? 1 : 0);
+            assert(plot.HarvestCount(season) == expected);
+            assert(!plot.Harvest(bag, plot.readyAt - .01, season));
+            assert(plot.Harvest(bag, plot.readyAt, season));
+            assert(bag.Count(crop) == expected && plot.HarvestCount(season) == 0);
+            assert(!plot.Harvest(bag, 1000, season));
+        }
+    }
+    HomeFacility mature;
+    mature.kind = FacilityKind::Garden;
+    mature.crop = ResourceItem::Banana;
+    mature.readyAt = 10;
+    Inventory packed;
+    assert(packed.Add(ResourceItem::Banana, 61));
+    assert(packed.Add(ResourceItem::Axe, 23));
+    assert(!mature.Harvest(packed, 10, Season::Summer));
+    assert(packed.Count(ResourceItem::Banana) == 61 && mature.crop == ResourceItem::Banana);
+    assert(mature.readyAt == 10);
+    assert(packed.Remove(ResourceItem::Banana, 1));
+    assert(mature.Harvest(packed, 10, Season::Summer));
+    assert(packed.Count(ResourceItem::Banana) == 64);
+    assert(HomeFacility::SeasonalCrop(Season::Spring) == ResourceItem::Count);
+    assert(HomeFacility::SeasonalCrop(Season::Winter) == ResourceItem::Count);
+}
+
+int main()
+{
+    TestSeasonalHarvest();
+    HomeFacility plot;
+    plot.kind = FacilityKind::Garden;
+    Inventory seeds;
+    assert(seeds.Add(ResourceItem::Banana, 1));
+    assert(seeds.Select(0, 0));
+    assert(plot.Plant(seeds, 100, 120));
+    assert(plot.readyAt == 340 && seeds.Count(ResourceItem::Banana) == 0);
+    assert(!plot.Plant(seeds, 100, 120));
+    assert(!plot.Harvest(seeds, 339));
+    Inventory fullBag;
+    assert(fullBag.Add(ResourceItem::Axe, Inventory::Capacity));
+    assert(!plot.Harvest(fullBag, 340));
+    assert(plot.Ready(340));
+    assert(plot.Harvest(seeds, 340));
+    assert(seeds.Count(ResourceItem::Banana) == 3);
+    assert(!plot.Harvest(seeds, 341));
+    assert(seeds.Add(ResourceItem::Coconut, 1));
+    const int coconut = FindItem(seeds, ResourceItem::Coconut);
+    assert(seeds.Select(coconut / 8, coconut % 8));
+    assert(plot.Plant(seeds, 340, 120));
+    assert(!plot.Ready(699) && plot.Ready(700));
+    assert(plot.Harvest(seeds, 700));
+    assert(seeds.Count(ResourceItem::Coconut) == 4);
+
+    World gardenWorld;
+    gardenWorld.StartFirstLevel(42);
+    auto& gardenLevel = *gardenWorld.firstLevel;
+    gardenLevel.intro.stage = 8;
+    gardenLevel.intro.speaking = false;
+    gardenWorld.SynchronizeScene(false);
+    assert(gardenLevel.inventory.Add(ResourceItem::GardenKit, 1));
+    const int kit = FindItem(gardenLevel.inventory, ResourceItem::GardenKit);
+    assert(gardenLevel.inventory.Select(kit / 8, kit % 8));
+    gardenLevel.pendingPlacement = ResourceItem::GardenKit;
+    const Vec3 site = PlacementSite(gardenWorld);
+    assert(!gardenWorld.scene.Blocks(site));
+    assert(gardenLevel.PlaceFacility(gardenWorld, site));
+    gardenWorld.SynchronizeScene(false);
+    assert(gardenWorld.scene.Blocks(site));
+    auto& planted = gardenLevel.home.facilities.front();
+    assert(planted.kind == FacilityKind::Garden);
+    assert(gardenLevel.inventory.Add(ResourceItem::Banana, 1));
+    const int banana = FindItem(gardenLevel.inventory, ResourceItem::Banana);
+    assert(gardenLevel.inventory.Select(banana / 8, banana % 8));
+    assert(planted.Plant(gardenLevel.inventory, gardenWorld.elapsed, 120));
+    std::string bytes, error;
+    assert(SaveSystem::Encode(gardenWorld, bytes, error));
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    auto loaded = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(loaded && loaded->firstLevel->home.facilities.size() == 1);
+    auto& restored = loaded->firstLevel->home.facilities.front();
+    assert(restored.crop == ResourceItem::Banana && restored.readyAt == planted.readyAt);
+    assert(restored.HarvestCount(Season::Summer) == 4);
+    assert(restored.HarvestCount(Season::Winter) == 3);
+    assert(!restored.Ready(loaded->elapsed));
+    assert(restored.Harvest(loaded->firstLevel->inventory, restored.readyAt));
+    assert(!restored.Harvest(loaded->firstLevel->inventory, restored.readyAt));
+    assert(SaveSystem::Encode(*loaded, bytes, error));
+    auto harvested = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(harvested && harvested->firstLevel->home.facilities.front().crop == ResourceItem::Count);
+    assert(harvested->firstLevel->inventory.Count(ResourceItem::Banana) == 3);
+    assert(gardenLevel.inventory.Add(ResourceItem::GardenKit, 2));
+    const int nextKit = FindItem(gardenLevel.inventory, ResourceItem::GardenKit);
+    assert(gardenLevel.inventory.Select(nextKit / 8, nextKit % 8));
+    gardenLevel.pendingPlacement = ResourceItem::GardenKit;
+    const Vec3 secondSite = PlacementSite(gardenWorld);
+    assert(gardenLevel.PlaceFacility(gardenWorld, secondSite));
+    assert(gardenLevel.home.facilities.size() == 2);
+    const int lastKit = FindItem(gardenLevel.inventory, ResourceItem::GardenKit);
+    assert(gardenLevel.inventory.Select(lastKit / 8, lastKit % 8));
+    gardenLevel.pendingPlacement = ResourceItem::GardenKit;
+    assert(!gardenLevel.PlaceFacility(gardenWorld, {}));
+    assert(gardenLevel.inventory.Count(ResourceItem::GardenKit) == 1);
+    TestStorageTransaction();
+    TestPlacementAndSave();
+    TestCookingStation();
+}

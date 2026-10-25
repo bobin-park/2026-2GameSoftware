@@ -11,6 +11,16 @@ void Press(World& world, Input& input, unsigned char key)
     world.Update(1.f / 60, input);
     input.Key(key, false);
 }
+
+void ClickUI(World& world, Input& input, int x, int y)
+{
+    input.pointerValid = true;
+    input.clickUIX = float(x);
+    input.clickUIY = float(y);
+    input.moveClicked = true;
+    world.Update(1.f / 60, input);
+    input.pointerValid = false;
+}
 } // namespace
 
 int main()
@@ -64,12 +74,18 @@ int main()
     assert(level.intro.stage == 2 && level.intro.speaking);
     Press(world, input, 'e');
     Press(world, input, 'c');
-    Press(world, input, '1');
+    ClickUI(world, input, InventoryUILayout::CatalogButtonLeft + 20, InventoryUILayout::CraftPageTop + 20);
+    ClickUI(world, input, InventoryUILayout::CatalogGridLeft + 20, InventoryUILayout::CatalogGridTop + 20);
+    ClickUI(world, input, InventoryUILayout::CatalogMakeLeft + 20, InventoryUILayout::CatalogMakeTop + 10);
     assert(level.intro.pickaxe && !level.intro.axe);
     const int wood = level.inventory.Count(ResourceItem::Wood);
-    Press(world, input, '1'); // Cannot waste required materials on duplicate tutorial tools.
+    ClickUI(world, input, InventoryUILayout::CatalogMakeLeft + 20, InventoryUILayout::CatalogMakeTop + 10);
     assert(level.inventory.Count(ResourceItem::Wood) == wood);
-    Press(world, input, '2');
+    ClickUI(world,
+            input,
+            InventoryUILayout::CatalogGridLeft + InventoryUILayout::CatalogCell + 20,
+            InventoryUILayout::CatalogGridTop + 20);
+    ClickUI(world, input, InventoryUILayout::CatalogMakeLeft + 20, InventoryUILayout::CatalogMakeTop + 10);
     assert(level.intro.stage == 3 && level.intro.speaking);
     assert(!level.craftingOpen);
 

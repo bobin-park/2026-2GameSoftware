@@ -5,6 +5,26 @@ using namespace tutorial;
 
 int main()
 {
+    AnimalNPC recipient;
+    recipient.house = 0;
+    recipient.affection = 90;
+    Inventory treats;
+    StatComponent recipientStats;
+    TimeWeatherState giftTime;
+    giftTime.hour = 12;
+    assert(recipient.GiftValue(ResourceItem::CoconutTreat, Season::Winter) == 15);
+    assert(treats.Add(ResourceItem::CoconutTreat, 2));
+    assert(treats.Select(0, 0));
+    giftTime.hour = 22;
+    assert(recipient.Give(treats, recipientStats, giftTime) == 0);
+    assert(treats.Count(ResourceItem::CoconutTreat) == 2);
+    giftTime.hour = 12;
+    assert(recipient.Give(treats, recipientStats, giftTime) == 10);
+    assert(recipient.affection == 100);
+    assert(treats.Count(ResourceItem::CoconutTreat) == 1);
+    assert(recipientStats.HasAnimalTrait(0));
+    assert(recipient.Give(treats, recipientStats, giftTime) == 0);
+    assert(treats.Count(ResourceItem::CoconutTreat) == 1);
     AnimalNPC giraffe;
     giraffe.species = AnimalSpecies::Giraffe;
     TimeWeatherState daytime;

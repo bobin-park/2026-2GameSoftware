@@ -7,6 +7,7 @@
 #include <Windows.h>
 #include <fstream>
 #include <iterator>
+#include <cstdio>
 
 using namespace tutorial;
 
@@ -38,6 +39,11 @@ void TestRoundTrip()
     original.yaw = .75f;
     const double savedFullness = level.stats.survival.Fullness();
     const double savedClock = clock.CalendarSeconds();
+    level.inventory.SetFreshnessContext(0, 240);
+    assert(level.inventory.Add(ResourceItem::Banana, 2));
+    original.elapsed = 480;
+    level.inventory.SetFreshnessContext(original.elapsed, 240);
+    assert(level.inventory.Freshness(3) == .5f);
     std::string bytes, error;
     assert(SaveSystem::Encode(original, bytes, error));
     TimeWeatherSettings settings;
@@ -50,6 +56,9 @@ void TestRoundTrip()
     assert(copy.inventory.Count(ResourceItem::Pickaxe) == 1);
     assert(copy.inventory.SelectedIndex() == 2 && copy.inventory.At(2).durability == 47);
     assert(copy.inventory.ClimateProtectionRemaining() == 56.75f);
+    assert(copy.inventory.At(3).freshUntil == level.inventory.At(3).freshUntil);
+    assert(copy.inventory.At(3).freshSpan == level.inventory.At(3).freshSpan);
+    assert(copy.inventory.Freshness(3) == .5f);
     assert(copy.stats.survival.Fullness() == savedFullness);
     assert(copy.animals[1].affection == 65 && copy.herbsCollected[1]);
     assert(copy.welcomeActive && copy.welcomeResin && restored->friendships == 2);
@@ -197,7 +206,7 @@ void TestRejectedData()
     assert(!SaveSystem::Decode(corrupt, settings, seconds, error));
     assert(!SaveSystem::Decode(bytes.substr(0, bytes.size() / 2), settings, seconds, error));
     auto future = bytes;
-    future.replace(future.find(" 1 "), 3, " 9 ");
+    future.replace(std::string("ANIMAL_VILLAGE_SAVE ").size(), 1, "9");
     assert(!SaveSystem::Decode(future, settings, seconds, error));
     assert(!SaveSystem::Decode("", settings, seconds, error));
     assert(settings.secondsPerDay == 333 && settings.daysPerSeason == 7 && seconds == 123);
@@ -230,6 +239,166 @@ void TestFractionalSurvivalDamage()
     assert(copy.Temperature() == stats.Temperature());
 }
 
+std::string Envelope(const std::string& payload, unsigned version)
+{
+    std::uint64_t checksum = 14695981039346656037ull;
+    for (unsigned char byte : payload)
+    {
+        checksum = (checksum ^ byte) * 1099511628211ull;
+    }
+    return "ANIMAL_VILLAGE_SAVE " + std::to_string(version) + " " + std::to_string(payload.size()) + " " +
+           std::to_string(checksum) + "\n" + payload;
+}
+
+std::string LegacyPayload(const std::string& bytes)
+{
+    const std::string payload = bytes.substr(bytes.find('\n') + 1);
+    // These migration fixtures deliberately contain no facilities/storage slot rows.
+    assert(payload.find("home 1 0\n") != std::string::npos);
+    std::istringstream input(payload);
+    std::string line, output;
+    while (std::getline(input, line))
+    {
+        if (line.find("slot ") == 0)
+        {
+            line.erase(line.find_last_of(' '));
+            line.erase(line.find_last_of(' '));
+        }
+        output += line + '\n';
+    }
+    return output;
+}
+
+void TestVersionOneMigration()
+{
+    World original;
+    original.StartFirstLevel(42);
+    std::string bytes, error;
+    assert(SaveSystem::Encode(original, bytes, error));
+    std::string payload = LegacyPayload(bytes);
+    const auto home = payload.find("home ");
+    const auto recipes = payload.find("recipes ", home);
+    assert(home != std::string::npos && recipes != std::string::npos);
+    payload.erase(home, recipes - home);
+    const std::string recipeHeader = "recipes " + std::to_string(CraftingSystem::Recipes().size()) + "\n";
+    payload.replace(payload.find(recipeHeader), recipeHeader.size(), "recipes 8\n");
+    for (size_t i = 8; i < CraftingSystem::Recipes().size(); ++i)
+    {
+        const std::string line = std::string(CraftingSystem::Recipes()[i].id) + "\n";
+        payload.erase(payload.find(line), line.size());
+    }
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    auto restored = SaveSystem::Decode(Envelope(payload, 1), settings, seconds, error);
+    assert(restored && restored->firstLevel->home.facilities.empty());
+    assert(restored->firstLevel->inventory.Count(ResourceItem::Wood) == 5);
+}
+
+void TestCookingErrand()
+{
+    World original;
+    original.StartFirstLevel(42);
+    auto& level = *original.firstLevel;
+    const int cook = level.CookingResidentIndex();
+    assert(cook >= 0);
+    assert(!level.cookingErrand.Accept(-1));
+    assert(level.cookingErrand.Accept(cook));
+    assert(!level.cookingErrand.Accept(cook));
+    assert(!level.cookingErrand.Deliver(cook, level.inventory));
+    assert(level.inventory.Add(ResourceItem::WarmMeal, 2));
+    assert(!level.cookingErrand.Deliver(cook + 1, level.inventory));
+    assert(level.inventory.Count(ResourceItem::WarmMeal) == 2);
+    std::string bytes, error;
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    assert(SaveSystem::Encode(original, bytes, error));
+    auto restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored && restored->firstLevel->cookingErrand.stage == CookingErrandStage::Active);
+    assert(restored->firstLevel->cookingErrand.issuer == cook);
+    assert(level.cookingErrand.Deliver(cook, level.inventory));
+    assert(level.inventory.Count(ResourceItem::WarmMeal) == 1);
+    assert(!level.cookingErrand.Deliver(cook, level.inventory));
+    assert(level.inventory.Count(ResourceItem::WarmMeal) == 1);
+    assert(SaveSystem::Encode(original, bytes, error));
+    restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored && restored->firstLevel->cookingErrand.Completed());
+    std::string payload = LegacyPayload(bytes);
+    const auto quest = payload.find("cooking_errand ");
+    assert(quest != std::string::npos);
+    payload.erase(quest, payload.find('\n', quest) - quest + 1);
+    const std::string recipeHeader = "recipes " + std::to_string(CraftingSystem::Recipes().size()) + "\n";
+    payload.replace(payload.find(recipeHeader), recipeHeader.size(), "recipes 11\n");
+    for (size_t i = 11; i < CraftingSystem::Recipes().size(); ++i)
+    {
+        const std::string recipe = std::string(CraftingSystem::Recipes()[i].id) + "\n";
+        payload.erase(payload.find(recipe), recipe.size());
+    }
+    restored = SaveSystem::Decode(Envelope(payload, 2), settings, seconds, error);
+    assert(restored && restored->firstLevel->cookingErrand.stage == CookingErrandStage::Available);
+
+    payload = LegacyPayload(bytes);
+    payload.replace(payload.find(recipeHeader), recipeHeader.size(), "recipes 12\n");
+    for (size_t i = 12; i < CraftingSystem::Recipes().size(); ++i)
+    {
+        const std::string line = std::string(CraftingSystem::Recipes()[i].id) + "\n";
+        payload.erase(payload.find(line), line.size());
+    }
+    restored = SaveSystem::Decode(Envelope(payload, 3), settings, seconds, error);
+    assert(restored && restored->firstLevel->cookingErrand.Completed());
+    assert(level.inventory.Add(ResourceItem::CoconutTreat, 3));
+    assert(SaveSystem::Encode(original, bytes, error));
+    restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored && restored->firstLevel->inventory.Count(ResourceItem::CoconutTreat) == 3);
+    payload = LegacyPayload(bytes);
+    payload.replace(payload.find(recipeHeader), recipeHeader.size(), "recipes 13\n");
+    const std::string gardenRecipe = std::string(CraftingSystem::Recipes()[13].id) + "\n";
+    payload.erase(payload.find(gardenRecipe), gardenRecipe.size());
+    restored = SaveSystem::Decode(Envelope(payload, 4), settings, seconds, error);
+    assert(restored && restored->firstLevel->inventory.Count(ResourceItem::CoconutTreat) == 3);
+}
+
+void TestVersionFiveFreshnessMigration()
+{
+    World world;
+    world.StartFirstLevel(42);
+    world.elapsed = 300;
+    auto& bag = world.firstLevel->inventory;
+    assert(bag.Add(ResourceItem::Banana, 1));
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    auto restored = SaveSystem::Decode(Envelope(LegacyPayload(bytes), 5), settings, seconds, error);
+    assert(restored && restored->firstLevel->inventory.Freshness(2) == 1);
+    assert(restored->firstLevel->inventory.At(2).freshUntil > restored->elapsed);
+    restored = SaveSystem::Decode(Envelope(bytes.substr(bytes.find('\n') + 1), 6), settings, seconds, error);
+    assert(restored && restored->firstLevel->inventory.At(2).freshUntil == bag.At(2).freshUntil);
+    std::string invalid = bytes.substr(bytes.find('\n') + 1);
+    const auto slot = invalid.find("slot 2 banana ");
+    assert(slot != std::string::npos);
+    invalid.replace(slot, invalid.find('\n', slot) - slot, "slot 2 banana 1 0 999999999 1");
+    assert(!SaveSystem::Decode(Envelope(invalid, 6), settings, seconds, error));
+}
+
+void TestFreshnessAcrossMapRegeneration()
+{
+    World world;
+    world.StartFirstLevel(42);
+    auto& level = *world.firstLevel;
+    level.intro.stage = 8;
+    level.intro.speaking = false;
+    level.inventory.SetFreshnessContext(0, 120);
+    assert(level.inventory.Add(ResourceItem::Banana, 1));
+    world.elapsed = 360;
+    level.inventory.SetFreshnessContext(world.elapsed, 120);
+    assert(level.inventory.Freshness(2) == .25f);
+    world.paused = true;
+    Input input;
+    input.pressed['n'] = true;
+    level.Update(world, input, 0);
+    assert(world.elapsed == 360 && level.inventory.Freshness(2) == .25f);
+}
+
 std::string FileBytes(const std::wstring& path)
 {
     std::ifstream input(path, std::ios::binary);
@@ -252,7 +421,12 @@ void TestFileTransactions()
     game.Initialize(42);
     game.GetWorld().firstLevel->stats.gold = 17;
     std::string error;
-    assert(game.Save(error, path));
+    const bool initialSaved = game.Save(error, path);
+    if (!initialSaved)
+    {
+        std::fprintf(stderr, "Initial save failed: %s (win32=%lu)\n", error.c_str(), GetLastError());
+    }
+    assert(initialSaved);
     const auto first = FileBytes(path);
     game.GetWorld().firstLevel->stats.gold = 29;
     assert(game.Save(error, path));
@@ -280,12 +454,21 @@ void TestFileTransactions()
     assert(RemoveDirectoryW(folder.c_str()));
 }
 
-int main()
+int main(int argc, char** argv)
 {
     TestRoundTrip();
     TestTutorialAndFruit();
     TestStreamRecords();
     TestRejectedData();
     TestFractionalSurvivalDamage();
+    TestVersionOneMigration();
+    TestCookingErrand();
+    TestVersionFiveFreshnessMigration();
+    TestFreshnessAcrossMapRegeneration();
+    if (argc > 1 && std::string(argv[1]) == "--memory-only")
+    {
+        std::puts("PASS: 9 in-memory save/restore/migration cases; disk transaction test not run.");
+        return 0;
+    }
     TestFileTransactions();
 }
