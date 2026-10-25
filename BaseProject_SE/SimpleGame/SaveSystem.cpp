@@ -17,7 +17,7 @@ namespace
 {
 constexpr size_t MaximumBytes = 16 * 1024 * 1024;
 constexpr int MaximumRecords = 10000;
-constexpr unsigned SaveVersion = 1;
+constexpr unsigned SaveVersion = 7;
 
 void Require(bool condition)
 {
@@ -77,22 +77,11 @@ void Position(std::ostream& out, Vec3 p)
 
 const char* ItemId(ResourceItem item)
 {
-    static const char* ids[] = {"banana",
-                                "coconut",
-                                "seaweed",
-                                "snail",
-                                "stone",
-                                "wood",
-                                "pickaxe",
-                                "axe",
-                                "winter_coat",
-                                "umbrella",
-                                "ice_bag",
-                                "climate_herb",
-                                "trail_ration",
-                                "fruit_meal",
-                                "herbal_poultice",
-                                "empty"};
+    static const char* ids[] = {
+        "banana",       "coconut",       "seaweed",         "snail",       "stone",       "wood",
+        "pickaxe",      "axe",           "winter_coat",     "umbrella",    "ice_bag",     "climate_herb",
+        "trail_ration", "fruit_meal",    "herbal_poultice", "storage_kit", "cooking_kit", "warm_meal",
+        "picnic_wrap",  "coconut_treat", "garden_kit",      "empty"};
     static_assert(sizeof(ids) / sizeof(*ids) == size_t(ResourceItem::Count) + 1, "Save item IDs missing");
     Require(item >= ResourceItem::Banana && item <= ResourceItem::Count);
     return ids[static_cast<size_t>(item)];
@@ -196,7 +185,7 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         {
             const auto& slot = inventory.items[i];
             out << "slot " << i << ' ' << ItemId(slot.item) << ' ' << slot.count << ' ' << slot.durability
-                << '\n';
+                << ' ' << slot.freshUntil << ' ' << slot.freshSpan << '\n';
         }
         const auto& intro = level.intro;
         out << "tutorial " << intro.stage << ' ' << intro.speaking << ' ' << intro.bananas << ' '
@@ -263,6 +252,29 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
             Position(out, bag.position);
             out << bag.gold << ' ' << bag.potions << ' ' << bag.charms << ' ' << bag.remainingTime << '\n';
         }
+        out << "home " << level.home.nextId << ' ' << level.home.facilities.size() << '\n';
+        for (const auto& facility : level.home.facilities)
+        {
+            out << facility.id << ' '
+                << (facility.kind == FacilityKind::Storage  ? "storage"
+                    : facility.kind == FacilityKind::Garden ? "garden"
+                                                            : "cooking")
+                << ' ';
+            Position(out, facility.position);
+            out << '\n';
+            for (int slot = 0; slot < HomeFacility::StorageCapacity; ++slot)
+            {
+                const auto& item = facility.storage.At(slot);
+                out << ItemId(item.item) << ' ' << item.count << ' ' << item.durability << ' '
+                    << item.freshUntil << ' ' << item.freshSpan << '\n';
+            }
+            if (facility.kind == FacilityKind::Garden)
+            {
+                out << ItemId(facility.crop) << ' ' << facility.readyAt << '\n';
+            }
+        }
+        out << "cooking_errand " << CookingErrand::Id() << ' ' << int(level.cookingErrand.stage) << ' '
+            << level.cookingErrand.issuer << '\n';
         out << "recipes " << CraftingSystem::Recipes().size() << '\n';
         for (const auto& recipe : CraftingSystem::Recipes())
         {
@@ -306,7 +318,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         Require(bool(header >> magic >> version >> length >> checksum));
         header >> std::ws;
         Require(header.eof());
-        Require(magic == "ANIMAL_VILLAGE_SAVE" && version == SaveVersion);
+        Require(magic == "ANIMAL_VILLAGE_SAVE" && version >= 1 && version <= SaveVersion);
         const std::string payload = bytes.substr(newline + 1);
         Require(length == payload.size() && checksum == Checksum(payload));
         std::istringstream input(payload);
@@ -333,6 +345,30 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         reader.Number(savedSettings.daysPerSeason, 1, 365);
         reader.Number(savedSeconds, 0, savedSettings.secondsPerDay * savedSettings.daysPerSeason * 4);
         Require(savedSeconds < savedSettings.secondsPerDay * savedSettings.daysPerSeason * 4);
+        const auto readFreshness = [&](ItemSlot& slot, double storageScale)
+        {
+            const double days = Inventory::ShelfLifeDays(slot.item);
+            if (version >= 6)
+            {
+                const double maximumSpan = 518400 * (version >= 7 ? storageScale : 1);
+                reader.Number(slot.freshUntil, 0, 1e9 + maximumSpan);
+                reader.Number(slot.freshSpan, 0, maximumSpan);
+                Require(days > 0 ? slot.freshSpan >= .01 && slot.freshUntil > 0 &&
+                                       slot.freshUntil <= double(next->elapsed) + slot.freshSpan + .001
+                                 : slot.freshSpan == 0 && slot.freshUntil == 0);
+                if (version == 6 && days > 0 && storageScale > 1)
+                {
+                    slot.freshUntil =
+                        next->elapsed + std::max(0.0, slot.freshUntil - next->elapsed) * storageScale;
+                    slot.freshSpan *= storageScale;
+                }
+            }
+            else if (days > 0)
+            {
+                slot.freshSpan = days * savedSettings.secondsPerDay * storageScale;
+                slot.freshUntil = next->elapsed + slot.freshSpan;
+            }
+        };
         reader.Tag("stats");
         auto& stats = level.stats;
         reader.Number(stats.level, 1, 30);
@@ -367,7 +403,9 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             Require((slot.item == ResourceItem::Count) == (slot.count == 0));
             Require(slot.count > 0 || slot.durability == 0);
             Require(Inventory::MaxDurability(slot.item) == 0 || slot.durability > 0);
+            readFreshness(slot, 1);
         }
+        inventory.SetFreshnessContext(next->elapsed, savedSettings.secondsPerDay);
         Require(inventory.selected < 0 || inventory.items[inventory.selected].count > 0);
         if (inventory.worn >= 0)
         {
@@ -411,7 +449,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         }
         reader.Tag("residents");
         int count = 0;
-        reader.Number(count, level.residents.size(), level.residents.size());
+        reader.Number(count, double(level.residents.size()), double(level.residents.size()));
         for (int i = 0; i < count; ++i)
         {
             reader.Tag("resident");
@@ -532,11 +570,82 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             reader.Number(bag.charms, 0, 1000000);
             reader.Number(bag.remainingTime, .00001, 120);
         }
-        reader.Tag("recipes");
-        reader.Number(count, CraftingSystem::Recipes().size(), CraftingSystem::Recipes().size());
-        for (const auto& recipe : CraftingSystem::Recipes())
+        if (version >= 2)
         {
-            reader.Tag(recipe.id);
+            reader.Tag("home");
+            reader.Number(level.home.nextId, 1, 1000000000);
+            reader.Number(count, 0, HomeBase::MaximumFacilities);
+            std::map<std::uint64_t, bool> ids;
+            for (int i = 0; i < count; ++i)
+            {
+                HomeFacility facility;
+                reader.Number(facility.id, 1, double(level.home.nextId - 1));
+                Require(ids.emplace(facility.id, true).second);
+                const auto kind = reader.Text();
+                Require(kind == "storage" || kind == "cooking" || (version >= 5 && kind == "garden"));
+                facility.kind = kind == "storage"  ? FacilityKind::Storage
+                                : kind == "garden" ? FacilityKind::Garden
+                                                   : FacilityKind::Cooking;
+                const double storageScale = facility.kind == FacilityKind::Storage ? 2 : 1;
+                facility.storage.SetFreshnessContext(next->elapsed,
+                                                     savedSettings.secondsPerDay,
+                                                     storageScale > 1);
+                reader.Position(facility.position);
+                Require(level.CanPlaceFacility(facility.position, next->player, true));
+                for (int slot = 0; slot < HomeFacility::StorageCapacity; ++slot)
+                {
+                    auto& item = facility.storage.items[slot];
+                    item.item = ReadItem(reader);
+                    reader.Number(item.count, 0, Inventory::StackLimit(item.item));
+                    reader.Number(item.durability, 0, Inventory::MaxDurability(item.item));
+                    Require((item.item == ResourceItem::Count) == (item.count == 0));
+                    Require(item.count > 0 || item.durability == 0);
+                    Require(Inventory::MaxDurability(item.item) == 0 || item.durability > 0);
+                    Require(facility.kind == FacilityKind::Storage || item.count == 0);
+                    readFreshness(item, storageScale);
+                }
+                if (facility.kind == FacilityKind::Garden)
+                {
+                    const auto gardens = std::count_if(level.home.facilities.begin(),
+                                                       level.home.facilities.end(),
+                                                       [](const HomeFacility& other)
+                                                       {
+                                                           return other.kind == FacilityKind::Garden;
+                                                       });
+                    Require(gardens < 2);
+                    facility.crop = ReadItem(reader);
+                    Require(facility.crop == ResourceItem::Count || facility.crop == ResourceItem::Banana ||
+                            facility.crop == ResourceItem::Coconut);
+                    reader.Number(facility.readyAt, 0, 1e9 + 259200);
+                    Require(facility.readyAt <= double(next->elapsed) + 259200);
+                    Require(facility.crop != ResourceItem::Count || facility.readyAt == 0);
+                    Require(facility.crop == ResourceItem::Count || facility.readyAt > 0);
+                }
+                level.home.facilities.push_back(facility);
+            }
+        }
+        if (version >= 3)
+        {
+            reader.Tag("cooking_errand");
+            reader.Tag(CookingErrand::Id());
+            int stage = 0;
+            reader.Number(stage, 0, 2);
+            reader.Number(level.cookingErrand.issuer, -1, int(level.residents.size()) - 1);
+            Require(stage == 0 ? level.cookingErrand.issuer == -1
+                               : level.cookingErrand.issuer >= 0 &&
+                                     level.cookingErrand.issuer == level.CookingResidentIndex());
+            level.cookingErrand.stage = static_cast<CookingErrandStage>(stage);
+        }
+        reader.Tag("recipes");
+        const int expectedRecipes = version == 1   ? 8
+                                    : version == 2 ? 11
+                                    : version == 3 ? 12
+                                    : version == 4 ? 13
+                                                   : int(CraftingSystem::Recipes().size());
+        reader.Number(count, expectedRecipes, expectedRecipes);
+        for (int i = 0; i < count; ++i)
+        {
+            reader.Tag(CraftingSystem::Recipes()[i].id);
         }
         reader.Tag("end");
         input >> std::ws;

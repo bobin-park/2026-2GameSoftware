@@ -129,6 +129,21 @@ void World::SynchronizeScene(bool readBack)
             bind("loot/" + std::to_string(bag.instance), bag.position, actors);
         for (size_t i = 0; i < firstLevel->resources.size(); ++i)
             bind("resource/" + std::to_string(i), firstLevel->resources[i].position, actors);
+        for (auto& facility : firstLevel->home.facilities)
+        {
+            const auto name = facility.ActorName(firstLevel->seed);
+            bind(name, facility.position, scenery);
+            if (auto* actor = scene.Find(name))
+            {
+                scene.SetCollider(actor->Id(), {1.1f, 1.1f, true});
+            }
+        }
+        if (const auto* effects = scene.Find("effects"))
+        {
+            Actor& preview = scene.Ensure("home/preview", effects->Id());
+            preview.SetActive(IsFacilityKit(firstLevel->pendingPlacement));
+            scene.SetWorldPosition(preview.Id(), firstLevel->placementPosition);
+        }
         for (int i = 0; i < FirstLevel::CellCount; ++i)
         {
             if (firstLevel->cells[i] != 1 && firstLevel->cells[i] != 2)

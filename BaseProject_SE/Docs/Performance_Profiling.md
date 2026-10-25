@@ -1,5 +1,63 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 둥근 3D 물 (2026-10-24)
+
+기본 맵 seed/물 셀 변경 시 기존 sprite 수집 범위에서 고정 해상도 윤곽 메시를 한 번 생성한다.
+고정 Renderer 소유 물 버퍼/VAO 한 쌍과 1회 draw를 기존 GPU World/DrawCallCounter에 포함한다.
+정점/모델 수는 static_vertices/model_count에 포함한다. 새 중첩 GPU scope나 청크별 캐시는 없다.
+생성 프레임 CPU/업로드와 이후 World GPU 비용을 동일 조건으로 비교해야 한다. Rounded_3D_Lakes.md 참고.
+
+## 환경 3D 전환 (2026-10-24)
+
+후속 보정: 채집용/퀘스트 바위는 기존 공유 Rock 모델을 재사용한다. 지면은 기존 ground 패스에서
+연속 월드 좌표의 저대비 noise를 계산하며 새 텍스처·패스·청크 캐시는 없다. 실제 GPU 비용 비교 전이다.
+
+기존 world 수집/WorldSubmit CPU와 GPU World 범위에 공유 메시 인스턴스 배치를 포함한다. 중첩 GPU scope는 없다.
+실제 draw/upload는 DrawCallCounter, 공유 정점/모델은 static_vertices/model_count, 가시성은 기존 인스턴스 카운터로 기록한다.
+8종 모델/전체 제출 8192개 상한이며 청크 GPU 캐시·프레임별 메시 재생성은 없다. 새 스키마나 기존 단위 변경은 없다.
+삼각형/가림/라이팅 비용이 늘어 성능 개선을 주장하지 않는다. 동일 Release/seed/카메라/Actor 조건으로 CPU·GPU·충돌·동기화 로그를 비교해야 한다.
+빌드 성공만 확인했고 실제 GL 실행/Release 비교는 전이다. Hybrid_3D_World.md 참고.
+
+## 제철 텃밭 (2026-10-24)
+
+기존 interaction/inventory_mutation/UI 배칭에 상수 크기 계절별 수량 계산과 안내를 추가했다.
+작물별 프레임 갱신/새 GL 패스/텍스처/외부 청크 상태는 없다. 예고판 문자열은 기존 text 실측으로 폭을 맞춘다.
+실행·Release 비교 전이며 Seasonal_Gardening.md의 사용자 확인을 따른다.
+
+## 계절 예고 (2026-10-24)
+
+기존 UI 수집/배칭·DrawCallCounter 안에 고정 크기 날짜 조회/양피지 nine-slice/3줄 글자를 추가한다.
+새 GL 패스·텍스처·매 프레임 로딩은 없다. 예고 조회는 달력 상태나 업데이트 횟수를 바꾸지 않는다.
+동일 Release 조건 비교 전이며 사용자 확인은 Weather_Forecast.md를 따른다.
+
+## 음식 보존·식사 효과 (2026-10-24)
+
+기존 inventory_mutation/interaction에 입출고 시 기간 배율 환산과 식사 정수 계산을 추가했다.
+기존 보관 배칭을 재사용하며 프레임별 슬롯 만료 갱신/새 패스/새 로딩은 없다.
+저장 필드 수는 v6과 동일하다. 같은 음식/시설 수의 Release 비교 전이며 Food_Preservation.md를 따른다.
+
+## 신선도 표시 (2026-10-24)
+
+inventory_mutation 내 슬롯 복사 크기와 음식 Remove의 최대 24칸 정렬이 추가된다.
+신선도는 만료 시각 조회이며 프레임별 슬롯 누적 갱신은 없다. 기존 UI quad/DrawCallCounter를 재사용한다.
+저장 슬롯당 double 2개가 늘어난다. 같은 가방/보관 수량으로 Release 로그를 비교한다. 실행 비교 전이다.
+
+## 작은 텃밭 (2026-10-24)
+
+최대 두 밭은 기존 home_base/interaction/inventory_mutation 및 sprite 수집·컬링 계측을 재사용한다.
+기존 ground 셰이더/공유 나무 아틀라스/UI quad만 사용하며 새 패스·GPU 캐시·로딩은 없다.
+작물별 매 프레임 성장 갱신 없이 완료 시각을 비교한다. 범위와 Release 확인은 Gardening.md 참고.
+
+## 마을 거점 (2026-10-23)
+
+home_base CPU(ms)는 설치 위치/거리/통로 BFS 검증을 기록한다. 입출고는 inventory_mutation을 재사용한다.
+시설은 최대 16개, 공유 2칸 아틀라스는 초기화 1회 업로드하며 sprite_atlas_bytes/gpu_upload_bytes에 포함한다.
+월드와 UI 아이콘은 같은 GL 텍스처를 참조하고 UI 메모리 카운터에는 중복 계산하지 않는다.
+기존 인스턴스 버퍼/정렬/DrawCallCounter/UI 배칭을 유지한다. 시설별 GPU 캐시나 새 패스는 없다.
+씬 충돌 캐시 무효화는 기존 SetCollider/SetWorldPosition/SetActive API를 사용한다.
+저장 v2에 보관 슬롯/시설이 추가되므로 파일 bytes와 저장 지연이 증가할 수 있다.
+빌드·실행·Release 비교는 수행하지 않았다. 같은 seed·시설 수·미리보기/보관 UI 조건으로 비교한다.
+
 ## 최소 저장 (2026-10-23)
 
 스키마 v1에 save_game/load_game CPU 포함 시간(ms), save_bytes/load_bytes(성공 파일 크기 bytes)를 추가했다.

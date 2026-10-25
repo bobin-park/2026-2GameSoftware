@@ -1,5 +1,8 @@
 # Actor와 SceneGraph
 
+> 2026-10-24 환경은 Environment3D 공유 메시, 캐릭터·아이템은 SpriteWorldRenderer로 표시한다.
+> Actor/충돌/수명 규칙은 그대로다. 최신 렌더링 경계는 Docs/Hybrid_3D_World.md를 따른다.
+
 > 2026-10-14: ActorGeometryScope/Geometry/ModelCache의 3D 전환 어댑터는 제거했다. 현재 SpriteWorldRenderer가 Actor 변환/가시성을 읽어 공유 quad로 출력한다. SceneGraph 소유·충돌 캐시와 목/머리 판정은 유지한다. Docs/Legacy_3D_Removal.md 참고.
 
 ## 기본 규칙

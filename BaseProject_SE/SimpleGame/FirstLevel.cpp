@@ -54,6 +54,17 @@ bool FirstLevel::CanWalk(Vec3 p) const
 {
     if (!std::isfinite(p.x) || !std::isfinite(p.z))
         return false;
+    for (const auto& facility : home.facilities)
+    {
+        if (Distance(p, facility.position) < 1.5f)
+        {
+            const Actor* actor = collisionScene ? collisionScene->Find(facility.ActorName(seed)) : nullptr;
+            if (!collisionScene || !actor || collisionScene->IsActive(actor->Id()))
+            {
+                return false;
+            }
+        }
+    }
     bool outside = InfiniteWorldManager::OutsideVillageMap(p);
     if (outside && !infiniteWorld.Loaded(p))
         return false;
@@ -101,6 +112,10 @@ bool FirstLevel::ClearSegment(Vec3 from, Vec3 to) const
 
 void FirstLevel::Generate(std::uint32_t newSeed)
 {
+    cookingConfirmation = 0;
+    home = HomeBase{};
+    openStorage = 0;
+    pendingPlacement = ResourceItem::Count;
     collisionScene = nullptr;
     GeneratedWorld generated = worldManager.Generate(newSeed);
     seed = generated.seed;
@@ -281,6 +296,271 @@ void FirstLevel::Enter(World& world)
                           : "시작 튜토리얼 완료 — 자유롭게 생활하거나 피프의 선택 의뢰를 받아 보세요.");
 }
 
+bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring) const
+{
+    CpuScope scope(CpuMetric::HomeBase);
+    const int cell = CellIndex(position);
+    if (cell < 0 || cells[cell] != 0 || layers[cell] != WorldLayer::Village || Distance(position, {}) < 4 ||
+        position.y != 0 || Distance(position, CellCenter(cell)) > .01f ||
+        home.facilities.size() >= HomeBase::MaximumFacilities)
+    {
+        return false;
+    }
+    if (!restoring && (intro.Active() || Distance(position, player) < 1.6f || Distance(position, player) > 6))
+    {
+        return false;
+    }
+    for (const auto& resident : residents)
+    {
+        if (Distance(position, resident.home) < 3 ||
+            (!restoring && Distance(position, resident.position) < 2.5f))
+        {
+            return false;
+        }
+    }
+    for (const auto& resource : resources)
+    {
+        if (Distance(position, resource.position) < 3)
+        {
+            return false;
+        }
+    }
+    for (const auto& site : herbSites)
+    {
+        if (Distance(position, site) < 3)
+        {
+            return false;
+        }
+    }
+    if (Distance(position, welcomeResinPosition) < 3 || Distance(position, welcomeStonePosition) < 3)
+    {
+        return false;
+    }
+    auto walkable = cells;
+    for (const auto& facility : home.facilities)
+    {
+        if (Distance(position, facility.position) < 4)
+        {
+            return false;
+        }
+        const int occupied = CellIndex(facility.position);
+        if (occupied >= 0)
+        {
+            walkable[occupied] = 1;
+        }
+    }
+    walkable[cell] = 1;
+    return WorldManager::Connected(walkable);
+}
+
+bool FirstLevel::PlaceFacility(World& world, Vec3 position)
+{
+    const ResourceItem kit = pendingPlacement;
+    if (kit == ResourceItem::GardenKit && std::count_if(home.facilities.begin(),
+                                                        home.facilities.end(),
+                                                        [](const HomeFacility& facility)
+                                                        {
+                                                            return facility.kind == FacilityKind::Garden;
+                                                        }) >= 2)
+    {
+        Notify("텃밭은 최대 2개까지 설치할 수 있습니다. 꾸러미는 소비하지 않습니다.");
+        return false;
+    }
+    if (!IsFacilityKit(kit) || inventory.Selected() != kit || !CanPlaceFacility(position, world.player))
+    {
+        Notify("설치 불가: 마을의 빈 땅·거리·통로·선택한 꾸러미를 확인하세요.");
+        return false;
+    }
+    Inventory next = inventory;
+    if (!next.RemoveSelected())
+    {
+        return false;
+    }
+    HomeFacility facility;
+    facility.id = home.nextId;
+    facility.kind = kit == ResourceItem::StorageKit  ? FacilityKind::Storage
+                    : kit == ResourceItem::GardenKit ? FacilityKind::Garden
+                                                     : FacilityKind::Cooking;
+    facility.position = position;
+    facility.storage.SetFreshnessContext(world.elapsed,
+                                         TimeWeatherManager::Instance().Settings().secondsPerDay,
+                                         facility.kind == FacilityKind::Storage);
+    home.facilities.push_back(facility);
+    inventory = next;
+    ++home.nextId;
+    pendingPlacement = ResourceItem::Count;
+    world.giraffe.Cancel();
+    world.neckAction.Reset();
+    Notify("설치 완료 · 가까이 다가가 E로 사용하세요.");
+    return true;
+}
+
+bool FirstLevel::NearFacility(Vec3 position, FacilityKind kind) const
+{
+    for (const auto& facility : home.facilities)
+    {
+        const float distance = Distance(position, facility.position);
+        const Actor* actor = collisionScene ? collisionScene->Find(facility.ActorName(seed)) : nullptr;
+        if (facility.kind != kind || distance > 3.2f || distance < .01f ||
+            (collisionScene && (!actor || !collisionScene->IsActive(actor->Id()))))
+        {
+            continue;
+        }
+        const Vec3 approach = facility.position + (position - facility.position) * (1.6f / distance);
+        if (ClearSegment(position, approach))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool FirstLevel::InteractFacility(World& world)
+{
+    if (intro.Active())
+    {
+        return false;
+    }
+    HomeFacility* nearest = nullptr;
+    float nearestDistance = 3.2f;
+    for (auto& facility : home.facilities)
+    {
+        const float distance = Distance(world.player, facility.position);
+        const Vec3 approach =
+            facility.position + (world.player - facility.position) * (1.6f / std::max(.01f, distance));
+        if (distance > nearestDistance || !world.ActorActive(facility.ActorName(seed)) ||
+            !ClearSegment(world.player, approach))
+        {
+            continue;
+        }
+        nearest = &facility;
+        nearestDistance = distance;
+    }
+    if (nearest)
+    {
+        auto& facility = *nearest;
+        craftingOpen = false;
+        world.journal = false;
+        pendingPlacement = ResourceItem::Count;
+        if (facility.kind == FacilityKind::Garden)
+        {
+            openStorage = 0;
+            const Season season = TimeWeatherManager::Instance().State().season;
+            if (facility.Ready(world.elapsed))
+            {
+                const ResourceItem crop = facility.crop;
+                const int amount = facility.HarvestCount(season);
+                const bool seasonal = HomeFacility::SeasonalCrop(season) == crop;
+                Notify(facility.Harvest(inventory, world.elapsed, season)
+                           ? std::string(HarvestableObject::Name(crop)) + " " + std::to_string(amount) +
+                                 "개 수확" + (seasonal ? " (제철 +1 포함)" : "") + " · 다시 심을 수 있습니다."
+                           : "가방 공간이 부족합니다. 작물은 텃밭에 그대로 남아 있습니다.");
+            }
+            else if (facility.crop != ResourceItem::Count)
+            {
+                Notify(std::string(HarvestableObject::Name(facility.crop)) + " 성장 중 · 수확까지 약 " +
+                       std::to_string(int(std::ceil(facility.readyAt - world.elapsed))) +
+                       "초 · 현재 계절 기준 " + std::to_string(facility.HarvestCount(season)) + "개");
+            }
+            else if (facility.Plant(inventory,
+                                    world.elapsed,
+                                    TimeWeatherManager::Instance().Settings().secondsPerDay))
+            {
+                Notify("심기 완료 · 바나나 2일/코코넛 3일 성장 · 여름 바나나·가을 코코넛 수확 +1");
+            }
+            else
+            {
+                Notify("빈 텃밭 · G를 누른 채 숫자키로 바나나/코코넛 선택 → G를 놓고 E로 1개 심기");
+            }
+        }
+        else if (facility.kind == FacilityKind::Storage)
+        {
+            openStorage = openStorage == facility.id ? 0 : facility.id;
+            Notify("보관함 · 아이템 클릭으로 묶음 이동 / 보관 중 음식 신선도 감소 속도 1/2");
+        }
+        else
+        {
+            openStorage = 0;
+            craftingOpen = craftingCatalog = true;
+            craftingCategory = static_cast<int>(RecipeCategory::Food);
+            selectedRecipe = 10;
+            Notify("조리대 · 음식 분류에서 재료를 확인하고 만드세요.");
+        }
+        world.neckAction.Reset();
+        return true;
+    }
+    return false;
+}
+
+int FirstLevel::CookingResidentIndex() const
+{
+    for (size_t i = 0; i < residents.size(); ++i)
+    {
+        if (std::string(residents[i].name).find("소담") == 0)
+        {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+bool FirstLevel::InteractCookingErrand(World& world)
+{
+    const int issuer = CookingResidentIndex();
+    if (intro.Active() || (welcomeActive && !welcomeComplete) || issuer < 0 ||
+        issuer >= int(animals.size()) || !world.ActorActive("resident/" + std::to_string(issuer)) ||
+        Distance(world.player, residents[issuer].position) >= 2.5f ||
+        !ClearSegment(world.player, residents[issuer].position))
+    {
+        return false;
+    }
+    if (cookingErrand.Completed())
+    {
+        Notify("소담: 고마워! 배운 나들이 과일쌈을 챙겨 다음 산책을 준비해 봐.");
+    }
+    else if (cookingErrand.stage == CookingErrandStage::Available)
+    {
+        if (cookingConfirmation == 1 && cookingErrand.Accept(issuer))
+        {
+            cookingConfirmation = 0;
+            Notify("소담의 부탁 수락 · 조리대에서 따뜻한 한 끼 1개를 만들어 가져다주세요.");
+        }
+        else
+        {
+            cookingConfirmation = 1;
+            Notify("소담: 따뜻한 한 끼 1개를 부탁할게. E 다시 눌러 수락 / ESC 취소");
+        }
+    }
+    else if (inventory.Count(ResourceItem::WarmMeal) == 0)
+    {
+        cookingConfirmation = 0;
+        Notify(
+            "소담: 미역 2·바나나 1·코코넛 1을 모아 조리대에서 만들어 줘. 음식은 선택하지 않고 가져와도 돼.");
+    }
+    else if (cookingConfirmation != 2)
+    {
+        cookingConfirmation = 2;
+        Notify("소담에게 따뜻한 한 끼 1개 전달? E로 확정 / ESC 취소 · 과일쌈 제작법·친밀도·금화·경험치 보상");
+    }
+    else if (cookingErrand.Deliver(issuer, inventory))
+    {
+        cookingConfirmation = 0;
+        stats.gold = std::min(1000000, stats.gold + CookingErrand::GoldReward);
+        stats.AddExperience(CookingErrand::ExperienceReward);
+        auto& animal = animals[issuer];
+        animal.affection = std::min(100, animal.affection + CookingErrand::AffectionReward);
+        if (animal.affection == 100)
+        {
+            stats.UnlockAnimalTrait(static_cast<unsigned>(animal.species));
+        }
+        Notify("소담의 부탁 완료! 과일쌈 제작법 습득 · 친밀도 +15(최대 100) / 금화 +8 / 경험치 +40");
+    }
+    noticeTimer = 8;
+    world.giraffe.Cancel();
+    world.neckAction.Reset();
+    return true;
+}
+
 void FirstLevel::SyncWelcome(World& world) const
 {
     world.resin = welcomeResinPosition;
@@ -457,6 +737,16 @@ std::string FirstLevel::Objective() const
     }
     if (guardActive)
         return "선택 의뢰: 북서쪽 숲길의 침입자 두 명 정리";
+    if (cookingErrand.stage == CookingErrandStage::Active)
+    {
+        return inventory.Count(ResourceItem::WarmMeal) > 0
+                   ? "소담의 부탁 · 따뜻한 한 끼 1개 전달 [E]"
+                   : "소담의 부탁 · 조리대에서 따뜻한 한 끼 1개 만들기";
+    }
+    if (!cookingErrand.Completed())
+    {
+        return "자유 생활 · 요리사 소담에게 음식 부탁 듣기 [E] / 피프 반복 의뢰";
+    }
     return "시작 튜토리얼 완료 · 자유 생활 / 피프 E 반복 의뢰 / F 선택 숲길 의뢰";
 }
 
@@ -482,6 +772,10 @@ void FirstLevel::UpdateResidents(World& world)
 
 void FirstLevel::Interact(World& world, bool developerCompletion)
 {
+    if (!developerCompletion && InteractFacility(world))
+    {
+        return;
+    }
     CpuScope scope(CpuMetric::Interaction);
     if (intro.Active())
     {
@@ -558,6 +852,10 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
         }
         noticeTimer = 8;
         SyncWelcome(world);
+        return;
+    }
+    if (!developerCompletion && InteractCookingErrand(world))
+    {
         return;
     }
     humanInteractionTarget =
@@ -973,6 +1271,25 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
 
 void FirstLevel::HandleInventoryInput(World& world, Input& input)
 {
+    if (cookingConfirmation)
+    {
+        const int issuer = CookingResidentIndex();
+        if (issuer < 0 || !world.ActorActive("resident/" + std::to_string(issuer)) ||
+            Distance(world.player, residents[issuer].position) >= 2.5f ||
+            !ClearSegment(world.player, residents[issuer].position) || input.pressed['\t'] ||
+            input.pressed['c'] || input.pressed['g'])
+        {
+            cookingConfirmation = 0;
+        }
+        if (cookingConfirmation && input.pressed[27])
+        {
+            cookingConfirmation = 0;
+            input.pressed[27] = false;
+            input.moveClicked = false;
+            Notify("소담의 의뢰 확인을 취소했습니다.");
+            return;
+        }
+    }
     if (intro.Active() && intro.speaking)
     {
         if (input.moveClicked &&
@@ -986,6 +1303,72 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             input.moveClicked = false;
         }
         return;
+    }
+    if (pendingPlacement != ResourceItem::Count && input.pressed[27])
+    {
+        pendingPlacement = ResourceItem::Count;
+        input.pressed[27] = false;
+        input.moveClicked = false;
+        return;
+    }
+    if (openStorage)
+    {
+        auto* facility = home.Find(openStorage);
+        if (!facility || Distance(world.player, facility->position) > 3.2f ||
+            !world.ActorActive(facility->ActorName(seed)) || input.pressed['\t'] || input.pressed['c'])
+        {
+            openStorage = 0;
+        }
+        else if (input.pressed[27])
+        {
+            openStorage = 0;
+            input.pressed[27] = false;
+            input.moveClicked = false;
+            return;
+        }
+        else
+        {
+            if (input.moveClicked && InventoryUILayout::Contains(input.clickUIX,
+                                                                 input.clickUIY,
+                                                                 InventoryUILayout::Left,
+                                                                 InventoryUILayout::Top,
+                                                                 InventoryUILayout::SlotWidth * 8,
+                                                                 InventoryUILayout::Height))
+            {
+                input.moveClicked = false;
+            }
+            if (input.moveClicked && input.pointerValid &&
+                InventoryUILayout::Contains(input.clickUIX,
+                                            input.clickUIY,
+                                            StorageUILayout::Left,
+                                            StorageUILayout::Top,
+                                            StorageUILayout::Width,
+                                            StorageUILayout::Height))
+            {
+                const int row = int(input.clickUIY - StorageUILayout::GridTop) / StorageUILayout::Cell;
+                bool moved = false;
+                if (input.clickUIY >= StorageUILayout::GridTop && row >= 0 && row < 4 &&
+                    input.clickUIX >= StorageUILayout::BagLeft &&
+                    input.clickUIX < StorageUILayout::BagLeft + StorageUILayout::Cell * 6)
+                {
+                    const int column = int(input.clickUIX - StorageUILayout::BagLeft) / StorageUILayout::Cell;
+                    moved = inventory.TransferSlotTo(row * 6 + column,
+                                                     facility->storage,
+                                                     HomeFacility::StorageCapacity);
+                }
+                else if (input.clickUIY >= StorageUILayout::GridTop && row >= 0 && row < 2 &&
+                         input.clickUIX >= StorageUILayout::ChestLeft &&
+                         input.clickUIX < StorageUILayout::ChestLeft + StorageUILayout::Cell * 6)
+                {
+                    const int column =
+                        int(input.clickUIX - StorageUILayout::ChestLeft) / StorageUILayout::Cell;
+                    moved = facility->storage.TransferSlotTo(row * 6 + column, inventory);
+                }
+                Notify(moved ? "아이템을 옮겼습니다." : "빈 칸·착용 중 장비·목적지 공간을 확인하세요.");
+                input.moveClicked = false;
+            }
+            return;
+        }
     }
     if (!humanInteractionTarget.empty())
     {
@@ -1024,6 +1407,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
     }
     if (input.pressed['\t'])
     {
+        pendingPlacement = ResourceItem::Count;
         world.journal = !world.journal;
         craftingOpen = false;
         world.giraffe.Cancel();
@@ -1032,6 +1416,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
     }
     if (input.pressed['c'])
     {
+        pendingPlacement = ResourceItem::Count;
         craftingOpen = false;
         selectedRecipe = -1;
         world.journal = false;
@@ -1179,10 +1564,10 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
 
     if (craftRequest >= 0)
     {
-        const auto availability = RecipeAvailability(craftRequest);
+        const auto availability = RecipeAvailability(craftRequest, world.player);
         if (!availability.Ready())
         {
-            std::string reason = CraftingSystem::StatusText(availability.status);
+            std::string reason = CraftingSystem::StatusText(availability);
             for (int i = 0; i < availability.missingCount; ++i)
             {
                 reason += std::string(i == 0 ? " · " : ", ") +
@@ -1193,7 +1578,9 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         }
         else
         {
-            const bool crafted = CraftingSystem::Craft(inventory, craftRequest);
+            const bool crafted = CraftingSystem::Craft(inventory,
+                                                       craftRequest,
+                                                       NearFacility(world.player, FacilityKind::Cooking));
             if (crafted)
             {
                 intro.Crafted(CraftingSystem::Recipes()[craftRequest].output);
@@ -1215,10 +1602,20 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             continue;
         }
         ResourceItem item = inventory.Selected();
+        pendingPlacement = ResourceItem::Count;
         giftTarget = -1;
         if (input.down['g'])
         {
             Notify("선물용 아이템 선택. G를 놓고 주민 앞에서 G로 확인하세요.");
+            continue;
+        }
+        if (IsFacilityKit(item))
+        {
+            pendingPlacement = item;
+            craftingOpen = world.journal = false;
+            world.giraffe.Cancel();
+            world.neckAction.Reset();
+            Notify("설치 미리보기 · 마을 빈 땅 클릭 / ESC 취소 · 최대 16개");
             continue;
         }
         if (item == ResourceItem::ClimateHerb && inventory.UseClimateHerb())
@@ -1226,7 +1623,8 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             Notify("기후 약초 사용: 60초 동안 폭염·혹한 보호 (체온은 서서히 회복)");
             continue;
         }
-        const auto nutrition = ItemNutrition(item);
+        const float freshness = inventory.Freshness(inventory.SelectedIndex());
+        const auto nutrition = ItemNutrition(item, freshness);
         if ((nutrition.health > 0 && stats.health < stats.MaxHealth()) ||
             (nutrition.fullness > 0 && stats.survival.Fullness() < 100))
         {
@@ -1235,17 +1633,70 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
                 nutrition.health + (nutrition.fullness > 0 && stats.HasAnimalTrait(0) ? 4 : 0);
             stats.health = std::min(stats.MaxHealth(), stats.health + recovery);
             stats.survival.Feed(nutrition.fullness);
-            Notify(std::string(HarvestableObject::Name(item)) + " 사용 / 체력·포만감 회복");
+            Notify(std::string(HarvestableObject::Name(item)) +
+                   (Inventory::ShelfLifeDays(item) > 0 && freshness <= .25f
+                        ? (freshness <= 0 ? " 사용 / 오래된 음식 · 기본 회복 효과 50%"
+                                          : " 사용 / 오래된 음식 · 기본 회복 효과 75%")
+                        : " 사용 / 체력·포만감 회복"));
         }
         else
             Notify(std::string(HarvestableObject::Name(item)) + " 선택 / 생존용품은 재선택하면 해제");
     }
     if (world.journal)
         input.moveClicked = false;
+    if (pendingPlacement != ResourceItem::Count)
+    {
+        if (inventory.Selected() != pendingPlacement || intro.Active())
+        {
+            pendingPlacement = ResourceItem::Count;
+        }
+        else if (input.pointerValid)
+        {
+            const int cell = CellIndex(input.cursorWorld);
+            placementValid = false;
+            if (cell >= 0)
+            {
+                placementPosition = CellCenter(cell);
+                placementValid = CanPlaceFacility(placementPosition, world.player);
+                if (pendingPlacement == ResourceItem::GardenKit)
+                {
+                    placementValid =
+                        placementValid && std::count_if(home.facilities.begin(),
+                                                        home.facilities.end(),
+                                                        [](const HomeFacility& facility)
+                                                        {
+                                                            return facility.kind == FacilityKind::Garden;
+                                                        }) < 2;
+                }
+            }
+            if (input.moveClicked)
+            {
+                if (cell >= 0)
+                {
+                    PlaceFacility(world, placementPosition);
+                }
+                else
+                {
+                    Notify("거점은 중앙 마을 안에만 설치할 수 있습니다.");
+                }
+                input.moveClicked = false;
+            }
+        }
+    }
 }
 
 void FirstLevel::Update(World& world, Input& input, float dt)
 {
+    const auto syncFreshness = [&]()
+    {
+        const double day = TimeWeatherManager::Instance().Settings().secondsPerDay;
+        inventory.SetFreshnessContext(world.elapsed, day);
+        for (auto& facility : home.facilities)
+        {
+            facility.storage.SetFreshnessContext(world.elapsed, day, facility.kind == FacilityKind::Storage);
+        }
+    };
+    syncFreshness();
     world.moving = world.running = false;
     if (input.pressed[27])
     {
@@ -1264,9 +1715,16 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         if (input.pressed['r'] || input.pressed['n'])
         {
             bool restart = input.pressed['r'];
+            if (!restart && !home.facilities.empty())
+            {
+                Notify("설치된 거점이 있습니다. 저장 후 이어하거나 R로 새로 시작하세요.");
+                input.Consume();
+                return;
+            }
             if (restart)
             {
                 stats = PlayerStats{};
+                cookingErrand = CookingErrand{};
                 intro = StartingTutorial{};
                 welcomeActive = welcomeResin = welcomeStone = welcomeRepaired = welcomeComplete = false;
                 animals.clear();
@@ -1275,10 +1733,17 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                 errandsCompleted = 0;
                 guardCompleted = false;
             }
+            const float carriedElapsed = world.elapsed;
             Generate(seed + 1u);
             craftingOpen = false;
             inventoryPage = 0;
             Enter(world);
+            if (!restart)
+            {
+                world.elapsed = carriedElapsed;
+                inventory.SetFreshnessContext(world.elapsed,
+                                              TimeWeatherManager::Instance().Settings().secondsPerDay);
+            }
             input.Clear();
         }
         input.Consume();
@@ -1328,6 +1793,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     infiniteWorld.SetTutorialGuidance(intro.Active());
     world.time += dt;
     world.elapsed += dt;
+    syncFreshness();
     attackVisual = std::max(0.f, attackVisual - dt);
     hurtVisual = std::max(0.f, hurtVisual - dt);
     invulnerability = std::max(0.f, invulnerability - dt);
@@ -1344,6 +1810,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
 
     if (deathTimer > 0)
     {
+        cookingConfirmation = 0;
         deathTimer -= dt;
         if (deathTimer <= 0)
         {

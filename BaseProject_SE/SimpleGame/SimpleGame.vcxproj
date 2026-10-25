@@ -186,6 +186,11 @@
     <ClInclude Include="StartingTutorial.h" />
     <ClInclude Include="GameManager.h" />
     <ClInclude Include="SaveSystem.h" />
+    <ClInclude Include="HomeBase.h" />
+    <ClInclude Include="Environment3D.h" />
+    <ClInclude Include="LakeGeometry.h" />
+    <ClInclude Include="CookingErrand.h" />
+    <ClInclude Include="HomeSpriteLayout.h" />
     <ClInclude Include="TimeWeatherManager.h" />
     <ClInclude Include="WorldManager.h" />
     <ClInclude Include="InfiniteWorldManager.h" />
@@ -221,6 +226,7 @@
     <ClCompile Include="DayNightShadowController.cpp" />
     <ClCompile Include="SceneGraph.cpp" />
     <ClCompile Include="WorldScene.cpp" />
+    <ClCompile Include="Environment3D.cpp" />
 
     <ClCompile Include="ActorUI.cpp" />
     <ClCompile Include="Profiler.cpp" />
@@ -252,8 +258,11 @@
       <MissionSprites Include="$(ProjectDir)Assets\UI\Mission\mission-panel-v1.png" />
       <CraftingSprites Include="$(ProjectDir)Assets\UI\Crafting\crafting-ui-v1.png" />
       <CraftingSprites Include="$(ProjectDir)Assets\UI\Crafting\catalog-book-v1.png" />
+      <HomeSprites Include="$(ProjectDir)Assets\Sprites\Home\home-facilities-v1.png" />
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Walk" />
+    <MakeDir Directories="$(TargetDir)Assets\Sprites\Home" />
+    <Copy SourceFiles="@(HomeSprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Home" SkipUnchangedFiles="true" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites\MonkeyParts" />
     <Copy SourceFiles="@(MonkeyParts)" DestinationFolder="$(TargetDir)Assets\Sprites\MonkeyParts" SkipUnchangedFiles="true" />
     <MakeDir Directories="$(TargetDir)Assets\UI" />

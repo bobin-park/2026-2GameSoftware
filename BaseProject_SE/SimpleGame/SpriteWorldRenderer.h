@@ -1,6 +1,7 @@
 #pragma once
 #include "Dependencies/glew.h"
 #include "TutorialWorld.h"
+#include "Environment3D.h"
 #include <vector>
 #include <map>
 
@@ -13,6 +14,11 @@ public:
     bool Initialize();
     void Shutdown();
     void Render(World& world, const float* matrix);
+
+    GLuint HomeTexture() const
+    {
+        return homeAtlas;
+    }
 
 private:
     struct Instance
@@ -52,6 +58,8 @@ private:
     GLuint tailAtlas = 0;
     GLuint biomeAtlas = 0;
     GLuint riverWater = 0, riverBanks = 0;
+    GLuint homeAtlas = 0;
+    std::uint64_t homeAtlasBytes = 0;
     std::uint64_t riverWaterBytes = 0, riverBankBytes = 0;
     std::uint64_t biomeAtlasBytes = 0;
     std::uint64_t tailAtlasBytes = 0;
@@ -59,5 +67,6 @@ private:
     GLint matrixLocation = -1, timeLocation = -1, lightLocation = -1;
     std::uint64_t atlasBytes = 0;
     std::vector<Instance> ground, shadows, sprites;
+    Environment3D environment;
 };
 } // namespace tutorial

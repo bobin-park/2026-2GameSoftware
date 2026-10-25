@@ -24,6 +24,12 @@ enum class ResourceItem
     TrailRation,
     FruitMeal,
     HerbalPoultice,
+    StorageKit,
+    CookingKit,
+    WarmMeal,
+    PicnicWrap,
+    CoconutTreat,
+    GardenKit,
     Count
 };
 enum class HitSource
@@ -45,6 +51,8 @@ struct ItemSlot
     ResourceItem item = ResourceItem::Count;
     int count = 0;
     int durability = 0;
+    double freshUntil = 0;
+    double freshSpan = 0;
 };
 
 class Inventory
@@ -60,6 +68,10 @@ public:
     static constexpr int PageCount = 3;
     static int StackLimit(ResourceItem item);
     static int MaxDurability(ResourceItem item);
+    static double ShelfLifeDays(ResourceItem item);
+    static float Freshness(const ItemSlot& slot, double now);
+    float Freshness(int index) const;
+    void SetFreshnessContext(double now, double secondsPerDay, bool preservedStorage = false);
     const ItemSlot& At(int index) const;
     ResourceItem Slot(int page, int slot) const;
     int SelectedIndex() const;
@@ -77,6 +89,7 @@ public:
     bool ProtectsFromRain() const;
     bool UseClimateHerb();
     float ClimateProtectionRemaining() const;
+    bool TransferSlotTo(int index, Inventory& destination, int destinationCapacity = Capacity);
 
 private:
     void ClearSlot(int index);
@@ -85,6 +98,9 @@ private:
     int worn = -1;
     float protectionSeconds = 0;
     float climateProtectionSeconds = 0;
+    double freshnessNow = 0;
+    double freshnessDay = 120;
+    double freshnessScale = 1;
 };
 
 enum class RecipeCategory
@@ -100,7 +116,8 @@ enum class RecipeUnlock
     AfterTutorial,
     FirstPickaxe,
     FirstAxe,
-    FirstCoat
+    FirstCoat,
+    CookingErrandReward
 };
 
 struct CraftIngredient
@@ -121,6 +138,8 @@ struct CraftRecipe
     const char* id = "";
     RecipeCategory category = RecipeCategory::Survival;
     RecipeUnlock unlock = RecipeUnlock::AfterTutorial;
+    bool needsCookingStation = false;
+    const char* unlockHint = "튜토리얼 진행 후 제작 가능";
 
     std::array<CraftIngredient, 5> Ingredients() const
     {
@@ -138,6 +157,7 @@ enum class CraftStatus
     Locked,
     MissingMaterials,
     InventoryFull,
+    StationRequired,
     InvalidRecipe
 };
 
@@ -146,6 +166,7 @@ struct CraftAvailability
     CraftStatus status = CraftStatus::InvalidRecipe;
     std::array<CraftIngredient, 5> missing{};
     int missingCount = 0;
+    const char* unlockHint = "아직 배우지 않은 제작법입니다";
 
     bool Ready() const
     {
@@ -156,7 +177,7 @@ struct CraftAvailability
 class CraftingSystem
 {
 public:
-    static const std::array<CraftRecipe, 8>& Recipes();
+    static const std::array<CraftRecipe, 14>& Recipes();
 
     static int Category(ResourceItem item)
     {
@@ -172,10 +193,18 @@ public:
 
     static CraftAvailability Evaluate(const Inventory& inventory,
                                       const CraftRecipe& recipe,
-                                      bool unlocked = true);
+                                      bool unlocked = true,
+                                      bool cookingStation = false);
     static const char* StatusText(CraftStatus status);
-    static bool CanCraft(const Inventory& inventory, const CraftRecipe& recipe);
-    static bool Craft(Inventory& inventory, std::size_t recipeIndex);
+
+    static const char* StatusText(const CraftAvailability& availability)
+    {
+        return availability.status == CraftStatus::Locked ? availability.unlockHint
+                                                          : StatusText(availability.status);
+    }
+
+    static bool CanCraft(const Inventory& inventory, const CraftRecipe& recipe, bool cookingStation = false);
+    static bool Craft(Inventory& inventory, std::size_t recipeIndex, bool cookingStation = false);
 };
 
 struct ConsumableEffect
@@ -200,9 +229,30 @@ inline ConsumableEffect ItemNutrition(ResourceItem item)
         return {30, 65};
     case ResourceItem::HerbalPoultice:
         return {40, 0};
+    case ResourceItem::WarmMeal:
+        return {35, 60};
+    case ResourceItem::PicnicWrap:
+        return {8, 35};
+    case ResourceItem::CoconutTreat:
+        return {5, 20};
     default:
         return {};
     }
+}
+
+inline ConsumableEffect ItemNutrition(ResourceItem item, float freshness)
+{
+    auto effect = ItemNutrition(item);
+    if (Inventory::ShelfLifeDays(item) == 0)
+    {
+        return effect;
+    }
+    const int percent = freshness <= 0 ? 50 : freshness <= .25f ? 75 : 100;
+    effect.health =
+        effect.health > 0 ? (effect.health * percent / 100 > 0 ? effect.health * percent / 100 : 1) : 0;
+    effect.fullness =
+        effect.fullness > 0 ? (effect.fullness * percent / 100 > 0 ? effect.fullness * percent / 100 : 1) : 0;
+    return effect;
 }
 
 class HarvestableObject

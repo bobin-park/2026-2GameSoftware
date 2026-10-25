@@ -5,6 +5,8 @@
 #include "InfiniteWorldManager.h"
 #include "AnimalNPC.h"
 #include "StartingTutorial.h"
+#include "HomeBase.h"
+#include "CookingErrand.h"
 #include <array>
 #include <cstdint>
 
@@ -119,6 +121,18 @@ public:
     void StartWelcome(World& world);
     void SyncWelcome(World& world) const;
     Inventory inventory;
+    HomeBase home;
+    CookingErrand cookingErrand;
+    int CookingResidentIndex() const;
+    bool InteractCookingErrand(World& world);
+    ResourceItem pendingPlacement = ResourceItem::Count;
+    Vec3 placementPosition;
+    bool placementValid = false;
+    std::uint64_t openStorage = 0;
+    bool CanPlaceFacility(Vec3 position, Vec3 player, bool restoring = false) const;
+    bool PlaceFacility(World& world, Vec3 position);
+    bool NearFacility(Vec3 position, FacilityKind kind) const;
+    bool InteractFacility(World& world);
     bool craftingOpen = false;
     bool craftingCatalog = false;
     int craftingCategory = 0;
@@ -133,7 +147,8 @@ public:
         }
         if (!intro.Active())
         {
-            return true;
+            return CraftingSystem::Recipes()[index].unlock != RecipeUnlock::CookingErrandReward ||
+                   cookingErrand.Completed();
         }
         switch (CraftingSystem::Recipes()[index].unlock)
         {
@@ -148,13 +163,16 @@ public:
         }
     }
 
-    CraftAvailability RecipeAvailability(int index) const
+    CraftAvailability RecipeAvailability(int index, Vec3 player = {}) const
     {
         if (index < 0 || index >= int(CraftingSystem::Recipes().size()))
         {
             return {};
         }
-        return CraftingSystem::Evaluate(inventory, CraftingSystem::Recipes()[index], RecipeUnlocked(index));
+        return CraftingSystem::Evaluate(inventory,
+                                        CraftingSystem::Recipes()[index],
+                                        RecipeUnlocked(index),
+                                        NearFacility(player, FacilityKind::Cooking));
     }
 
     int inventoryPage = 0;
@@ -168,6 +186,7 @@ public:
     float noticeTimer = 0;
 
 private:
+    int cookingConfirmation = 0;
     int giftTarget = -1;
     int giftSlot = -1;
     int giftDurability = 0;

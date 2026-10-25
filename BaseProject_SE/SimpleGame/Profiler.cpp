@@ -74,7 +74,8 @@ const char* cpuNames[] = {"render",
                           "sprite_world_collect",
                           "survival",
                           "save_game",
-                          "load_game"};
+                          "load_game",
+                          "home_base"};
 const char* counterNames[] = {"draw_calls",
                               "array_draw_calls",
                               "instanced_draw_calls",

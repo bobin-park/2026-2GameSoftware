@@ -5,6 +5,7 @@
 #include "SpriteWalkSheet.h"
 #include "TailAnimation.h"
 #include "RiverLayout.h"
+#include "HomeSpriteLayout.h"
 #include "FirstLevel.h"
 #include "DayNightShadowController.h"
 #include "DrawCallCounter.h"
@@ -63,6 +64,8 @@ uniform sampler2DArray walkSheets;
 uniform sampler2D tailParts;
 uniform sampler2DArray biomeSheets;
 uniform sampler2D riverWater, riverBanks;
+uniform sampler2D homeSheets;
+uniform vec4 homeRects[2];
 uniform vec4 riverRects[16];
 uniform vec4 biomeRects[12];
 uniform vec4 tailRects[6];
@@ -70,6 +73,12 @@ uniform vec4 walkRects[72];
 uniform vec4 atlasRects[16];
 uniform float clockTime, daylight;
 out vec4 color;
+float terrainHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float terrainNoise(vec2 p){
+ vec2 cell=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+ return mix(mix(terrainHash(cell),terrainHash(cell+vec2(1,0)),f.x),
+            mix(terrainHash(cell+vec2(0,1)),terrainHash(cell+vec2(1,1)),f.x),f.y);
+}
 void main(){
  vec4 c=shade;
  if(kind>0.5 && kind<1.5){
@@ -92,6 +101,22 @@ void main(){
   c=shade*texture(riverWater,worldPoint.xz/16.);
   float ripple=sin(worldPoint.x*2.+worldPoint.z*3.+clockTime*1.4);
   c.rgb+=vec3(.04,.055,.045)*smoothstep(.92,1.,ripple);
+ }else if(kind>11.5){
+  // Continuous world-space patches: no per-tile border or detailed painted grass repeat.
+  float broad=terrainNoise(worldPoint.xz*.12);
+  float detail=terrainNoise(worldPoint.xz*.65);
+  c.rgb*=.94+.08*broad+.025*(detail-.5);
+ }else if(kind>10.5){
+  vec2 q=abs(uv-vec2(.5));
+  float edge=max(q.x,q.y);
+  float grain=sin(uv.x*53.+sin(uv.y*31.))*sin(uv.y*47.);
+  c.rgb*=mix(.86,1.12,grain*.5+.5);
+  if(edge>.44) c.rgb*=.45;
+  else c.rgb*=mix(.78,1.,smoothstep(.06,.18,abs(fract(uv.y*4.)-.5)));
+ }else if(kind>9.5){
+  vec4 rect=homeRects[clamp(int(tile),0,1)];
+  c*=texture(homeSheets,rect.xy+vec2(uv.x,1.-uv.y)*rect.zw);
+  if(c.a<.12) discard;
  }else if(kind>8.5){
   vec4 rect=riverRects[clamp(int(tile),0,15)];
   c*=texture(riverBanks,rect.xy+vec2(uv.x,1.-uv.y)*rect.zw);
@@ -635,6 +660,23 @@ bool SpriteWorldRenderer::Initialize()
     glUniform1i(glGetUniformLocation(program, "riverWater"), 4);
     glUniform1i(glGetUniformLocation(program, "riverBanks"), 5);
     glUniform4fv(glGetUniformLocation(program, "riverRects[0]"), 16, riverRects.data());
+    glActiveTexture(GL_TEXTURE6);
+    if (!LoadAtlas(homeAtlas, homeAtlasBytes, L"Assets\\Sprites\\Home\\home-facilities-v1.png"))
+    {
+        Shutdown();
+        return false;
+    }
+    float homeRects[8]{};
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto region = HomeSpriteRegion(i);
+        homeRects[i * 4] = region.left;
+        homeRects[i * 4 + 1] = region.top;
+        homeRects[i * 4 + 2] = region.right - region.left;
+        homeRects[i * 4 + 3] = region.bottom - region.top;
+    }
+    glUniform1i(glGetUniformLocation(program, "homeSheets"), 6);
+    glUniform4fv(glGetUniformLocation(program, "homeRects[0]"), 2, homeRects);
     glActiveTexture(GL_TEXTURE0);
     lightLocation = glGetUniformLocation(program, "daylight");
     glUseProgram(program);
@@ -680,11 +722,20 @@ bool SpriteWorldRenderer::Initialize()
                           reinterpret_cast<void*>(offsetof(Instance, walkPhase)));
     glVertexAttribDivisor(5, 1);
     glBindVertexArray(0);
+    if (!environment.Initialize())
+    {
+        Shutdown();
+        return false;
+    }
     return true;
 }
 
 void SpriteWorldRenderer::Shutdown()
 {
+    environment.Shutdown();
+    glDeleteTextures(1, &homeAtlas);
+    homeAtlas = 0;
+    homeAtlasBytes = 0;
     glDeleteTextures(1, &riverWater);
     glDeleteTextures(1, &riverBanks);
     riverWater = riverBanks = 0;
@@ -735,6 +786,7 @@ void SpriteWorldRenderer::Submit(const std::vector<Instance>& batch)
 
 void SpriteWorldRenderer::Render(World& world, const float* matrix)
 {
+    environment.Clear();
     const Vec3 right{.70710678f, 0, -.70710678f};
     const Vec3 up{-.40824829f, .81649658f, -.40824829f};
     DayNightShadowController lighting;
@@ -774,14 +826,16 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 tileUp = SpriteAxis(*placement, tileUp);
             }
             ground.push_back({p,
-                              biome >= 0 ? 8.f
-                              : water    ? 3.f
-                                         : 0.f,
+                              water ? 3.f : 12.f,
                               tileRight,
                               float(std::max(0, biome)),
                               tileUp,
                               1,
-                              biome >= 0 || water ? Color{1, 1, 1} : color,
+                              water        ? Color{1, 1, 1}
+                              : biome == 0 ? Color{.64f, .57f, .39f}
+                              : biome == 1 ? Color{.48f, .53f, .31f}
+                              : biome == 2 ? Color{.38f, .46f, .28f}
+                                           : color,
                               0});
         };
         auto sprite = [&](const std::string& name,
@@ -790,13 +844,33 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                           float bob = 0.f,
                           float verticalOffset = 0.f,
                           Vec3 offset = Vec3{},
-                          int biomeProp = -1)
+                          int biomeProp = -1,
+                          Color environmentTint = {1, 1, 1})
         {
             const Actor* actor = world.scene.Find(name);
             if (!actor || !world.scene.IsVisible(actor->Id()))
                 return;
             Vec3 p = world.scene.WorldPosition(actor->Id()) + offset;
             p.y += verticalOffset;
+            // Characters and loose items stay sprites. Only placed scenery is routed to volume meshes.
+            const auto model = EnvironmentModelForSprite(name, cell, size, biomeProp);
+            if (model != EnvironmentModel::Count)
+            {
+                if (!visible(p, size))
+                {
+                    Profiler::Add(PerfCounter::InstancesCulled);
+                    return;
+                }
+                Profiler::Add(PerfCounter::InstancesVisible);
+                environment.Queue(model,
+                                  world.scene.WorldMatrix(actor->Id()),
+                                  p,
+                                  size * (cell == 12                        ? .7f
+                                          : model == EnvironmentModel::Rock ? 1.2f
+                                                                            : .9f),
+                                  environmentTint);
+                return;
+            }
             // Rock atlas entry: enlarge visuals only, preserving collision/harvest rules.
             if (cell == 11)
             {
@@ -914,50 +988,71 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             Profiler::Set(PerfCounter::Residents, level.residents.size());
             Profiler::Set(PerfCounter::Enemies, level.enemies.size());
             Profiler::Set(PerfCounter::Loot, level.loot.size());
+            const auto facilitySprite = [&](const std::string& name, int kind, bool preview)
+            {
+                const Actor* actor = world.scene.Find(name);
+                if (!actor || !world.scene.IsVisible(actor->Id()))
+                {
+                    return;
+                }
+                const Vec3 p = world.scene.WorldPosition(actor->Id());
+                if (!visible(p, 3))
+                {
+                    Profiler::Add(PerfCounter::InstancesCulled);
+                    return;
+                }
+                Profiler::Add(PerfCounter::InstancesVisible);
+                const auto model = kind == 0   ? EnvironmentModel::Chest
+                                   : kind == 1 ? EnvironmentModel::Cooking
+                                               : EnvironmentModel::Garden;
+                const Color tint = preview
+                                       ? (level.placementValid ? Color{.55f, 1, .55f} : Color{1, .4f, .35f})
+                                       : Color{1, 1, 1};
+                environment.Queue(model, world.scene.WorldMatrix(actor->Id()), p, 2.6f, tint, preview);
+            };
+            for (const auto& facility : level.home.facilities)
+            {
+                facilitySprite(facility.ActorName(level.seed), int(facility.kind), false);
+                if (facility.kind == FacilityKind::Garden && facility.crop != ResourceItem::Count)
+                {
+                    const bool ready = facility.Ready(world.elapsed);
+                    sprite(facility.ActorName(level.seed),
+                           10,
+                           ready ? 1.7f : .85f,
+                           0,
+                           0,
+                           {},
+                           -1,
+                           ready ? Color{1, .95f, .7f} : Color{.6f, .8f, .45f});
+                }
+            }
+            if (IsFacilityKit(level.pendingPlacement))
+            {
+                facilitySprite("home/preview",
+                               level.pendingPlacement == ResourceItem::StorageKit  ? 0
+                               : level.pendingPlacement == ResourceItem::GardenKit ? 2
+                                                                                   : 1,
+                               true);
+            }
             const Actor* sceneryRoot = world.scene.Find("scenery");
             Actor& terrain = world.scene.Ensure("sprite_terrain", sceneryRoot->Id());
             const SceneMatrix terrainMatrix = world.scene.WorldMatrix(terrain.Id());
+            if (world.scene.IsVisible(terrain.Id()))
+            {
+                environment.SetLake(level.cells, level.seed, terrainMatrix);
+            }
             for (int i = 0; i < FirstLevel::CellCount; ++i)
             {
                 Vec3 p = level.CellCenter(i);
-                Color color = level.layers[i] == WorldLayer::Village ? Color{.57f, .53f, .30f}
-                                                                     : Color{.42f, .46f, .24f};
+                Color color = level.layers[i] == WorldLayer::Village ? Color{.48f, .53f, .31f}
+                                                                     : Color{.38f, .46f, .28f};
                 if (std::abs(p.x) < 3 || std::abs(p.z) < 3)
-                    color = {.72f, .58f, .34f};
+                    color = {.62f, .53f, .35f};
                 if (level.layers[i] == WorldLayer::Riverside)
-                    color = {.62f, .56f, .35f};
-                bool water = level.cells[i] == 2;
-                if (water)
-                    color = {.28f, .43f, .42f};
+                    color = {.56f, .54f, .35f};
                 if (world.scene.IsVisible(terrain.Id()))
                 {
-                    tile(p, color, water, &terrainMatrix);
-                    if (water && visible(terrainMatrix.Point(p), 6))
-                    {
-                        const unsigned edges = RiverShoreMask(level.cells.data(),
-                                                              FirstLevel::Side,
-                                                              i % FirstLevel::Side,
-                                                              i / FirstLevel::Side);
-                        const Vec3 normals[] = {{0, 0, -1}, {1, 0, 0}, {0, 0, 1}, {-1, 0, 0}};
-                        for (int edge = 0; edge < 4; ++edge)
-                        {
-                            if (!(edges & (1u << edge)))
-                            {
-                                continue;
-                            }
-                            const Vec3 normal = normals[edge];
-                            const Vec3 tangent{normal.z, 0, -normal.x};
-                            const Vec3 anchor = p + normal * 1.85f + Vec3{0, -.01f, 0};
-                            ground.push_back({terrainMatrix.Point(anchor),
-                                              9,
-                                              SpriteAxis(terrainMatrix, tangent * 4.06f),
-                                              float(i % 4),
-                                              SpriteAxis(terrainMatrix, normal * 1.1f),
-                                              1,
-                                              {1, 1, 1},
-                                              0});
-                        }
-                    }
+                    tile(p, color, false, &terrainMatrix);
                 }
                 if (level.cells[i] == 1)
                     sprite("cell/" + std::to_string(i),
@@ -1263,6 +1358,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     glUniform1f(lightLocation, climate.daylight);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D_ARRAY, walkAtlas);
+    glActiveTexture(GL_TEXTURE6);
+    glBindTexture(GL_TEXTURE_2D, homeAtlas);
     glActiveTexture(GL_TEXTURE5);
     glBindTexture(GL_TEXTURE_2D, riverBanks);
     glActiveTexture(GL_TEXTURE4);
@@ -1287,6 +1384,17 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     // tilted cards must not intersect ground depths and lose horizontal strips.
     glDisable(GL_DEPTH_TEST);
     Submit(shadows);
+    // Keep the existing flat terrain from slicing through tilted character cards.
+    // Scenery writes a fresh depth layer; 2D characters/items test against real 3D volumes.
+    glDepthMask(GL_TRUE);
+    glClear(GL_DEPTH_BUFFER_BIT);
+    environment.Render(matrix, sun.toSun, climate.daylight);
+    glUseProgram(program);
+    glBindVertexArray(vao);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
     Submit(sprites);
     glDepthMask(GL_TRUE);
     glEnable(GL_DEPTH_TEST);
@@ -1297,6 +1405,6 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     Profiler::Set(PerfCounter::SpriteGround, ground.size());
     Profiler::Set(PerfCounter::SpriteAtlasBytes,
                   atlasBytes + walkAtlasBytes + tailAtlasBytes + biomeAtlasBytes + riverWaterBytes +
-                      riverBankBytes);
+                      riverBankBytes + homeAtlasBytes);
 }
 } // namespace tutorial

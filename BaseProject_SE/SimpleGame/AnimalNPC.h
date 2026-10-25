@@ -33,7 +33,7 @@ struct AnimalNPC
                           season == Season::Winter && item == ResourceItem::WinterCoat;
         const bool cool =
             species == AnimalSpecies::Owl && season == Season::Summer && item == ResourceItem::IceBag;
-        return warm || cool ? 25 : 5;
+        return warm || cool ? 25 : item == ResourceItem::CoconutTreat ? 15 : 5;
     }
 
     const char* RewardName() const

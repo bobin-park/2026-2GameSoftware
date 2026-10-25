@@ -6,6 +6,11 @@
 
 namespace tutorial
 {
+namespace
+{
+constexpr float SeasonTemperatures[] = {18.f, 36.f, 14.f, -16.f};
+}
+
 TimeWeatherManager& TimeWeatherManager::Instance()
 {
     static TimeWeatherManager manager;
@@ -53,8 +58,7 @@ void TimeWeatherManager::Refresh()
     state.isNight = state.hour < 6 || state.hour >= 18;
     float sun = static_cast<float>(std::sin((state.hour - 6) / 24 * 6.283185307));
     state.daylight = std::max(0.f, sun);
-    const float temperatures[] = {18.f, 36.f, 14.f, -16.f};
-    state.temperatureCelsius = temperatures[index] + 4.f * sun;
+    state.temperatureCelsius = SeasonTemperatures[index] + 4.f * sun;
     ++state.revision;
 }
 
@@ -66,6 +70,22 @@ const TimeWeatherState& TimeWeatherManager::State() const
 const TimeWeatherSettings& TimeWeatherManager::Settings() const
 {
     return settings;
+}
+
+WeatherForecast TimeWeatherManager::Forecast() const
+{
+    WeatherForecast result;
+    const int current = static_cast<int>(state.season);
+    const int next = (current + 1) % 4;
+    const double seasonLength = settings.secondsPerDay * settings.daysPerSeason;
+    const double progress = yearSeconds - current * seasonLength;
+    result.season = static_cast<Season>(next);
+    result.weather = static_cast<SeasonalWeather>(next);
+    result.daysRemaining = std::max(0.0, seasonLength - progress) / settings.secondsPerDay;
+    result.minimumTemperature = SeasonTemperatures[next] - 4;
+    result.maximumTemperature = SeasonTemperatures[next] + 4;
+    result.imminent = result.daysRemaining <= 1;
+    return result;
 }
 
 double TimeWeatherManager::CalendarSeconds() const
@@ -101,6 +121,21 @@ const char* TimeWeatherManager::SeasonName(Season value)
         return "겨울";
     }
     return "알 수 없음";
+}
+
+const char* TimeWeatherManager::PreparationAdvice(Season season)
+{
+    switch (season)
+    {
+    case Season::Summer:
+        return "얼음주머니·우산 준비";
+    case Season::Winter:
+        return "방한복·기후 약초 준비";
+    case Season::Autumn:
+        return "음식 보관·겨울 방한복 준비";
+    default:
+        return "식량 보충·다음 탐험 준비";
+    }
 }
 
 const char* TimeWeatherManager::WeatherName(SeasonalWeather value)

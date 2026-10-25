@@ -58,6 +58,7 @@ enum class CpuMetric
     Survival,
     SaveGame,
     LoadGame,
+    HomeBase,
     Count
 };
 

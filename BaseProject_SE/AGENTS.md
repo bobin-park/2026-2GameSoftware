@@ -51,7 +51,7 @@
 - 모든 월드 객체는 `Transform`의 위치, 회전, 크기를 통해 표현한다.
 - 화면에 배치되는 객체는 `Actor`를 통해 제어하고 `SceneGraph`가 소유·계층·월드 변환을 관리한다. UI는 별도 화면 공간 루트를 사용한다. 구현 및 전환 경계는 `Docs/Actor_Scene_Graph.md`를 따른다.
 - 렌더링은 Model, View, Projection 행렬을 사용하는 구조로 발전시킨다.
-- 지형은 평면 타일, 건물·캐릭터는 2D 빌보드 스프라이트를 사용한다. 폐기한 3D 절차 모델 경로를 다시 추가하지 않는다.
+- 2026-10-24 최신 요청: 지형은 XZ 메시, 집·수목·시설 등 월드 배치물은 공유 3D 메시, 캐릭터·아이템은 2D 빌보드를 사용한다. Docs/Hybrid_3D_World.md를 따른다. 폐기한 ModelCache 구현 자체는 복원하지 않는다.
 - 이펙트는 2D 스프라이트 또는 현재 공유 quad 셰이더 경로를 사용한다.
 - UI는 월드 렌더링과 분리된 2D 패스로 처리한다.
 - 불투명 객체는 깊이 버퍼를 사용하고, 반투명 객체는 별도 렌더 큐와 정렬을 사용한다.
@@ -199,7 +199,7 @@ GLUT 등의 입력 콜백에서 게임 규칙을 직접 실행하지 않는다. 
 
 ## 14. 지속적인 성능 계측
 
-- 월드는 SpriteWorldRenderer의 공유 quad·아틀라스/보행 texture array·인스턴스 배칭을, UI는 기존 UI 배칭을 재사용한다. ModelCache/InstanceQueue/ChunkQueue의 3D 구현은 폐기했다. 매 프레임 리소스 재생성·로딩이나 즉시 모드 Draw Call 경로를 추가하지 않는다.
+- 캐릭터/아이템은 SpriteWorldRenderer의 공유 quad·아틀라스/보행 texture array, 환경은 Environment3D의 공유 메시·인스턴스 배칭, UI는 기존 UI 배칭을 재사용한다. 폐기한 ModelCache/InstanceQueue/ChunkQueue 구현은 복원하지 않는다. 매 프레임 리소스 재생성·로딩이나 즉시 모드 Draw Call 경로를 추가하지 않는다.
 - SceneGraph 충돌 스냅샷 캐시를 유지하고, 변환·부모·활성 상태·충돌체 변경 시 무효화 및 관련 회귀 테스트를 함께 갱신한다. 성능 개선은 Draw Call뿐 아니라 주민 업데이트·충돌·Scene 동기화 비용도 확인한다.
 
 - 성능 변경 및 새 시스템 추가 시 `Docs/Performance_Profiling.md`의 계측·비교 규칙을 따른다.

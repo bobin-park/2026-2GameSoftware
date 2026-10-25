@@ -195,7 +195,7 @@ void Renderer::Shutdown()
                            missionUI,
                            craftingUI,
                            craftingCatalogIcon};
-    glDeleteTextures(10, uiTextures);
+    glDeleteTextures(static_cast<GLsizei>(sizeof(uiTextures) / sizeof(*uiTextures)), uiTextures);
     environmentUI = inventoryUI = playerPortrait = 0;
     minimapFrame = minimapMarkers = 0;
     woodItemUI = 0;

@@ -6,9 +6,74 @@
 
 namespace tutorial
 {
+double Inventory::ShelfLifeDays(ResourceItem item)
+{
+    switch (item)
+    {
+    case ResourceItem::Banana:
+        return 4;
+    case ResourceItem::Coconut:
+        return 6;
+    case ResourceItem::Seaweed:
+    case ResourceItem::Snail:
+    case ResourceItem::WarmMeal:
+        return 2;
+    case ResourceItem::FruitMeal:
+    case ResourceItem::PicnicWrap:
+        return 3;
+    case ResourceItem::TrailRation:
+        return 6;
+    case ResourceItem::CoconutTreat:
+        return 5;
+    default:
+        return 0;
+    }
+}
+
+void Inventory::SetFreshnessContext(double now, double secondsPerDay, bool preservedStorage)
+{
+    if (std::isfinite(now) && now >= 0 && std::isfinite(secondsPerDay) && secondsPerDay >= .01 &&
+        secondsPerDay <= 86400)
+    {
+        const double scale = preservedStorage ? 2 : 1;
+        if (scale != freshnessScale)
+        {
+            const double factor = scale / freshnessScale;
+            for (auto& slot : items)
+            {
+                if (slot.freshSpan > 0)
+                {
+                    slot.freshUntil = now + std::max(0.0, slot.freshUntil - now) * factor;
+                    slot.freshSpan *= factor;
+                }
+            }
+        }
+        freshnessNow = now;
+        freshnessDay = secondsPerDay;
+        freshnessScale = scale;
+    }
+}
+
+float Inventory::Freshness(const ItemSlot& slot, double now)
+{
+    if (ShelfLifeDays(slot.item) == 0 || slot.freshSpan <= 0)
+    {
+        return 1;
+    }
+    return float(std::max(0.0, std::min(1.0, (slot.freshUntil - now) / slot.freshSpan)));
+}
+
+float Inventory::Freshness(int index) const
+{
+    return Freshness(At(index), freshnessNow);
+}
+
 int Inventory::StackLimit(ResourceItem item)
 {
-    return MaxDurability(item) > 0 ? 1 : 64;
+    return MaxDurability(item) > 0 || item == ResourceItem::StorageKit || item == ResourceItem::CookingKit ||
+                   item == ResourceItem::GardenKit
+               ? 1
+               : 64;
 }
 
 int Inventory::MaxDurability(ResourceItem item)
@@ -41,11 +106,22 @@ bool Inventory::Add(ResourceItem item, int count)
     auto next = items;
     int remaining = count;
     int limit = StackLimit(item);
+    const double freshSpan = ShelfLifeDays(item) * freshnessDay * freshnessScale;
+    const double freshUntil = freshSpan > 0 ? freshnessNow + freshSpan : 0;
     for (auto& slot : next)
     {
         if (slot.item != item || slot.count >= limit)
             continue;
+        if (remaining == 0)
+        {
+            break;
+        }
         int amount = std::min(remaining, limit - slot.count);
+        if (freshSpan > 0)
+        {
+            slot.freshUntil = std::min(slot.freshUntil, freshUntil);
+            slot.freshSpan = std::max(slot.freshSpan, freshSpan);
+        }
         slot.count += amount;
         remaining -= amount;
     }
@@ -56,7 +132,7 @@ bool Inventory::Add(ResourceItem item, int count)
         if (slot.count != 0)
             continue;
         int amount = std::min(remaining, limit);
-        slot = {item, amount, MaxDurability(item)};
+        slot = {item, amount, MaxDurability(item), freshUntil, freshSpan};
         remaining -= amount;
     }
     if (remaining != 0)
@@ -91,8 +167,26 @@ bool Inventory::Remove(ResourceItem item, int count)
     CpuScope scope(CpuMetric::InventoryMutation);
     if (count <= 0 || Count(item) < count)
         return false;
-    for (int i = 0; i < Capacity && count > 0; ++i)
+    std::array<int, Capacity> order;
+    for (int i = 0; i < Capacity; ++i)
     {
+        order[i] = i;
+    }
+    if (ShelfLifeDays(item) > 0)
+    {
+        std::stable_sort(order.begin(),
+                         order.end(),
+                         [this](int a, int b)
+                         {
+                             return items[a].freshUntil < items[b].freshUntil;
+                         });
+    }
+    for (int i : order)
+    {
+        if (count == 0)
+        {
+            break;
+        }
         if (items[i].item != item)
             continue;
         int amount = std::min(count, items[i].count);
@@ -241,89 +335,206 @@ bool Inventory::ProtectsFromRain() const
     return Equipped(ResourceItem::Umbrella);
 }
 
-const std::array<CraftRecipe, 8>& CraftingSystem::Recipes()
+bool Inventory::TransferSlotTo(int index, Inventory& destination, int destinationCapacity)
 {
-    static const std::array<CraftRecipe, 8> recipes = {{{ResourceItem::Pickaxe,
-                                                         2,
-                                                         3,
-                                                         0,
-                                                         "바위 채집용 / 선택하여 사용",
-                                                         0,
-                                                         0,
-                                                         "tool.pickaxe",
-                                                         RecipeCategory::Tools,
-                                                         RecipeUnlock::FirstPickaxe},
-                                                        {ResourceItem::Axe,
-                                                         3,
-                                                         2,
-                                                         0,
-                                                         "목재 채집용 / 선택하여 사용",
-                                                         0,
-                                                         0,
-                                                         "tool.axe",
-                                                         RecipeCategory::Tools,
-                                                         RecipeUnlock::FirstAxe},
-                                                        {ResourceItem::WinterCoat,
-                                                         2,
-                                                         0,
-                                                         4,
-                                                         "영하 방한 / 재선택 시 해제",
-                                                         0,
-                                                         0,
-                                                         "clothing.winter_coat",
-                                                         RecipeCategory::Clothing,
-                                                         RecipeUnlock::FirstCoat},
-                                                        {ResourceItem::Umbrella,
-                                                         3,
-                                                         0,
-                                                         2,
-                                                         "비·뜨거운 햇빛 차단",
-                                                         0,
-                                                         0,
-                                                         "clothing.umbrella",
-                                                         RecipeCategory::Clothing},
-                                                        {ResourceItem::IceBag,
-                                                         0,
-                                                         3,
-                                                         2,
-                                                         "30도 이상 더위 보호",
-                                                         0,
-                                                         0,
-                                                         "survival.ice_bag",
-                                                         RecipeCategory::Survival},
-                                                        {ResourceItem::TrailRation,
-                                                         0,
-                                                         0,
-                                                         2,
-                                                         "포만감 +55 / 체력 +12",
-                                                         2,
-                                                         0,
-                                                         "food.trail_ration",
-                                                         RecipeCategory::Food},
-                                                        {ResourceItem::FruitMeal,
-                                                         0,
-                                                         0,
-                                                         0,
-                                                         "포만감 +65 / 체력 +30",
-                                                         2,
-                                                         1,
-                                                         "food.fruit_meal",
-                                                         RecipeCategory::Food},
-                                                        {ResourceItem::HerbalPoultice,
-                                                         1,
-                                                         0,
-                                                         3,
-                                                         "체력 +40 / 선택해 사용",
-                                                         0,
-                                                         0,
-                                                         "survival.herbal_poultice",
-                                                         RecipeCategory::Survival}}};
+    CpuScope scope(CpuMetric::InventoryMutation);
+    if (this == &destination || index < 0 || index >= Capacity || index == worn || items[index].count <= 0 ||
+        destinationCapacity <= 0 || destinationCapacity > Capacity)
+    {
+        return false;
+    }
+    Inventory target = destination;
+    ItemSlot source = items[index];
+    if (source.freshSpan > 0 && freshnessScale != target.freshnessScale)
+    {
+        const double now = std::max(freshnessNow, target.freshnessNow);
+        const double factor = target.freshnessScale / freshnessScale;
+        source.freshUntil = now + std::max(0.0, source.freshUntil - now) * factor;
+        source.freshSpan *= factor;
+        target.freshnessNow = now;
+    }
+    int remaining = source.count;
+    const int limit = StackLimit(source.item);
+    for (int i = 0; i < destinationCapacity; ++i)
+    {
+        auto& slot = target.items[i];
+        if (slot.item == source.item && limit > 1)
+        {
+            const int moved = std::min(remaining, limit - slot.count);
+            if (moved > 0 && source.freshSpan > 0)
+            {
+                slot.freshUntil = std::min(slot.freshUntil, source.freshUntil);
+                slot.freshSpan = std::max(slot.freshSpan, source.freshSpan);
+            }
+            slot.count += moved;
+            remaining -= moved;
+        }
+    }
+    for (int i = 0; i < destinationCapacity && remaining > 0; ++i)
+    {
+        auto& slot = target.items[i];
+        if (slot.count == 0)
+        {
+            slot = source;
+            slot.count = std::min(remaining, limit);
+            remaining -= slot.count;
+        }
+    }
+    if (remaining > 0)
+    {
+        return false;
+    }
+    destination = target;
+    ClearSlot(index);
+    return true;
+}
+
+const std::array<CraftRecipe, 14>& CraftingSystem::Recipes()
+{
+    static const std::array<CraftRecipe, 14> recipes = {
+        {{ResourceItem::Pickaxe,
+          2,
+          3,
+          0,
+          "바위 채집용 / 선택하여 사용",
+          0,
+          0,
+          "tool.pickaxe",
+          RecipeCategory::Tools,
+          RecipeUnlock::FirstPickaxe},
+         {ResourceItem::Axe,
+          3,
+          2,
+          0,
+          "목재 채집용 / 선택하여 사용",
+          0,
+          0,
+          "tool.axe",
+          RecipeCategory::Tools,
+          RecipeUnlock::FirstAxe},
+         {ResourceItem::WinterCoat,
+          2,
+          0,
+          4,
+          "영하 방한 / 재선택 시 해제",
+          0,
+          0,
+          "clothing.winter_coat",
+          RecipeCategory::Clothing,
+          RecipeUnlock::FirstCoat},
+         {ResourceItem::Umbrella,
+          3,
+          0,
+          2,
+          "비·뜨거운 햇빛 차단",
+          0,
+          0,
+          "clothing.umbrella",
+          RecipeCategory::Clothing},
+         {ResourceItem::IceBag,
+          0,
+          3,
+          2,
+          "30도 이상 더위 보호",
+          0,
+          0,
+          "survival.ice_bag",
+          RecipeCategory::Survival},
+         {ResourceItem::TrailRation,
+          0,
+          0,
+          2,
+          "포만감 +55 / 체력 +12",
+          2,
+          0,
+          "food.trail_ration",
+          RecipeCategory::Food},
+         {ResourceItem::FruitMeal,
+          0,
+          0,
+          0,
+          "포만감 +65 / 체력 +30",
+          2,
+          1,
+          "food.fruit_meal",
+          RecipeCategory::Food},
+         {ResourceItem::HerbalPoultice,
+          1,
+          0,
+          3,
+          "체력 +40 / 선택해 사용",
+          0,
+          0,
+          "survival.herbal_poultice",
+          RecipeCategory::Survival},
+         {ResourceItem::StorageKit,
+          6,
+          2,
+          0,
+          "12칸 보관함 / 선택 후 땅 클릭 설치",
+          0,
+          0,
+          "home.storage_kit",
+          RecipeCategory::Survival},
+         {ResourceItem::CookingKit,
+          4,
+          6,
+          0,
+          "조리대 / 선택 후 땅 클릭 설치",
+          0,
+          0,
+          "home.cooking_kit",
+          RecipeCategory::Survival},
+         {ResourceItem::WarmMeal,
+          0,
+          0,
+          2,
+          "따뜻한 한 끼 / 포만 +60 · 체력 +35",
+          1,
+          1,
+          "food.warm_meal",
+          RecipeCategory::Food,
+          RecipeUnlock::AfterTutorial,
+          true},
+         {ResourceItem::PicnicWrap,
+          0,
+          0,
+          1,
+          "휴대용 간식 / 포만 +35 · 체력 +8",
+          1,
+          0,
+          "food.picnic_wrap",
+          RecipeCategory::Food,
+          RecipeUnlock::CookingErrandReward,
+          false,
+          "소담의 음식 의뢰 완료 후 배우기"},
+         {ResourceItem::CoconutTreat,
+          0,
+          0,
+          0,
+          "주민 선물 / 친밀도 +15 · 먹으면 포만 +20 / 체력 +5",
+          1,
+          2,
+          "food.coconut_treat",
+          RecipeCategory::Food,
+          RecipeUnlock::AfterTutorial,
+          true},
+         {ResourceItem::GardenKit,
+          4,
+          2,
+          0,
+          "작은 텃밭 / 최대 2개 · 선택 후 땅 클릭 설치",
+          0,
+          0,
+          "home.garden_kit",
+          RecipeCategory::Survival}}};
     return recipes;
 }
 
 CraftAvailability CraftingSystem::Evaluate(const Inventory& inventory,
                                            const CraftRecipe& recipe,
-                                           bool unlocked)
+                                           bool unlocked,
+                                           bool cookingStation)
 {
     CraftAvailability result;
     if (recipe.output < ResourceItem::Banana || recipe.output >= ResourceItem::Count)
@@ -341,6 +552,12 @@ CraftAvailability CraftingSystem::Evaluate(const Inventory& inventory,
     if (!unlocked)
     {
         result.status = CraftStatus::Locked;
+        result.unlockHint = recipe.unlockHint;
+        return result;
+    }
+    if (recipe.needsCookingStation && !cookingStation)
+    {
+        result.status = CraftStatus::StationRequired;
         return result;
     }
     for (const auto& ingredient : ingredients)
@@ -381,21 +598,23 @@ const char* CraftingSystem::StatusText(CraftStatus status)
         return "필요한 재료가 부족합니다";
     case CraftStatus::InventoryFull:
         return "가방에 완성품을 넣을 공간이 없습니다";
+    case CraftStatus::StationRequired:
+        return "조리대 가까이에서 제작하세요";
     default:
         return "제작법 정보를 확인할 수 없습니다";
     }
 }
 
-bool CraftingSystem::CanCraft(const Inventory& inventory, const CraftRecipe& recipe)
+bool CraftingSystem::CanCraft(const Inventory& inventory, const CraftRecipe& recipe, bool cookingStation)
 {
-    return Evaluate(inventory, recipe).Ready();
+    return Evaluate(inventory, recipe, true, cookingStation).Ready();
 }
 
-bool CraftingSystem::Craft(Inventory& inventory, std::size_t recipeIndex)
+bool CraftingSystem::Craft(Inventory& inventory, std::size_t recipeIndex, bool cookingStation)
 {
     CpuScope scope(CpuMetric::Crafting);
     Profiler::Add(PerfCounter::CraftAttempts);
-    if (recipeIndex >= Recipes().size() || !CanCraft(inventory, Recipes()[recipeIndex]))
+    if (recipeIndex >= Recipes().size() || !CanCraft(inventory, Recipes()[recipeIndex], cookingStation))
         return false;
     const auto& recipe = Recipes()[recipeIndex];
     // Commit a complete transaction; a failed output insertion cannot consume materials.
@@ -559,6 +778,18 @@ const char* HarvestableObject::Name(ResourceItem value)
 {
     switch (value)
     {
+    case ResourceItem::StorageKit:
+        return "보관함 설치 꾸러미";
+    case ResourceItem::CookingKit:
+        return "조리대 설치 꾸러미";
+    case ResourceItem::WarmMeal:
+        return "따뜻한 한 끼";
+    case ResourceItem::PicnicWrap:
+        return "나들이 과일쌈";
+    case ResourceItem::CoconutTreat:
+        return "코코넛 과자";
+    case ResourceItem::GardenKit:
+        return "텃밭 설치 꾸러미";
     case ResourceItem::Banana:
         return "바나나";
     case ResourceItem::Coconut:
