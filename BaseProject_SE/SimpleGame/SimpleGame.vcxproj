@@ -182,12 +182,17 @@
     <ClInclude Include="SceneGraph.h" />
     <ClInclude Include="ActorUI.h" />
     <ClInclude Include="FirstLevel.h" />
+    <ClInclude Include="GrizzlyBoss.h" />
     <ClInclude Include="AnimalNPC.h" />
     <ClInclude Include="StartingTutorial.h" />
     <ClInclude Include="GameManager.h" />
     <ClInclude Include="SaveSystem.h" />
     <ClInclude Include="HomeBase.h" />
     <ClInclude Include="Environment3D.h" />
+    <ClInclude Include="EnvironmentMesh.h" />
+    <ClInclude Include="EnvironmentMaterials.h" />
+    <ClInclude Include="SkeletalAnimation.h" />
+    <ClInclude Include="EnvironmentShaders.h" />
     <ClInclude Include="LakeGeometry.h" />
     <ClInclude Include="CookingErrand.h" />
     <ClInclude Include="HomeSpriteLayout.h" />
@@ -227,6 +232,9 @@
     <ClCompile Include="SceneGraph.cpp" />
     <ClCompile Include="WorldScene.cpp" />
     <ClCompile Include="Environment3D.cpp" />
+    <ClCompile Include="EnvironmentMesh.cpp" />
+    <ClCompile Include="EnvironmentMaterials.cpp" />
+    <ClCompile Include="SkeletalAnimation.cpp" />
 
     <ClCompile Include="ActorUI.cpp" />
     <ClCompile Include="Profiler.cpp" />
@@ -247,6 +255,20 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyMonitoringDashboard" AfterTargets="Build">
     <ItemGroup>
+      <EnvironmentMeshes Include="$(ProjectDir)Assets\Models\Environment_v1\*.sgmesh" />
+      <EnvironmentMeshes Include="$(ProjectDir)Assets\Models\Environment_v1\manifest.json" Condition="Exists('$(ProjectDir)Assets\Models\Environment_v1\manifest.json')" />
+      <EnvironmentMaterials Include="$(ProjectDir)Assets\Models\Environment_v2\*.sgmesh;$(ProjectDir)Assets\Models\Environment_v2\*.sgmat;$(ProjectDir)Assets\Models\Environment_v2\*.png" />
+      <EnvironmentMaterials Include="$(ProjectDir)Assets\Models\Environment_v2\manifest.json" Condition="Exists('$(ProjectDir)Assets\Models\Environment_v2\manifest.json')" />
+      <EnvironmentSkin Include="$(ProjectDir)Assets\Models\Environment_Skin_v1\*.sgskin" />
+      <EnvironmentSkin Include="$(ProjectDir)Assets\Models\Environment_Skin_v1\manifest.json" Condition="Exists('$(ProjectDir)Assets\Models\Environment_Skin_v1\manifest.json')" />
+    </ItemGroup>
+    <MakeDir Directories="$(TargetDir)Assets\Models\Environment_v1" />
+    <Copy SourceFiles="@(EnvironmentMeshes)" DestinationFolder="$(TargetDir)Assets\Models\Environment_v1" SkipUnchangedFiles="true" />
+    <MakeDir Directories="$(TargetDir)Assets\Models\Environment_v2" />
+    <Copy SourceFiles="@(EnvironmentMaterials)" DestinationFolder="$(TargetDir)Assets\Models\Environment_v2" SkipUnchangedFiles="true" />
+    <MakeDir Directories="$(TargetDir)Assets\Models\Environment_Skin_v1" />
+    <Copy SourceFiles="@(EnvironmentSkin)" DestinationFolder="$(TargetDir)Assets\Models\Environment_Skin_v1" SkipUnchangedFiles="true" />
+    <ItemGroup>
       <WalkSprites Include="$(ProjectDir)Assets\Sprites\Walk\*.png" />
       <MonkeyParts Include="$(ProjectDir)Assets\Sprites\MonkeyParts\body-motion.png;$(ProjectDir)Assets\Sprites\MonkeyParts\tail-parts.png" />
       <BiomeSprites Include="$(ProjectDir)Assets\Biomes\*-v1.png" />
@@ -259,9 +281,15 @@
       <CraftingSprites Include="$(ProjectDir)Assets\UI\Crafting\crafting-ui-v1.png" />
       <CraftingSprites Include="$(ProjectDir)Assets\UI\Crafting\catalog-book-v1.png" />
       <HomeSprites Include="$(ProjectDir)Assets\Sprites\Home\home-facilities-v1.png" />
+      <FireSprites Include="$(ProjectDir)Assets\Sprites\Fire\*.png" />
+      <FoodSprites Include="$(ProjectDir)Assets\Sprites\Food\*.png" />
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Walk" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Home" />
+    <MakeDir Directories="$(TargetDir)Assets\Sprites\Fire" />
+    <Copy SourceFiles="@(FireSprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Fire" SkipUnchangedFiles="true" />
+    <MakeDir Directories="$(TargetDir)Assets\Sprites\Food" />
+    <Copy SourceFiles="@(FoodSprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Food" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(HomeSprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Home" SkipUnchangedFiles="true" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites\MonkeyParts" />
     <Copy SourceFiles="@(MonkeyParts)" DestinationFolder="$(TargetDir)Assets\Sprites\MonkeyParts" SkipUnchangedFiles="true" />

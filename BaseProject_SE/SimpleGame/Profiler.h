@@ -59,6 +59,11 @@ enum class CpuMetric
     SaveGame,
     LoadGame,
     HomeBase,
+    EnvironmentImport,
+    EnvironmentMaterials,
+    SkeletonImport,
+    AnimationSample,
+    BossUpdate,
     Count
 };
 
@@ -158,6 +163,18 @@ enum class PerfCounter
     Fullness,
     SaveBytes,
     LoadBytes,
+    EnvironmentImportedModels,
+    EnvironmentImportedVertices,
+    EnvironmentMaterialLayers,
+    EnvironmentTextureBytes,
+    SkeletonBones,
+    SkeletonVertices,
+    AnimationPalettes,
+    AnimationUniformBytes,
+    FireLightSources,
+    TailTorchActive,
+    BossActive,
+    BossImpacts,
     Count
 };
 

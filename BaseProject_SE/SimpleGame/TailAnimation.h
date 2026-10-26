@@ -37,6 +37,12 @@ inline Vec3 RestTailTip(Vec3 root, Vec3 right, Vec3 up, float facingSide)
     return root - right * facingSide + up;
 }
 
+inline Vec3 TailTorchGrip(Vec3 tip, Vec3 tangent, Vec3 capNormal)
+{
+    // Center of the opening in part 5, with its natural (wide) aspect ratio.
+    return tip + tangent * .51f + capNormal * .26f;
+}
+
 // Tail atlas is six isolated parts, not an eight-frame walking sheet.
 inline bool MeasureTailParts(const std::vector<unsigned char>& rgba,
                              int width,

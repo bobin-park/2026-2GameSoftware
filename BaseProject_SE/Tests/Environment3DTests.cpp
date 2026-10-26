@@ -1,9 +1,13 @@
 #include "../SimpleGame/Environment3D.h"
 #include <cassert>
+#include <cstdio>
 using namespace tutorial;
 
 int main()
 {
+    assert(EnvironmentModelForHarvest(ResourceItem::Banana) == EnvironmentModel::BananaTree);
+    assert(EnvironmentModelForHarvest(ResourceItem::Coconut) == EnvironmentModel::PalmTree);
+    assert(EnvironmentModelForHarvest(ResourceItem::Wood) == EnvironmentModel::Tree);
     assert(EnvironmentModelForSprite("player", 16, 3.6f) == EnvironmentModel::Count);
     assert(EnvironmentModelForSprite("resident/0", 0, 3.3f) == EnvironmentModel::Count);
     assert(EnvironmentModelForSprite("resident/1", 5, 3.3f) == EnvironmentModel::Count);
@@ -21,4 +25,5 @@ int main()
     assert(EnvironmentModelForSprite("stream/chunk", 10, 2, 3) == EnvironmentModel::Bush);
     assert(EnvironmentModelForSprite("cell/0", 11, 3.8f) == EnvironmentModel::Rock);
     assert(EnvironmentModelForSprite("lantern", 13, 5) == EnvironmentModel::Lantern);
+    std::puts("PASS: environment representation boundaries unchanged.");
 }

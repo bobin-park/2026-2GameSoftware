@@ -1,0 +1,137 @@
+{
+  "source": "Art/Blender/Trees_v01/Woodland_Banana_Palm_v01.blend",
+  "source_sha256": "63be892eefe8417c067ea39647cb3141f2ef646f48e89c671d32808d5cf389d8",
+  "assets": [
+    {
+      "collection": "Tree_Banana",
+      "file": "banana.sgmesh",
+      "source_triangles": 4724,
+      "triangle_budget": 6000,
+      "triangles": 4724,
+      "vertices": 14172,
+      "bytes": 963728,
+      "reduction_ratio": 1.0,
+      "degenerate_triangles_skipped": 0,
+      "scale_from_source": 0.37487610257213616,
+      "pivot_blender": [
+        0.0,
+        0.0,
+        0.00800000037997961
+      ],
+      "minimum": [
+        -0.5322134494781494,
+        0.0,
+        -0.4712885320186615
+      ],
+      "maximum": [
+        0.5677865743637085,
+        0.9551280736923218,
+        0.5981823801994324
+      ],
+      "sway_min": 0.0,
+      "sway_max": 1.0,
+      "material_layers": [
+        0,
+        1
+      ],
+      "degenerate_uv_tangent_repairs": 0,
+      "bones": 12,
+      "frames": 121,
+      "duration_seconds": 4,
+      "checks": {
+        "weights": true,
+        "ground_fixed": true,
+        "loop": true,
+        "root_fixed": true,
+        "motion": true,
+        "material_layers": true
+      },
+      "mesh_checksum": "0x1462c9e71c5e1b6b",
+      "skin_bytes": 342496
+    },
+    {
+      "collection": "Tree_Palm",
+      "file": "palm.sgmesh",
+      "source_triangles": 17184,
+      "triangle_budget": 6000,
+      "triangles": 5761,
+      "vertices": 17283,
+      "bytes": 1175276,
+      "reduction_ratio": 0.34916201117318435,
+      "degenerate_triangles_skipped": 204,
+      "scale_from_source": 0.3182517475790115,
+      "pivot_blender": [
+        0.0,
+        0.0,
+        0.00800000037997961
+      ],
+      "minimum": [
+        -0.40773430466651917,
+        0.0,
+        -0.4991920590400696
+      ],
+      "maximum": [
+        0.6901051998138428,
+        1.1200000047683716,
+        0.5805609226226807
+      ],
+      "sway_min": 0.0,
+      "sway_max": 1.0,
+      "material_layers": [
+        0,
+        1
+      ],
+      "degenerate_uv_tangent_repairs": 1,
+      "bones": 12,
+      "frames": 121,
+      "duration_seconds": 4,
+      "checks": {
+        "weights": true,
+        "ground_fixed": true,
+        "loop": true,
+        "root_fixed": true,
+        "motion": true,
+        "material_layers": true
+      },
+      "mesh_checksum": "0xce82e27fdee4a36",
+      "skin_bytes": 404716
+    }
+  ],
+  "omitted_decorative_fruit": [
+    "Banana_Flower_Bud",
+    "Banana_Fruit_00_00",
+    "Banana_Fruit_00_01",
+    "Banana_Fruit_00_02",
+    "Banana_Fruit_00_03",
+    "Banana_Fruit_00_04",
+    "Banana_Fruit_01_00",
+    "Banana_Fruit_01_01",
+    "Banana_Fruit_01_02",
+    "Banana_Fruit_01_03",
+    "Banana_Fruit_01_04",
+    "Banana_Fruit_02_00",
+    "Banana_Fruit_02_01",
+    "Banana_Fruit_02_02",
+    "Banana_Fruit_02_03",
+    "Banana_Fruit_02_04",
+    "Banana_Fruit_Stalk",
+    "Palm_Coconut_00",
+    "Palm_Coconut_01",
+    "Palm_Coconut_02"
+  ],
+  "banana_brown_stem_parts": [
+    "Banana_Base_Sheath_00",
+    "Banana_Base_Sheath_01",
+    "Banana_Base_Sheath_02",
+    "Banana_Pseudostem",
+    "Banana_Sheath_00",
+    "Banana_Sheath_01",
+    "Banana_Sheath_02",
+    "Banana_Sheath_03",
+    "Banana_Sheath_04",
+    "Banana_Sheath_05"
+  ],
+  "materials": "existing Environment_v2 Bark/Leaf shared maps; no new texture arrays",
+  "gameplay_verified": false,
+  "performance_verified": false
+}

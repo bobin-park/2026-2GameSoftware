@@ -1,5 +1,92 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 겨울 그리즐리 기능 프로토타입 (2026-10-27)
+
+CPU grizzly_boss_update(ms)에 1개 보스의 상태·직선 이동/CanWalk·피해 요청·Actor 동기화를 포함한다.
+gauge grizzly_boss_active는 마지막 업데이트의 활성 전투 수(0/1), counter grizzly_boss_impact_requests는
+플레이어 범위 적중 피해 요청 수(방어/무적 적용 전)다. 스키마 v1에 필드를 추가하며 기존 의미/단위는 유지한다.
+기존 공유 곰 sprite·최대 3개 ground quad·UI 배칭을 사용하며 새 GPU 리소스/패스·청크 캐시는 없다.
+Actor 3개는 소유 외곽 청크와 함께 제거한다. AI BFS 요청은 추가하지 않는다.
+전장 자원 배제는 기존 world_stream_generate 범위, 저장 v11은 기존 save/load 범위에 포함한다.
+Device Guard가 새 테스트 실행 파일을 차단하여 GL/게임/Release 비교는 수행하지 못했다.
+같은 Release/1080p/seed/계절/카메라/주변 인간 NPC·채집 상태로 frame p95, CPU boss/scene_sync/충돌,
+GPU World/UI·업로드/Actor 수를 비교해야 한다. Debug 시험 진입은 FPS 검증이 아니다.
+Docs/Grizzly_Boss_Prototype.md의 사용자 확인과 한계를 따른다.
+
+## 모닥불·꼬리 횃불
+
+공유 캠프 모델 1개(17751정점), fire-loop 1024²/torch-body 256×1024 RGBA 텍스처를 초기화에만 읽는다.
+기존 sprite_atlas_bytes/draw/업로드에 포함하며 11종 환경 배치/8192 제출 상한을 유지한다.
+연료는 HomeBase CPU, 광원/불꽃은 기존 World GPU/quad 배치를 사용한다.
+추가 gauge fire_light_sources(0~17), tail_torch_active(0/1); 기존 필드 의미/단위는 유지한다.
+거리 조명/블렌딩은 픽셀 비용을 늘릴 수 있다. 새 GPU 패스·청크 GPU 캐시·glFinish는 없다.
+Docs/Campfire_Tail_Torch.md 참고. 동일 Release/1080p/seed·동선·광원 수의 성능 비교는 별도다.
+
+## 나무 3종 공유 배치 (2026-10-26)
+
+수종 확장 후 공유 모델 10종, imported_models=4/imported_vertices=58341,
+skeleton_bones=35/skeleton_vertices=49386이다. 단위와 스키마는 유지한다.
+기존 한 개 8192-byte UBO를 수종 배치 직전에 갱신하며 3종 불투명이 보이면
+animation_palettes=12/animation_uniform_bytes=8960 bytes/frame이다. 같은 종의 미리보기까지
+모두 제출하면 최대 24/17920이다. 이 업로드는 gpu_upload_bytes의 부분집합이며 합산하지 않는다.
+텍스처 배열 2개/4층/44,739,232 bytes와 전체 인스턴스 8192개 상한은 그대로다.
+개별 Actor/청크 GPU 캐시, 새 GPU 패스, 프레임별 파일/메시/텍스처 로딩은 없다.
+기존 animation_sample CPU·World GPU·DrawCallCounter를 재사용한다. CPU 276건/기존 63건·별도 GL 검사는
+전체 게임/1080p 60FPS 성능 증명이 아니다. 같은 Release/seed/동선/기후에서 이전 버전과 비교한다.
+Docs/Blender_Tree_Species.md의 검증 범위와 사용자 확인을 따른다.
+
+## Blender 골격 전달 2c (2026-10-26)
+
+CPU `skeleton_import`(ms)은 초기화의 sidecar 읽기/검증/bind 역행렬 계산이다.
+`animation_sample`(ms)은 보이는 나무에 대한 4위상 로컬 TRS 보간·계층/팔레트 계산·uniform 업로드를 포함한다.
+스키마 v1 추가 gauge `skeleton_bones`(현재 공유 본 수 11), `skeleton_vertices`(연결된 정점 수 17931),
+프레임 counter `animation_palettes`(정상 4, 나무가 안 보이면 0), `animation_uniform_bytes`(정상 2816 bytes)를 기록한다.
+animation_uniform_bytes는 8,192-byte 공유 팔레트 UBO의 실제 갱신량이며 gpu_upload_bytes의 부분집합이다.
+기존 gpu_upload_bytes에도 실제 UBO BufferSubData를 기록하므로 두 값을 합산하지 않는다.
+공유 환경 정점 수×20 bytes 스킨 VBO는 초기화 1회 DrawCallCounter/버퍼 업로드로 기록하고 종료 시 해제한다.
+기존 World GPU 범위/인스턴스 배치를 유지하며 나무당 재생 객체·Draw Call·청크별 GPU 캐시·매 프레임 파일/정점 로딩은 없다.
+팔레트는 4×11본 CPU 작업이지만 정점당 4행렬 혼합·법선/접선 비용이 증가한다. FPS 개선을 주장하지 않는다.
+GPU transform feedback/readback은 별도 검증 실행 파일에만 있으며 게임에 추가하지 않는다. glFinish/새 GPU 패스는 없다.
+126건 CPU·기존 63건·별도 GL 검증은 실제 게임/성능 측정이 아니다. 같은 Release/1080p/seed/줌/나무 수/동선에서
+CPU/GPU World·scene_sync/충돌·업로드량·프레임 p95를 비교한다. Blender_Skeletal_Pilot.md의 확인 경계를 따른다.
+
+## Blender 환경 재질 2b (2026-10-26)
+
+환경 GPU 정점은 40→68 bytes(파일 v2), 물은 별도 36 bytes다. 삼각형/인스턴스 배치 구조는 유지한다.
+초기화 1회 `environment_material_import` CPU(ms)는 descriptor/WIC 검증·디코딩·행 반전을 포함한다.
+텍스처 업로드는 기존 buffer_upload CPU 및 gpu_upload_bytes, 렌더는 기존 GPU World 범위에 기록한다.
+스키마 v1에 gauge `environment_material_layers`(공유 GPU 재질 층 수 0/4),
+`environment_texture_bytes`(두 배열 base+전체 mip RGBA8 상주 bytes, 드라이버 오버헤드 제외)를 추가한다.
+1024²×4층×2배열의 정상 값은 4/44,739,232다. CPU base 업로드는 총 33,554,432 bytes이며
+GPU 내부 mip 생성량을 CPU 업로드로 중복 계산하지 않는다. SpriteAtlasBytes/UITextureBytes에는 포함하지 않는다.
+프레임별 I/O·텍스처 생성·새 GL 패스·청크 GPU 캐시는 없고 기존 공유 VBO/DrawCallCounter를 사용한다.
+노멀/범프/색/roughness 샘플링 비용과 상주량이 늘므로 Draw Call 유지가 FPS 개선을 뜻하지 않는다.
+별도 숨김 GL 셰이더/재질 검사는 실제 게임·Release 성능 비교가 아니다. 해당 테스트의 readback은 검증용이며
+게임 렌더링/계측에는 추가하지 않았고 glFinish도 사용하지 않는다.
+같은 Release·1080p·seed·줌/동선·기후에서 CPU/GPU World·scene_sync/충돌·상주량과 프레임 p95를 비교한다.
+전체 게임 실행·성능 측정은 남아 있으며 Blender_Environment_Materials.md의 사용자 확인을 따른다.
+
+## Blender 환경 메시 연결 2a (2026-10-26)
+
+목표는 1920×1080·60FPS이며 성능 보장이 아니다. 나무 5,977/바위 2,985 삼각형의 초기 시험 예산을 사용한다.
+초기화 1회 CPU `environment_mesh_import`(ms)는 파일 열기·검증·디코딩을 포함한다. 초기화가 첫 프레임 전이면 해당 프레임 로그에 남지 않을 수 있다.
+스키마 v1에 gauge `environment_imported_models`(검증 성공해 공유 버퍼에 넣은 모델 수),
+`environment_imported_vertices`(그 모델들의 비인덱스 정점 총수)를 추가했다. 정상 2개 파일일 때 2/26886이다.
+기존 필드 의미/단위는 유지하며 gpu_upload_bytes/static_vertices/model_count와 함께 확인한다.
+기존 Environment3D 공유 VBO·종별 인스턴스 배치·GPU World 범위·DrawCallCounter를 재사용한다.
+호수는 별도 36-byte 정점 버퍼이며 환경만 40-byte다. 셰이더 바람 uniform만 프레임마다 바꾸고 모델 I/O/재생성은 하지 않는다.
+새 GL 패스·청크별 GPU 캐시·공유 모델 복제는 없다. 정점/잎 오버드로 비용은 기본형보다 증가한다.
+같은 Release/seed/1080p/카메라/생존 상태에서 frame_interval_ms p95, CPU/GPU World·scene_sync/충돌·업로드량을 비교해야 한다.
+CPU/Blender 포맷 검사와 실제 게임 표시/FPS를 구별한다. 자세한 범위는 Blender_Environment_Import.md 참고.
+
+## 생존 시작·사망 회수 (2026-10-26)
+
+interaction/inventory_mutation은 24슬롯 이동/회수, scene_sync는 로드된 가방 Actor 생성/해제와 변환 캐시 정리를 포함한다.
+전리품 이름 집합만 비교하며 정리를 위해 전체 SceneGraph를 별도로 순회하지 않는다. loot는 보존된 전체 전리품 기록 수다.
+save_game/load_game와 save_bytes/load_bytes에 v8 사망 슬롯이 포함된다. 기존 단위/스키마·공유 sprite/UI 배칭을 유지한다.
+새 GPU 리소스/GL 패스·청크별 캐시는 없다. 활성 Actor 수와 누적 변경 데이터 크기는 구별한다.
+같은 Release/seed/해상도/가방 수·이동 경로의 성능 비교는 미실시다. 기능/정책 차단 기록은 Survival_Start_Death_Recovery.md 참고.
+
 ## 둥근 3D 물 (2026-10-24)
 
 기본 맵 seed/물 셀 변경 시 기존 sprite 수집 범위에서 고정 해상도 윤곽 메시를 한 번 생성한다.

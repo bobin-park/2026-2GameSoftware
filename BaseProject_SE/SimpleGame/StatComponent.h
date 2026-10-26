@@ -40,7 +40,8 @@ public:
     int UpdateTemperature(double seconds,
                           const TimeWeatherState& climate,
                           bool heatProtected,
-                          bool coldProtected);
+                          bool coldProtected,
+                          bool nearCampfire = false);
 
 private:
     unsigned animalTraits = 0;

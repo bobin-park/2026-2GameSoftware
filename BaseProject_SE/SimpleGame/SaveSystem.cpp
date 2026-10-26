@@ -17,7 +17,7 @@ namespace
 {
 constexpr size_t MaximumBytes = 16 * 1024 * 1024;
 constexpr int MaximumRecords = 10000;
-constexpr unsigned SaveVersion = 7;
+constexpr unsigned SaveVersion = 11;
 
 void Require(bool condition)
 {
@@ -78,10 +78,12 @@ void Position(std::ostream& out, Vec3 p)
 const char* ItemId(ResourceItem item)
 {
     static const char* ids[] = {
-        "banana",       "coconut",       "seaweed",         "snail",       "stone",       "wood",
-        "pickaxe",      "axe",           "winter_coat",     "umbrella",    "ice_bag",     "climate_herb",
-        "trail_ration", "fruit_meal",    "herbal_poultice", "storage_kit", "cooking_kit", "warm_meal",
-        "picnic_wrap",  "coconut_treat", "garden_kit",      "empty"};
+        "banana",      "coconut",      "seaweed",      "snail",          "stone",
+        "wood",        "pickaxe",      "axe",          "winter_coat",    "umbrella",
+        "ice_bag",     "climate_herb", "trail_ration", "fruit_meal",     "herbal_poultice",
+        "storage_kit", "cooking_kit",  "warm_meal",    "picnic_wrap",    "coconut_treat",
+        "garden_kit",  "torch",        "campfire_kit", "roasted_banana", "roasted_coconut",
+        "winter_fur",  "empty"};
     static_assert(sizeof(ids) / sizeof(*ids) == size_t(ResourceItem::Count) + 1, "Save item IDs missing");
     Require(item >= ResourceItem::Banana && item <= ResourceItem::Count);
     return ids[static_cast<size_t>(item)];
@@ -181,6 +183,7 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
             << stats.survival.pendingDamage << '\n';
         out << "inventory " << inventory.selected << ' ' << inventory.worn << ' '
             << inventory.protectionSeconds << ' ' << inventory.climateProtectionSeconds << '\n';
+        out << "torch_clock " << inventory.torchSeconds << '\n';
         for (int i = 0; i < Inventory::Capacity; ++i)
         {
             const auto& slot = inventory.items[i];
@@ -188,11 +191,11 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
                 << ' ' << slot.freshUntil << ' ' << slot.freshSpan << '\n';
         }
         const auto& intro = level.intro;
-        out << "tutorial " << intro.stage << ' ' << intro.speaking << ' ' << intro.bananas << ' '
-            << intro.seaweed << ' ' << intro.wood << ' ' << intro.stone << ' ' << intro.pickaxe << ' '
-            << intro.axe << ' ' << intro.coat << ' ' << intro.talked << ' ' << intro.gifted << ' '
-            << intro.humanContact << ' ' << intro.resident << ' ' << intro.talkRewarded << ' '
-            << intro.protectedSeconds << '\n';
+        out << "tutorial " << intro.survivalMode << ' ' << intro.stage << ' ' << intro.speaking << ' '
+            << intro.bananas << ' ' << intro.seaweed << ' ' << intro.wood << ' ' << intro.stone << ' '
+            << intro.pickaxe << ' ' << intro.axe << ' ' << intro.coat << ' ' << intro.talked << ' '
+            << intro.gifted << ' ' << intro.humanContact << ' ' << intro.resident << ' ' << intro.talkRewarded
+            << ' ' << intro.protectedSeconds << '\n';
         out << "quests " << level.errandActive << ' ' << level.errandsCompleted << ' ' << level.guardActive
             << ' ' << level.guardCompleted << ' ' << level.welcomeActive << ' ' << level.welcomeResin << ' '
             << level.welcomeStone << ' ' << level.welcomeRepaired << ' ' << level.welcomeComplete << '\n';
@@ -250,15 +253,26 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         {
             out << bag.instance << ' ';
             Position(out, bag.position);
-            out << bag.gold << ' ' << bag.potions << ' ' << bag.charms << ' ' << bag.remainingTime << '\n';
+            out << bag.gold << ' ' << bag.potions << ' ' << bag.charms << ' ' << bag.remainingTime << ' '
+                << bag.deathDrop << '\n';
+            if (bag.deathDrop)
+            {
+                for (int i = 0; i < Inventory::Capacity; ++i)
+                {
+                    const auto& slot = bag.contents.At(i);
+                    out << ItemId(slot.item) << ' ' << slot.count << ' ' << slot.durability << ' '
+                        << slot.freshUntil << ' ' << slot.freshSpan << '\n';
+                }
+            }
         }
         out << "home " << level.home.nextId << ' ' << level.home.facilities.size() << '\n';
         for (const auto& facility : level.home.facilities)
         {
             out << facility.id << ' '
-                << (facility.kind == FacilityKind::Storage  ? "storage"
-                    : facility.kind == FacilityKind::Garden ? "garden"
-                                                            : "cooking")
+                << (facility.kind == FacilityKind::Storage    ? "storage"
+                    : facility.kind == FacilityKind::Campfire ? "campfire"
+                    : facility.kind == FacilityKind::Garden   ? "garden"
+                                                              : "cooking")
                 << ' ';
             Position(out, facility.position);
             out << '\n';
@@ -272,6 +286,10 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
             {
                 out << ItemId(facility.crop) << ' ' << facility.readyAt << '\n';
             }
+            if (facility.kind == FacilityKind::Campfire)
+            {
+                out << facility.fuelSeconds << '\n';
+            }
         }
         out << "cooking_errand " << CookingErrand::Id() << ' ' << int(level.cookingErrand.stage) << ' '
             << level.cookingErrand.issuer << '\n';
@@ -280,6 +298,8 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         {
             out << recipe.id << '\n';
         }
+        Require(level.grizzly.progress >= 0 && level.grizzly.progress <= 3);
+        out << "grizzly " << GrizzlyBoss::Id(level.seed) << ' ' << level.grizzly.progress << '\n';
         out << "end\n";
         const std::string payload = out.str();
         Require(payload.size() < MaximumBytes - 128);
@@ -391,6 +411,11 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         reader.Number(inventory.worn, -1, Inventory::Capacity - 1);
         reader.Number(inventory.protectionSeconds, 0, 10);
         reader.Number(inventory.climateProtectionSeconds, 0, 60);
+        if (version >= 9)
+        {
+            reader.Tag("torch_clock");
+            reader.Number(inventory.torchSeconds, 0, .99999999);
+        }
         for (int i = 0; i < Inventory::Capacity; ++i)
         {
             reader.Tag("slot");
@@ -415,6 +440,11 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         }
         reader.Tag("tutorial");
         auto& intro = level.intro;
+        intro.survivalMode = false;
+        if (version >= 8)
+        {
+            reader.Flag(intro.survivalMode);
+        }
         reader.Number(intro.stage, 0, 8);
         reader.Flag(intro.speaking);
         reader.Number(intro.bananas, 0, 1000000);
@@ -512,7 +542,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                     expected->harvest.fruitCount == harvest.fruitCount);
             Require(level.infiniteWorld.changed.emplace(id, harvest).second);
         }
-        level.infiniteWorld.SetTutorialGuidance(intro.Active());
+        level.infiniteWorld.SetTutorialGuidance(!intro.survivalMode && intro.Active());
         reader.Tag("humans");
         reader.Number(count, 0, MaximumRecords);
         for (int i = 0; i < count; ++i)
@@ -565,10 +595,31 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             reader.Number(bag.instance, 1, double(level.nextLootInstance - 1));
             Require(lootIds.emplace(bag.instance, true).second);
             reader.Position(bag.position);
-            reader.Number(bag.gold, 0, 1000000);
+            reader.Number(bag.gold, 0, version >= 8 ? 1000000000 : 1000000);
             reader.Number(bag.potions, 0, 1000000);
             reader.Number(bag.charms, 0, 1000000);
-            reader.Number(bag.remainingTime, .00001, 120);
+            reader.Number(bag.remainingTime, version >= 8 ? 0 : .00001, 120);
+            if (version >= 8)
+            {
+                reader.Flag(bag.deathDrop);
+            }
+            Require(bag.deathDrop ? bag.remainingTime == 0 : bag.remainingTime > 0);
+            if (bag.deathDrop)
+            {
+                bag.contents.SetFreshnessContext(next->elapsed, savedSettings.secondsPerDay);
+                for (int i = 0; i < Inventory::Capacity; ++i)
+                {
+                    auto& slot = bag.contents.items[i];
+                    slot.item = ReadItem(reader);
+                    reader.Number(slot.count, 0, Inventory::StackLimit(slot.item));
+                    reader.Number(slot.durability, 0, Inventory::MaxDurability(slot.item));
+                    Require((slot.item == ResourceItem::Count) == (slot.count == 0));
+                    Require(slot.count > 0 || slot.durability == 0);
+                    Require(Inventory::MaxDurability(slot.item) == 0 || slot.durability > 0);
+                    readFreshness(slot, 1);
+                }
+                Require(!bag.Empty());
+            }
         }
         if (version >= 2)
         {
@@ -582,10 +633,12 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                 reader.Number(facility.id, 1, double(level.home.nextId - 1));
                 Require(ids.emplace(facility.id, true).second);
                 const auto kind = reader.Text();
-                Require(kind == "storage" || kind == "cooking" || (version >= 5 && kind == "garden"));
-                facility.kind = kind == "storage"  ? FacilityKind::Storage
-                                : kind == "garden" ? FacilityKind::Garden
-                                                   : FacilityKind::Cooking;
+                Require(kind == "storage" || kind == "cooking" || (version >= 5 && kind == "garden") ||
+                        (version >= 9 && kind == "campfire"));
+                facility.kind = kind == "storage"    ? FacilityKind::Storage
+                                : kind == "campfire" ? FacilityKind::Campfire
+                                : kind == "garden"   ? FacilityKind::Garden
+                                                     : FacilityKind::Cooking;
                 const double storageScale = facility.kind == FacilityKind::Storage ? 2 : 1;
                 facility.storage.SetFreshnessContext(next->elapsed,
                                                      savedSettings.secondsPerDay,
@@ -621,6 +674,10 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                     Require(facility.crop != ResourceItem::Count || facility.readyAt == 0);
                     Require(facility.crop == ResourceItem::Count || facility.readyAt > 0);
                 }
+                if (facility.kind == FacilityKind::Campfire)
+                {
+                    reader.Number(facility.fuelSeconds, 0, 240);
+                }
                 level.home.facilities.push_back(facility);
             }
         }
@@ -641,12 +698,20 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                                     : version == 2 ? 11
                                     : version == 3 ? 12
                                     : version == 4 ? 13
+                                    : version <= 8 ? 14
                                                    : int(CraftingSystem::Recipes().size());
         reader.Number(count, expectedRecipes, expectedRecipes);
         for (int i = 0; i < count; ++i)
         {
             reader.Tag(CraftingSystem::Recipes()[i].id);
         }
+        if (version >= 11)
+        {
+            reader.Tag("grizzly");
+            reader.Tag(GrizzlyBoss::Id(level.seed).c_str());
+            reader.Number(level.grizzly.progress, 0, 3);
+        }
+        level.grizzly.Reset(level.seed);
         reader.Tag("end");
         input >> std::ws;
         Require(input.eof());

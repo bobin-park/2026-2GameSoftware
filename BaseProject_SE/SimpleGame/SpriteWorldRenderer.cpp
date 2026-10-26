@@ -65,6 +65,9 @@ uniform sampler2D tailParts;
 uniform sampler2DArray biomeSheets;
 uniform sampler2D riverWater, riverBanks;
 uniform sampler2D homeSheets;
+uniform sampler2D fireSheet, torchSheet;
+uniform int fireCount;
+uniform vec4 fireLights[17];
 uniform vec4 homeRects[2];
 uniform vec4 riverRects[16];
 uniform vec4 biomeRects[12];
@@ -81,7 +84,45 @@ float terrainNoise(vec2 p){
 }
 void main(){
  vec4 c=shade;
- if(kind>0.5 && kind<1.5){
+ bool fire=kind>12.5 && kind<13.5;
+ if(kind>14.5){
+  // Bounded prototype ground telegraphs; same quad batch, no transient GPU geometry.
+  vec2 q=(uv-.5)*2.;
+  float d=length(q);
+  if(d>1.) discard;
+  if(tile>0.5 && tile<1.5 && q.y/max(d,.001)<.15) discard;
+  float outline=step(.90,d);
+  float crossMark=tile>1.5 && tile<2.5 ? step(min(abs(q.x),abs(q.y)),.035) : 0.;
+  if(tile>2.5 && outline<.5) discard;
+  c.a*=max(.12,max(outline,crossMark));
+ }else if(fire){
+  if(tile>.5){
+   // Hand-drawn handheld flame: flat ink silhouette, not the campfire's volume bake.
+   float y=(uv.y-.12)/.76;
+   if(y<0. || y>1.) discard;
+   float sway=sin(clockTime*7.+y*5.)*.035*y;
+   float center=.5+sway+sin(y*6.)*.055;
+   float width=.27*pow(sin(y*3.14159265),.70)*(1.-.45*y);
+   float edge=abs(uv.x-center);
+   if(edge>width) discard;
+   c=vec4(.22,.10,.035,1.);
+   if(edge<width-.018) c=vec4(1.,.55,.10,1.);
+   if(y<.70 && edge<width*.57) c=vec4(1.,.88,.36,1.);
+   if(y<.37 && edge<width*.28) c=vec4(1.,.97,.72,1.);
+  }else{
+  float frame=mod(clockTime*4.,16.);
+  int a=int(floor(frame)),b=(a+1)%16;
+  vec2 local=vec2(uv.x,1.-uv.y);
+  local=clamp(local,vec2(.004),vec2(.996));
+  vec2 qa=(vec2(a%4,a/4)+local)/4.;
+  vec2 qb=(vec2(b%4,b/4)+local)/4.;
+  c*=mix(texture(fireSheet,qa),texture(fireSheet,qb),fract(frame));
+  if(c.a<.01) discard;
+  }
+ }else if(kind>13.5){
+  c*=texture(torchSheet,vec2(uv.x,1.-uv.y));
+  if(c.a<.05) discard;
+ }else if(kind>0.5 && kind<1.5){
   vec4 rect=atlasRects[clamp(int(tile+.5),0,15)];
   vec2 local=vec2(uv.x,1.-uv.y);
   if(crop==1.) local.y=mix(.64,1.,local.y);
@@ -149,7 +190,14 @@ void main(){
   float grain=sin(worldPoint.x*7.1+sin(worldPoint.z*3.2))*sin(worldPoint.z*8.3);
   c.rgb*=.97+.025*grain;
  }
- c.rgb*=mix(vec3(.48,.52,.65),vec3(1.),daylight);
+ if(!fire && kind<14.5){
+  vec3 illumination=mix(vec3(.48,.52,.65),vec3(1.),daylight);
+  for(int i=0;i<fireCount;++i){
+   float f=max(0.,1.-distance(worldPoint,fireLights[i].xyz)/fireLights[i].w);
+   illumination+=vec3(.65,.35,.10)*f*f*(1.-daylight*.7);
+  }
+  c.rgb*=illumination;
+ }
  color=vec4(pow(max(c.rgb,vec3(0)),vec3(2.2)),c.a);
 }
 )";
@@ -676,6 +724,16 @@ bool SpriteWorldRenderer::Initialize()
         homeRects[i * 4 + 3] = region.bottom - region.top;
     }
     glUniform1i(glGetUniformLocation(program, "homeSheets"), 6);
+    if (!LoadAtlas(fireAtlas, fireAtlasBytes, L"Assets\\Sprites\\Fire\\fire-loop.png") ||
+        !LoadAtlas(torchAtlas, torchAtlasBytes, L"Assets\\Sprites\\Fire\\torch-body-2d.png"))
+    {
+        Shutdown();
+        return false;
+    }
+    glUniform1i(glGetUniformLocation(program, "fireSheet"), 9);
+    glUniform1i(glGetUniformLocation(program, "torchSheet"), 10);
+    fireCountLocation = glGetUniformLocation(program, "fireCount");
+    fireLightsLocation = glGetUniformLocation(program, "fireLights[0]");
     glUniform4fv(glGetUniformLocation(program, "homeRects[0]"), 2, homeRects);
     glActiveTexture(GL_TEXTURE0);
     lightLocation = glGetUniformLocation(program, "daylight");
@@ -732,6 +790,10 @@ bool SpriteWorldRenderer::Initialize()
 
 void SpriteWorldRenderer::Shutdown()
 {
+    glDeleteTextures(1, &fireAtlas);
+    glDeleteTextures(1, &torchAtlas);
+    fireAtlas = torchAtlas = 0;
+    fireAtlasBytes = torchAtlasBytes = 0;
     environment.Shutdown();
     glDeleteTextures(1, &homeAtlas);
     homeAtlas = 0;
@@ -793,6 +855,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     lighting.Update(TimeWeatherManager::Instance().State());
     const auto& sun = lighting.State();
     const auto& climate = TimeWeatherManager::Instance().State();
+    std::array<std::array<float, 4>, 17> fireLights{};
+    int fireCount = 0;
     {
         CpuScope collect(CpuMetric::SpriteCollect);
         ground.clear();
@@ -845,7 +909,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                           float verticalOffset = 0.f,
                           Vec3 offset = Vec3{},
                           int biomeProp = -1,
-                          Color environmentTint = {1, 1, 1})
+                          Color environmentTint = {1, 1, 1},
+                          EnvironmentModel treeModel = EnvironmentModel::Tree)
         {
             const Actor* actor = world.scene.Find(name);
             if (!actor || !world.scene.IsVisible(actor->Id()))
@@ -853,7 +918,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             Vec3 p = world.scene.WorldPosition(actor->Id()) + offset;
             p.y += verticalOffset;
             // Characters and loose items stay sprites. Only placed scenery is routed to volume meshes.
-            const auto model = EnvironmentModelForSprite(name, cell, size, biomeProp);
+            auto model = EnvironmentModelForSprite(name, cell, size, biomeProp);
+            if (model == EnvironmentModel::Tree)
+            {
+                model = treeModel;
+            }
             if (model != EnvironmentModel::Count)
             {
                 if (!visible(p, size))
@@ -1002,7 +1071,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     return;
                 }
                 Profiler::Add(PerfCounter::InstancesVisible);
-                const auto model = kind == 0   ? EnvironmentModel::Chest
+                const auto model = kind == 3   ? EnvironmentModel::Campfire
+                                   : kind == 0 ? EnvironmentModel::Chest
                                    : kind == 1 ? EnvironmentModel::Cooking
                                                : EnvironmentModel::Garden;
                 const Color tint = preview
@@ -1013,6 +1083,30 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             for (const auto& facility : level.home.facilities)
             {
                 facilitySprite(facility.ActorName(level.seed), int(facility.kind), false);
+                if (facility.kind == FacilityKind::Campfire && facility.fuelSeconds > 0)
+                {
+                    const Actor* actor = world.scene.Find(facility.ActorName(level.seed));
+                    if (actor && world.scene.IsVisible(actor->Id()))
+                    {
+                        const Vec3 p = world.scene.WorldPosition(actor->Id());
+                        if (fireCount < 17)
+                        {
+                            fireLights[fireCount++] = {{p.x, p.y + .8f, p.z, 7.f}};
+                        }
+                        if (visible(p, 3))
+                        {
+                            sprites.push_back({p + up * .15f,
+                                               13,
+                                               right * 2.3f,
+                                               0,
+                                               up * 2.3f,
+                                               1,
+                                               {1, 1, 1},
+                                               0,
+                                               SpriteFootDepth(p) + .002f});
+                        }
+                    }
+                }
                 if (facility.kind == FacilityKind::Garden && facility.crop != ResourceItem::Count)
                 {
                     const bool ready = facility.Ready(world.elapsed);
@@ -1023,15 +1117,17 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                            0,
                            {},
                            -1,
-                           ready ? Color{1, .95f, .7f} : Color{.6f, .8f, .45f});
+                           ready ? Color{1, .95f, .7f} : Color{.6f, .8f, .45f},
+                           EnvironmentModelForHarvest(facility.crop));
                 }
             }
             if (IsFacilityKit(level.pendingPlacement))
             {
                 facilitySprite("home/preview",
-                               level.pendingPlacement == ResourceItem::StorageKit  ? 0
-                               : level.pendingPlacement == ResourceItem::GardenKit ? 2
-                                                                                   : 1,
+                               level.pendingPlacement == ResourceItem::StorageKit    ? 0
+                               : level.pendingPlacement == ResourceItem::GardenKit   ? 2
+                               : level.pendingPlacement == ResourceItem::CampfireKit ? 3
+                                                                                     : 1,
                                true);
             }
             const Actor* sceneryRoot = world.scene.Find("scenery");
@@ -1040,6 +1136,16 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             if (world.scene.IsVisible(terrain.Id()))
             {
                 environment.SetLake(level.cells, level.seed, terrainMatrix);
+            }
+            // A fruit tree replaces its underlying obstacle visual, not its collider or resource ID.
+            std::array<bool, FirstLevel::CellCount> fruitTreeCells{};
+            for (const auto& resource : level.resources)
+            {
+                const int cell = level.CellIndex(resource.position);
+                if (resource.KeepsTree() && cell >= 0 && cell < FirstLevel::CellCount)
+                {
+                    fruitTreeCells[cell] = true;
+                }
             }
             for (int i = 0; i < FirstLevel::CellCount; ++i)
             {
@@ -1054,7 +1160,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 {
                     tile(p, color, false, &terrainMatrix);
                 }
-                if (level.cells[i] == 1)
+                if (level.cells[i] == 1 && !fruitTreeCells[i])
                     sprite("cell/" + std::to_string(i),
                            level.layers[i] == WorldLayer::Wilderness && i % 3 != 0 ? 10 : 11,
                            level.layers[i] == WorldLayer::Wilderness && i % 3 != 0 ? 5.5f : 3.8f);
@@ -1069,7 +1175,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                        cell,
                        cell == 10 ? 6.f : 2.2f,
                        0,
-                       -resource.position.y);
+                       -resource.position.y,
+                       {},
+                       -1,
+                       {1, 1, 1},
+                       EnvironmentModelForHarvest(resource.Item()));
                 for (unsigned fruit = 0; fruit < resource.FruitCount(); ++fruit)
                     if (resource.FruitAvailable(fruit))
                         sprite("resource/" + std::to_string(i),
@@ -1113,7 +1223,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         continue;
                     bool rock = resource.kind == BasicResourceKind::Rock;
                     const int biome = static_cast<int>(chunk.biome);
-                    // Fruit-bearing trees retain their original canopy and individual fruit slots.
+                    // Species follows the existing harvest item; individual fruit slots remain unchanged.
                     const int prop = resource.kind == BasicResourceKind::FruitTree
                                          ? -1
                                          : biome * 4 + (rock         ? 1
@@ -1125,7 +1235,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                            0,
                            -resource.harvest.position.y,
                            {},
-                           prop);
+                           prop,
+                           {1, 1, 1},
+                           EnvironmentModelForHarvest(resource.harvest.Item()));
                     for (unsigned fruit = 0; fruit < resource.harvest.FruitCount(); ++fruit)
                         if (resource.harvest.FruitAvailable(fruit))
                             sprite(resource.id,
@@ -1141,6 +1253,65 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                human.role == HumanRole::Hunter ? 8 : 9,
                                3.6f,
                                std::sin(human.animationPhase) * .07f);
+            }
+            const auto& boss = level.grizzly;
+            const auto bossId = GrizzlyBoss::Id(level.seed);
+            const auto* den = world.scene.Find(bossId + "/den");
+            if (den && world.scene.IsVisible(den->Id()))
+            {
+                const Vec3 home = world.scene.WorldPosition(den->Id());
+                auto ring = [&](const std::string& name,
+                                Vec3 center,
+                                float radius,
+                                Vec3 forward,
+                                float shape,
+                                Color color,
+                                float alpha)
+                {
+                    const auto* actor = world.scene.Find(name);
+                    if (!actor || !world.scene.IsVisible(actor->Id()) || !visible(center, radius))
+                    {
+                        return;
+                    }
+                    const Vec3 planeUp = forward * (radius * 2);
+                    const Vec3 planeRight{forward.z * radius * 2, 0, -forward.x * radius * 2};
+                    ground.push_back({center + Vec3{0, .045f, 0} - planeUp * .5f,
+                                      15,
+                                      planeRight,
+                                      shape,
+                                      planeUp,
+                                      alpha,
+                                      color,
+                                      0});
+                };
+                ring(bossId + "/den",
+                     home,
+                     1.3f,
+                     {0, 0, 1},
+                     2,
+                     boss.progress >= 2 ? Color{.75f, .85f, .4f} : Color{.9f, .8f, .6f},
+                     .95f);
+                if (boss.Active())
+                {
+                    ring(bossId + "/den", home, 14, {0, 0, 1}, 3, {.85f, .72f, .42f}, .6f);
+                    ring(bossId + "/warning",
+                         boss.ImpactCenter(),
+                         boss.Radius(),
+                         boss.direction,
+                         boss.pattern == GrizzlyPattern::Sweep  ? 1.f
+                         : boss.pattern == GrizzlyPattern::Leap ? 2.f
+                                                                : 0.f,
+                         boss.stage == GrizzlyStage::Strike ? Color{1, .95f, .75f} : Color{1, .35f, .08f},
+                         .85f);
+                    // Temporary enlarged shared bear, not the final grizzly art.
+                    const size_t begin = sprites.size();
+                    const float pose = boss.stage == GrizzlyStage::Windup ? -.18f : 0.f;
+                    sprite(bossId, 5, 6.4f, 0, boss.jumpHeight + pose);
+                    if (sprites.size() > begin)
+                    {
+                        sprites.back().color = boss.phaseTwo ? Color{1, .65f, .5f} : Color{.8f, .8f, .85f};
+                    }
+                }
             }
             for (size_t i = 0; i < level.enemies.size(); ++i)
                 if (level.enemies[i].health > 0)
@@ -1189,6 +1360,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         if (sprites.size() > playerBegin && tailActor && world.scene.IsVisible(tailActor->Id()))
         {
             const Instance player = sprites[playerBegin];
+            const bool holdingTorch = world.ActorActive("player/tail/torch") && world.firstLevel &&
+                                      world.firstLevel->stats.health > 0 &&
+                                      world.firstLevel->inventory.Equipped(ResourceItem::Torch);
             const float side = x - z >= 0 ? 1.f : -1.f;
             const bool gathering = world.neckAction.TailGathering();
             const float reach = gathering ? world.neckAction.Amount() : 0;
@@ -1209,6 +1383,14 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             const Vec3 idleSecond = idleTip + right * (side * .2f) - up * .35f;
             const Vec3 reachSecond = tip - (tip - root) * .25f;
             Vec3 second = idleSecond * (1 - reach) + reachSecond * reach;
+            if (holdingTorch)
+            {
+                // Feed the hook horizontally so it curls around the handle rather than
+                // rotating into a sharp elbow. Keep the flame outside the head silhouette.
+                tip = root - right * (side * .95f) + up * .55f;
+                first = root - right * (side * .60f) - up * .18f;
+                second = tip + right * (side * .35f);
+            }
             // Project the curve into the billboard plane; world-space tip remains the hit anchor.
             auto dot = [](Vec3 a, Vec3 b)
             {
@@ -1249,8 +1431,34 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 previous = next;
             }
             const Vec3 normal = TailCapNormal(tangent, right, up, side);
-            const bool hooked = gathering && reach > .15f;
-            const float part = hooked ? (reach > .85f ? 5.f : reach > .45f ? 4.f : 3.f) : 2.f;
+            const bool hooked = holdingTorch || (gathering && reach > .15f);
+            const float part = holdingTorch ? 5.f
+                               : hooked     ? (reach > .85f   ? 5.f
+                                               : reach > .45f ? 4.f
+                                                              : 3.f)
+                                            : 2.f;
+            if (holdingTorch)
+            {
+                const Vec3 grip = TailTorchGrip(tip, tangent, normal);
+                const Vec3 torchUp = up * 1.35f - right * (side * .16f);
+                const Vec3 base = grip - torchUp * .28333333f;
+                const Vec3 flame = base + torchUp * .90833333f;
+                sprites.push_back(
+                    {base, 14, right * .9f, 0, torchUp, 1, {1, 1, 1}, 0, player.footDepth + .0008f});
+                sprites.push_back({flame - up * .08f,
+                                   13,
+                                   right * .85f,
+                                   1,
+                                   up * .85f,
+                                   1,
+                                   {1, 1, 1},
+                                   0,
+                                   player.footDepth + .0012f});
+                if (fireCount < 17)
+                {
+                    fireLights[fireCount++] = {{flame.x, flame.y, flame.z, 6.f}};
+                }
+            }
             // Hook parts enter along their lower edge, not through their image center.
             // Idle uses the straight rounded cap with the same thickness as the shaft.
             // Match the widened shaft, including the transparent outline margin.
@@ -1258,7 +1466,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             const float entryHeight = hooked ? .10f : .5f;
             // Shared quad X is [-.5,.5]: move its CENTER forward by half the cap length.
             // Otherwise half the cap folds back over the curved shaft and creates a kink.
-            const float capLength = hooked ? .46f : .28f;
+            const float capLength = holdingTorch ? .85f : hooked ? .46f : .28f;
             sprites.push_back({tip + tangent * (capLength * .5f - .02f) - normal * (capHeight * entryHeight),
                                6,
                                tangent * capLength,
@@ -1351,11 +1559,25 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     }
     CpuScope submit(CpuMetric::WorldSubmit);
     GpuScope gpu(RenderPass::World);
+    environment.SetFireLights(fireLights, fireCount);
+    Profiler::Set(PerfCounter::FireLightSources, fireCount);
+    Profiler::Set(PerfCounter::TailTorchActive,
+                  world.firstLevel && world.firstLevel->stats.health > 0 &&
+                          world.firstLevel->inventory.Equipped(ResourceItem::Torch) &&
+                          world.ActorActive("player/tail/torch")
+                      ? 1
+                      : 0);
     glUseProgram(program);
+    glUniform1i(fireCountLocation, fireCount);
+    glUniform4fv(fireLightsLocation, fireCount, fireLights[0].data());
     glBindVertexArray(vao);
     glUniformMatrix4fv(matrixLocation, 1, GL_FALSE, matrix);
     glUniform1f(timeLocation, world.time);
     glUniform1f(lightLocation, climate.daylight);
+    glActiveTexture(GL_TEXTURE9);
+    glBindTexture(GL_TEXTURE_2D, fireAtlas);
+    glActiveTexture(GL_TEXTURE10);
+    glBindTexture(GL_TEXTURE_2D, torchAtlas);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D_ARRAY, walkAtlas);
     glActiveTexture(GL_TEXTURE6);
@@ -1388,7 +1610,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     // Scenery writes a fresh depth layer; 2D characters/items test against real 3D volumes.
     glDepthMask(GL_TRUE);
     glClear(GL_DEPTH_BUFFER_BIT);
-    environment.Render(matrix, sun.toSun, climate.daylight);
+    environment.Render(matrix, sun.toSun, climate.daylight, world.time);
     glUseProgram(program);
     glBindVertexArray(vao);
     glEnable(GL_DEPTH_TEST);
@@ -1405,6 +1627,6 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     Profiler::Set(PerfCounter::SpriteGround, ground.size());
     Profiler::Set(PerfCounter::SpriteAtlasBytes,
                   atlasBytes + walkAtlasBytes + tailAtlasBytes + biomeAtlasBytes + riverWaterBytes +
-                      riverBankBytes + homeAtlasBytes);
+                      riverBankBytes + homeAtlasBytes + fireAtlasBytes + torchAtlasBytes);
 }
 } // namespace tutorial

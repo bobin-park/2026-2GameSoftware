@@ -19,6 +19,7 @@ void World::ResetScene()
     scene.Clear();
     scenePositions.clear();
     sceneYaws.clear();
+    sceneLoot.clear();
     ActorId root = scene.Create("world").Id();
     scene.Create("scenery", root);
     scene.Create("actors", root);
@@ -107,6 +108,13 @@ void World::SynchronizeScene(bool readBack)
     auto& people = firstLevel ? firstLevel->residents : residents;
     for (size_t i = 0; i < people.size(); ++i)
         bind("resident/" + std::to_string(i), people[i].position, actors, &people[i].home);
+    if (const auto* tail = scene.Find("player/tail"))
+    {
+        const ActorId tailId = tail->Id();
+        auto& torch = scene.Ensure("player/tail/torch", tailId);
+        torch.SetActive(firstLevel && firstLevel->stats.health > 0 &&
+                        firstLevel->inventory.Equipped(ResourceItem::Torch));
+    }
     if (firstLevel)
     {
         firstLevel->SyncWelcome(*this);
@@ -125,8 +133,32 @@ void World::SynchronizeScene(bool readBack)
         }
         for (size_t i = 0; i < firstLevel->herbSites.size(); ++i)
             bind("herb/" + std::to_string(i), firstLevel->herbSites[i], actors);
+        // Persistent drop data outlives streamed Actors, not the other way around.
+        std::set<std::string> liveLoot;
         for (auto& bag : firstLevel->loot)
-            bind("loot/" + std::to_string(bag.instance), bag.position, actors);
+        {
+            if (InfiniteWorldManager::OutsideVillageMap(bag.position) &&
+                !firstLevel->infiniteWorld.Loaded(bag.position))
+            {
+                continue;
+            }
+            const auto name = "loot/" + std::to_string(bag.instance);
+            liveLoot.insert(name);
+            bind(name, bag.position, actors);
+        }
+        for (const auto& name : sceneLoot)
+        {
+            if (!liveLoot.count(name))
+            {
+                if (const auto* actor = scene.Find(name))
+                {
+                    scene.Destroy(actor->Id(), false);
+                }
+                scenePositions.erase(name);
+                sceneYaws.erase(name);
+            }
+        }
+        sceneLoot = std::move(liveLoot);
         for (size_t i = 0; i < firstLevel->resources.size(); ++i)
             bind("resource/" + std::to_string(i), firstLevel->resources[i].position, actors);
         for (auto& facility : firstLevel->home.facilities)
@@ -154,6 +186,7 @@ void World::SynchronizeScene(bool readBack)
             scene.SetCollider(cell.Id(), {2, 2, false});
         }
         firstLevel->UseScene(&scene);
+        firstLevel->SyncBoss(*this);
     }
     else
     {
@@ -210,7 +243,8 @@ void World::Update(float dt, Input& input)
         input.Consume();
         return;
     }
-    if (firstLevel && ActorActive("player") && !paused && dialogue.empty() && firstLevel->deathTimer <= 0)
+    if (firstLevel && ActorActive("player") && !paused && dialogue.empty() && firstLevel->deathTimer <= 0 &&
+        firstLevel->stats.health > 0)
         firstLevel->HandleInventoryInput(*this, input);
     bool canAct =
         ActorActive("player") && !paused && dialogue.empty() && (!firstLevel || firstLevel->deathTimer <= 0);
@@ -252,6 +286,13 @@ void World::Update(float dt, Input& input)
         };
         if (firstLevel)
         {
+            if (firstLevel->grizzly.Active())
+            {
+                consider(GrizzlyBoss::Id(firstLevel->seed),
+                         firstLevel->grizzly.position,
+                         4.4f,
+                         NeckAction::Attack);
+            }
             if (firstLevel->welcomeActive && !firstLevel->welcomeComplete)
             {
                 if (!firstLevel->welcomeResin)
@@ -336,7 +377,8 @@ void World::Update(float dt, Input& input)
             {
                 // Bounded reach in 3D; never allow clicks anywhere in the streamed world.
                 const Vec3 delta = target - player;
-                tailInReach = ActorActive("player/tail") &&
+                tailInReach = (!firstLevel || !firstLevel->inventory.Equipped(ResourceItem::Torch)) &&
+                              ActorActive("player/tail") &&
                               std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z) <= 5.f;
                 head = target;
             }

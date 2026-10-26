@@ -75,7 +75,12 @@ const char* cpuNames[] = {"render",
                           "survival",
                           "save_game",
                           "load_game",
-                          "home_base"};
+                          "home_base",
+                          "environment_mesh_import",
+                          "environment_material_import",
+                          "skeleton_import",
+                          "animation_sample",
+                          "grizzly_boss_update"};
 const char* counterNames[] = {"draw_calls",
                               "array_draw_calls",
                               "instanced_draw_calls",
@@ -169,7 +174,19 @@ const char* counterNames[] = {"draw_calls",
                               "hunger_damage",
                               "fullness_milli",
                               "save_bytes",
-                              "load_bytes"};
+                              "load_bytes",
+                              "environment_imported_models",
+                              "environment_imported_vertices",
+                              "environment_material_layers",
+                              "environment_texture_bytes",
+                              "skeleton_bones",
+                              "skeleton_vertices",
+                              "animation_palettes",
+                              "animation_uniform_bytes",
+                              "fire_light_sources",
+                              "tail_torch_active",
+                              "grizzly_boss_active",
+                              "grizzly_boss_impact_requests"};
 const char* passNames[] = {"none", "shadow", "world", "particles", "bloom", "composite", "ui"};
 static_assert(sizeof(cpuNames) / sizeof(*cpuNames) == CPUCount, "CPU schema mismatch");
 static_assert(sizeof(counterNames) / sizeof(*counterNames) == CounterCount, "Counter schema mismatch");

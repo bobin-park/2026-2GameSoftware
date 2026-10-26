@@ -1,4 +1,5 @@
 #pragma once
+#include <set>
 #include "SceneGraph.h"
 #include "GiraffeController.h"
 #include "NeckActionComponent.h"
@@ -131,6 +132,7 @@ private:
     unsigned int graphRevision = 0;
     std::map<std::string, Vec3> scenePositions;
     std::map<std::string, float> sceneYaws;
+    std::set<std::string> sceneLoot;
     bool quit = false;
     float routeCountdown = 0;
 

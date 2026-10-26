@@ -1,0 +1,18 @@
+{
+  "scope": "Art approval preview only; no engine, recipe, fuel, light or save implementation",
+  "source": "Woodland_Campfire_v01.blend",
+  "static_triangles": 6500,
+  "fx_preview_triangles": 1128,
+  "fx_preview_bones": 9,
+  "checks": {
+    "static_fx_separated": true,
+    "uv_color_sway": true,
+    "grounded": true,
+    "rig": true,
+    "packed_maps": true,
+    "renders": true
+  },
+  "game_imported": false,
+  "user_art_approved": false,
+  "performance_verified": false
+}

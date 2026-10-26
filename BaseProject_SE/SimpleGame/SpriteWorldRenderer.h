@@ -59,6 +59,9 @@ private:
     GLuint biomeAtlas = 0;
     GLuint riverWater = 0, riverBanks = 0;
     GLuint homeAtlas = 0;
+    GLuint fireAtlas = 0, torchAtlas = 0;
+    std::uint64_t fireAtlasBytes = 0, torchAtlasBytes = 0;
+    GLint fireCountLocation = -1, fireLightsLocation = -1;
     std::uint64_t homeAtlasBytes = 0;
     std::uint64_t riverWaterBytes = 0, riverBankBytes = 0;
     std::uint64_t biomeAtlasBytes = 0;

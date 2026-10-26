@@ -1,0 +1,12 @@
+{
+  "grip_anchor": true,
+  "flame_anchor": true,
+  "finite_meshes": true,
+  "body_attributes": true,
+  "seven_fx_bones": true,
+  "loop_closes": true,
+  "motion_present": true,
+  "root_fixed": true,
+  "packed_maps": true,
+  "two_renders": true
+}

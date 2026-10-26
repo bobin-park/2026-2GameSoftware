@@ -110,6 +110,19 @@ void TestPlacementAndSave()
     assert(copy.home.facilities[0].storage.Freshness(1) == .375f);
     assert(copy.home.facilities[0].storage.At(1).freshUntil == protectedExpiry);
     std::string legacy = bytes.substr(bytes.find('\n') + 1);
+    const auto bossRecord = legacy.find("grizzly ");
+    legacy.erase(bossRecord, legacy.find('\n', bossRecord) - bossRecord + 1);
+    const auto torchClock = legacy.find("torch_clock ");
+    legacy.erase(torchClock, legacy.find('\n', torchClock) - torchClock + 1);
+    const auto tutorial = legacy.find("tutorial ");
+    legacy.erase(tutorial + 9, 2); // v6 has neither the v8 survival flag nor v9 torch clock/recipes.
+    const std::string recipeHeader = "recipes " + std::to_string(CraftingSystem::Recipes().size()) + "\n";
+    legacy.replace(legacy.find(recipeHeader), recipeHeader.size(), "recipes 14\n");
+    for (std::size_t i = 14; i < CraftingSystem::Recipes().size(); ++i)
+    {
+        const std::string line = std::string(CraftingSystem::Recipes()[i].id) + "\n";
+        legacy.erase(legacy.find(line), line.size());
+    }
     const auto foodLine = legacy.find("\nbanana 1 0 ");
     assert(foodLine != std::string::npos);
     const auto start = foodLine + 1;

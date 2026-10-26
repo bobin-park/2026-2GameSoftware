@@ -9,6 +9,21 @@ namespace tutorial
 class StartingTutorial
 {
 public:
+    // Legacy saves retain the resident-driven eight-step course. New games use one optional briefing.
+    bool survivalMode = false;
+
+    static StartingTutorial SurvivalStart()
+    {
+        StartingTutorial intro;
+        intro.survivalMode = true;
+        return intro;
+    }
+
+    int StageCount() const
+    {
+        return survivalMode ? 1 : 8;
+    }
+
     int stage = 0;
     bool speaking = true;
     int bananas = 0, seaweed = 0, wood = 0, stone = 0;
@@ -20,11 +35,15 @@ public:
 
     bool Active() const
     {
-        return stage < 8;
+        return stage < StageCount();
     }
 
     std::string Progress() const
     {
+        if (survivalMode)
+        {
+            return "식량·도구·기후 용품을 준비하고 마을에 거점을 설치하세요";
+        }
         switch (stage)
         {
         case 1:
@@ -47,6 +66,10 @@ public:
 
     const char* Title() const
     {
+        if (survivalMode)
+        {
+            return Active() ? "생존의 첫날" : "자유 생존";
+        }
         static const char* titles[] = {"새로운 이웃",
                                        "꼬리를 이용한 첫 채집",
                                        "내 손으로 만드는 도구",
@@ -61,6 +84,10 @@ public:
 
     const char* Explanation() const
     {
+        if (survivalMode)
+        {
+            return "하루는 실제 8분이야. 식량을 모으고 왼쪽 제작에서 도구·기후 용품·거점을 준비해. 주민 의뢰는 선택이야. 사망 시 물품은 그 자리에 남으니 돌아가 E로 회수하자.";
+        }
         static const char* lines[] = {
             "나는 박박사야. 네 첫 하루를 함께 안내할게. WASD 또는 땅 클릭으로 이동해 봐.",
             "초록 표식의 바나나와 미역을 클릭해 꼬리로 채집해. 바나나 2개와 미역 4개를 모으자.",
@@ -85,7 +112,7 @@ public:
 
     void Acknowledge()
     {
-        if (stage == 0 || stage == 7)
+        if (survivalMode || stage == 0 || stage == 7)
         {
             Next();
         }
@@ -120,6 +147,10 @@ public:
 
     bool Ready(bool returnedToVillage) const
     {
+        if (survivalMode)
+        {
+            return false;
+        }
         switch (stage)
         {
         case 1:

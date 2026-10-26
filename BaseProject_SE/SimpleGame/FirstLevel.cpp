@@ -121,8 +121,10 @@ void FirstLevel::Generate(std::uint32_t newSeed)
     seed = generated.seed;
     cells = generated.cells;
     layers = generated.layers;
-    infiniteWorld.SetTutorialGuidance(intro.Active());
+    infiniteWorld.SetTutorialGuidance(!intro.survivalMode && intro.Active());
     infiniteWorld.Reset(seed);
+    grizzly = GrizzlyBoss{};
+    grizzly.Reset(seed);
     // Three-tile-wide exits join the core map to the open streamed wilderness.
     for (int offset = -1; offset <= 1; ++offset)
     {
@@ -208,6 +210,47 @@ void FirstLevel::Generate(std::uint32_t newSeed)
             if (item == ResourceItem::Banana)
                 resources.back().SetFruitCount(2);
         }
+    }
+    // Keep the existing coconut resource/slot, but make its palm visible near the new-game entry.
+    // Only visuals/harvest position move onto an already connected ground tile; topology is unchanged.
+    // Saved resource positions are restored by SaveSystem and are never migrated here.
+    for (auto& resource : resources)
+    {
+        if (resource.Item() != ResourceItem::Coconut)
+        {
+            continue;
+        }
+        int best = -1;
+        float bestDistance = 1000000;
+        for (int i = 0; i < CellCount; ++i)
+        {
+            const Vec3 site = CellCenter(i);
+            if (cells[i] != 0 || Distance(site, {}) < 8 || Distance(site, {}) > 16 || std::abs(site.x) < 4 ||
+                std::abs(site.z) < 4)
+            {
+                continue;
+            }
+            bool occupied = false;
+            for (const auto& other : resources)
+            {
+                occupied = occupied || CellIndex(other.position) == i;
+            }
+            for (int neighbor : {i - 1, i + 1, i - Side, i + Side})
+            {
+                occupied = occupied || cells[neighbor] == 3;
+            }
+            const float distance = Distance(site, {8, 0, -8});
+            if (!occupied && distance < bestDistance)
+            {
+                best = i;
+                bestDistance = distance;
+            }
+        }
+        if (best >= 0)
+        {
+            resource.position = CellCenter(best) + Vec3{0, 3.4f, 0};
+        }
+        break;
     }
     houses.clear();
     for (int cell : generated.houseCells)
@@ -378,10 +421,12 @@ bool FirstLevel::PlaceFacility(World& world, Vec3 position)
     }
     HomeFacility facility;
     facility.id = home.nextId;
-    facility.kind = kit == ResourceItem::StorageKit  ? FacilityKind::Storage
-                    : kit == ResourceItem::GardenKit ? FacilityKind::Garden
-                                                     : FacilityKind::Cooking;
+    facility.kind = kit == ResourceItem::StorageKit    ? FacilityKind::Storage
+                    : kit == ResourceItem::CampfireKit ? FacilityKind::Campfire
+                    : kit == ResourceItem::GardenKit   ? FacilityKind::Garden
+                                                       : FacilityKind::Cooking;
     facility.position = position;
+    facility.fuelSeconds = facility.kind == FacilityKind::Campfire ? 60 : 0;
     facility.storage.SetFreshnessContext(world.elapsed,
                                          TimeWeatherManager::Instance().Settings().secondsPerDay,
                                          facility.kind == FacilityKind::Storage);
@@ -442,7 +487,23 @@ bool FirstLevel::InteractFacility(World& world)
         craftingOpen = false;
         world.journal = false;
         pendingPlacement = ResourceItem::Count;
-        if (facility.kind == FacilityKind::Garden)
+        if (facility.kind == FacilityKind::Campfire)
+        {
+            openStorage = 0;
+            if (inventory.Selected() == ResourceItem::Banana || inventory.Selected() == ResourceItem::Coconut)
+            {
+                Notify(
+                    facility.Roast(inventory)
+                        ? "굽기 완료 · 재료 1개 / 연료 2초 사용 · 가방에서 선택해 먹으세요."
+                        : "굽기 실패 · 연료 2초와 가방 공간이 필요합니다. 목재를 선택하고 E로 보충하세요.");
+                world.neckAction.Reset();
+                return true;
+            }
+            const bool added = facility.Refuel(inventory);
+            Notify(std::string(added ? "목재 1개 보충 · " : "목재 필요 또는 연료 여유 부족 · ") +
+                   "모닥불 연료 " + std::to_string(int(std::ceil(facility.fuelSeconds))) + "/240초");
+        }
+        else if (facility.kind == FacilityKind::Garden)
         {
             openStorage = 0;
             const Season season = TimeWeatherManager::Instance().State().season;
@@ -714,7 +775,8 @@ std::string FirstLevel::Objective() const
 {
     if (intro.Active())
     {
-        return std::string("박박사 [") + std::to_string(intro.stage + 1) + "/8] " + intro.Title() +
+        return std::string("박박사 [") + std::to_string(intro.stage + 1) + "/" +
+               std::to_string(intro.StageCount()) + "] " + intro.Title() +
                (intro.speaking ? " — E로 설명 확인" : " · " + intro.Progress());
     }
     if (welcomeActive && !welcomeComplete)
@@ -742,6 +804,10 @@ std::string FirstLevel::Objective() const
         return inventory.Count(ResourceItem::WarmMeal) > 0
                    ? "소담의 부탁 · 따뜻한 한 끼 1개 전달 [E]"
                    : "소담의 부탁 · 조리대에서 따뜻한 한 끼 1개 만들기";
+    }
+    if (intro.survivalMode)
+    {
+        return "자유 생존 · 식량·도구·기후 용품 준비 / 마을 거점 설치 / 외곽 탐험";
     }
     if (!cookingErrand.Completed())
     {
@@ -772,6 +838,10 @@ void FirstLevel::UpdateResidents(World& world)
 
 void FirstLevel::Interact(World& world, bool developerCompletion)
 {
+    if (!developerCompletion && InteractBoss(world))
+    {
+        return;
+    }
     if (!developerCompletion && InteractFacility(world))
     {
         return;
@@ -1159,9 +1229,149 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
     }
 }
 
+void FirstLevel::SyncBoss(World& world) const
+{
+    const Vec3 home = GrizzlyBoss::Home(seed);
+    const auto coordinate = InfiniteWorldManager::Coordinate(home);
+    const std::string chunkId = "stream/" + std::to_string(seed) + "/" + std::to_string(coordinate.x) + "/" +
+                                std::to_string(coordinate.z);
+    const auto* parent = world.scene.Find(chunkId);
+    if (!parent)
+    {
+        return;
+    }
+    const ActorId owner = parent->Id();
+    const std::string id = GrizzlyBoss::Id(seed);
+    if (world.scene.WasDestroyed(id) || world.scene.WasDestroyed(id + "/den"))
+    {
+        if (auto* warning = world.scene.Find(id + "/warning"))
+        {
+            warning->SetActive(false);
+        }
+        return;
+    }
+    auto& marker = world.scene.Ensure(id + "/den", owner);
+    world.scene.SetWorldPosition(marker.Id(), home);
+    auto& body = world.scene.Ensure(id, owner);
+    world.scene.SetWorldPosition(body.Id(), grizzly.position);
+    body.SetActive(grizzly.Active());
+    if (!world.scene.WasDestroyed(id + "/warning"))
+    {
+        auto& warning = world.scene.Ensure(id + "/warning", owner);
+        world.scene.SetWorldPosition(warning.Id(), grizzly.ImpactCenter());
+        warning.SetActive(grizzly.stage == GrizzlyStage::Windup || grizzly.stage == GrizzlyStage::Strike);
+    }
+    // No extra collider: damage/hit volumes are explicit, and cannot block streaming corridors.
+}
+
+bool FirstLevel::InteractBoss(World& world)
+{
+    const Vec3 home = GrizzlyBoss::Home(seed);
+    const auto* den = world.scene.Find(GrizzlyBoss::Id(seed) + "/den");
+    if (intro.Active() || stats.health <= 0 || world.scene.WasDestroyed(GrizzlyBoss::Id(seed)) ||
+        world.scene.WasDestroyed(GrizzlyBoss::Id(seed) + "/warning") || !den ||
+        !world.scene.IsActive(den->Id()) || Distance(world.player, home) > 4 ||
+        !ClearSegment(world.player, home))
+    {
+        return false;
+    }
+    if (grizzly.progress == 2)
+    {
+        if (inventory.Add(ResourceItem::WinterFur, 3))
+        {
+            grizzly.progress = 3;
+            stats.AddExperience(120);
+            Notify("거수의 겨울털 3개 · 경험치 120 획득. 강화 장비 제작은 후속 단계입니다.");
+        }
+        else
+        {
+            Notify("가방 공간이 부족합니다. 보상은 굴 표식에 보관되며 다시 E로 받을 수 있습니다.");
+        }
+        return true;
+    }
+    if (grizzly.progress == 3 || grizzly.Active())
+    {
+        Notify(grizzly.Active() ? "전투 중입니다. 공격 전조를 보고 피하세요."
+                                : "겨울잠 굴 · 격파 및 보상 수령 완료");
+        return true;
+    }
+    grizzly.progress = 1;
+    if (TimeWeatherManager::Instance().State().season != Season::Winter)
+    {
+        grizzly.confirmation = false;
+        Notify("겨울잠 굴의 흔적입니다. 겨울에 돌아와 동면을 방해하면 거대 그리즐리가 등장합니다.");
+        return true;
+    }
+    if (!grizzly.confirmation)
+    {
+        grizzly.confirmation = true;
+        Notify("겨울잠을 방해하시겠습니까? E를 다시 누르면 전투 시작 · 멀어지면 취소");
+        return true;
+    }
+    if (grizzly.Start(seed, true, infiniteWorld.Loaded(home), world.player))
+    {
+        world.neckAction.Reset();
+        Notify("겨울잠을 방해받은 거대 그리즐리! 전장 밖으로 물러나면 전투가 초기화됩니다.");
+        SyncBoss(world);
+    }
+    return true;
+}
+
+void FirstLevel::UpdateBoss(World& world, float seconds)
+{
+    CpuScope scope(CpuMetric::BossUpdate);
+    const Vec3 home = GrizzlyBoss::Home(seed);
+    const auto* den = world.scene.Find(GrizzlyBoss::Id(seed) + "/den");
+    const bool loaded = infiniteWorld.Loaded(home) && den && world.scene.IsActive(den->Id()) &&
+                        !world.scene.WasDestroyed(GrizzlyBoss::Id(seed)) &&
+                        !world.scene.WasDestroyed(GrizzlyBoss::Id(seed) + "/warning");
+    if (Distance(world.player, home) > 4)
+    {
+        grizzly.confirmation = false;
+    }
+    const int requested = grizzly.Update(seconds,
+                                         seed,
+                                         world.player,
+                                         stats.health > 0,
+                                         TimeWeatherManager::Instance().State().season == Season::Winter,
+                                         loaded,
+                                         [&](Vec3 point)
+                                         {
+                                             return CanWalk(point);
+                                         });
+    Profiler::Set(PerfCounter::BossActive, grizzly.Active() ? 1 : 0);
+    if (requested > 0)
+    {
+        Profiler::Add(PerfCounter::BossImpacts);
+        if (invulnerability <= 0 && ClearSegment(grizzly.ImpactCenter(), world.player))
+        {
+            stats.health = std::max(0, stats.health - std::max(1, requested - stats.Defense()));
+            invulnerability = .55f;
+            hurtVisual = .25f;
+        }
+    }
+    SyncBoss(world);
+}
+
 void FirstLevel::Attack(World& world, Vec3 head)
 {
     CpuScope scope(CpuMetric::Combat);
+    const auto bossId = GrizzlyBoss::Id(seed);
+    if (grizzly.Active() && world.ActorActive(bossId) &&
+        (world.neckAction.Target().empty() || world.neckAction.Target() == bossId) &&
+        NeckActionComponent::Overlaps(head, grizzly.position + Vec3{0, 1.3f + grizzly.jumpHeight, 0}) &&
+        ClearSegment(world.player, grizzly.position))
+    {
+        if (grizzly.Hit(stats.Attack(), world.neckAction.StrikeId()))
+        {
+            Profiler::Add(PerfCounter::NeckHits);
+            Notify(grizzly.progress == 2 ? "거대 그리즐리 격파! 굴 표식에서 E로 보상을 회수하세요."
+                   : grizzly.stage == GrizzlyStage::Transition
+                       ? "분노의 포효! 2페이즈 시작 · 거리를 벌리세요."
+                       : "거대 그리즐리에게 타격 적중");
+        }
+        return;
+    }
     if (!guardActive)
         return;
 
@@ -1202,6 +1412,108 @@ void FirstLevel::Attack(World& world, Vec3 head)
         Notify(leveledUp ? "레벨 상승! 최대 체력·공격력·방어력이 증가했습니다."
                          : "처치! 경험치 +" + std::to_string(gained) + " / E로 전리품 줍기");
     }
+}
+
+void FirstLevel::BeginDeath(World& world)
+{
+    if (deathTimer > 0 || stats.health > 0)
+    {
+        return;
+    }
+    CpuScope scope(CpuMetric::Interaction);
+    stats.health = 0;
+    grizzly.Reset(seed);
+    LootBag bag;
+    bag.position = world.player;
+    bag.deathDrop = true;
+    bag.remainingTime = 0;
+    bag.gold = stats.gold;
+    bag.potions = stats.potions;
+    bag.charms = stats.charms;
+    bag.contents = inventory.TakeAll();
+    if (!bag.Empty())
+    {
+        bag.instance = nextLootInstance++;
+        loot.push_back(std::move(bag));
+    }
+    stats.gold = stats.potions = stats.charms = 0;
+    deathTimer = 2;
+    humanInteractionTarget.clear();
+    craftingOpen = craftingCatalog = false;
+    world.journal = false;
+    openStorage = 0;
+    pendingPlacement = ResourceItem::Count;
+    giftTarget = -1;
+    cookingConfirmation = 0;
+    world.giraffe.Cancel();
+    world.neckAction.Reset();
+    Notify("쓰러졌습니다. 물품은 사망 위치에 남습니다. 돌아가 E로 회수하세요.");
+    noticeTimer = 8;
+}
+
+void FirstLevel::RemoveExpiredLoot()
+{
+    loot.erase(std::remove_if(loot.begin(),
+                              loot.end(),
+                              [](const LootBag& bag)
+                              {
+                                  return bag.deathDrop ? bag.Empty() : bag.remainingTime <= 0;
+                              }),
+               loot.end());
+}
+
+bool FirstLevel::RecoverLoot(World& world)
+{
+    CpuScope scope(CpuMetric::Interaction);
+    bool nearby = false, recovered = false, remaining = false, deathDrop = false;
+    for (auto& bag : loot)
+    {
+        const auto* actor = world.scene.Find("loot/" + std::to_string(bag.instance));
+        if (!actor || !world.scene.IsActive(actor->Id()) || Distance(world.player, bag.position) > 2.5f ||
+            !ClearSegment(world.player, bag.position))
+        {
+            continue;
+        }
+        nearby = true;
+        if (bag.deathDrop)
+        {
+            deathDrop = true;
+            bag.contents.SetFreshnessContext(world.elapsed,
+                                             TimeWeatherManager::Instance().Settings().secondsPerDay);
+            for (int i = 0; i < Inventory::Capacity; ++i)
+            {
+                recovered = bag.contents.TransferSlotTo(i, inventory) || recovered;
+            }
+            const auto retrieve = [&](int& target, int& source, int maximum)
+            {
+                const int moved = std::min(source, std::max(0, maximum - target));
+                target += moved;
+                source -= moved;
+                recovered = recovered || moved > 0;
+            };
+            retrieve(stats.gold, bag.gold, 1000000000);
+            retrieve(stats.potions, bag.potions, 1000000);
+            retrieve(stats.charms, bag.charms, 1000000);
+            remaining = remaining || !bag.Empty();
+        }
+        else
+        {
+            stats.gold += std::min(bag.gold, std::max(0, 1000000 - stats.gold));
+            stats.potions += std::min(bag.potions, std::max(0, 99 - stats.potions));
+            stats.charms += std::min(bag.charms, std::max(0, 5 - stats.charms));
+            bag.remainingTime = 0;
+            recovered = true;
+        }
+    }
+    if (nearby)
+    {
+        Notify(deathDrop ? (remaining ? (recovered ? "일부 회수했습니다. 남은 물품은 사망 가방에 보관됩니다."
+                                                   : "가방 공간이 부족합니다. 사망 물품은 그대로 남습니다.")
+                                      : "사망 물품을 모두 회수했습니다. 장비는 다시 착용하세요.")
+                         : "전리품 획득! 부적은 자동 적용됩니다. Tab으로 확인하세요.");
+    }
+    RemoveExpiredLoot();
+    return nearby;
 }
 
 void FirstLevel::UpdateEnemies(World& world, float dt)
@@ -1261,8 +1573,7 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
             hurtVisual = .25f;
             if (stats.health == 0)
             {
-                deathTimer = 2.f;
-                Notify("쓰러졌습니다. 경험치는 유지하고 마을에서 회복합니다.");
+                BeginDeath(world);
                 break;
             }
         }
@@ -1602,6 +1913,12 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             continue;
         }
         ResourceItem item = inventory.Selected();
+        if (item == ResourceItem::Torch)
+        {
+            world.neckAction.Reset();
+            Notify("꼬리로 횃불 들기 · 선택 중 연료 소모 / 채집하려면 다른 아이템을 선택하세요.");
+            continue;
+        }
         pendingPlacement = ResourceItem::Count;
         giftTarget = -1;
         if (input.down['g'])
@@ -1624,6 +1941,12 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             continue;
         }
         const float freshness = inventory.Freshness(inventory.SelectedIndex());
+        if ((item == ResourceItem::Banana || item == ResourceItem::Coconut) &&
+            NearFacility(world.player, FacilityKind::Campfire))
+        {
+            Notify("모닥불에서 E로 1개 굽기 · 목재 선택 후 E로 연료 보충");
+            continue;
+        }
         const auto nutrition = ItemNutrition(item, freshness);
         if ((nutrition.health > 0 && stats.health < stats.MaxHealth()) ||
             (nutrition.fullness > 0 && stats.survival.Fullness() < 100))
@@ -1715,9 +2038,16 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         if (input.pressed['r'] || input.pressed['n'])
         {
             bool restart = input.pressed['r'];
-            if (!restart && !home.facilities.empty())
+            const bool unrecovered = std::any_of(loot.begin(),
+                                                 loot.end(),
+                                                 [](const LootBag& bag)
+                                                 {
+                                                     return bag.deathDrop && !bag.Empty();
+                                                 });
+            if (!restart && (!home.facilities.empty() || unrecovered))
             {
-                Notify("설치된 거점이 있습니다. 저장 후 이어하거나 R로 새로 시작하세요.");
+                Notify(
+                    "설치된 거점 또는 미회수 사망 가방이 있습니다. 저장 후 이어하거나 R로 새로 시작하세요.");
                 input.Consume();
                 return;
             }
@@ -1725,7 +2055,8 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             {
                 stats = PlayerStats{};
                 cookingErrand = CookingErrand{};
-                intro = StartingTutorial{};
+                intro = StartingTutorial::SurvivalStart();
+                TimeWeatherManager::Instance().Configure(TimeWeatherSettings{});
                 welcomeActive = welcomeResin = welcomeStone = welcomeRepaired = welcomeComplete = false;
                 animals.clear();
                 inventory = Inventory{};
@@ -1753,7 +2084,8 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     // Visual idle clock also advances while tutorial guidance holds gameplay time.
     // The pause branch above and application focus guard still stop it.
     world.idleTime += dt;
-    if (intro.Active() && (intro.speaking || input.pressed['h']))
+    BeginDeath(world);
+    if (deathTimer <= 0 && intro.Active() && (intro.speaking || input.pressed['h']))
     {
         CpuScope tutorialScope(CpuMetric::StartingTutorial);
         intro.speaking = true;
@@ -1764,7 +2096,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         {
             const int previousStage = intro.stage;
             intro.Acknowledge();
-            if (!intro.Active())
+            if (!intro.Active() && !intro.survivalMode)
             {
                 StartWelcome(world);
             }
@@ -1776,7 +2108,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         input.Consume();
         return;
     }
-    if (intro.Active() && intro.Ready(Distance(world.player, {}) < 20))
+    if (deathTimer <= 0 && intro.Active() && intro.Ready(Distance(world.player, {}) < 20))
     {
         CpuScope tutorialScope(CpuMetric::StartingTutorial);
         intro.Next();
@@ -1790,23 +2122,33 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         input.Consume();
         return;
     }
-    infiniteWorld.SetTutorialGuidance(intro.Active());
+    infiniteWorld.SetTutorialGuidance(!intro.survivalMode && intro.Active());
     world.time += dt;
     world.elapsed += dt;
+    {
+        CpuScope fuel(CpuMetric::HomeBase);
+        for (auto& facility : home.facilities)
+        {
+            facility.Burn(dt);
+        }
+        if (stats.health > 0 && deathTimer <= 0)
+        {
+            inventory.UpdateTorch(dt);
+        }
+    }
     syncFreshness();
     attackVisual = std::max(0.f, attackVisual - dt);
     hurtVisual = std::max(0.f, hurtVisual - dt);
     invulnerability = std::max(0.f, invulnerability - dt);
     noticeTimer = std::max(0.f, noticeTimer - dt);
     for (auto& bag : loot)
-        bag.remainingTime -= dt;
-    loot.erase(std::remove_if(loot.begin(),
-                              loot.end(),
-                              [](const LootBag& bag)
-                              {
-                                  return bag.remainingTime <= 0;
-                              }),
-               loot.end());
+    {
+        if (!bag.deathDrop)
+        {
+            bag.remainingTime -= dt;
+        }
+    }
+    RemoveExpiredLoot();
 
     if (deathTimer > 0)
     {
@@ -1840,11 +2182,32 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             }
         }
     }
+    const bool nearCampfire = [&]()
+    {
+        CpuScope homeScope(CpuMetric::HomeBase);
+        for (const auto& facility : home.facilities)
+        {
+            const float fireDistance = Distance(world.player, facility.position);
+            if (facility.kind != FacilityKind::Campfire || facility.fuelSeconds <= 0 || fireDistance > 3.2f ||
+                !world.ActorActive(facility.ActorName(seed)))
+            {
+                continue;
+            }
+            const Vec3 approach = facility.position +
+                                  (world.player - facility.position) * (1.6f / std::max(.01f, fireDistance));
+            if (ClearSegment(world.player, approach))
+            {
+                return true;
+            }
+        }
+        return false;
+    }();
     int thermalDamage =
         stats.UpdateTemperature(dt,
                                 weather,
                                 inventory.ProtectsFromHeat(weather.temperatureCelsius, !weather.isNight),
-                                inventory.ProtectsFromCold(weather.temperatureCelsius));
+                                inventory.ProtectsFromCold(weather.temperatureCelsius),
+                                nearCampfire);
     inventory.UpdateProtection(dt, weather.temperatureCelsius, !weather.isNight);
     int hungerDamage = 0;
     if (!intro.Active())
@@ -1859,17 +2222,20 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         hurtVisual = .25f;
     if (stats.health <= 0)
     {
-        humanInteractionTarget.clear();
-        deathTimer = 2.f;
-        world.giraffe.Cancel();
-        world.neckAction.Reset();
-        Notify("체온 또는 굶주림으로 쓰러졌습니다. 마을에서 회복합니다.");
+        BeginDeath(world);
         input.Consume();
         return;
     }
     if (!world.journal && humanInteractionTarget.empty())
         MovePlayer(world, input, dt);
     UpdateResidents(world);
+    UpdateBoss(world, dt);
+    if (stats.health <= 0)
+    {
+        BeginDeath(world);
+        input.Consume();
+        return;
+    }
     int humanDamage = infiniteWorld.UpdateHumans(dt,
                                                  world.player,
                                                  stats.health > 0 && !intro.Active(),
@@ -1882,9 +2248,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         hurtVisual = .25f;
         if (stats.health == 0)
         {
-            deathTimer = 2;
-            humanInteractionTarget.clear();
-            Notify("사냥꾼에게 쓰러졌습니다. 마을에서 회복합니다.");
+            BeginDeath(world);
             input.Consume();
             return;
         }
@@ -1951,29 +2315,10 @@ void FirstLevel::Update(World& world, Input& input, float dt)
 
     if (input.pressed['e'])
     {
-        bool pickedUp = false;
-        for (auto& bag : loot)
+        if (!RecoverLoot(world))
         {
-            if (!world.ActorActive("loot/" + std::to_string(bag.instance)) ||
-                Distance(world.player, bag.position) > 2.5f || !ClearSegment(world.player, bag.position))
-                continue;
-            stats.gold = std::min(1000000, stats.gold + bag.gold);
-            stats.potions = std::min(99, stats.potions + bag.potions);
-            stats.charms = std::min(5, stats.charms + bag.charms);
-            bag.remainingTime = 0;
-            pickedUp = true;
-        }
-        if (pickedUp)
-            Notify("전리품 획득! 부적은 자동 적용됩니다. Tab으로 확인하세요.");
-        else
             Interact(world);
-        loot.erase(std::remove_if(loot.begin(),
-                                  loot.end(),
-                                  [](const LootBag& bag)
-                                  {
-                                      return bag.remainingTime <= 0;
-                                  }),
-                   loot.end());
+        }
     }
 
     if (input.pressed['q'] && stats.potions > 0 && stats.health < stats.MaxHealth())

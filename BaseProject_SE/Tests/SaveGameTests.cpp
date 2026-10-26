@@ -162,6 +162,7 @@ void TestTutorialAndFruit()
     World original;
     original.StartFirstLevel(42);
     auto& level = *original.firstLevel;
+    level.intro.survivalMode = false;
     level.intro.stage = 2;
     level.intro.speaking = false;
     level.intro.pickaxe = true;
@@ -206,7 +207,7 @@ void TestRejectedData()
     assert(!SaveSystem::Decode(corrupt, settings, seconds, error));
     assert(!SaveSystem::Decode(bytes.substr(0, bytes.size() / 2), settings, seconds, error));
     auto future = bytes;
-    future.replace(std::string("ANIMAL_VILLAGE_SAVE ").size(), 1, "9");
+    future.replace(std::string("ANIMAL_VILLAGE_SAVE ").size(), 2, "12");
     assert(!SaveSystem::Decode(future, settings, seconds, error));
     assert(!SaveSystem::Decode("", settings, seconds, error));
     assert(settings.secondsPerDay == 333 && settings.daysPerSeason == 7 && seconds == 123);
@@ -250,9 +251,30 @@ std::string Envelope(const std::string& payload, unsigned version)
            std::to_string(checksum) + "\n" + payload;
 }
 
-std::string LegacyPayload(const std::string& bytes)
+std::string VersionSevenPayload(const std::string& bytes)
 {
     const std::string payload = bytes.substr(bytes.find('\n') + 1);
+    assert(payload.find("loot 1 0\n") != std::string::npos);
+    std::istringstream input(payload);
+    std::string line, output;
+    while (std::getline(input, line))
+    {
+        if (line.find("torch_clock ") == 0 || line.find("grizzly ") == 0)
+        {
+            continue;
+        }
+        if (line.find("tutorial ") == 0)
+        {
+            line.erase(9, 2); // Remove the v8 survival-mode flag; preserve the legacy stage and counters.
+        }
+        output += line + '\n';
+    }
+    return output;
+}
+
+std::string LegacyPayload(const std::string& bytes)
+{
+    const std::string payload = VersionSevenPayload(bytes);
     // These migration fixtures deliberately contain no facilities/storage slot rows.
     assert(payload.find("home 1 0\n") != std::string::npos);
     std::istringstream input(payload);
@@ -351,8 +373,11 @@ void TestCookingErrand()
     assert(restored && restored->firstLevel->inventory.Count(ResourceItem::CoconutTreat) == 3);
     payload = LegacyPayload(bytes);
     payload.replace(payload.find(recipeHeader), recipeHeader.size(), "recipes 13\n");
-    const std::string gardenRecipe = std::string(CraftingSystem::Recipes()[13].id) + "\n";
-    payload.erase(payload.find(gardenRecipe), gardenRecipe.size());
+    for (std::size_t i = 13; i < CraftingSystem::Recipes().size(); ++i)
+    {
+        const std::string recipe = std::string(CraftingSystem::Recipes()[i].id) + "\n";
+        payload.erase(payload.find(recipe), recipe.size());
+    }
     restored = SaveSystem::Decode(Envelope(payload, 4), settings, seconds, error);
     assert(restored && restored->firstLevel->inventory.Count(ResourceItem::CoconutTreat) == 3);
 }
@@ -368,12 +393,25 @@ void TestVersionFiveFreshnessMigration()
     assert(SaveSystem::Encode(world, bytes, error));
     TimeWeatherSettings settings;
     double seconds = 0;
-    auto restored = SaveSystem::Decode(Envelope(LegacyPayload(bytes), 5), settings, seconds, error);
+    const auto oldRecipes = [](std::string payload)
+    {
+        const std::string header = "recipes " + std::to_string(CraftingSystem::Recipes().size()) + "\n";
+        payload.replace(payload.find(header), header.size(), "recipes 14\n");
+        for (std::size_t i = 14; i < CraftingSystem::Recipes().size(); ++i)
+        {
+            const std::string line = std::string(CraftingSystem::Recipes()[i].id) + "\n";
+            payload.erase(payload.find(line), line.size());
+        }
+        return payload;
+    };
+    auto restored =
+        SaveSystem::Decode(Envelope(oldRecipes(LegacyPayload(bytes)), 5), settings, seconds, error);
     assert(restored && restored->firstLevel->inventory.Freshness(2) == 1);
     assert(restored->firstLevel->inventory.At(2).freshUntil > restored->elapsed);
-    restored = SaveSystem::Decode(Envelope(bytes.substr(bytes.find('\n') + 1), 6), settings, seconds, error);
+    restored =
+        SaveSystem::Decode(Envelope(oldRecipes(VersionSevenPayload(bytes)), 6), settings, seconds, error);
     assert(restored && restored->firstLevel->inventory.At(2).freshUntil == bag.At(2).freshUntil);
-    std::string invalid = bytes.substr(bytes.find('\n') + 1);
+    std::string invalid = oldRecipes(VersionSevenPayload(bytes));
     const auto slot = invalid.find("slot 2 banana ");
     assert(slot != std::string::npos);
     invalid.replace(slot, invalid.find('\n', slot) - slot, "slot 2 banana 1 0 999999999 1");

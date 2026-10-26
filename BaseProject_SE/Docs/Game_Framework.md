@@ -11,9 +11,11 @@
 
 GameManager::Initialize 전 GetWorld는 예외를 발생시킨다. 재초기화·Shutdown 뒤 World 참조는 무효다. 기본 실행은 GameManager의 World를 사용한다. 독립 테스트용 World::Update는 전역 날씨 시간을 진행시키지 않는다.
 
+2026-10-26 새 생존 시작: 새 Initialize/R은 기본 480초 달력·봄 1일 08:00으로 초기화한다. N은 기존 달력을 유지하고 불러오기는 저장된 설정/시각을 복원한다. 아래 과거 지도 재생성 시 달력 유지 설명보다 이 구분을 우선한다.
+
 ## 시간과 계절
 
-기본값은 현실 120초/하루, 3일/계절, 봄 1일 08:00 시작이다. `Configure(TimeWeatherSettings)`로 조절하며 설정 성공 시 달력을 초기화한다. 06~18시 낮, 나머지는 밤이다. 낮밤 밝기를 셰이더 uniform으로 전달하며 밤에도 조작 가능한 밝기를 유지한다. 태양 방향과 그림자 카메라는 DayNightShadowController로 연동하며 밤에는 그림자 패스를 생략한다. 자세한 내용은 Docs/Harvest_Progression_Shadows.md를 따른다.
+기본값은 현실 480초(8분)/하루, 3일/계절, 봄 1일 08:00 시작이다(2026-10-26 사용자 확정). 이전 저장은 저장된 시간 설정을 유지한다. `Configure(TimeWeatherSettings)`로 조절하며 설정 성공 시 달력을 초기화한다. 06~18시 낮, 나머지는 밤이다. 낮밤 밝기를 셰이더 uniform으로 전달하며 밤에도 조작 가능한 밝기를 유지한다. 태양 방향과 그림자 카메라는 DayNightShadowController로 연동하며 밤에는 그림자 패스를 생략한다. 자세한 내용은 Docs/Harvest_Progression_Shadows.md를 따른다.
 
 | 계절 | 상태 | 기준 기온 |
 |---|---|---:|

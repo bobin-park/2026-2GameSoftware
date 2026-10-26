@@ -1,6 +1,9 @@
 #pragma once
 #include "SceneGraph.h"
 #include "LakeGeometry.h"
+#include "EnvironmentMesh.h"
+#include "SkeletalAnimation.h"
+#include "HarvestableObject.h"
 #include "Dependencies/glew.h"
 #include <array>
 #include <vector>
@@ -17,8 +20,18 @@ enum class EnvironmentModel
     Cooking,
     Garden,
     Lantern,
+    BananaTree,
+    PalmTree,
+    Campfire,
     Count
 };
+
+inline EnvironmentModel EnvironmentModelForHarvest(ResourceItem item)
+{
+    return item == ResourceItem::Banana    ? EnvironmentModel::BananaTree
+           : item == ResourceItem::Coconut ? EnvironmentModel::PalmTree
+                                           : EnvironmentModel::Tree;
+}
 
 inline EnvironmentModel EnvironmentModelForSprite(const std::string& name,
                                                   int cell,
@@ -54,11 +67,12 @@ public:
                float scale,
                Color tint = {1, 1, 1},
                bool preview = false);
-    void Render(const float* viewProjection, Vec3 light, float daylight);
+    void Render(const float* viewProjection, Vec3 light, float daylight, float seconds);
     void SetLake(const LakeGeometry::Cells& cells, std::uint32_t seed, const SceneMatrix& transform);
+    void SetFireLights(const std::array<std::array<float, 4>, 17>& lights, int count);
 
 private:
-    using Vertex = LakeVertex;
+    using Vertex = EnvironmentVertex;
 
     struct Instance
     {
@@ -71,11 +85,24 @@ private:
     std::array<GLint, ModelCount> first{};
     std::array<GLsizei, ModelCount> count{};
     std::vector<Vertex> vertices;
+    bool Import(EnvironmentModel kind);
+    bool LoadMaterials();
     void Triangle(Vec3 a, Vec3 b, Vec3 c, Color color);
     void Box(Vec3 center, Vec3 size, Color color);
     void Crown(Vec3 center, Vec3 size, Color color);
     GLuint program = 0, vao = 0, mesh = 0, instances = 0;
+    GLuint skinBuffer = 0, boneBuffer = 0;
+    std::array<SkeletalClipData, ModelCount> windClips;
+    GLint skinLocation = -1;
+    GLint fireLightsLocation = -1, fireCountLocation = -1;
+    std::array<std::array<float, 4>, 17> fireLights{};
+    int fireCount = 0;
     GLint matrixLocation = -1, lightLocation = -1, daylightLocation = -1;
+    GLint windLocation = -1;
+    GLint viewDirectionLocation = -1, materialsReadyLocation = -1, materialParamsLocation = -1;
+    GLuint materialTextures[2]{};
+    std::uint64_t materialTextureBytes = 0;
+    std::size_t importedModels = 0, importedVertices = 0;
     size_t queued = 0;
     GLuint lakeVao = 0, lakeBuffer = 0;
     GLsizei lakeVertexCount = 0;

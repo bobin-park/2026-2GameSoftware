@@ -1,0 +1,83 @@
+{
+  "format": "SGMESH1",
+  "version": 1,
+  "stride_bytes": 40,
+  "attributes": [
+    "position_xyz",
+    "normal_xyz",
+    "display_rgb",
+    "sway_weight"
+  ],
+  "coordinate_transform": "Blender (x,y,z) -> game (x,z,-y)",
+  "color": "linear Blender Color converted to display sRGB; existing engine gamma approximation retained",
+  "source": "Art/Blender/StylePilot_v02/Forest_Tone_Pilots_v02.blend",
+  "source_saved": false,
+  "blender": "5.2.2 LTS",
+  "target": {
+    "width": 1920,
+    "height": 1080,
+    "fps_goal": 60,
+    "performance_verified": false
+  },
+  "runtime_animation": "shader sway only; source skeleton/skin/clip and texture maps are not in v1",
+  "assets": [
+    {
+      "collection": "Pilot_v02_Broadleaf",
+      "file": "broadleaf.sgmesh",
+      "source_triangles": 16532,
+      "triangle_budget": 6000,
+      "triangles": 5977,
+      "vertices": 17931,
+      "bytes": 717272,
+      "reduction_ratio": 0.36293249455601256,
+      "degenerate_triangles_skipped": 0,
+      "scale_from_source": 0.3396727694423056,
+      "pivot_blender": [
+        0.0,
+        0.0,
+        0.006327434908598661
+      ],
+      "minimum": [
+        -0.5353243947029114,
+        0.0,
+        -0.4348333775997162
+      ],
+      "maximum": [
+        0.5326799154281616,
+        1.0199999809265137,
+        0.43154117465019226
+      ],
+      "sway_min": 0.0,
+      "sway_max": 1.0
+    },
+    {
+      "collection": "Pilot_v02_MossRock",
+      "file": "moss_rock.sgmesh",
+      "source_triangles": 7067,
+      "triangle_budget": 3000,
+      "triangles": 2985,
+      "vertices": 8955,
+      "bytes": 358232,
+      "reduction_ratio": 0.42450827791141926,
+      "degenerate_triangles_skipped": 0,
+      "scale_from_source": 0.4431869957184942,
+      "pivot_blender": [
+        0.09767165780067444,
+        -0.01919296383857727,
+        0.011845782399177551
+      ],
+      "minimum": [
+        -0.4000000059604645,
+        0.0,
+        -0.2954171895980835
+      ],
+      "maximum": [
+        0.4000000059604645,
+        0.49267542362213135,
+        0.2954171895980835
+      ],
+      "sway_min": 0.0,
+      "sway_max": 0.0
+    }
+  ]
+}

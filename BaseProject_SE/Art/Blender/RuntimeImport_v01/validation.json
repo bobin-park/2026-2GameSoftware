@@ -1,0 +1,118 @@
+{
+  "checks": [
+    {
+      "name": "broadleaf.sgmesh_header",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_format",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_capacity",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_length",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_checksum",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_finite",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_normal",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_colors_sway",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_ground_bounds",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_wind",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_header",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_format",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_capacity",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_length",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_checksum",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_finite",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_normal",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_colors_sway",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_ground_bounds",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_wind",
+      "passed": true
+    }
+  ],
+  "assets": {
+    "broadleaf.sgmesh": {
+      "triangles": 5977,
+      "bytes": 717272,
+      "minimum": [
+        -0.5353243947029114,
+        0.0,
+        -0.4348333775997162
+      ],
+      "maximum": [
+        0.5326799154281616,
+        1.0199999809265137,
+        0.43154117465019226
+      ]
+    },
+    "moss_rock.sgmesh": {
+      "triangles": 2985,
+      "bytes": 358232,
+      "minimum": [
+        -0.4000000059604645,
+        0.0,
+        -0.2954171895980835
+      ],
+      "maximum": [
+        0.4000000059604645,
+        0.49267542362213135,
+        0.2954171895980835
+      ]
+    }
+  },
+  "game_render_verified": false,
+  "performance_verified": false,
+  "preview": "Renders/01_exported_mesh_check.png",
+  "preview_scope": "Blender reimport of runtime triangles/normals/vertex colors; no game render, maps or skinning"
+}

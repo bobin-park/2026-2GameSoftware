@@ -183,6 +183,7 @@ void TestStacksAndDurability()
 void TestFreshness()
 {
     Inventory fresh, old, full;
+    old.SetFreshnessContext(0, 120);
     fresh.SetFreshnessContext(1000, 120);
     assert(fresh.Add(ResourceItem::Banana, 64));
     assert(old.Add(ResourceItem::Banana, 64));
@@ -226,6 +227,7 @@ void TestFreshness()
 void TestPreservedStorageAndNutrition()
 {
     Inventory bag, chest;
+    bag.SetFreshnessContext(0, 120);
     assert(bag.Add(ResourceItem::Banana, 1));
     bag.SetFreshnessContext(240, 120);
     chest.SetFreshnessContext(240, 120, true);

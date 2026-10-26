@@ -17,6 +17,8 @@ double Inventory::ShelfLifeDays(ResourceItem item)
     case ResourceItem::Seaweed:
     case ResourceItem::Snail:
     case ResourceItem::WarmMeal:
+    case ResourceItem::RoastedBanana:
+    case ResourceItem::RoastedCoconut:
         return 2;
     case ResourceItem::FruitMeal:
     case ResourceItem::PicnicWrap:
@@ -71,7 +73,7 @@ float Inventory::Freshness(int index) const
 int Inventory::StackLimit(ResourceItem item)
 {
     return MaxDurability(item) > 0 || item == ResourceItem::StorageKit || item == ResourceItem::CookingKit ||
-                   item == ResourceItem::GardenKit
+                   item == ResourceItem::GardenKit || item == ResourceItem::CampfireKit
                ? 1
                : 64;
 }
@@ -80,6 +82,8 @@ int Inventory::MaxDurability(ResourceItem item)
 {
     switch (item)
     {
+    case ResourceItem::Torch:
+        return 120;
     case ResourceItem::Pickaxe:
     case ResourceItem::Axe:
         return 64;
@@ -204,6 +208,33 @@ bool Inventory::RemoveSelected()
         return false;
     if (--items[selected].count == 0)
         ClearSlot(selected);
+    return true;
+}
+
+bool Inventory::RoastSelected()
+{
+    const ResourceItem raw = Selected();
+    if (raw != ResourceItem::Banana && raw != ResourceItem::Coconut)
+    {
+        return false;
+    }
+    const float freshness = Freshness(selected);
+    const ResourceItem cooked =
+        raw == ResourceItem::Banana ? ResourceItem::RoastedBanana : ResourceItem::RoastedCoconut;
+    Inventory next = *this;
+    if (!next.RemoveSelected() || !next.Add(cooked, 1))
+    {
+        return false;
+    }
+    // Cooking must not turn stale ingredients fresh; merged stacks keep the oldest date.
+    for (auto& slot : next.items)
+    {
+        if (slot.item == cooked)
+        {
+            slot.freshUntil = std::min(slot.freshUntil, freshnessNow + freshness * slot.freshSpan);
+        }
+    }
+    *this = next;
     return true;
 }
 
@@ -335,6 +366,28 @@ bool Inventory::ProtectsFromRain() const
     return Equipped(ResourceItem::Umbrella);
 }
 
+bool Inventory::Empty() const
+{
+    return std::all_of(items.begin(),
+                       items.end(),
+                       [](const ItemSlot& slot)
+                       {
+                           return slot.count == 0;
+                       });
+}
+
+Inventory Inventory::TakeAll()
+{
+    CpuScope scope(CpuMetric::InventoryMutation);
+    Inventory contents = *this;
+    contents.selected = contents.worn = -1;
+    contents.protectionSeconds = contents.climateProtectionSeconds = 0;
+    items = {};
+    selected = worn = -1;
+    protectionSeconds = climateProtectionSeconds = 0;
+    return contents;
+}
+
 bool Inventory::TransferSlotTo(int index, Inventory& destination, int destinationCapacity)
 {
     CpuScope scope(CpuMetric::InventoryMutation);
@@ -389,9 +442,24 @@ bool Inventory::TransferSlotTo(int index, Inventory& destination, int destinatio
     return true;
 }
 
-const std::array<CraftRecipe, 14>& CraftingSystem::Recipes()
+void Inventory::UpdateTorch(float seconds)
 {
-    static const std::array<CraftRecipe, 14> recipes = {
+    if (!Equipped(ResourceItem::Torch) || !std::isfinite(seconds) || seconds <= 0)
+    {
+        return;
+    }
+    torchSeconds += std::min(seconds, 3600.f);
+    const int spent = int(torchSeconds);
+    torchSeconds -= spent;
+    if (spent > 0)
+    {
+        DamageSlot(selected, spent);
+    }
+}
+
+const std::array<CraftRecipe, 16>& CraftingSystem::Recipes()
+{
+    static const std::array<CraftRecipe, 16> recipes = {
         {{ResourceItem::Pickaxe,
           2,
           3,
@@ -527,6 +595,24 @@ const std::array<CraftRecipe, 14>& CraftingSystem::Recipes()
           0,
           0,
           "home.garden_kit",
+          RecipeCategory::Survival},
+         {ResourceItem::Torch,
+          2,
+          0,
+          1,
+          "꼬리로 드는 조명 / 선택 중 120초 · 다른 아이템 선택 시 소화",
+          0,
+          0,
+          "survival.torch",
+          RecipeCategory::Survival},
+         {ResourceItem::CampfireKit,
+          4,
+          4,
+          0,
+          "모닥불 설치 / E 목재 1개로 60초 보충 · 최대 240초",
+          0,
+          0,
+          "home.campfire_kit",
           RecipeCategory::Survival}}};
     return recipes;
 }
@@ -778,6 +864,16 @@ const char* HarvestableObject::Name(ResourceItem value)
 {
     switch (value)
     {
+    case ResourceItem::WinterFur:
+        return "거수의 겨울털";
+    case ResourceItem::RoastedBanana:
+        return "구운 바나나";
+    case ResourceItem::RoastedCoconut:
+        return "구운 코코넛";
+    case ResourceItem::Torch:
+        return "꼬리 횃불";
+    case ResourceItem::CampfireKit:
+        return "모닥불 설치 꾸러미";
     case ResourceItem::StorageKit:
         return "보관함 설치 꾸러미";
     case ResourceItem::CookingKit:

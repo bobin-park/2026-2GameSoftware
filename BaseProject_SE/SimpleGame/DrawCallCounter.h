@@ -57,5 +57,12 @@ public:
         Profiler::Add(PerfCounter::UploadBytes, static_cast<std::uint64_t>(bytes));
         glBufferData(target, bytes, data, usage);
     }
+
+    static void BufferSubData(GLenum target, GLintptr offset, GLsizeiptr bytes, const void* data)
+    {
+        CpuScope scope(CpuMetric::BufferUpload);
+        Profiler::Add(PerfCounter::UploadBytes, static_cast<std::uint64_t>(bytes));
+        glBufferSubData(target, offset, bytes, data);
+    }
 };
 } // namespace tutorial

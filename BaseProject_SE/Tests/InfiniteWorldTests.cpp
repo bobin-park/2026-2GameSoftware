@@ -188,6 +188,7 @@ void TestCraftingInput()
     input.pressed[27] = true;
     world.Update(0, input);
     assert(!world.journal && !world.paused);
+    level.intro.survivalMode = false; // The following assertions cover the preserved legacy gates.
     level.intro.stage = 2;
     assert(level.RecipeUnlocked(0) && level.RecipeUnlocked(1));
     assert(!level.RecipeUnlocked(2));
@@ -258,7 +259,7 @@ void TestTemperatureLifecycle()
 {
     auto& clock = TimeWeatherManager::Instance();
     clock.Configure(TimeWeatherSettings{});
-    clock.Update(360); // Summer, with the default 120 seconds/day and 3 days/season.
+    clock.Update(clock.Settings().secondsPerDay * clock.Settings().daysPerSeason); // Summer morning.
     World world;
     world.StartFirstLevel(42);
     world.firstLevel->intro.stage = 8;

@@ -1,0 +1,39 @@
+{
+  "campfire": {
+    "collection": "Campfire_Static_Stones_Logs",
+    "file": "campfire.sgmesh",
+    "source_triangles": 6500,
+    "triangle_budget": 6000,
+    "triangles": 5917,
+    "vertices": 17751,
+    "bytes": 710072,
+    "reduction_ratio": 0.9230769230769231,
+    "degenerate_triangles_skipped": 0,
+    "scale_from_source": 0.5332822043378104,
+    "pivot_blender": [
+      0.00399896502494812,
+      -0.0038539469242095947,
+      0.002264205366373062
+    ],
+    "minimum": [
+      -0.5,
+      0.0,
+      -0.4961293041706085
+    ],
+    "maximum": [
+      0.5,
+      0.23306454718112946,
+      0.4961293041706085
+    ],
+    "sway_min": 0.0,
+    "sway_max": 0.0,
+    "material_layers": [],
+    "degenerate_uv_tangent_repairs": 0
+  },
+  "fire_frames": 16,
+  "fire_sheet_size": 1024,
+  "loop_seconds": 4,
+  "torch_grip_v": 0.28333333,
+  "torch_flame_v": 0.90833333,
+  "scope": "Blender bakes and mesh only; no full game/FPS verification"
+}

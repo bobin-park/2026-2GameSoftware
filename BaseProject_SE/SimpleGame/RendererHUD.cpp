@@ -165,13 +165,27 @@ void ItemIcon(float x,
               GLuint markers,
               GLuint woodTexture,
               float iconScale = 1.f,
-              GLuint homeTexture = 0)
+              GLuint homeTexture = 0,
+              GLuint roastedBanana = 0,
+              GLuint roastedCoconut = 0)
 {
     ActorUIScope actor;
     if (!actor.Visible() || item == ResourceItem::Count)
         return;
     float alpha = owned ? 1.f : .3f;
-    if (IsFacilityKit(item) && item != ResourceItem::GardenKit && homeTexture)
+    if (item == ResourceItem::RoastedBanana || item == ResourceItem::RoastedCoconut)
+    {
+        ui::Quad(x,
+                 y,
+                 34 * iconScale,
+                 34 * iconScale,
+                 {1, 1, 1},
+                 alpha,
+                 item == ResourceItem::RoastedBanana ? roastedBanana : roastedCoconut);
+        return;
+    }
+    if (IsFacilityKit(item) && item != ResourceItem::GardenKit && item != ResourceItem::CampfireKit &&
+        homeTexture)
     {
         const auto region = HomeSpriteRegion(item == ResourceItem::StorageKit ? 0 : 1);
         const float aspect = (region.right - region.left) * 2 / (region.bottom - region.top);
@@ -221,6 +235,26 @@ void ItemIcon(float x,
     Color metal{.65f, .75f, .78f}, wood{.65f, .4f, .2f};
     switch (item)
     {
+    case ResourceItem::WinterFur:
+        // Prototype material marker only; final hand-drawn item art belongs to the art stage.
+        rect(3, 5, 28, 26, {.12f, .08f, .05f});
+        rect(6, 7, 22, 21, {.48f, .29f, .17f});
+        rect(9, 9, 15, 16, {.67f, .46f, .29f});
+        rect(10, 11, 3, 9, {.32f, .18f, .10f});
+        rect(20, 16, 3, 8, {.32f, .18f, .10f});
+        break;
+    case ResourceItem::Torch:
+        rect(14, 12, 6, 22, wood);
+        rect(10, 9, 14, 10, {.65f, .51f, .28f});
+        rect(11, 3, 12, 9, {1, .37f, .04f});
+        rect(15, 0, 5, 11, {1, .8f, .26f});
+        break;
+    case ResourceItem::CampfireKit:
+        rect(3, 24, 29, 8, metal);
+        rect(8, 19, 20, 7, wood);
+        rect(11, 8, 14, 14, {1, .38f, .04f});
+        rect(16, 2, 6, 18, {1, .8f, .24f});
+        break;
     case ResourceItem::TrailRation:
     case ResourceItem::PicnicWrap:
         rect(4, 7, 26, 21, {.4f, .5f, .2f});
@@ -305,7 +339,9 @@ void InventorySlotUI(const Inventory& inventory,
                      GLuint markers,
                      GLuint woodTexture,
                      bool quickbar = false,
-                     GLuint homeTexture = 0)
+                     GLuint homeTexture = 0,
+                     GLuint roastedBanana = 0,
+                     GLuint roastedCoconut = 0)
 {
     const auto& slot = inventory.At(index);
     if (!quickbar)
@@ -314,7 +350,16 @@ void InventorySlotUI(const Inventory& inventory,
         if (slot.count > 0)
         {
             // Enlarge around the existing center without moving the quantity label.
-            ItemIcon(x + 15.75f, y + 9.75f, slot.item, true, markers, woodTexture, 1.25f, homeTexture);
+            ItemIcon(x + 15.75f,
+                     y + 9.75f,
+                     slot.item,
+                     true,
+                     markers,
+                     woodTexture,
+                     1.25f,
+                     homeTexture,
+                     roastedBanana,
+                     roastedCoconut);
             Label(x + 65, y + 65, std::to_string(slot.count), 12, {.22f, .13f, .07f});
             FreshnessBar(slot, inventory.Freshness(index), x + 20, y + 60, 38);
         }
@@ -322,7 +367,16 @@ void InventorySlotUI(const Inventory& inventory,
     }
 
     // Match the parchment center in the cropped quickbar art, not the input cell center.
-    ItemIcon(x + 10.75f, y + 8.75f, slot.item, slot.count > 0, markers, woodTexture, 1.25f, homeTexture);
+    ItemIcon(x + 10.75f,
+             y + 8.75f,
+             slot.item,
+             slot.count > 0,
+             markers,
+             woodTexture,
+             1.25f,
+             homeTexture,
+             roastedBanana,
+             roastedCoconut);
     const Color ink{.22f, .13f, .07f};
     if (slot.count == 0)
         return;
@@ -492,7 +546,16 @@ void Renderer::FirstLevelHUD(const World& world)
             if (!level.herbsCollected[i])
                 resourcePip(level.herbSites[i]);
     for (const auto& bag : level.loot)
-        resourcePip(bag.position);
+    {
+        if (bag.deathDrop)
+        {
+            marker(bag.position, minimap::Icon::Goal, 16);
+        }
+        else
+        {
+            resourcePip(bag.position);
+        }
+    }
     auto resourceMarker = [&](const HarvestableObject& resource)
     {
         if (resource.Depleted())
@@ -536,17 +599,27 @@ void Renderer::FirstLevelHUD(const World& world)
                 marker(npc.position,
                        npc.role == HumanRole::Hunter ? minimap::Icon::Enemy : minimap::Icon::Human,
                        13);
-    marker(level.intro.Active() || (level.welcomeActive && !level.welcomeComplete)
-               ? level.TutorialGoal(world.player)
-               : level.GuidePosition(),
-           minimap::Icon::Goal,
-           16);
+    if (!level.intro.survivalMode || level.welcomeActive || level.errandActive || level.guardActive)
+    {
+        marker(level.intro.Active() || (level.welcomeActive && !level.welcomeComplete)
+                   ? level.TutorialGoal(world.player)
+                   : level.GuidePosition(),
+               minimap::Icon::Goal,
+               16);
+    }
     // Fixed upright portrait, drawn last so resources cannot cover the player.
     const int cook = level.CookingResidentIndex();
     if (!level.intro.Active() && (!level.welcomeActive || level.welcomeComplete) &&
+        (!level.intro.survivalMode || level.cookingErrand.stage == CookingErrandStage::Active) &&
         !level.cookingErrand.Completed() && cook >= 0 && size_t(cook) < level.residents.size())
     {
         marker(level.residents[cook].position, minimap::Icon::Goal, 16);
+    }
+    if (level.infiniteWorld.Loaded(GrizzlyBoss::Home(level.seed)))
+    {
+        marker(level.grizzly.Active() ? level.grizzly.position : GrizzlyBoss::Home(level.seed),
+               level.grizzly.Active() ? minimap::Icon::Enemy : minimap::Icon::Goal,
+               18);
     }
     marker(world.player, minimap::Icon::Player, 20);
     Art(minimapFrame, minimap::FrameX, minimap::FrameY, minimap::FrameWidth, minimap::FrameHeight);
@@ -636,7 +709,9 @@ void Renderer::FirstLevelHUD(const World& world)
                             minimapMarkers,
                             woodItemUI,
                             false,
-                            spriteWorld.HomeTexture());
+                            spriteWorld.HomeTexture(),
+                            roastedBananaUI,
+                            roastedCoconutUI);
         }
     }
 
@@ -671,7 +746,9 @@ void Renderer::FirstLevelHUD(const World& world)
                         minimapMarkers,
                         woodItemUI,
                         true,
-                        spriteWorld.HomeTexture());
+                        spriteWorld.HomeTexture(),
+                        roastedBananaUI,
+                        roastedCoconutUI);
     Label(1000,
           InventoryUILayout::Top + 66.f,
           "포만감 " + std::to_string(int(stats.survival.Fullness())) + "/100",
@@ -830,7 +907,9 @@ void Renderer::FirstLevelHUD(const World& world)
                          minimapMarkers,
                          woodItemUI,
                          1.1f,
-                         spriteWorld.HomeTexture());
+                         spriteWorld.HomeTexture(),
+                         roastedBananaUI,
+                         roastedCoconutUI);
                 const std::string name = HarvestableObject::Name(recipe.output);
                 int size = 13;
                 while (size > 1 && text::Measure(name, size) > 68)
@@ -994,7 +1073,9 @@ void Renderer::FirstLevelHUD(const World& world)
                          minimapMarkers,
                          woodItemUI,
                          .9f,
-                         spriteWorld.HomeTexture());
+                         spriteWorld.HomeTexture(),
+                         roastedBananaUI,
+                         roastedCoconutUI);
                 if (slot.count > 0)
                 {
                     Label(x + 32, y + 39, std::to_string(slot.count), 10, {.25f, .15f, .08f});
@@ -1059,12 +1140,54 @@ void Renderer::FirstLevelHUD(const World& world)
                   15,
                   {1, .95f, .7f});
         }
+        else if (level.NearFacility(world.player, FacilityKind::Campfire))
+        {
+            Label(220,
+                  690,
+                  "E 모닥불: 바나나·코코넛 선택 시 굽기 / 그 외 연료 보충 · 여름 과열 주의",
+                  15,
+                  {1, .88f, .57f});
+        }
         else if (level.NearFacility(world.player, FacilityKind::Cooking))
         {
             Label(220, 690, "E 조리대 사용", 15, {1, .88f, .57f});
         }
     }
 
+    if (!level.intro.Active() && !world.journal)
+    {
+        const auto& boss = level.grizzly;
+        if (boss.Active())
+        {
+            Card(340, 176, 600, 85, {.15f, .10f, .07f}, .9f);
+            Label(355,
+                  200,
+                  std::string("겨울잠을 방해받은 거대 그리즐리 · ") +
+                      (boss.phaseTwo ? "2페이즈" : "1페이즈") + " [임시 모습]",
+                  18);
+            Card(355, 210, 570, 10, {.2f, .16f, .12f});
+            Card(355, 210, 570.f * boss.health / GrizzlyBoss::MaximumHealth, 10, {.8f, .22f, .12f});
+            const char* action =
+                boss.stage == GrizzlyStage::Windup || boss.stage == GrizzlyStage::Strike ? boss.PatternName()
+                : boss.stage == GrizzlyStage::Transition ? "분노의 포효 · 공격 취소/페이즈 전환"
+                : boss.stage == GrizzlyStage::Recovery   ? "회복 중 · 반격 기회"
+                                                         : "거리 조절 · 전장 이탈 시 초기화";
+            Label(355, 246, std::to_string(boss.health) + "/600 · " + action, 15);
+        }
+        else if (boss.progress < 3)
+        {
+            const Vec3 home = GrizzlyBoss::Home(level.seed);
+            const std::string hint = boss.progress == 2  ? "격파 보상 미수령 · 굴 표식에서 E"
+                                     : boss.confirmation ? "E 다시 누르기: 동면 방해/전투 시작"
+                                                         : "겨울잠 굴 · 겨울에 표식 근처 E 두 번으로 도전";
+            Label(350, 190, hint, 15);
+            Label(350,
+                  211,
+                  "위치 X " + std::to_string(int(home.x)) + " / Z " + std::to_string(int(home.z)) +
+                      " · 거리 " + std::to_string(int(Distance(world.player, home))),
+                  13);
+        }
+    }
     if (level.intro.Active() && level.intro.speaking && !world.paused)
     {
         constexpr float panelTop = 480;
@@ -1116,7 +1239,7 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(775, 243, "메뉴", 21, {.97f, .8f, .46f});
         Label(775, 280, "ESC  계속하기", 18);
         Label(775, 324, "N  새 지도 (성장·아이템 유지)", 15);
-        Label(775, 366, "R  성장 초기화 + 새 지도", 15);
+        Label(775, 366, "R  새 게임 (성장·달력·지도 초기화)", 15);
         Label(775, 408, "T  첫 불빛 의뢰 재시작", 15);
         Label(775, 432, "학습 완료 후 / 지도·성장 유지", 13);
         Label(775, 466, "S  현재 게임 저장", 15);

@@ -22,3 +22,6 @@ __pycache__/
 *.py[cod]
 *.blend[0-9]
 
+# Hidden GL test deployment copies; canonical art/runtime assets remain tracked.
+/Tests/Validation-EnvironmentMaterialGL/
+

@@ -7,6 +7,7 @@
 #include "StartingTutorial.h"
 #include "HomeBase.h"
 #include "CookingErrand.h"
+#include "GrizzlyBoss.h"
 #include <array>
 #include <cstdint>
 
@@ -43,6 +44,13 @@ struct LootBag
     int potions = 1;
     int charms = 0;
     float remainingTime = 120;
+    bool deathDrop = false;
+    Inventory contents;
+
+    bool Empty() const
+    {
+        return gold == 0 && potions == 0 && charms == 0 && contents.Empty();
+    }
 };
 
 // A village-centered level with connected random outskirts and optional encounters.
@@ -114,7 +122,7 @@ public:
     bool guardActive = false;
     bool guardCompleted = false;
     PlayerStats stats;
-    StartingTutorial intro;
+    StartingTutorial intro = StartingTutorial::SurvivalStart();
     bool welcomeActive = false;
     bool welcomeResin = false, welcomeStone = false, welcomeRepaired = false, welcomeComplete = false;
     Vec3 welcomeResinPosition, welcomeStonePosition;
@@ -122,6 +130,10 @@ public:
     void SyncWelcome(World& world) const;
     Inventory inventory;
     HomeBase home;
+    GrizzlyBoss grizzly;
+    void SyncBoss(World& world) const;
+    bool InteractBoss(World& world);
+    void UpdateBoss(World& world, float seconds);
     CookingErrand cookingErrand;
     int CookingResidentIndex() const;
     bool InteractCookingErrand(World& world);
@@ -144,6 +156,11 @@ public:
         if (index < 0 || index >= int(CraftingSystem::Recipes().size()))
         {
             return false;
+        }
+        if (intro.survivalMode)
+        {
+            return CraftingSystem::Recipes()[index].unlock != RecipeUnlock::CookingErrandReward ||
+                   cookingErrand.Completed();
         }
         if (!intro.Active())
         {
@@ -202,6 +219,9 @@ private:
     void MovePlayer(World& world, const Input& input, float dt);
     void Attack(World& world, Vec3 head);
     void UpdateEnemies(World& world, float dt);
+    void BeginDeath(World& world);
+    void RemoveExpiredLoot();
+    bool RecoverLoot(World& world);
     void Notify(const std::string& message);
     void Interact(World& world, bool developerCompletion = false);
     void AcceptGuardMission(World& world);

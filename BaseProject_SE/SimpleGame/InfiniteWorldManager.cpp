@@ -2,6 +2,7 @@
 #include "InfiniteWorldManager.h"
 #include "Profiler.h"
 #include "NeckActionComponent.h"
+#include "GrizzlyBoss.h"
 #include <algorithm>
 #include <cmath>
 #include <queue>
@@ -124,6 +125,16 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             if (!OutsideVillageMap(center))
                 continue;
             chunk.tiles.push_back(center);
+            // One seed-stable arena only; no tile/connection/ID numbering changes.
+            if (GrizzlyBoss::Reserved(seed, center))
+            {
+                const std::string resourceId =
+                    chunk.id + "/resource/" + std::to_string(z * TilesPerChunk + x);
+                if (!changed.count(resourceId))
+                {
+                    continue;
+                }
+            }
             std::uint32_t hash = TileHash(seed, tileX, tileZ);
             // Even rows/columns form an uninterrupted walkable network across every seam.
             if (x % 2 == 0 || z % 2 == 0 || hash % 4 != 0)

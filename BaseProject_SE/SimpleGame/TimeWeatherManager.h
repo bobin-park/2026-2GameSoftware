@@ -20,7 +20,7 @@ enum class SeasonalWeather
 
 struct TimeWeatherSettings
 {
-    double secondsPerDay = 120;
+    double secondsPerDay = 480;
     unsigned int daysPerSeason = 3;
 };
 

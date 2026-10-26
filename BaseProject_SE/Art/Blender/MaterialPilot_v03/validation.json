@@ -1,0 +1,369 @@
+{
+  "checks": [
+    {
+      "name": "broadleaf.sgmesh_format",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_length_budget",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_checksum",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_finite",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_normal_tangent",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_uv",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_layers",
+      "passed": true
+    },
+    {
+      "name": "broadleaf.sgmesh_approved_geometry_color_sway_unchanged",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_format",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_length_budget",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_checksum",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_finite",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_normal_tangent",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_uv",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_layers",
+      "passed": true
+    },
+    {
+      "name": "moss_rock.sgmesh_approved_geometry_color_sway_unchanged",
+      "passed": true
+    },
+    {
+      "name": "material_descriptor",
+      "passed": true
+    },
+    {
+      "name": "bark_color_rough.png_png_rgba",
+      "passed": true
+    },
+    {
+      "name": "bark_color_rough.png_size",
+      "passed": true
+    },
+    {
+      "name": "bark_color_rough.png_finite",
+      "passed": true
+    },
+    {
+      "name": "bark_color_rough.png_roughness_data",
+      "passed": true
+    },
+    {
+      "name": "bark_color_rough.png_linear_neutral_palette",
+      "passed": true
+    },
+    {
+      "name": "bark_normal_height.png_png_rgba",
+      "passed": true
+    },
+    {
+      "name": "bark_normal_height.png_size",
+      "passed": true
+    },
+    {
+      "name": "bark_normal_height.png_finite",
+      "passed": true
+    },
+    {
+      "name": "bark_normal_height.png_unit_normals_unpremultiplied",
+      "passed": true
+    },
+    {
+      "name": "bark_normal_height.png_height_data",
+      "passed": true
+    },
+    {
+      "name": "leaf_color_rough.png_png_rgba",
+      "passed": true
+    },
+    {
+      "name": "leaf_color_rough.png_size",
+      "passed": true
+    },
+    {
+      "name": "leaf_color_rough.png_finite",
+      "passed": true
+    },
+    {
+      "name": "leaf_color_rough.png_roughness_data",
+      "passed": true
+    },
+    {
+      "name": "leaf_color_rough.png_linear_neutral_palette",
+      "passed": true
+    },
+    {
+      "name": "leaf_normal_height.png_png_rgba",
+      "passed": true
+    },
+    {
+      "name": "leaf_normal_height.png_size",
+      "passed": true
+    },
+    {
+      "name": "leaf_normal_height.png_finite",
+      "passed": true
+    },
+    {
+      "name": "leaf_normal_height.png_unit_normals_unpremultiplied",
+      "passed": true
+    },
+    {
+      "name": "leaf_normal_height.png_height_data",
+      "passed": true
+    },
+    {
+      "name": "stone_color_rough.png_png_rgba",
+      "passed": true
+    },
+    {
+      "name": "stone_color_rough.png_size",
+      "passed": true
+    },
+    {
+      "name": "stone_color_rough.png_finite",
+      "passed": true
+    },
+    {
+      "name": "stone_color_rough.png_roughness_data",
+      "passed": true
+    },
+    {
+      "name": "stone_color_rough.png_linear_neutral_palette",
+      "passed": true
+    },
+    {
+      "name": "stone_normal_height.png_png_rgba",
+      "passed": true
+    },
+    {
+      "name": "stone_normal_height.png_size",
+      "passed": true
+    },
+    {
+      "name": "stone_normal_height.png_finite",
+      "passed": true
+    },
+    {
+      "name": "stone_normal_height.png_unit_normals_unpremultiplied",
+      "passed": true
+    },
+    {
+      "name": "stone_normal_height.png_height_data",
+      "passed": true
+    },
+    {
+      "name": "moss_color_rough.png_png_rgba",
+      "passed": true
+    },
+    {
+      "name": "moss_color_rough.png_size",
+      "passed": true
+    },
+    {
+      "name": "moss_color_rough.png_finite",
+      "passed": true
+    },
+    {
+      "name": "moss_color_rough.png_roughness_data",
+      "passed": true
+    },
+    {
+      "name": "moss_color_rough.png_linear_neutral_palette",
+      "passed": true
+    },
+    {
+      "name": "moss_normal_height.png_png_rgba",
+      "passed": true
+    },
+    {
+      "name": "moss_normal_height.png_size",
+      "passed": true
+    },
+    {
+      "name": "moss_normal_height.png_finite",
+      "passed": true
+    },
+    {
+      "name": "moss_normal_height.png_unit_normals_unpremultiplied",
+      "passed": true
+    },
+    {
+      "name": "moss_normal_height.png_height_data",
+      "passed": true
+    },
+    {
+      "name": "authoring_material_graphs",
+      "passed": true
+    }
+  ],
+  "assets": {
+    "broadleaf.sgmesh": {
+      "triangles": 5977,
+      "bytes": 1219340,
+      "sha256": "c394b7ebb02b7548807757c5d68a5fc510eb55ddd85f8b84045d16ecc467680b"
+    },
+    "moss_rock.sgmesh": {
+      "triangles": 2985,
+      "bytes": 608972,
+      "sha256": "ec71d01135b3c1db5760c8b0e748a6c7b3a441d9876c511bef61c68ff4b71b5b"
+    }
+  },
+  "maps": {
+    "bark_color_rough.png": {
+      "sha256": "94603e98e7af2be93361b8748171f364bb139cfd73617c98eed01394c9dd9a15",
+      "bytes": 1017648,
+      "bottom_left": [
+        0.7019608020782471,
+        0.6784313917160034,
+        0.6784313917160034,
+        0.8901961445808411
+      ],
+      "alpha_min": 0.8392157554626465,
+      "alpha_max": 0.8901961445808411,
+      "linear_mean": [
+        0.49999790066348737,
+        0.5001218164467502,
+        0.500069263226294
+      ]
+    },
+    "bark_normal_height.png": {
+      "sha256": "7523578552e104fd6830ab11b6f62d45945cc1f4c3af092bf728d4054a947126",
+      "bytes": 880278,
+      "bottom_left": [
+        0.45098042488098145,
+        0.4941176772117615,
+        0.9960784912109375,
+        0.3176470696926117
+      ],
+      "alpha_min": 0.13725490868091583,
+      "alpha_max": 0.5686274766921997
+    },
+    "leaf_color_rough.png": {
+      "sha256": "e2b72d3a30b755d41ed73ef8223d87dff489e35c5100c365493486931fab13ad",
+      "bytes": 681146,
+      "bottom_left": [
+        0.7137255072593689,
+        0.7137255072593689,
+        0.7098039388656616,
+        0.8392157554626465
+      ],
+      "alpha_min": 0.760784387588501,
+      "alpha_max": 0.8392157554626465,
+      "linear_mean": [
+        0.49850935658716367,
+        0.4984870257738123,
+        0.499912221881857
+      ]
+    },
+    "leaf_normal_height.png": {
+      "sha256": "0e504d7a20c0df60355487e9ffdd5e940b7ffbdc04f887efc80d62f0054f275f",
+      "bytes": 204041,
+      "bottom_left": [
+        0.501960813999176,
+        0.5333333611488342,
+        1.0,
+        0.49803924560546875
+      ],
+      "alpha_min": 0.4941176772117615,
+      "alpha_max": 0.615686297416687
+    },
+    "stone_color_rough.png": {
+      "sha256": "20e84fdc94e86ca6962da44a42972b0816df18e39bb45e2be97347e260626009",
+      "bytes": 943271,
+      "bottom_left": [
+        0.7411764860153198,
+        0.7411764860153198,
+        0.7372549176216125,
+        0.8823530077934265
+      ],
+      "alpha_min": 0.8431373238563538,
+      "alpha_max": 0.8941177129745483,
+      "linear_mean": [
+        0.49999777739171236,
+        0.4999883314490887,
+        0.49995251823517606
+      ]
+    },
+    "stone_normal_height.png": {
+      "sha256": "ea4228e69d971d8b337d3b8af95d840bb948ae23277784338df9f18e6522dd16",
+      "bytes": 670580,
+      "bottom_left": [
+        0.4941176772117615,
+        0.49803924560546875,
+        1.0,
+        0.46274513006210327
+      ],
+      "alpha_min": 0.43137258291244507,
+      "alpha_max": 0.5568627715110779
+    },
+    "moss_color_rough.png": {
+      "sha256": "1bddcc3cdda65051cb48f7c68dc94449fdd5041ec5da83d5054715751001d99b",
+      "bytes": 935945,
+      "bottom_left": [
+        0.7490196228027344,
+        0.7450980544090271,
+        0.7490196228027344,
+        0.9568628072738647
+      ],
+      "alpha_min": 0.9333333969116211,
+      "alpha_max": 0.9647059440612793,
+      "linear_mean": [
+        0.49992321008136287,
+        0.49971427191667317,
+        0.4999485385649223
+      ]
+    },
+    "moss_normal_height.png": {
+      "sha256": "a70caae35a70e15767adda33515ad05f743c71a6c6992531fca9923fed8d7f5e",
+      "bytes": 1523343,
+      "bottom_left": [
+        0.4274510145187378,
+        0.501960813999176,
+        0.9960784912109375,
+        0.5254902243614197
+      ],
+      "alpha_min": 0.41960787773132324,
+      "alpha_max": 0.5803921818733215
+    }
+  },
+  "game_render_verified": false,
+  "performance_verified": false,
+  "preview_scope": "Blender reimport of exported v2 geometry/UV/normals with authored material graphs; not game shaders/FPS"
+}

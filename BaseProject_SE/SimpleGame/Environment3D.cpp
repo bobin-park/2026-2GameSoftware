@@ -1,6 +1,9 @@
 #include "stdafx.h"
 #include "Environment3D.h"
 #include "DrawCallCounter.h"
+#include "EnvironmentMaterials.h"
+#include "EnvironmentShaders.h"
+#include <Windows.h>
 #include <algorithm>
 #include <cstddef>
 #include <iostream>
@@ -9,6 +12,27 @@ namespace tutorial
 {
 namespace
 {
+static_assert(sizeof(LakeVertex) == 9 * sizeof(float), "Lake vertex must not inherit environment sway");
+static_assert(sizeof(EnvironmentMaterialSettings) == 4 * sizeof(float), "Material uniform layout changed");
+
+std::wstring AssetDirectory(const std::wstring& folder)
+{
+    wchar_t executable[32768]{};
+    const DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
+    if (!length || length >= 32768)
+    {
+        return {};
+    }
+    std::wstring path(executable, length);
+    path.resize(path.find_last_of(L"\\/") + 1);
+    return path + L"Assets\\Models\\" + folder + L"\\";
+}
+
+std::wstring AssetDirectory(int version)
+{
+    return AssetDirectory(L"Environment_v" + std::to_wstring(version));
+}
+
 GLuint Shader(GLenum type, const char* source)
 {
     GLuint result = glCreateShader(type);
@@ -37,7 +61,7 @@ void Environment3D::Triangle(Vec3 a, Vec3 b, Vec3 c, Color color)
         return;
     n = n * (1 / length);
     for (Vec3 p : {a, b, c})
-        vertices.push_back({p, n, color});
+        vertices.push_back({p, n, color, 0});
 }
 
 void Environment3D::Box(Vec3 p, Vec3 s, Color color)
@@ -73,6 +97,142 @@ void Environment3D::Crown(Vec3 p, Vec3 s, Color color)
     }
 }
 
+bool Environment3D::Import(EnvironmentModel kind)
+{
+    const wchar_t* asset = kind == EnvironmentModel::Campfire     ? L"campfire.sgmesh"
+                           : kind == EnvironmentModel::BananaTree ? L"banana.sgmesh"
+                           : kind == EnvironmentModel::PalmTree   ? L"palm.sgmesh"
+                           : kind == EnvironmentModel::Tree       ? L"broadleaf.sgmesh"
+                           : kind == EnvironmentModel::Rock       ? L"moss_rock.sgmesh"
+                                                                  : nullptr;
+    if (!asset)
+    {
+        return false;
+    }
+    EnvironmentMeshData data;
+    std::string error;
+    bool loaded = false;
+    for (int version : {2, 1})
+    {
+        const auto directory = AssetDirectory(version);
+        if (!directory.empty() && EnvironmentMesh::Load(directory + asset, data, error))
+        {
+            loaded = true;
+            break;
+        }
+    }
+    if (!loaded)
+    {
+        std::cerr << "environment_mesh_fallback model=" << int(kind) << " reason=" << error << '\n';
+        return false;
+    }
+    if ((kind == EnvironmentModel::Tree || kind == EnvironmentModel::BananaTree ||
+         kind == EnvironmentModel::PalmTree) &&
+        data.version == 2)
+    {
+        auto& windClip = windClips[std::size_t(kind)];
+        std::wstring skinAsset(asset);
+        skinAsset.replace(skinAsset.find_last_of(L'.'), std::wstring::npos, L".sgskin");
+        const auto directory = AssetDirectory(L"Environment_Skin_v1");
+        if (!directory.empty() && SkeletalAnimation::Load(directory + skinAsset,
+                                                          data.checksum,
+                                                          std::uint32_t(data.vertices.size()),
+                                                          windClip,
+                                                          error))
+        {
+            std::cout << "environment_skin_loaded bones=" << windClip.bones.size()
+                      << " vertices=" << windClip.influences.size()
+                      << " duration_seconds=" << windClip.duration << '\n';
+        }
+        else
+        {
+            std::cerr << "environment_skin_fallback reason=" << error << '\n';
+        }
+    }
+    vertices.insert(vertices.end(), data.vertices.begin(), data.vertices.end());
+    ++importedModels;
+    importedVertices += data.vertices.size();
+    std::cout << "environment_mesh_loaded model=" << int(kind) << " version=" << data.version
+              << " vertices=" << data.vertices.size() << '\n';
+    return true;
+}
+
+bool Environment3D::LoadMaterials()
+{
+    EnvironmentMaterialData data;
+    std::string error;
+    const auto directory = AssetDirectory(2);
+    if (directory.empty() || !EnvironmentMaterials::Load(directory, data, error))
+    {
+        std::cerr << "environment_material_fallback reason=" << error << '\n';
+        return false;
+    }
+    GLuint textures[2]{};
+    glGenTextures(2, textures);
+    bool complete = textures[0] && textures[1];
+    std::uint64_t bytes = 0;
+    for (int kind = 0; kind < 2 && complete; ++kind)
+    {
+        glActiveTexture(GL_TEXTURE7 + kind);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, textures[kind]);
+        glTexImage3D(GL_TEXTURE_2D_ARRAY,
+                     0,
+                     kind == 0 ? GL_SRGB8_ALPHA8 : GL_RGBA8,
+                     data.size,
+                     data.size,
+                     EnvironmentMaterialData::Layers,
+                     0,
+                     GL_RGBA,
+                     GL_UNSIGNED_BYTE,
+                     nullptr);
+        const auto& layers = kind == 0 ? data.colorRoughness : data.normalHeight;
+        for (std::size_t layer = 0; layer < layers.size(); ++layer)
+        {
+            CpuScope upload(CpuMetric::BufferUpload);
+            glTexSubImage3D(GL_TEXTURE_2D_ARRAY,
+                            0,
+                            0,
+                            0,
+                            GLint(layer),
+                            data.size,
+                            data.size,
+                            1,
+                            GL_RGBA,
+                            GL_UNSIGNED_BYTE,
+                            layers[layer].data());
+            Profiler::Add(PerfCounter::UploadBytes, layers[layer].size());
+        }
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+        int level = 0;
+        for (std::uint32_t size = data.size; size > 0; size /= 2, ++level)
+        {
+            GLint width = 0;
+            glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, level, GL_TEXTURE_WIDTH, &width);
+            complete = complete && width == GLint(size);
+            bytes += std::uint64_t(size) * size * 4 * EnvironmentMaterialData::Layers;
+        }
+    }
+    glActiveTexture(GL_TEXTURE0);
+    if (!complete)
+    {
+        glDeleteTextures(2, textures);
+        std::cerr << "environment_material_fallback reason=texture_allocation\n";
+        return false;
+    }
+    std::copy(textures, textures + 2, materialTextures);
+    materialTextureBytes = bytes;
+    glUniform4fv(materialParamsLocation,
+                 EnvironmentMaterialData::Layers,
+                 reinterpret_cast<const float*>(data.settings.data()));
+    std::cout << "environment_material_loaded layers=" << EnvironmentMaterialData::Layers
+              << " size=" << data.size << " texture_bytes=" << bytes << '\n';
+    return true;
+}
+
 bool Environment3D::Initialize()
 {
     Shutdown();
@@ -80,6 +240,11 @@ bool Environment3D::Initialize()
     for (size_t model = 0; model < ModelCount; ++model)
     {
         first[model] = GLint(vertices.size());
+        if (Import(EnvironmentModel(model)))
+        {
+            count[model] = GLsizei(vertices.size()) - first[model];
+            continue;
+        }
         switch (EnvironmentModel(model))
         {
         case EnvironmentModel::House:
@@ -114,6 +279,8 @@ bool Environment3D::Initialize()
             Box({.23f, .81f, -.12f}, {.1f, .43f, .12f}, cream);
             break;
         case EnvironmentModel::Tree:
+        case EnvironmentModel::BananaTree:
+        case EnvironmentModel::PalmTree:
             Box({0, .34f, 0}, {.09f, .68f, .1f}, wood);
             Crown({0, .73f, 0}, {.32f, .29f, .30f}, leaf);
             Crown({-.18f, .61f, .04f}, {.23f, .22f, .23f}, {.38f, .45f, .12f});
@@ -154,22 +321,16 @@ bool Environment3D::Initialize()
             Box({0, .77f, 0}, {.24f, .27f, .24f}, {.96f, .7f, .19f});
             Crown({0, .99f, 0}, {.22f, .13f, .22f}, {.4f, .22f, .08f});
             break;
+        case EnvironmentModel::Campfire:
+            Box({0, .07f, 0}, {.75f, .14f, .65f}, wood);
+            break;
         default:
             break;
         }
         count[model] = GLsizei(vertices.size()) - first[model];
     }
-    const char* vs = R"(#version 330 core
-layout(location=0) in vec3 p; layout(location=1) in vec3 normal; layout(location=2) in vec3 color;
-layout(location=3) in mat4 model; layout(location=7) in vec4 tint;
-uniform mat4 viewProjection; out vec3 n; out vec4 albedo;
-void main(){gl_Position=viewProjection*model*vec4(p,1); n=mat3(transpose(inverse(model)))*normal; albedo=vec4(color,1)*tint;})";
-    const char* fs = R"(#version 330 core
-in vec3 n; in vec4 albedo; uniform vec3 lightDirection; uniform float daylight; out vec4 color;
-void main(){float diffuse=max(dot(normalize(n),normalize(lightDirection)),0.);
-vec3 lit=albedo.rgb*(.55+.45*diffuse)*mix(vec3(.48,.52,.65),vec3(1),daylight);
-color=vec4(pow(max(lit,vec3(0)),vec3(2.2)),albedo.a);})";
-    GLuint v = Shader(GL_VERTEX_SHADER, vs), f = Shader(GL_FRAGMENT_SHADER, fs);
+    GLuint v = Shader(GL_VERTEX_SHADER, environment_shaders::Vertex);
+    GLuint f = Shader(GL_FRAGMENT_SHADER, environment_shaders::Fragment);
     if (!v || !f)
     {
         glDeleteShader(v);
@@ -196,6 +357,36 @@ color=vec4(pow(max(lit,vec3(0)),vec3(2.2)),albedo.a);})";
     matrixLocation = glGetUniformLocation(program, "viewProjection");
     lightLocation = glGetUniformLocation(program, "lightDirection");
     daylightLocation = glGetUniformLocation(program, "daylight");
+    windLocation = glGetUniformLocation(program, "windSeconds");
+    viewDirectionLocation = glGetUniformLocation(program, "viewDirection");
+    materialsReadyLocation = glGetUniformLocation(program, "materialsReady");
+    materialParamsLocation = glGetUniformLocation(program, "materialParams[0]");
+    skinLocation = glGetUniformLocation(program, "skinningEnabled");
+    fireLightsLocation = glGetUniformLocation(program, "fireLights[0]");
+    fireCountLocation = glGetUniformLocation(program, "fireCount");
+    const auto block = glGetUniformBlockIndex(program, "SkinPalette");
+    glUniformBlockBinding(program, block, 3);
+    glGenBuffers(1, &boneBuffer);
+    glBindBuffer(GL_UNIFORM_BUFFER, boneBuffer);
+    std::array<SceneMatrix, SkeletalAnimation::MaximumBones * 4> neutral;
+    for (auto& matrix : neutral)
+    {
+        matrix = SceneMatrix::Identity();
+    }
+    DrawCallCounter::BufferData(GL_UNIFORM_BUFFER, sizeof(neutral), neutral.data(), GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 3, boneBuffer);
+    glUseProgram(program);
+    glUniform1i(glGetUniformLocation(program, "colorRoughness"), 7);
+    glUniform1i(glGetUniformLocation(program, "normalHeight"), 8);
+    if (std::any_of(vertices.begin(),
+                    vertices.end(),
+                    [](const Vertex& v)
+                    {
+                        return v.material >= 0;
+                    }))
+    {
+        LoadMaterials(); // Optional: missing material files leave imported geometry vertex-colored.
+    }
     glGenVertexArrays(1, &vao);
     glBindVertexArray(vao);
     glGenBuffers(1, &mesh);
@@ -213,6 +404,64 @@ color=vec4(pow(max(lit,vec3(0)),vec3(2.2)),albedo.a);})";
                               GL_FALSE,
                               sizeof(Vertex),
                               reinterpret_cast<void*>(i * sizeof(Vec3)));
+    }
+    glEnableVertexAttribArray(8);
+    glVertexAttribPointer(8,
+                          1,
+                          GL_FLOAT,
+                          GL_FALSE,
+                          sizeof(Vertex),
+                          reinterpret_cast<void*>(offsetof(Vertex, sway)));
+    glEnableVertexAttribArray(9);
+    glVertexAttribPointer(9,
+                          2,
+                          GL_FLOAT,
+                          GL_FALSE,
+                          sizeof(Vertex),
+                          reinterpret_cast<void*>(offsetof(Vertex, uv)));
+    glEnableVertexAttribArray(10);
+    glVertexAttribPointer(10,
+                          4,
+                          GL_FLOAT,
+                          GL_FALSE,
+                          sizeof(Vertex),
+                          reinterpret_cast<void*>(offsetof(Vertex, tangent)));
+    glEnableVertexAttribArray(11);
+    glVertexAttribPointer(11,
+                          1,
+                          GL_FLOAT,
+                          GL_FALSE,
+                          sizeof(Vertex),
+                          reinterpret_cast<void*>(offsetof(Vertex, material)));
+    if (std::any_of(windClips.begin(),
+                    windClips.end(),
+                    [](const SkeletalClipData& clip)
+                    {
+                        return !clip.bones.empty();
+                    }))
+    {
+        std::vector<SkinInfluence> skin(vertices.size());
+        for (std::size_t model = 0; model < ModelCount; ++model)
+        {
+            std::copy(windClips[model].influences.begin(),
+                      windClips[model].influences.end(),
+                      skin.begin() + first[model]);
+        }
+        glGenBuffers(1, &skinBuffer);
+        glBindBuffer(GL_ARRAY_BUFFER, skinBuffer);
+        DrawCallCounter::BufferData(GL_ARRAY_BUFFER,
+                                    skin.size() * sizeof(SkinInfluence),
+                                    skin.data(),
+                                    GL_STATIC_DRAW);
+        glEnableVertexAttribArray(12);
+        glVertexAttribIPointer(12, 4, GL_UNSIGNED_BYTE, sizeof(SkinInfluence), nullptr);
+        glEnableVertexAttribArray(13);
+        glVertexAttribPointer(13,
+                              4,
+                              GL_FLOAT,
+                              GL_FALSE,
+                              sizeof(SkinInfluence),
+                              reinterpret_cast<void*>(offsetof(SkinInfluence, weights)));
     }
     glGenBuffers(1, &instances);
     glBindBuffer(GL_ARRAY_BUFFER, instances);
@@ -246,7 +495,10 @@ void Environment3D::SetLake(const LakeGeometry::Cells& cells,
         glGenBuffers(1, &lakeBuffer);
     glBindVertexArray(lakeVao);
     glBindBuffer(GL_ARRAY_BUFFER, lakeBuffer);
-    DrawCallCounter::BufferData(GL_ARRAY_BUFFER, data.size() * sizeof(Vertex), data.data(), GL_STATIC_DRAW);
+    DrawCallCounter::BufferData(GL_ARRAY_BUFFER,
+                                data.size() * sizeof(LakeVertex),
+                                data.data(),
+                                GL_STATIC_DRAW);
     for (int i = 0; i < 3; ++i)
     {
         glEnableVertexAttribArray(i);
@@ -254,9 +506,15 @@ void Environment3D::SetLake(const LakeGeometry::Cells& cells,
                               3,
                               GL_FLOAT,
                               GL_FALSE,
-                              sizeof(Vertex),
+                              sizeof(LakeVertex),
                               reinterpret_cast<void*>(i * sizeof(Vec3)));
     }
+    glDisableVertexAttribArray(8);
+    glDisableVertexAttribArray(9);
+    glDisableVertexAttribArray(10);
+    glDisableVertexAttribArray(11);
+    glDisableVertexAttribArray(12);
+    glDisableVertexAttribArray(13);
     glBindBuffer(GL_ARRAY_BUFFER, instances);
     for (int i = 0; i < 5; ++i)
     {
@@ -309,13 +567,34 @@ void Environment3D::Queue(EnvironmentModel kind,
     ++queued;
 }
 
-void Environment3D::Render(const float* matrix, Vec3 light, float daylight)
+void Environment3D::Render(const float* matrix, Vec3 light, float daylight, float seconds)
 {
     glUseProgram(program);
+    glUniform1i(fireCountLocation, fireCount);
+    glUniform4fv(fireLightsLocation, fireCount, fireLights[0].data());
     glBindVertexArray(vao);
     glUniformMatrix4fv(matrixLocation, 1, GL_FALSE, matrix);
     glUniform3f(lightLocation, light.x, light.y, light.z);
     glUniform1f(daylightLocation, daylight);
+    glUniform1f(windLocation, std::isfinite(seconds) ? std::fmod(std::max(0.f, seconds), 4096.f) : 0.f);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 3, boneBuffer);
+    glUniform1i(skinLocation, 0);
+    const Vec3 right{matrix[0], matrix[4], matrix[8]}, up{matrix[1], matrix[5], matrix[9]};
+    Vec3 view{right.y * up.z - right.z * up.y,
+              right.z * up.x - right.x * up.z,
+              right.x * up.y - right.y * up.x};
+    if (view.x * view.x + view.y * view.y + view.z * view.z < .000001f)
+    {
+        view = {0, 1, 0};
+    }
+    glUniform3f(viewDirectionLocation, view.x, view.y, view.z);
+    glUniform1i(materialsReadyLocation, materialTextureBytes ? 1 : 0);
+    for (int i = 0; i < 2; ++i)
+    {
+        glActiveTexture(GL_TEXTURE7 + i);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, materialTextures[i]);
+    }
+    glActiveTexture(GL_TEXTURE0); // Sprite units 0..6 remain bound and untouched.
     glEnable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     if (lakeVisible && lakeVertexCount > 0)
@@ -327,6 +606,12 @@ void Environment3D::Render(const float* matrix, Vec3 light, float daylight)
         glDisable(GL_BLEND);
         glDepthMask(GL_TRUE);
         glBindVertexArray(lakeVao);
+        glVertexAttrib1f(8, 0); // Lake has no sway stream; its nine-float buffer stays unchanged.
+        glVertexAttrib2f(9, 0, 0);
+        glVertexAttrib4f(10, 1, 0, 0, 1);
+        glVertexAttrib1f(11, -1); // Never sample tree/rock materials on the lake.
+        glVertexAttribI4ui(12, 0, 0, 0, 0);
+        glVertexAttrib4f(13, 1, 0, 0, 0);
         glBindBuffer(GL_ARRAY_BUFFER, instances);
         DrawCallCounter::BufferData(GL_ARRAY_BUFFER, sizeof(identity), &identity, GL_STREAM_DRAW);
         DrawCallCounter::DrawArraysInstanced(GL_TRIANGLES, 0, lakeVertexCount, 1);
@@ -345,6 +630,33 @@ void Environment3D::Render(const float* matrix, Vec3 light, float daylight)
         else
             glDisable(GL_BLEND);
         glDepthMask(preview ? GL_FALSE : GL_TRUE);
+        // Reuse one bounded UBO for each species batch, never one palette per Actor/chunk.
+        const auto& windClip = windClips[i % ModelCount];
+        bool skinReady = skinBuffer && !windClip.bones.empty();
+        if (skinReady)
+        {
+            glBindBuffer(GL_UNIFORM_BUFFER, boneBuffer);
+            CpuScope sample(CpuMetric::AnimationSample);
+            for (int phase = 0; phase < 4; ++phase)
+            {
+                SkeletalAnimation::Palette palette;
+                const double time = (std::isfinite(seconds) ? std::max(0.f, seconds) : 0.f) +
+                                    double(windClip.duration) * phase / 4;
+                if (!SkeletalAnimation::Sample(windClip, time, palette))
+                {
+                    skinReady = false;
+                    break;
+                }
+                DrawCallCounter::BufferSubData(GL_UNIFORM_BUFFER,
+                                               phase * SkeletalAnimation::MaximumBones * sizeof(SceneMatrix),
+                                               windClip.bones.size() * sizeof(SceneMatrix),
+                                               palette[0].m);
+                Profiler::Add(PerfCounter::AnimationPalettes);
+                Profiler::Add(PerfCounter::AnimationUniformBytes,
+                              windClip.bones.size() * sizeof(SceneMatrix));
+            }
+        }
+        glUniform1i(skinLocation, skinReady ? 1 : 0);
         glBindBuffer(GL_ARRAY_BUFFER, instances);
         DrawCallCounter::BufferData(GL_ARRAY_BUFFER,
                                     batches[i].size() * sizeof(Instance),
@@ -357,8 +669,26 @@ void Environment3D::Render(const float* matrix, Vec3 light, float daylight)
     }
     Profiler::Set(PerfCounter::ModelCount, ModelCount + (lakeVertexCount > 0 ? 1 : 0));
     Profiler::Set(PerfCounter::StaticVertices, vertices.size() + lakeVertexCount);
+    Profiler::Set(PerfCounter::EnvironmentImportedModels, importedModels);
+    Profiler::Set(PerfCounter::EnvironmentImportedVertices, importedVertices);
+    Profiler::Set(PerfCounter::EnvironmentMaterialLayers, materialTextureBytes ? 4 : 0);
+    Profiler::Set(PerfCounter::EnvironmentTextureBytes, materialTextureBytes);
+    std::size_t bones = 0, skinVertices = 0;
+    for (const auto& clip : windClips)
+    {
+        bones += clip.bones.size();
+        skinVertices += clip.influences.size();
+    }
+    Profiler::Set(PerfCounter::SkeletonBones, bones);
+    Profiler::Set(PerfCounter::SkeletonVertices, skinVertices);
     glBindVertexArray(0);
     glDepthMask(GL_TRUE);
+}
+
+void Environment3D::SetFireLights(const std::array<std::array<float, 4>, 17>& lights, int count)
+{
+    fireLights = lights;
+    fireCount = std::max(0, std::min(17, count));
 }
 
 Environment3D::~Environment3D()
@@ -368,6 +698,20 @@ Environment3D::~Environment3D()
 
 void Environment3D::Shutdown()
 {
+    if (boneBuffer)
+    {
+        glDeleteBuffers(1, &boneBuffer);
+    }
+    boneBuffer = 0;
+    if (skinBuffer)
+    {
+        glDeleteBuffers(1, &skinBuffer);
+    }
+    skinBuffer = 0;
+    windClips = {};
+    glDeleteTextures(2, materialTextures);
+    materialTextures[0] = materialTextures[1] = 0;
+    materialTextureBytes = 0;
     if (lakeVao)
         glDeleteVertexArrays(1, &lakeVao);
     if (lakeBuffer)
@@ -385,6 +729,7 @@ void Environment3D::Shutdown()
         glDeleteProgram(program);
     instances = mesh = vao = program = 0;
     vertices.clear();
+    importedModels = importedVertices = 0;
     Clear();
 }
 } // namespace tutorial

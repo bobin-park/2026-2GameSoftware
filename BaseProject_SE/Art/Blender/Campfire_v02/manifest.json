@@ -1,0 +1,13 @@
+{
+  "source": "Art/Blender/Campfire_v01/Woodland_Campfire_v01.blend",
+  "source_sha256": "4656309f6fc4b5ef7d2df1b9bfed773114790d34c5683781a99710c1bcf79640",
+  "static_geometry_color_hash": "e4b6c925f91db4ca743fdbc9fa79320c5827d5c345e9514b82cea6cedea14235",
+  "static_unchanged": true,
+  "fx": "procedural turbulent emissive volumes; hot cores; soft edges; sparks; subtle smoke",
+  "rig_bones": 11,
+  "loop_seconds": 4,
+  "game_imported": false,
+  "runtime_note": "Bake/translate approved look to existing sprite/quad FX; no game volume pass added",
+  "user_approved": false,
+  "performance_verified": false
+}

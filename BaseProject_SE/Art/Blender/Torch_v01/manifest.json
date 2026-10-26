@@ -1,0 +1,14 @@
+{
+  "scope": "Torch art approval only; grip/flame anchors are authoring markers, not player attachment",
+  "checks": {
+    "grip_anchor": true,
+    "flame_anchor": true,
+    "body_fx_separate": true,
+    "body_attributes": true,
+    "packed_maps": true
+  },
+  "body_triangles": 4196,
+  "fx_bones": 7,
+  "game_imported": false,
+  "user_approved": false
+}

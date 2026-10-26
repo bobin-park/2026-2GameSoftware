@@ -71,18 +71,20 @@ monitoring::Snapshot Collect(const World& world)
         "마을 밖 지정 비선공 인간을 발견해 E→1 교감하고 귀환. 사냥꾼은 회피하며 필수 전투는 없다.",
         "박박사의 마무리 설명을 E로 확인하면 피프의 마을의 첫 불빛 의뢰가 자동으로 이어진다."};
     const char* durations[] = {"20초", "30초", "45초", "40초", "45초", "40초", "40초", "20초"};
-    for (size_t i = 0; i < 8; ++i)
+    const bool survivalStart = learning && learning->intro.survivalMode;
+    for (size_t i = 0; i < (survivalStart ? 1u : 8u); ++i)
     {
         snapshot.storyboard.push_back({std::to_string(i + 1),
-                                       sceneTitles[i],
-                                       sceneDescriptions[i],
-                                       durations[i],
+                                       survivalStart ? "생존의 첫날" : sceneTitles[i],
+                                       survivalStart ? learning->intro.Explanation() : sceneDescriptions[i],
+                                       survivalStart ? "짧은 안내" : durations[i],
                                        !learning                                     ? "첫 레벨에서 진행"
                                        : learning->intro.stage > static_cast<int>(i) ? "완료"
                                        : learning->intro.stage == static_cast<int>(i)
                                            ? (learning->intro.speaking ? "박박사 설명 중" : "진행 중")
                                            : "대기",
-                                       "Docs/Starting_Tutorial_Storyboard.md"});
+                                       survivalStart ? "Docs/Survival_Start_Death_Recovery.md"
+                                                     : "Docs/Starting_Tutorial_Storyboard.md"});
     }
     snapshot.gameInfo = {
         {"게임 개요",
@@ -209,12 +211,16 @@ monitoring::Snapshot Collect(const World& world)
         snapshot.quests.insert(
             snapshot.quests.begin(),
             {"starting-tutorial",
-             "박박사와 함께 · 가시울의 첫 하루",
+             level->intro.survivalMode ? "생존의 첫날 · 주민 의뢰는 선택"
+                                       : "박박사와 함께 · 가시울의 첫 하루",
              level->intro.Active() ? (level->intro.speaking ? "설명 확인 대기" : "진행 중") : "완료",
-             std::to_string(std::min(7, level->intro.stage)),
-             "새로운 이웃|꼬리·도구 채집|도구 제작|도구 채집|방한복|대화·선물|인간 교감·귀환|마무리",
+             std::to_string(std::min(level->intro.StageCount() - 1, level->intro.stage)),
+             level->intro.survivalMode
+                 ? "생존 안내 확인"
+                 : "새로운 이웃|꼬리·도구 채집|도구 제작|도구 채집|방한복|대화·선물|인간 교감·귀환|마무리",
              level->intro.Active() ? level->intro.Progress() : "전체 단계 완료",
-             "채집 EXP/아이템 · 첫 대화 호감도 +5 · 선물 +5 · 자유 생활 해금",
+             level->intro.survivalMode ? "기초 생존 제작/거점 접근 · 주민 보상은 별도"
+                                       : "채집 EXP/아이템 · 첫 대화 호감도 +5 · 선물 +5 · 자유 생활 해금",
              "StartingTutorial / FirstLevel",
              "새 게임 시작 시 자동 진행"});
         snapshot.story.push_back(

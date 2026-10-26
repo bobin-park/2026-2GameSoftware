@@ -12,7 +12,7 @@ for %%S in (%COMMON_SOURCES%) do (
     if errorlevel 1 exit /b 1
 )
 set FAILED=0
-set SUITES=CraftingTests SurvivalTests TemperatureTests AnimalNPCTests FrameworkTests HomeBaseTests SaveGameTests InfiniteWorldTests StartingTutorialTests FruitHarvestTests SceneGraphTests
+set SUITES=CraftingTests SurvivalTests TemperatureTests AnimalNPCTests FrameworkTests HomeBaseTests SaveGameTests InfiniteWorldTests StartingTutorialTests FruitHarvestTests SceneGraphTests SurvivalStartTests FireSurvivalTests CampfireCookingTests GrizzlyBossTests
 if not "%~1"=="" if /I not "%~1"=="build-only" set SUITES=%*
 for %%T in (%SUITES%) do (
     cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /Zi /Od /I..\..\SimpleGame "..\%%T.cpp" %COMMON_OBJECTS% /Fe:%%T.exe

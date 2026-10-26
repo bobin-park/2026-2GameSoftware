@@ -30,6 +30,14 @@
     <ClInclude Include="GameMonitor.h" />
     <ClInclude Include="..\Tools\Monitoring\MonitorServer.h" />
     <ClInclude Include="SceneTypes.h" />
+    <ClInclude Include="GrizzlyBoss.h" />
+    <ClInclude Include="EnvironmentMesh.h" />
+    <ClCompile Include="EnvironmentMesh.cpp" />
+    <ClInclude Include="EnvironmentMaterials.h" />
+    <ClInclude Include="EnvironmentShaders.h" />
+    <ClCompile Include="EnvironmentMaterials.cpp" />
+    <ClInclude Include="SkeletalAnimation.h" />
+    <ClCompile Include="SkeletalAnimation.cpp" />
     <ClInclude Include="DrawCallCounter.h" />
     <ClInclude Include="Profiler.h" />
     <ClInclude Include="GpuProfiler.h" />

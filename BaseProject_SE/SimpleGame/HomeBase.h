@@ -11,7 +11,8 @@ enum class FacilityKind
 {
     Storage,
     Cooking,
-    Garden
+    Garden,
+    Campfire
 };
 
 struct HomeFacility
@@ -23,6 +24,37 @@ struct HomeFacility
     Inventory storage;
     ResourceItem crop = ResourceItem::Count;
     double readyAt = 0;
+    double fuelSeconds = 0;
+
+    bool Roast(Inventory& inventory)
+    {
+        if (kind != FacilityKind::Campfire || !std::isfinite(fuelSeconds) || fuelSeconds < 2 ||
+            !inventory.RoastSelected())
+        {
+            return false;
+        }
+        fuelSeconds -= 2;
+        return true;
+    }
+
+    bool Refuel(Inventory& inventory)
+    {
+        if (kind != FacilityKind::Campfire || !std::isfinite(fuelSeconds) || fuelSeconds < 0 ||
+            fuelSeconds > 180 || !inventory.Remove(ResourceItem::Wood, 1))
+        {
+            return false;
+        }
+        fuelSeconds += 60;
+        return true;
+    }
+
+    void Burn(double seconds)
+    {
+        if (kind == FacilityKind::Campfire && std::isfinite(seconds) && seconds > 0)
+        {
+            fuelSeconds = std::max(0., fuelSeconds - seconds);
+        }
+    }
 
     static double GrowthDays(ResourceItem item)
     {
@@ -86,7 +118,7 @@ struct HomeFacility
 inline bool IsFacilityKit(ResourceItem item)
 {
     return item == ResourceItem::StorageKit || item == ResourceItem::CookingKit ||
-           item == ResourceItem::GardenKit;
+           item == ResourceItem::GardenKit || item == ResourceItem::CampfireKit;
 }
 
 struct HomeBase

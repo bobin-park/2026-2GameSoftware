@@ -28,6 +28,7 @@ int main()
     World world;
     world.StartFirstLevel(123);
     auto& level = *world.firstLevel;
+    level.intro.survivalMode = false;
     Input input;
     assert(level.Connected());
     assert(level.intro.stage == 0 && level.intro.speaking);
@@ -107,6 +108,10 @@ int main()
     Press(world, input, 'r');
     assert(level.intro.stage == 0 && level.intro.speaking);
     assert(level.inventory.Count(ResourceItem::Wood) == 5);
+
+    // R starts the new survival route. Explicitly resume the legacy route for this compatibility test.
+    assert(level.intro.survivalMode);
+    level.intro.survivalMode = false;
 
     world.player = {60, 0, 0};
     world.SynchronizeScene(false);

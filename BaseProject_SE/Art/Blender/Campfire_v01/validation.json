@@ -1,0 +1,11 @@
+{
+  "source_reopens": true,
+  "finite_geometry": true,
+  "uv_color_sway": true,
+  "maps_packed": true,
+  "nine_fx_bones": true,
+  "four_second_loop": true,
+  "bone_motion": true,
+  "root_fixed": true,
+  "two_renders": true
+}

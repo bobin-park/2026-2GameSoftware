@@ -30,6 +30,11 @@ enum class ResourceItem
     PicnicWrap,
     CoconutTreat,
     GardenKit,
+    Torch,
+    CampfireKit,
+    RoastedBanana,
+    RoastedCoconut,
+    WinterFur,
     Count
 };
 enum class HitSource
@@ -77,9 +82,11 @@ public:
     int SelectedIndex() const;
     int WornIndex() const;
     bool RemoveSelected();
+    bool RoastSelected();
     bool DamageSlot(int index, int amount);
     void WearTool(ResourceItem resource);
     void UpdateProtection(float seconds, float temperature, bool sunlight);
+    void UpdateTorch(float seconds);
     bool Select(int page, int slot);
     ResourceItem Selected() const;
     bool Equipped(ResourceItem item) const;
@@ -90,6 +97,8 @@ public:
     bool UseClimateHerb();
     float ClimateProtectionRemaining() const;
     bool TransferSlotTo(int index, Inventory& destination, int destinationCapacity = Capacity);
+    bool Empty() const;
+    Inventory TakeAll();
 
 private:
     void ClearSlot(int index);
@@ -98,8 +107,9 @@ private:
     int worn = -1;
     float protectionSeconds = 0;
     float climateProtectionSeconds = 0;
+    float torchSeconds = 0;
     double freshnessNow = 0;
-    double freshnessDay = 120;
+    double freshnessDay = 480;
     double freshnessScale = 1;
 };
 
@@ -177,7 +187,7 @@ struct CraftAvailability
 class CraftingSystem
 {
 public:
-    static const std::array<CraftRecipe, 14>& Recipes();
+    static const std::array<CraftRecipe, 16>& Recipes();
 
     static int Category(ResourceItem item)
     {
@@ -221,6 +231,10 @@ inline ConsumableEffect ItemNutrition(ResourceItem item)
         return {20, 18};
     case ResourceItem::Coconut:
         return {20, 24};
+    case ResourceItem::RoastedBanana:
+        return {22, 26};
+    case ResourceItem::RoastedCoconut:
+        return {22, 32};
     case ResourceItem::Snail:
         return {20, 14};
     case ResourceItem::TrailRation:
