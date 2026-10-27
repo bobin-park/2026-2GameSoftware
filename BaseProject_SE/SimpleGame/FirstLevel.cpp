@@ -1254,7 +1254,7 @@ void FirstLevel::SyncBoss(World& world) const
     world.scene.SetWorldPosition(marker.Id(), home);
     auto& body = world.scene.Ensure(id, owner);
     world.scene.SetWorldPosition(body.Id(), grizzly.position);
-    body.SetActive(grizzly.Active());
+    body.SetActive(grizzly.Active() || grizzly.deathVisualRemaining > 0);
     if (!world.scene.WasDestroyed(id + "/warning"))
     {
         auto& warning = world.scene.Ensure(id + "/warning", owner);

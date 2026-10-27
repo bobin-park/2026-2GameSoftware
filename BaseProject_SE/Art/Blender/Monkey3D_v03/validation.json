@@ -1,0 +1,14 @@
+{
+  "native_reopen": true,
+  "bones": 75,
+  "renders": 8,
+  "packed_maps": 6,
+  "renders_checked": true,
+  "body_connected_components": 1,
+  "body_closed_manifold": true,
+  "weights_normalized": true,
+  "max_loop_error": 5.161074524811562e-19,
+  "max_edge_stretch": 3.6969928660706195,
+  "max_sole_error": 0.0,
+  "runtime_verified": false
+}

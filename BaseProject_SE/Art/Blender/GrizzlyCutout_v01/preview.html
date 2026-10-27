@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>그리즐리 컷아웃 동작 검토</title>
+<style>
+body{margin:24px;background:#202b25;color:#f3e6c9;font:16px system-ui}
+main{max-width:900px;margin:auto}canvas{width:min(75vw,512px);height:auto;display:block;background:#59604a;border:2px solid #a78b60}
+button,select,input{margin:6px;padding:8px}p{max-width:700px;line-height:1.6}
+</style>
+<main>
+<h1>그리즐리 1차 컷아웃 애니메이션</h1>
+<p>승인된 손그림을 Blender의 9본으로 변형한 12동작 × 8프레임입니다. 후면 방향·완전한 부위 분리 애니메이션이 아닌 1차 모션입니다. 이 화면은 게임 실행 검증이 아닙니다.</p>
+<select id="clip"></select><button id="pause">정지</button><button id="mirror">좌우 반전</button>
+<canvas id="view" width="512" height="512"></canvas>
+<label>프레임 <input id="frame" type="range" min="0" max="7" value="0"></label><span id="status"></span>
+<p id="error"></p>
+<script>
+const labels=['대기','걷기','휩쓸기 전조','휩쓸기 타격','내려찍기 전조','내려찍기 타격','솟구침 전조','솟구침 비행/착지','회복','등장/포효','피격','쓰러짐'];
+const select=document.querySelector('#clip'),slider=document.querySelector('#frame'),status=document.querySelector('#status');
+labels.forEach((label,index)=>{const option=document.createElement('option');option.value=index;option.textContent=label;select.append(option)});
+const atlas=new Image(),context=document.querySelector('#view').getContext('2d');let playing=true,flip=false,start=performance.now();
+atlas.src='../../../SimpleGame/Assets/Sprites/Grizzly/grizzly-cutout-v1.png';
+atlas.onerror=()=>document.querySelector('#error').textContent='폴더 구조를 유지하여 이 HTML을 브라우저에서 열어주세요.';
+document.querySelector('#pause').onclick=()=>{playing=!playing;document.querySelector('#pause').textContent=playing?'정지':'재생'};
+document.querySelector('#mirror').onclick=()=>flip=!flip;
+select.onchange=()=>{start=performance.now();slider.value=0};slider.oninput=()=>{playing=false;document.querySelector('#pause').textContent='재생'};
+function draw(time){const row=+select.value,frame=playing?Math.floor((time-start)/125)%8:+slider.value;
+ if(playing)slider.value=frame;context.clearRect(0,0,512,512);
+ if(atlas.complete&&atlas.naturalWidth){context.save();if(flip){context.translate(512,0);context.scale(-1,1)}context.drawImage(atlas,frame*256,row*256,256,256,0,0,512,512);context.restore()}
+ status.textContent=`${labels[row]} · ${frame+1}/8`;requestAnimationFrame(draw)}requestAnimationFrame(draw);
+</script>
+</main>
+</html>

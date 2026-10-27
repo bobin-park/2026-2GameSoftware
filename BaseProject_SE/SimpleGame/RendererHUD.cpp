@@ -1162,8 +1162,7 @@ void Renderer::FirstLevelHUD(const World& world)
             Card(340, 176, 600, 85, {.15f, .10f, .07f}, .9f);
             Label(355,
                   200,
-                  std::string("겨울잠을 방해받은 거대 그리즐리 · ") +
-                      (boss.phaseTwo ? "2페이즈" : "1페이즈") + " [임시 모습]",
+                  std::string("겨울잠을 방해받은 거대 그리즐리 · ") + (boss.phaseTwo ? "2페이즈" : "1페이즈"),
                   18);
             Card(355, 210, 570, 10, {.2f, .16f, .12f});
             Card(355, 210, 570.f * boss.health / GrizzlyBoss::MaximumHealth, 10, {.8f, .22f, .12f});

@@ -1,0 +1,25 @@
+{
+  "version": 5,
+  "bones": 75,
+  "mesh_objects": 16,
+  "style": "simplified rounded A head with UV-baked facial paint",
+  "reference": "Art/Concept/MonkeyA_ModelTarget_v01/model-target-v2.png",
+  "rendered_during_build": false,
+  "vertices": 73762,
+  "actions": [
+    "Monkey_v05_Idle",
+    "Monkey_v05_Walk"
+  ],
+  "renders": 8,
+  "textures": "3 albedos plus shared normal, height, roughness at 1024px; face albedo at 2048px, all packed",
+  "normal_source": "derived from procedural brush height, not sculpt-baked",
+  "scope": "visual pilot, voxel topology; production retopology and IK pending",
+  "face_representation": "one volume with integrated shallow muzzle and UV facial paint; eye bones reserved",
+  "runtime_integrated": false,
+  "render_resolution": [
+    900,
+    900
+  ],
+  "render_samples": 24,
+  "joint_layout": "bone pivots plus schematic volume envelopes, not an anatomical specimen"
+}

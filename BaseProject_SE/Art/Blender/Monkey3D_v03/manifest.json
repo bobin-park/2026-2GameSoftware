@@ -1,0 +1,21 @@
+{
+  "version": 3,
+  "bones": 75,
+  "mesh_objects": 28,
+  "vertices": 133226,
+  "actions": [
+    "Monkey_v03_Idle",
+    "Monkey_v03_Walk"
+  ],
+  "renders": 8,
+  "textures": "3 albedos plus shared normal, height, roughness, 1024px packed",
+  "normal_source": "derived from procedural brush height, not sculpt-baked",
+  "scope": "visual pilot, voxel topology; production retopology and IK pending",
+  "runtime_integrated": false,
+  "render_resolution": [
+    900,
+    900
+  ],
+  "render_samples": 24,
+  "joint_layout": "bone pivots plus schematic volume envelopes, not an anatomical specimen"
+}

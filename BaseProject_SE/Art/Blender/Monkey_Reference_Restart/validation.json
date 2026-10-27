@@ -1,0 +1,10 @@
+{
+  "native_reopen": true,
+  "body_closed_manifold": true,
+  "body_components": 1,
+  "weighted_meshes": 19,
+  "bones": 12,
+  "weights_normalized": true,
+  "game_tested": false,
+  "animation_tested": false
+}

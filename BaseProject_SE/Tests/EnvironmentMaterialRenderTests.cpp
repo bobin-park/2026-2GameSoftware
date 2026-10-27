@@ -328,6 +328,13 @@ void TestFireWorld()
         return pixels;
     };
     const auto held = frame();
+    // Regression: GPU-only LoadAtlas must return dimensions to Initialize's strict layout check.
+    glActiveTexture(GL_TEXTURE11);
+    GLint grizzlyWidth = 0, grizzlyHeight = 0;
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &grizzlyWidth);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &grizzlyHeight);
+    Require(grizzlyWidth == 2048 && grizzlyHeight == 3072, "grizzly atlas GPU-only load dimensions");
+    glActiveTexture(GL_TEXTURE0);
     Save(L"../../Art/Blender/FireRuntime_v01/01_tail_torch_engine.png", held);
     level.inventory.Select(0, 0);
     world.SynchronizeScene(false);

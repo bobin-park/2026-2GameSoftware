@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "bones": 20,
+  "mesh_objects": 42,
+  "vertices": 88738,
+  "actions": [
+    "Monkey_v02_Idle",
+    "Monkey_v02_Walk"
+  ],
+  "renders": 7,
+  "textures": "3 albedos plus shared normal, height, roughness, 1024px packed",
+  "normal_source": "derived from procedural brush height, not sculpt-baked",
+  "scope": "visual pilot, voxel topology; production retopology and IK pending",
+  "runtime_integrated": false
+}

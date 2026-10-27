@@ -1,0 +1,190 @@
+{
+  "version": 2,
+  "layout": [
+    8,
+    12,
+    256
+  ],
+  "clips": [
+    "idle",
+    "walk",
+    "sweep_windup",
+    "sweep_strike",
+    "slam_windup",
+    "slam_strike",
+    "leap_windup",
+    "leap_strike",
+    "recovery",
+    "roar",
+    "hit",
+    "death"
+  ],
+  "world_quad_size": 11.4,
+  "left_facing_horizontal_offset": -0.76,
+  "foot_uv": 0.11328125,
+  "attack_source_keys": 32,
+  "canvas_ortho": 12,
+  "camera_center": [
+    -0.8,
+    5
+  ],
+  "representation": "v1 skinned bake plus redrawn stepped attack plates",
+  "validation": [
+    {
+      "clip": "idle",
+      "changed_channels": [
+        0,
+        12310,
+        13658,
+        12310,
+        0,
+        12155,
+        13475,
+        12155
+      ]
+    },
+    {
+      "clip": "walk",
+      "changed_channels": [
+        0,
+        18080,
+        20599,
+        18080,
+        0,
+        18718,
+        21143,
+        18718
+      ]
+    },
+    {
+      "clip": "sweep_windup",
+      "changed_channels": [
+        0,
+        28794,
+        28509,
+        30243,
+        30565,
+        28210,
+        32331,
+        30532
+      ]
+    },
+    {
+      "clip": "sweep_strike",
+      "changed_channels": [
+        0,
+        22673,
+        34336,
+        34922,
+        36772,
+        36434,
+        36926,
+        34018
+      ]
+    },
+    {
+      "clip": "slam_windup",
+      "changed_channels": [
+        0,
+        27967,
+        35226,
+        38486,
+        43701,
+        48142,
+        48622,
+        50959
+      ]
+    },
+    {
+      "clip": "slam_strike",
+      "changed_channels": [
+        0,
+        27907,
+        20111,
+        19053,
+        23538,
+        23682,
+        21602,
+        21970
+      ]
+    },
+    {
+      "clip": "leap_windup",
+      "changed_channels": [
+        0,
+        13673,
+        17067,
+        18995,
+        20255,
+        21349,
+        22175,
+        22966
+      ]
+    },
+    {
+      "clip": "leap_strike",
+      "changed_channels": [
+        0,
+        17600,
+        21134,
+        22661,
+        22662,
+        21134,
+        17602,
+        0
+      ]
+    },
+    {
+      "clip": "recovery",
+      "changed_channels": [
+        0,
+        10248,
+        13269,
+        15124,
+        16278,
+        17405,
+        18245,
+        19053
+      ]
+    },
+    {
+      "clip": "roar",
+      "changed_channels": [
+        0,
+        16419,
+        19198,
+        20420,
+        20421,
+        19198,
+        16417,
+        0
+      ]
+    },
+    {
+      "clip": "hit",
+      "changed_channels": [
+        0,
+        15511,
+        17975,
+        18986,
+        18987,
+        17975,
+        15510,
+        0
+      ]
+    },
+    {
+      "clip": "death",
+      "changed_channels": [
+        0,
+        23564,
+        27986,
+        30688,
+        32856,
+        34623,
+        36145,
+        37978
+      ]
+    }
+  ]
+}

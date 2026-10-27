@@ -1,0 +1,48 @@
+{
+  "source_sha256": "5ac5468c16364a8cb0334211ef744db65e797510b1b673d6e870509f6ce49a12",
+  "source_unchanged": true,
+  "bones": 80,
+  "max_body_influences": 8,
+  "torso_limb_leak": 0,
+  "pole_calibration": {
+    "L": {
+      "angle": -1.9634954084936207,
+      "rest_knee_error": 0.0014671094096881266
+    },
+    "R": {
+      "angle": -1.1780972450961724,
+      "rest_knee_error": 0.0014670975923604872
+    }
+  },
+  "plant_tests": [
+    {
+      "root_shift": -0.025,
+      "root_drop": -0.025,
+      "ankle_target_error": {
+        "L": 3.569493482628628e-07,
+        "R": 2.695000368347562e-07
+      }
+    },
+    {
+      "root_shift": 0,
+      "root_drop": 0,
+      "ankle_target_error": {
+        "L": 5.614083240075908e-07,
+        "R": 5.54180757107888e-07
+      }
+    },
+    {
+      "root_shift": 0.025,
+      "root_drop": -0.04,
+      "ankle_target_error": {
+        "L": 1.488281448618166e-07,
+        "R": 2.3810004316811883e-07
+      }
+    }
+  ],
+  "socket": "tail_grip",
+  "socket_parent": "tail_4",
+  "preview_uses_existing_2d_torch": true,
+  "default_ik_enabled": 0,
+  "runtime_integrated": false
+}

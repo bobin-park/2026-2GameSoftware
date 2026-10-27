@@ -43,6 +43,9 @@ public:
     float timer = 0;
     float elapsed = 0;
     float jumpHeight = 0;
+    // Presentation only; never serialized or used to gate combat/reward rules.
+    float hitVisualRemaining = 0;
+    float deathVisualRemaining = 0;
 
     static Vec3 Home(std::uint32_t seed)
     {
@@ -81,6 +84,7 @@ public:
         phaseTwo = confirmation = false;
         stage = progress >= 2 ? GrizzlyStage::Defeated : GrizzlyStage::Sleeping;
         timer = elapsed = jumpHeight = 0;
+        hitVisualRemaining = deathVisualRemaining = 0;
         sequence = 0;
         lastStrike = 0;
         impact = false;
@@ -108,12 +112,15 @@ public:
             return false;
         }
         lastStrike = strike;
+        hitVisualRemaining = .22f;
         health = std::max(0, health - damage);
         if (health == 0)
         {
             progress = 2;
             stage = GrizzlyStage::Defeated;
             timer = jumpHeight = 0;
+            hitVisualRemaining = 0;
+            deathVisualRemaining = 1.4f;
         }
         else if (!phaseTwo && health <= MaximumHealth / 2)
         {
@@ -161,6 +168,8 @@ public:
         {
             return 0;
         }
+        hitVisualRemaining = std::max(0.f, hitVisualRemaining - seconds);
+        deathVisualRemaining = std::max(0.f, deathVisualRemaining - seconds);
         if (!alive || !winter || !loaded || !std::isfinite(player.x) || !std::isfinite(player.y) ||
             !std::isfinite(player.z) || Distance(player, Home(seed)) > 14)
         {

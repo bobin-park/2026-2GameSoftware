@@ -183,6 +183,7 @@
     <ClInclude Include="ActorUI.h" />
     <ClInclude Include="FirstLevel.h" />
     <ClInclude Include="GrizzlyBoss.h" />
+    <ClInclude Include="GrizzlyAnimation.h" />
     <ClInclude Include="AnimalNPC.h" />
     <ClInclude Include="StartingTutorial.h" />
     <ClInclude Include="GameManager.h" />
@@ -283,6 +284,7 @@
       <HomeSprites Include="$(ProjectDir)Assets\Sprites\Home\home-facilities-v1.png" />
       <FireSprites Include="$(ProjectDir)Assets\Sprites\Fire\*.png" />
       <FoodSprites Include="$(ProjectDir)Assets\Sprites\Food\*.png" />
+      <GrizzlySprites Include="$(ProjectDir)Assets\Sprites\Grizzly\*.png" />
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Walk" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Home" />
@@ -290,6 +292,8 @@
     <Copy SourceFiles="@(FireSprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Fire" SkipUnchangedFiles="true" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Food" />
     <Copy SourceFiles="@(FoodSprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Food" SkipUnchangedFiles="true" />
+    <MakeDir Directories="$(TargetDir)Assets\Sprites\Grizzly" />
+    <Copy SourceFiles="@(GrizzlySprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Grizzly" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(HomeSprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Home" SkipUnchangedFiles="true" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites\MonkeyParts" />
     <Copy SourceFiles="@(MonkeyParts)" DestinationFolder="$(TargetDir)Assets\Sprites\MonkeyParts" SkipUnchangedFiles="true" />

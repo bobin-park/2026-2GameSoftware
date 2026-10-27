@@ -1,0 +1,20 @@
+{
+  "version": 4,
+  "bones": 75,
+  "mesh_objects": 34,
+  "authoring_fur_strokes": 36645,
+  "fur_representation": "closed tapered mesh strokes, separate skinned authoring groom",
+  "style": "approved A face and full-body target interpreted in native 3D",
+  "reference": "Art/Concept/MonkeyA_ModelTarget_v01/model-target-v2.png",
+  "rendered_during_build": false,
+  "vertices": 474335,
+  "actions": [
+    "Monkey_v04_Idle",
+    "Monkey_v04_Walk"
+  ],
+  "renders": 7,
+  "textures": "3 albedos plus shared normal, height, roughness, 1024px packed",
+  "normal_source": "derived from procedural brush height, not sculpt-baked",
+  "scope": "visual pilot, voxel topology; production retopology and IK pending",
+  "runtime_integrated": false
+}

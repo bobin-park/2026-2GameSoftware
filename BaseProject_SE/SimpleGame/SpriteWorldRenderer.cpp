@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "GrizzlyAnimation.h"
 #include "SpriteWorldRenderer.h"
 #include "SpriteAtlasLayout.h"
 #include "SpriteWorldLayout.h"
@@ -66,6 +67,7 @@ uniform sampler2DArray biomeSheets;
 uniform sampler2D riverWater, riverBanks;
 uniform sampler2D homeSheets;
 uniform sampler2D fireSheet, torchSheet;
+uniform sampler2D grizzlySheet;
 uniform int fireCount;
 uniform vec4 fireLights[17];
 uniform vec4 homeRects[2];
@@ -85,7 +87,14 @@ float terrainNoise(vec2 p){
 void main(){
  vec4 c=shade;
  bool fire=kind>12.5 && kind<13.5;
- if(kind>14.5){
+ if(kind>15.5){
+  vec2 local=vec2(uv.x,1.-uv.y);
+  if(crop>.5) local.x=1.-local.x;
+  local=clamp(local,vec2(.5/256.),vec2(1.-.5/256.));
+  vec2 cell=vec2(mod(tile,8.),floor(tile/8.));
+  c*=texture(grizzlySheet,(cell+local)/vec2(8.,12.));
+  if(c.a<.10) discard;
+ }else if(kind>14.5){
   // Bounded prototype ground telegraphs; same quad batch, no transient GPU geometry.
   vec2 q=(uv-.5)*2.;
   float d=length(q);
@@ -190,7 +199,7 @@ void main(){
   float grain=sin(worldPoint.x*7.1+sin(worldPoint.z*3.2))*sin(worldPoint.z*8.3);
   c.rgb*=.97+.025*grain;
  }
- if(!fire && kind<14.5){
+ if(!fire && (kind<14.5 || kind>15.5)){
   vec3 illumination=mix(vec3(.48,.52,.65),vec3(1.),daylight);
   for(int i=0;i<fireCount;++i){
    float f=max(0.,1.-distance(worldPoint,fireLights[i].xyz)/fireLights[i].w);
@@ -228,6 +237,14 @@ bool LoadAtlas(GLuint& texture,
                UINT* decodedHeight = nullptr)
 {
     using Microsoft::WRL::ComPtr;
+    if (decodedWidth)
+    {
+        *decodedWidth = 0;
+    }
+    if (decodedHeight)
+    {
+        *decodedHeight = 0;
+    }
     wchar_t executable[32768]{};
     DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
     if (!length || length >= 32768)
@@ -305,11 +322,18 @@ bool LoadAtlas(GLuint& texture,
                 converter->CopyPixels(nullptr, width * 4, static_cast<UINT>(pixels.size()), pixels.data());
             if (SUCCEEDED(result))
             {
+                // Size outputs describe a successful decode in BOTH CPU and GPU paths.
+                if (decodedWidth)
+                {
+                    *decodedWidth = width;
+                }
+                if (decodedHeight)
+                {
+                    *decodedHeight = height;
+                }
                 if (decoded)
                 {
                     *decoded = std::move(pixels);
-                    *decodedWidth = width;
-                    *decodedHeight = height;
                     loaded = true;
                     bytes = size_t(width) * height * 4;
                 }
@@ -732,6 +756,21 @@ bool SpriteWorldRenderer::Initialize()
     }
     glUniform1i(glGetUniformLocation(program, "fireSheet"), 9);
     glUniform1i(glGetUniformLocation(program, "torchSheet"), 10);
+    UINT grizzlyWidth = 0, grizzlyHeight = 0;
+    if (!LoadAtlas(grizzlyAtlas,
+                   grizzlyAtlasBytes,
+                   L"Assets\\Sprites\\Grizzly\\grizzly-cutout-v2.png",
+                   nullptr,
+                   &grizzlyWidth,
+                   &grizzlyHeight) ||
+        grizzlyWidth != 2048 || grizzlyHeight != 3072)
+    {
+        std::cerr << "grizzly_atlas_init_failed expected_width=2048 expected_height=3072 width="
+                  << grizzlyWidth << " height=" << grizzlyHeight << '\n';
+        Shutdown();
+        return false;
+    }
+    glUniform1i(glGetUniformLocation(program, "grizzlySheet"), 11);
     fireCountLocation = glGetUniformLocation(program, "fireCount");
     fireLightsLocation = glGetUniformLocation(program, "fireLights[0]");
     glUniform4fv(glGetUniformLocation(program, "homeRects[0]"), 2, homeRects);
@@ -790,6 +829,9 @@ bool SpriteWorldRenderer::Initialize()
 
 void SpriteWorldRenderer::Shutdown()
 {
+    glDeleteTextures(1, &grizzlyAtlas);
+    grizzlyAtlas = 0;
+    grizzlyAtlasBytes = 0;
     glDeleteTextures(1, &fireAtlas);
     glDeleteTextures(1, &torchAtlas);
     fireAtlas = torchAtlas = 0;
@@ -1303,13 +1345,51 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                                                 : 0.f,
                          boss.stage == GrizzlyStage::Strike ? Color{1, .95f, .75f} : Color{1, .35f, .08f},
                          .85f);
-                    // Temporary enlarged shared bear, not the final grizzly art.
-                    const size_t begin = sprites.size();
-                    const float pose = boss.stage == GrizzlyStage::Windup ? -.18f : 0.f;
-                    sprite(bossId, 5, 6.4f, 0, boss.jumpHeight + pose);
-                    if (sprites.size() > begin)
+                }
+                const auto* actor = world.scene.Find(bossId);
+                if (actor && world.scene.IsVisible(actor->Id()) &&
+                    (boss.Active() || boss.deathVisualRemaining > 0))
+                {
+                    const Vec3 foot = world.scene.WorldPosition(actor->Id());
+                    const Vec3 axis = SpriteAxis(world.scene.WorldMatrix(actor->Id()), {1, 0, 0});
+                    const float actorScale = std::sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z);
+                    const float size = 11.4f * actorScale;
+                    if (visible(foot, size))
                     {
-                        sprites.back().color = boss.phaseTwo ? Color{1, .65f, .5f} : Color{.8f, .8f, .85f};
+                        Profiler::Add(PerfCounter::InstancesVisible);
+                        const auto sample = SampleGrizzlySprite(boss, world.time);
+                        const float flip = boss.direction.x - boss.direction.z > 0 ? 1.f : 0.f;
+                        const float alpha = boss.stage == GrizzlyStage::Defeated
+                                                ? std::min(1.f, boss.deathVisualRemaining / .25f)
+                                                : 1.f;
+                        const Color tint = boss.hitVisualRemaining > 0 ? Color{1, .78f, .7f}
+                                           : boss.phaseTwo             ? Color{1, .90f, .85f}
+                                                                       : Color{1, 1, 1};
+                        sprites.push_back(
+                            {GrizzlySpriteOrigin(foot, right, up, actorScale, flip > .5f, boss.jumpHeight),
+                             16,
+                             right * size,
+                             float(sample.Tile()),
+                             up * size,
+                             alpha,
+                             tint,
+                             flip,
+                             SpriteFootDepth(foot)});
+                        if (sun.shadowsEnabled)
+                        {
+                            shadows.push_back({foot + Vec3{0, .015f, -.8f},
+                                               2,
+                                               {3.3f * actorScale, 0, 0},
+                                               0,
+                                               {0, 0, 1.6f * actorScale},
+                                               .22f * alpha,
+                                               {.12f, .09f, .06f},
+                                               0});
+                        }
+                    }
+                    else
+                    {
+                        Profiler::Add(PerfCounter::InstancesCulled);
                     }
                 }
             }
@@ -1578,6 +1658,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     glBindTexture(GL_TEXTURE_2D, fireAtlas);
     glActiveTexture(GL_TEXTURE10);
     glBindTexture(GL_TEXTURE_2D, torchAtlas);
+    glActiveTexture(GL_TEXTURE11);
+    glBindTexture(GL_TEXTURE_2D, grizzlyAtlas);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D_ARRAY, walkAtlas);
     glActiveTexture(GL_TEXTURE6);
@@ -1627,6 +1709,6 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     Profiler::Set(PerfCounter::SpriteGround, ground.size());
     Profiler::Set(PerfCounter::SpriteAtlasBytes,
                   atlasBytes + walkAtlasBytes + tailAtlasBytes + biomeAtlasBytes + riverWaterBytes +
-                      riverBankBytes + homeAtlasBytes + fireAtlasBytes + torchAtlasBytes);
+                      riverBankBytes + homeAtlasBytes + fireAtlasBytes + torchAtlasBytes + grizzlyAtlasBytes);
 }
 } // namespace tutorial

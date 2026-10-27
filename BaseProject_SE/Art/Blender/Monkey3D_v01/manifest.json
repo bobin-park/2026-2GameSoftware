@@ -1,0 +1,17 @@
+{
+  "representation": "volumetric mesh, no billboard",
+  "bones": 11,
+  "mesh_objects": 48,
+  "vertices": 15360,
+  "actions": [
+    "Monkey_Idle",
+    "Monkey_Walk"
+  ],
+  "frames": 24,
+  "scope": "Blender visual pilot only; segmented limb weights, not production retopology",
+  "references": [
+    "MonkeyParts/body-motion.png",
+    "MonkeyParts/tail-parts.png"
+  ],
+  "runtime_integrated": false
+}

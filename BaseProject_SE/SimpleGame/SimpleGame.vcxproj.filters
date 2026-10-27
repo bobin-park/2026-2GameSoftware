@@ -31,6 +31,7 @@
     <ClInclude Include="..\Tools\Monitoring\MonitorServer.h" />
     <ClInclude Include="SceneTypes.h" />
     <ClInclude Include="GrizzlyBoss.h" />
+    <ClInclude Include="GrizzlyAnimation.h" />
     <ClInclude Include="EnvironmentMesh.h" />
     <ClCompile Include="EnvironmentMesh.cpp" />
     <ClInclude Include="EnvironmentMaterials.h" />

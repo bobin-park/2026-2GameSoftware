@@ -1,0 +1,15 @@
+{
+  "native_reopen": true,
+  "bones": 75,
+  "renders": 8,
+  "packed_maps": 7,
+  "face": "one rounded mesh, baked surface expression, reserved eye bones",
+  "renders_checked": true,
+  "body_connected_components": 1,
+  "body_closed_manifold": true,
+  "weights_normalized": true,
+  "max_loop_error": 5.3168000639186775e-19,
+  "max_edge_stretch": 2.0622403272399965,
+  "max_sole_error": 0.0,
+  "runtime_verified": false
+}

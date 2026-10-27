@@ -1,0 +1,15 @@
+{
+  "native_reopen": true,
+  "source_sha256_unchanged": true,
+  "face_mesh_and_uv_unchanged": true,
+  "body_closed_manifold": true,
+  "body_components": 1,
+  "max_bone_influences": 8,
+  "normalized_weights": true,
+  "packed_maps": 8,
+  "max_loop_error": 5.316800027435576e-19,
+  "max_sole_offset": 0.002312779426574707,
+  "max_sampled_pose_surface_error": 0.026542115956544876,
+  "manual_quad_retopology": false,
+  "game_runtime_verified": false
+}

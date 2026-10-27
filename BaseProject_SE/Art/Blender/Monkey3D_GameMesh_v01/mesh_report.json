@@ -1,0 +1,705 @@
+{
+  "source": "Art\\Blender\\Monkey3D_v06\\Woodland_Monkey_3D_v06.blend",
+  "source_sha256": "b50ac1d00345e4b42c1f07cb76df1e05ea5edf79f58e11744cb733c4cd81b616",
+  "method": "adaptive collapse simplification; preserves joint density, not manual quad retopology",
+  "bones": 75,
+  "runtime_integrated": false,
+  "meshes": {
+    "Tapered prehensile tail": {
+      "before": {
+        "vertices": 1116,
+        "triangles": 2180
+      },
+      "after": {
+        "vertices": 789,
+        "triangles": 1526
+      },
+      "rest_surface_error_world_units": {
+        "sampled_vertices": 1905,
+        "max": 0.0006238301284611225,
+        "p95": 0.00023963194689713418,
+        "rms": 0.0001032002702183874
+      },
+      "max_bone_influences": 3,
+      "uv_layers": 1
+    },
+    "Single soft forelock": {
+      "before": {
+        "vertices": 400,
+        "triangles": 796
+      },
+      "after": {
+        "vertices": 300,
+        "triangles": 596
+      },
+      "rest_surface_error_world_units": {
+        "sampled_vertices": 700,
+        "max": 0.00025493669090792537,
+        "p95": 0.00014284922508522868,
+        "rms": 5.379677941549955e-05
+      },
+      "max_bone_influences": 1,
+      "uv_layers": 1
+    },
+    "Unified sculpted body": {
+      "before": {
+        "vertices": 66936,
+        "triangles": 133868
+      },
+      "after": {
+        "vertices": 16735,
+        "triangles": 33466
+      },
+      "rest_surface_error_world_units": {
+        "sampled_vertices": 27891,
+        "max": 0.007337954360991716,
+        "p95": 0.002321098931133747,
+        "rms": 0.0009094207527591605
+      },
+      "max_bone_influences": 8,
+      "uv_layers": 1
+    },
+    "Simple rounded A head": {
+      "before": {
+        "vertices": 6050,
+        "triangles": 12096
+      },
+      "after": {
+        "vertices": 6050,
+        "triangles": 12096
+      },
+      "rest_surface_error_world_units": {
+        "sampled_vertices": 12100,
+        "max": 0.0,
+        "p95": 0.0,
+        "rms": 0.0
+      },
+      "max_bone_influences": 1,
+      "uv_layers": 1
+    },
+    "Simple rounded ear": {
+      "before": {
+        "vertices": 610,
+        "triangles": 1216
+      },
+      "after": {
+        "vertices": 336,
+        "triangles": 668
+      },
+      "rest_surface_error_world_units": {
+        "sampled_vertices": 946,
+        "max": 0.0015046672197058797,
+        "p95": 0.001184585620649159,
+        "rms": 0.0007372241253423628
+      },
+      "max_bone_influences": 1,
+      "uv_layers": 1
+    },
+    "Simple cream ear interior": {
+      "before": {
+        "vertices": 610,
+        "triangles": 1216
+      },
+      "after": {
+        "vertices": 336,
+        "triangles": 668
+      },
+      "rest_surface_error_world_units": {
+        "sampled_vertices": 946,
+        "max": 0.0005372798186726868,
+        "p95": 0.00039665409713052213,
+        "rms": 0.00022538385928804714
+      },
+      "max_bone_influences": 1,
+      "uv_layers": 1
+    },
+    "Simple rounded ear.001": {
+      "before": {
+        "vertices": 610,
+        "triangles": 1216
+      },
+      "after": {
+        "vertices": 336,
+        "triangles": 668
+      },
+      "rest_surface_error_world_units": {
+        "sampled_vertices": 946,
+        "max": 0.0015046587213873863,
+        "p95": 0.00118461053352803,
+        "rms": 0.0007372243331783263
+      },
+      "max_bone_influences": 1,
+      "uv_layers": 1
+    },
+    "Simple cream ear interior.001": {
+      "before": {
+        "vertices": 610,
+        "triangles": 1216
+      },
+      "after": {
+        "vertices": 336,
+        "triangles": 668
+      },
+      "rest_surface_error_world_units": {
+        "sampled_vertices": 946,
+        "max": 0.0005372798186726868,
+        "p95": 0.0003966432996094227,
+        "rms": 0.00022530720942951155
+      },
+      "max_bone_influences": 1,
+      "uv_layers": 1
+    }
+  },
+  "source_unchanged": true,
+  "body_color_transfer": "original high resolution body material baked to new 2048px UV texture",
+  "pose_surface_comparisons": [
+    {
+      "action": "Monkey_v06_Idle",
+      "frame": 1,
+      "meshes": {
+        "Tapered prehensile tail": {
+          "sampled_vertices": 1905,
+          "max": 0.0006316819344647229,
+          "p95": 0.00023948357556946576,
+          "rms": 0.0001031682801184383
+        },
+        "Single soft forelock": {
+          "sampled_vertices": 700,
+          "max": 0.00025493669090792537,
+          "p95": 0.00014284922508522868,
+          "rms": 5.379677941549955e-05
+        },
+        "Unified sculpted body": {
+          "sampled_vertices": 6390,
+          "max": 0.006383020430803299,
+          "p95": 0.0025132487062364817,
+          "rms": 0.000980687026241174
+        },
+        "Simple rounded A head": {
+          "sampled_vertices": 6050,
+          "max": 0.0,
+          "p95": 0.0,
+          "rms": 0.0
+        },
+        "Simple rounded ear": {
+          "sampled_vertices": 946,
+          "max": 0.0015046672197058797,
+          "p95": 0.001184585620649159,
+          "rms": 0.0007372241253423628
+        },
+        "Simple cream ear interior": {
+          "sampled_vertices": 946,
+          "max": 0.0005372798186726868,
+          "p95": 0.00039665409713052213,
+          "rms": 0.00022538385928804714
+        },
+        "Simple rounded ear.001": {
+          "sampled_vertices": 946,
+          "max": 0.0015046587213873863,
+          "p95": 0.00118461053352803,
+          "rms": 0.0007372243331783263
+        },
+        "Simple cream ear interior.001": {
+          "sampled_vertices": 946,
+          "max": 0.0005372798186726868,
+          "p95": 0.0003966432996094227,
+          "rms": 0.00022530720942951155
+        }
+      }
+    },
+    {
+      "action": "Monkey_v06_Idle",
+      "frame": 7,
+      "meshes": {
+        "Tapered prehensile tail": {
+          "sampled_vertices": 1905,
+          "max": 0.0005926676094532013,
+          "p95": 0.0002420865639578551,
+          "rms": 0.00010357765383492911
+        },
+        "Single soft forelock": {
+          "sampled_vertices": 700,
+          "max": 0.0002549787168391049,
+          "p95": 0.00014285894576460123,
+          "rms": 5.379844876551009e-05
+        },
+        "Unified sculpted body": {
+          "sampled_vertices": 6390,
+          "max": 0.006376210134476423,
+          "p95": 0.0025070728734135628,
+          "rms": 0.0009806853577894949
+        },
+        "Simple rounded A head": {
+          "sampled_vertices": 6050,
+          "max": 1.1920928955078125e-07,
+          "p95": 2.107342389479072e-08,
+          "rms": 7.797072745854956e-09
+        },
+        "Simple rounded ear": {
+          "sampled_vertices": 946,
+          "max": 0.0015046567423269153,
+          "p95": 0.0011845458066090941,
+          "rms": 0.0007372236807479837
+        },
+        "Simple cream ear interior": {
+          "sampled_vertices": 946,
+          "max": 0.000537218467798084,
+          "p95": 0.00039663410279899836,
+          "rms": 0.00022538217707006005
+        },
+        "Simple rounded ear.001": {
+          "sampled_vertices": 946,
+          "max": 0.0015046685002744198,
+          "p95": 0.0011845628032460809,
+          "rms": 0.0007372246831136802
+        },
+        "Simple cream ear interior.001": {
+          "sampled_vertices": 946,
+          "max": 0.0005372129962779582,
+          "p95": 0.00039664842188358307,
+          "rms": 0.00022530591441008807
+        }
+      }
+    },
+    {
+      "action": "Monkey_v06_Idle",
+      "frame": 13,
+      "meshes": {
+        "Tapered prehensile tail": {
+          "sampled_vertices": 1905,
+          "max": 0.000615750381257385,
+          "p95": 0.000243543297983706,
+          "rms": 0.00010331787813112015
+        },
+        "Single soft forelock": {
+          "sampled_vertices": 700,
+          "max": 0.00025493669090792537,
+          "p95": 0.00014284922508522868,
+          "rms": 5.379677941549955e-05
+        },
+        "Unified sculpted body": {
+          "sampled_vertices": 6390,
+          "max": 0.006383020430803299,
+          "p95": 0.0025132487062364817,
+          "rms": 0.000980687026241174
+        },
+        "Simple rounded A head": {
+          "sampled_vertices": 6050,
+          "max": 0.0,
+          "p95": 0.0,
+          "rms": 0.0
+        },
+        "Simple rounded ear": {
+          "sampled_vertices": 946,
+          "max": 0.0015046672197058797,
+          "p95": 0.001184585620649159,
+          "rms": 0.0007372241253423628
+        },
+        "Simple cream ear interior": {
+          "sampled_vertices": 946,
+          "max": 0.0005372798186726868,
+          "p95": 0.00039665409713052213,
+          "rms": 0.00022538385928804714
+        },
+        "Simple rounded ear.001": {
+          "sampled_vertices": 946,
+          "max": 0.0015046587213873863,
+          "p95": 0.00118461053352803,
+          "rms": 0.0007372243331783263
+        },
+        "Simple cream ear interior.001": {
+          "sampled_vertices": 946,
+          "max": 0.0005372798186726868,
+          "p95": 0.0003966432996094227,
+          "rms": 0.00022530720942951155
+        }
+      }
+    },
+    {
+      "action": "Monkey_v06_Idle",
+      "frame": 19,
+      "meshes": {
+        "Tapered prehensile tail": {
+          "sampled_vertices": 1905,
+          "max": 0.0006548990495502949,
+          "p95": 0.00023916654754430056,
+          "rms": 0.00010288279617860863
+        },
+        "Single soft forelock": {
+          "sampled_vertices": 700,
+          "max": 0.00025496716261841357,
+          "p95": 0.00014285054930951446,
+          "rms": 5.379419014831283e-05
+        },
+        "Unified sculpted body": {
+          "sampled_vertices": 6390,
+          "max": 0.006387847010046244,
+          "p95": 0.002501203678548336,
+          "rms": 0.0009799156927459383
+        },
+        "Simple rounded A head": {
+          "sampled_vertices": 6050,
+          "max": 4.76837158203125e-07,
+          "p95": 1.5017125321037383e-08,
+          "rms": 1.0404377400915244e-08
+        },
+        "Simple rounded ear": {
+          "sampled_vertices": 946,
+          "max": 0.001504671759903431,
+          "p95": 0.001184553955681622,
+          "rms": 0.0007372242717877704
+        },
+        "Simple cream ear interior": {
+          "sampled_vertices": 946,
+          "max": 0.0005372791201807559,
+          "p95": 0.00039664754876866937,
+          "rms": 0.00022538313560285954
+        },
+        "Simple rounded ear.001": {
+          "sampled_vertices": 946,
+          "max": 0.001504634041339159,
+          "p95": 0.0011845665285363793,
+          "rms": 0.0007372224220081164
+        },
+        "Simple cream ear interior.001": {
+          "sampled_vertices": 946,
+          "max": 0.0005372791201807559,
+          "p95": 0.0003966377698816359,
+          "rms": 0.000225306848026688
+        }
+      }
+    },
+    {
+      "action": "Monkey_v06_Idle",
+      "frame": 25,
+      "meshes": {
+        "Tapered prehensile tail": {
+          "sampled_vertices": 1905,
+          "max": 0.0006316819344647229,
+          "p95": 0.00023948357556946576,
+          "rms": 0.0001031682801184383
+        },
+        "Single soft forelock": {
+          "sampled_vertices": 700,
+          "max": 0.00025493669090792537,
+          "p95": 0.00014284922508522868,
+          "rms": 5.379677941549955e-05
+        },
+        "Unified sculpted body": {
+          "sampled_vertices": 6390,
+          "max": 0.006383020430803299,
+          "p95": 0.0025132487062364817,
+          "rms": 0.000980687026241174
+        },
+        "Simple rounded A head": {
+          "sampled_vertices": 6050,
+          "max": 0.0,
+          "p95": 0.0,
+          "rms": 0.0
+        },
+        "Simple rounded ear": {
+          "sampled_vertices": 946,
+          "max": 0.0015046672197058797,
+          "p95": 0.001184585620649159,
+          "rms": 0.0007372241253423628
+        },
+        "Simple cream ear interior": {
+          "sampled_vertices": 946,
+          "max": 0.0005372798186726868,
+          "p95": 0.00039665409713052213,
+          "rms": 0.00022538385928804714
+        },
+        "Simple rounded ear.001": {
+          "sampled_vertices": 946,
+          "max": 0.0015046587213873863,
+          "p95": 0.00118461053352803,
+          "rms": 0.0007372243331783263
+        },
+        "Simple cream ear interior.001": {
+          "sampled_vertices": 946,
+          "max": 0.0005372798186726868,
+          "p95": 0.0003966432996094227,
+          "rms": 0.00022530720942951155
+        }
+      }
+    },
+    {
+      "action": "Monkey_v06_Walk",
+      "frame": 1,
+      "meshes": {
+        "Tapered prehensile tail": {
+          "sampled_vertices": 1905,
+          "max": 0.0006316819344647229,
+          "p95": 0.00023948357556946576,
+          "rms": 0.0001031682801184383
+        },
+        "Single soft forelock": {
+          "sampled_vertices": 700,
+          "max": 0.00025493669090792537,
+          "p95": 0.00014284922508522868,
+          "rms": 5.379677941549955e-05
+        },
+        "Unified sculpted body": {
+          "sampled_vertices": 6390,
+          "max": 0.006384069565683603,
+          "p95": 0.0024482617154717445,
+          "rms": 0.0009600616241005842
+        },
+        "Simple rounded A head": {
+          "sampled_vertices": 6050,
+          "max": 0.0,
+          "p95": 0.0,
+          "rms": 0.0
+        },
+        "Simple rounded ear": {
+          "sampled_vertices": 946,
+          "max": 0.0015046672197058797,
+          "p95": 0.001184585620649159,
+          "rms": 0.0007372241253423628
+        },
+        "Simple cream ear interior": {
+          "sampled_vertices": 946,
+          "max": 0.0005372798186726868,
+          "p95": 0.00039665409713052213,
+          "rms": 0.00022538385928804714
+        },
+        "Simple rounded ear.001": {
+          "sampled_vertices": 946,
+          "max": 0.0015046587213873863,
+          "p95": 0.00118461053352803,
+          "rms": 0.0007372243331783263
+        },
+        "Simple cream ear interior.001": {
+          "sampled_vertices": 946,
+          "max": 0.0005372798186726868,
+          "p95": 0.0003966432996094227,
+          "rms": 0.00022530720942951155
+        }
+      }
+    },
+    {
+      "action": "Monkey_v06_Walk",
+      "frame": 7,
+      "meshes": {
+        "Tapered prehensile tail": {
+          "sampled_vertices": 1905,
+          "max": 0.0005926676094532013,
+          "p95": 0.0002420865639578551,
+          "rms": 0.00010357769276894834
+        },
+        "Single soft forelock": {
+          "sampled_vertices": 700,
+          "max": 0.00025494443252682686,
+          "p95": 0.00014285894576460123,
+          "rms": 5.379715051085374e-05
+        },
+        "Unified sculpted body": {
+          "sampled_vertices": 6390,
+          "max": 0.02433013543486595,
+          "p95": 0.007259054109454155,
+          "rms": 0.0032755620505308175
+        },
+        "Simple rounded A head": {
+          "sampled_vertices": 6050,
+          "max": 1.1920928955078125e-07,
+          "p95": 2.107342389479072e-08,
+          "rms": 7.798868693191746e-09
+        },
+        "Simple rounded ear": {
+          "sampled_vertices": 946,
+          "max": 0.0015046567423269153,
+          "p95": 0.0011845458066090941,
+          "rms": 0.0007372237770925014
+        },
+        "Simple cream ear interior": {
+          "sampled_vertices": 946,
+          "max": 0.000537218467798084,
+          "p95": 0.00039663410279899836,
+          "rms": 0.000225382196929004
+        },
+        "Simple rounded ear.001": {
+          "sampled_vertices": 946,
+          "max": 0.0015046685002744198,
+          "p95": 0.0011845628032460809,
+          "rms": 0.0007372247725458003
+        },
+        "Simple cream ear interior.001": {
+          "sampled_vertices": 946,
+          "max": 0.0005372129962779582,
+          "p95": 0.00039664842188358307,
+          "rms": 0.0002253058314292258
+        }
+      }
+    },
+    {
+      "action": "Monkey_v06_Walk",
+      "frame": 13,
+      "meshes": {
+        "Tapered prehensile tail": {
+          "sampled_vertices": 1905,
+          "max": 0.000615750381257385,
+          "p95": 0.000243543297983706,
+          "rms": 0.00010331787813112015
+        },
+        "Single soft forelock": {
+          "sampled_vertices": 700,
+          "max": 0.00025493669090792537,
+          "p95": 0.00014284922508522868,
+          "rms": 5.379677941549955e-05
+        },
+        "Unified sculpted body": {
+          "sampled_vertices": 6390,
+          "max": 0.006384069565683603,
+          "p95": 0.0024482617154717445,
+          "rms": 0.0009600616241005842
+        },
+        "Simple rounded A head": {
+          "sampled_vertices": 6050,
+          "max": 0.0,
+          "p95": 0.0,
+          "rms": 0.0
+        },
+        "Simple rounded ear": {
+          "sampled_vertices": 946,
+          "max": 0.0015046672197058797,
+          "p95": 0.001184585620649159,
+          "rms": 0.0007372241253423628
+        },
+        "Simple cream ear interior": {
+          "sampled_vertices": 946,
+          "max": 0.0005372798186726868,
+          "p95": 0.00039665409713052213,
+          "rms": 0.00022538385928804714
+        },
+        "Simple rounded ear.001": {
+          "sampled_vertices": 946,
+          "max": 0.0015046587213873863,
+          "p95": 0.00118461053352803,
+          "rms": 0.0007372243331783263
+        },
+        "Simple cream ear interior.001": {
+          "sampled_vertices": 946,
+          "max": 0.0005372798186726868,
+          "p95": 0.0003966432996094227,
+          "rms": 0.00022530720942951155
+        }
+      }
+    },
+    {
+      "action": "Monkey_v06_Walk",
+      "frame": 19,
+      "meshes": {
+        "Tapered prehensile tail": {
+          "sampled_vertices": 1905,
+          "max": 0.0006548990495502949,
+          "p95": 0.00023916654754430056,
+          "rms": 0.00010288149013575168
+        },
+        "Single soft forelock": {
+          "sampled_vertices": 700,
+          "max": 0.0002548849442973733,
+          "p95": 0.00014285020006354898,
+          "rms": 5.379332909621766e-05
+        },
+        "Unified sculpted body": {
+          "sampled_vertices": 6390,
+          "max": 0.026542115956544876,
+          "p95": 0.007234856020659208,
+          "rms": 0.003266364910339454
+        },
+        "Simple rounded A head": {
+          "sampled_vertices": 6050,
+          "max": 1.1920928955078125e-07,
+          "p95": 1.4902980183251202e-08,
+          "rms": 7.332959457980465e-09
+        },
+        "Simple rounded ear": {
+          "sampled_vertices": 946,
+          "max": 0.001504671759903431,
+          "p95": 0.001184553955681622,
+          "rms": 0.0007372242717877704
+        },
+        "Simple cream ear interior": {
+          "sampled_vertices": 946,
+          "max": 0.0005372791201807559,
+          "p95": 0.00039664754876866937,
+          "rms": 0.00022538313560285954
+        },
+        "Simple rounded ear.001": {
+          "sampled_vertices": 946,
+          "max": 0.001504634041339159,
+          "p95": 0.0011845665285363793,
+          "rms": 0.0007372224220081164
+        },
+        "Simple cream ear interior.001": {
+          "sampled_vertices": 946,
+          "max": 0.0005372791201807559,
+          "p95": 0.0003966377698816359,
+          "rms": 0.000225306848026688
+        }
+      }
+    },
+    {
+      "action": "Monkey_v06_Walk",
+      "frame": 25,
+      "meshes": {
+        "Tapered prehensile tail": {
+          "sampled_vertices": 1905,
+          "max": 0.0006316819344647229,
+          "p95": 0.00023948357556946576,
+          "rms": 0.0001031682801184383
+        },
+        "Single soft forelock": {
+          "sampled_vertices": 700,
+          "max": 0.00025493669090792537,
+          "p95": 0.00014284922508522868,
+          "rms": 5.379677941549955e-05
+        },
+        "Unified sculpted body": {
+          "sampled_vertices": 6390,
+          "max": 0.006384069565683603,
+          "p95": 0.0024482617154717445,
+          "rms": 0.0009600616241005842
+        },
+        "Simple rounded A head": {
+          "sampled_vertices": 6050,
+          "max": 0.0,
+          "p95": 0.0,
+          "rms": 0.0
+        },
+        "Simple rounded ear": {
+          "sampled_vertices": 946,
+          "max": 0.0015046672197058797,
+          "p95": 0.001184585620649159,
+          "rms": 0.0007372241253423628
+        },
+        "Simple cream ear interior": {
+          "sampled_vertices": 946,
+          "max": 0.0005372798186726868,
+          "p95": 0.00039665409713052213,
+          "rms": 0.00022538385928804714
+        },
+        "Simple rounded ear.001": {
+          "sampled_vertices": 946,
+          "max": 0.0015046587213873863,
+          "p95": 0.00118461053352803,
+          "rms": 0.0007372243331783263
+        },
+        "Simple cream ear interior.001": {
+          "sampled_vertices": 946,
+          "max": 0.0005372798186726868,
+          "p95": 0.0003966432996094227,
+          "rms": 0.00022530720942951155
+        }
+      }
+    }
+  ],
+  "before_total": {
+    "vertices": 76942,
+    "triangles": 153804
+  },
+  "after_total": {
+    "vertices": 25218,
+    "triangles": 50356
+  }
+}

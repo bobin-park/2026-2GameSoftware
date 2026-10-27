@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "representation": "2d_skinned_cutout",
+  "source": "Art\\Concept\\Grizzly_v02\\grizzly-design-v2.png",
+  "frame_size": 256,
+  "columns": 8,
+  "rows": 12,
+  "bones": [
+    "root",
+    "pelvis",
+    "chest",
+    "head",
+    "jaw",
+    "fore_near",
+    "fore_far",
+    "hind",
+    "ridge"
+  ],
+  "mesh_vertices": 7857,
+  "clips": [
+    "idle",
+    "walk",
+    "sweep_windup",
+    "sweep_strike",
+    "slam_windup",
+    "slam_strike",
+    "leap_windup",
+    "leap_strike",
+    "recovery",
+    "roar",
+    "hit",
+    "death"
+  ],
+  "frames_per_clip": 8,
+  "directions": "front-left and mirrored front-right only; no authored rear view",
+  "runtime_height_is_gameplay_owned": true,
+  "validation": [
+    {
+      "clip": "idle",
+      "changed_channels": [
+        0,
+        28604,
+        31870,
+        28604,
+        0,
+        28296,
+        31306,
+        28296
+      ]
+    },
+    {
+      "clip": "walk",
+      "changed_channels": [
+        0,
+        40558,
+        45237,
+        40558,
+        0,
+        41739,
+        46417,
+        41739
+      ]
+    },
+    {
+      "clip": "sweep_windup",
+      "changed_channels": [
+        0,
+        29143,
+        35123,
+        38696,
+        41296,
+        43595,
+        45210,
+        46889
+      ]
+    },
+    {
+      "clip": "sweep_strike",
+      "changed_channels": [
+        0,
+        18549,
+        31171,
+        38301,
+        43423,
+        48004,
+        51954,
+        55002
+      ]
+    },
+    {
+      "clip": "slam_windup",
+      "changed_channels": [
+        0,
+        35938,
+        42498,
+        47095,
+        50590,
+        53153,
+        54770,
+        56798
+      ]
+    },
+    {
+      "clip": "slam_strike",
+      "changed_channels": [
+        0,
+        27572,
+        33377,
+        36973,
+        39906,
+        42208,
+        43966,
+        45990
+      ]
+    },
+    {
+      "clip": "leap_windup",
+      "changed_channels": [
+        0,
+        31715,
+        37914,
+        41842,
+        44606,
+        46723,
+        48435,
+        50023
+      ]
+    },
+    {
+      "clip": "leap_strike",
+      "changed_channels": [
+        0,
+        39420,
+        46184,
+        48855,
+        48855,
+        46184,
+        39420,
+        0
+      ]
+    },
+    {
+      "clip": "recovery",
+      "changed_channels": [
+        0,
+        24256,
+        30559,
+        34413,
+        36934,
+        38928,
+        40719,
+        42152
+      ]
+    },
+    {
+      "clip": "roar",
+      "changed_channels": [
+        0,
+        36653,
+        42969,
+        45160,
+        45160,
+        42969,
+        36653,
+        0
+      ]
+    },
+    {
+      "clip": "hit",
+      "changed_channels": [
+        0,
+        34880,
+        39464,
+        41615,
+        41615,
+        39464,
+        34880,
+        0
+      ]
+    },
+    {
+      "clip": "death",
+      "changed_channels": [
+        0,
+        51491,
+        60022,
+        65853,
+        70293,
+        73837,
+        76739,
+        80470
+      ]
+    }
+  ]
+}

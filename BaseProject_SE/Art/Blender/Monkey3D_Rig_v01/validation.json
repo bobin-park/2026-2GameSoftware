@@ -1,0 +1,12 @@
+{
+  "native_reopen": true,
+  "source_unchanged": true,
+  "bones": 80,
+  "body_manifold": true,
+  "normalized_weights": true,
+  "max_ankle_target_error": 5.614083240075908e-07,
+  "max_sole_drift_during_root_shift": 1.1920928955078125e-07,
+  "socket_transform_error": 0.0,
+  "socket_follows_tail": true,
+  "game_runtime_verified": false
+}

@@ -1,5 +1,21 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+그리즐리 공격 v2는 같은 2048×3072 RGBA8 시트 한 개로 교체한다(25,165,824 bytes, 동시 이중 로드 없음).
+기존 sprite 수집/업로드/DrawCallCounter/World GPU 범위를 유지한다. 캔버스 quad가 넓어져
+투명 영역 픽셀 작업은 늘 수 있으므로 같은 Release 조건으로 비용을 비교해야 한다.
+Blender의 포즈 분리/마스크와 9본은 저작용이며 런타임 생성/새 GPU 캐시로 옮기지 않는다.
+기능 및 성능 검증 경계는 Docs/Grizzly_Animation_v02.md를 따른다.
+
+## 그리즐리 2D 컷아웃 1차 (2026-10-27)
+
+기존 sprite 수집/World GPU/DrawCallCounter 경로로 2048×3072 RGBA8 시트 1개(25,165,824 bytes)를
+초기화에만 업로드하고 sprite_atlas_bytes에 포함한다. 본/가중치/메시는 Blender 저작용이고 런타임에
+스킨 메시/팔레트·새 draw/패스·청크 GPU 캐시를 만들지 않는다. 초기화 비용은 기존 셰이더 초기화 범위다.
+12클립/96프레임 UV 선택은 sprite_world_collect CPU, 같은 Actor/컬링·인스턴스 카운터를 재사용한다.
+추가 hit/death 표현 타이머는 기존 grizzly_boss_update에 포함하고 저장하지 않는다.
+형태는 실제 Blender 렌더로 검사했지만 게임 GL/1080p·Release 성능 비교는 아직 수행하지 않았다.
+Docs/Grizzly_Animation_v01.md의 동일 조건 비교와 사용자 확인을 따른다.
+
 ## 겨울 그리즐리 기능 프로토타입 (2026-10-27)
 
 CPU grizzly_boss_update(ms)에 1개 보스의 상태·직선 이동/CanWalk·피해 요청·Actor 동기화를 포함한다.
