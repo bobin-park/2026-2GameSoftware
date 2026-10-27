@@ -1,0 +1,3169 @@
+{
+  "source": "Art\\Blender\\Monkey3D_Rig_v01\\Woodland_Monkey_Rig_v01.blend",
+  "source_sha256": "619a3bdc20b2d82b0d700cbbeb0596e26b0acefeb3c5f1fd4e2a5b64d0bf19af",
+  "prerequisite_commit": "6d7cf2e",
+  "fps": 24,
+  "bones": 80,
+  "scope": "first animation pass, in-place clips; no game integration or facial animation",
+  "clips": [
+    {
+      "name": "Idle",
+      "action": "Monkey_Anim_v01_Idle",
+      "start": 1,
+      "end": 49,
+      "duration_seconds": 2.0,
+      "loop": true,
+      "key_pose": 13,
+      "in_place": true,
+      "max_ground_error": 1.1920928955078125e-07,
+      "contacts": [
+        {
+          "frame": 1,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 2,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 3,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 4,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 5,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 6,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 7,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 8,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 9,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 10,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": -1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 11,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 12,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 13,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 14,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 15,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 16,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 17,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 18,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 19,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 20,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 21,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 22,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 23,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 24,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 25,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 26,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 27,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 28,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 29,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 30,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 31,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 32,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 33,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 34,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 35,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 36,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 37,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 38,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 39,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 40,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": -1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 41,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 42,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 43,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 44,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 45,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 46,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 47,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 48,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 49,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "name": "Walk",
+      "action": "Monkey_Anim_v01_Walk",
+      "start": 1,
+      "end": 25,
+      "duration_seconds": 1.0,
+      "loop": true,
+      "key_pose": 7,
+      "in_place": true,
+      "max_ground_error": 1.1920928955078125e-07,
+      "contacts": [
+        {
+          "frame": 1,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0
+          }
+        },
+        {
+          "frame": 2,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0
+          }
+        },
+        {
+          "frame": 3,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0
+          }
+        },
+        {
+          "frame": 4,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0017126798629760742
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.0017127105184960504
+          }
+        },
+        {
+          "frame": 5,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.011250019073486328
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.011249999999999993
+          }
+        },
+        {
+          "frame": 6,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.025436878204345703
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.02543683932495118
+          }
+        },
+        {
+          "frame": 7,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.03840994834899902
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.038409902576697325
+          }
+        },
+        {
+          "frame": 8,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.04480743408203125
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.04480750938091074
+          }
+        },
+        {
+          "frame": 9,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.041985511779785156
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.04198557158514988
+          }
+        },
+        {
+          "frame": 10,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 0.031110405921936035
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.031110377228214525
+          }
+        },
+        {
+          "frame": 11,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.01667654514312744
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.01667657148519325
+          }
+        },
+        {
+          "frame": 12,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.004649519920349121
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.004649549843447226
+          }
+        },
+        {
+          "frame": 13,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0
+          }
+        },
+        {
+          "frame": 14,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0
+          }
+        },
+        {
+          "frame": 15,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0
+          }
+        },
+        {
+          "frame": 16,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0017126798629760742,
+            "R": -1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0017127105184960504,
+            "R": 0
+          }
+        },
+        {
+          "frame": 17,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.011250019073486328,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.011249999999999993,
+            "R": 0
+          }
+        },
+        {
+          "frame": 18,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.025436878204345703,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.02543683932495118,
+            "R": 0
+          }
+        },
+        {
+          "frame": 19,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.03840994834899902,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.038409902576697325,
+            "R": 0
+          }
+        },
+        {
+          "frame": 20,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.04480743408203125,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.04480750938091073,
+            "R": 0
+          }
+        },
+        {
+          "frame": 21,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.041985511779785156,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.04198557158514986,
+            "R": 0
+          }
+        },
+        {
+          "frame": 22,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.031110405921936035,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.031110377228214525,
+            "R": 0
+          }
+        },
+        {
+          "frame": 23,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.01667654514312744,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.016676571485193296,
+            "R": 0
+          }
+        },
+        {
+          "frame": 24,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.004649519920349121,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0046495498434472,
+            "R": 0
+          }
+        },
+        {
+          "frame": 25,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0
+          }
+        }
+      ],
+      "matching_forward_speed_author_units_per_second": 0.38333333333333336
+    },
+    {
+      "name": "Run",
+      "action": "Monkey_Anim_v01_Run",
+      "start": 1,
+      "end": 17,
+      "duration_seconds": 0.6666666666666666,
+      "loop": true,
+      "key_pose": 5,
+      "in_place": true,
+      "max_ground_error": 2.384185791015625e-07,
+      "contacts": [
+        {
+          "frame": 1,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0
+          }
+        },
+        {
+          "frame": 2,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 2.384185791015625e-07,
+            "R": 0.0005697011947631836
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.0005697092620421938
+          }
+        },
+        {
+          "frame": 3,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.01875007152557373
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.018749999999999982
+          }
+        },
+        {
+          "frame": 4,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.050325751304626465
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.050325755374712546
+          }
+        },
+        {
+          "frame": 5,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.07273852825164795
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.07273847327947155
+          }
+        },
+        {
+          "frame": 6,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0699758529663086
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.06997595264191647
+          }
+        },
+        {
+          "frame": 7,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.044011831283569336
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.04401180666250989
+          }
+        },
+        {
+          "frame": 8,
+          "planted": [
+            "L"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.013395547866821289
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0.013395464636754803
+          }
+        },
+        {
+          "frame": 9,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0
+          }
+        },
+        {
+          "frame": 10,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0005697011947631836,
+            "R": 2.384185791015625e-07
+          },
+          "clearance": {
+            "L": 0.0005697092620421938,
+            "R": 0
+          }
+        },
+        {
+          "frame": 11,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.01875007152557373,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.018749999999999982,
+            "R": 0
+          }
+        },
+        {
+          "frame": 12,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.050325632095336914,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.050325755374712546,
+            "R": 0
+          }
+        },
+        {
+          "frame": 13,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.07273852825164795,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.07273847327947155,
+            "R": 0
+          }
+        },
+        {
+          "frame": 14,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.06997597217559814,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.06997595264191647,
+            "R": 0
+          }
+        },
+        {
+          "frame": 15,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.044011831283569336,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.04401180666250989,
+            "R": 0
+          }
+        },
+        {
+          "frame": 16,
+          "planted": [
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.013395547866821289,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.013395464636754803,
+            "R": 0
+          }
+        },
+        {
+          "frame": 17,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0,
+            "R": 0
+          }
+        }
+      ],
+      "matching_forward_speed_author_units_per_second": 0.9272727272727272
+    },
+    {
+      "name": "Harvest",
+      "action": "Monkey_Anim_v01_Harvest",
+      "start": 1,
+      "end": 49,
+      "duration_seconds": 2.0,
+      "loop": false,
+      "key_pose": 23,
+      "in_place": true,
+      "max_ground_error": 1.1920928955078125e-07,
+      "contacts": [
+        {
+          "frame": 1,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 2,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 3,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 4,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 5,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 6,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 7,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 8,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 9,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 10,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 11,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 12,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 13,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 14,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 15,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 16,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 17,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 18,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 19,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 20,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 21,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 22,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 23,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 24,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 25,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 26,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 27,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 28,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 29,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 30,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 31,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 32,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 33,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 34,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 35,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 36,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 37,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 38,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 39,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": -1.1920928955078125e-07,
+            "R": -1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 40,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 41,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 42,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 43,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 44,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 45,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 46,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 47,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 48,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 49,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        }
+      ],
+      "event_frames": {
+        "gather": 23
+      }
+    },
+    {
+      "name": "ToolUse",
+      "action": "Monkey_Anim_v01_ToolUse",
+      "start": 1,
+      "end": 49,
+      "duration_seconds": 2.0,
+      "loop": false,
+      "key_pose": 23,
+      "in_place": true,
+      "max_ground_error": 1.1920928955078125e-07,
+      "contacts": [
+        {
+          "frame": 1,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 2,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 3,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 4,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 5,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 6,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 7,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 8,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 9,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 10,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 11,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 12,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 13,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 14,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 15,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 16,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 17,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 18,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 19,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": -1.1920928955078125e-07,
+            "R": -1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 20,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 21,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": -1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 22,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": -1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 23,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 24,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 25,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 26,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 27,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 28,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 29,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 30,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 31,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 32,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": -1.1920928955078125e-07,
+            "R": -1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 33,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 34,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 35,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": -1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 36,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 37,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 38,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 39,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 40,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 41,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 42,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 43,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 44,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 45,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 46,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 47,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 48,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 49,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        }
+      ],
+      "event_frames": {
+        "tail_tool_impact": 23
+      }
+    },
+    {
+      "name": "Hit",
+      "action": "Monkey_Anim_v01_Hit",
+      "start": 1,
+      "end": 17,
+      "duration_seconds": 0.6666666666666666,
+      "loop": false,
+      "key_pose": 5,
+      "in_place": true,
+      "max_ground_error": 1.1920928955078125e-07,
+      "contacts": [
+        {
+          "frame": 1,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 2,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 3,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 4,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": -1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 5,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": -1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 6,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 7,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 8,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 9,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 10,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 11,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 12,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 13,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 14,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 15,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 0.0,
+            "R": 0.0
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 16,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        },
+        {
+          "frame": 17,
+          "planted": [
+            "L",
+            "R"
+          ],
+          "sole_height": {
+            "L": 1.1920928955078125e-07,
+            "R": 1.1920928955078125e-07
+          },
+          "clearance": {
+            "L": 0.0,
+            "R": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "name": "Death",
+      "action": "Monkey_Anim_v01_Death",
+      "start": 1,
+      "end": 49,
+      "duration_seconds": 2.0,
+      "loop": false,
+      "key_pose": 43,
+      "in_place": true,
+      "max_ground_error": 1.1920928955078125e-07,
+      "contacts": [],
+      "hold_from_frame": 41
+    }
+  ],
+  "runtime_integrated": false,
+  "source_unchanged": true
+}

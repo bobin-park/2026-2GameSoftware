@@ -1,0 +1,36 @@
+{
+  "fps": 12,
+  "frames": 140,
+  "duration_seconds": 11.666666666666666,
+  "native_blender_frames": true,
+  "sections": [
+    {
+      "name": "Idle",
+      "frames": 24
+    },
+    {
+      "name": "Walk",
+      "frames": 12
+    },
+    {
+      "name": "Run",
+      "frames": 8
+    },
+    {
+      "name": "Harvest",
+      "frames": 25
+    },
+    {
+      "name": "ToolUse",
+      "frames": 25
+    },
+    {
+      "name": "Hit",
+      "frames": 9
+    },
+    {
+      "name": "Death",
+      "frames": 37
+    }
+  ]
+}

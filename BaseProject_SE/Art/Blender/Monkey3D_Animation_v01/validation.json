@@ -1,0 +1,59 @@
+{
+  "native_reopen": true,
+  "all_authored_frames_evaluated": true,
+  "source_unchanged": true,
+  "clips": [
+    {
+      "clip": "Idle",
+      "motion_extent": 0.029484193752092012,
+      "loop_seam": 2.224645404074718e-18,
+      "max_contact_floor_error": 1.1920928955078125e-07,
+      "death_hold_error": 0
+    },
+    {
+      "clip": "Walk",
+      "motion_extent": 0.23403970469798657,
+      "loop_seam": 8.898583531186909e-19,
+      "max_contact_floor_error": 1.1920928955078125e-07,
+      "death_hold_error": 0
+    },
+    {
+      "clip": "Run",
+      "motion_extent": 0.3493285079383726,
+      "loop_seam": 8.89858151551528e-19,
+      "max_contact_floor_error": 2.384185791015625e-07,
+      "death_hold_error": 0
+    },
+    {
+      "clip": "Harvest",
+      "motion_extent": 0.6748006087194343,
+      "loop_seam": 8.89858151551528e-19,
+      "max_contact_floor_error": 1.1920928955078125e-07,
+      "death_hold_error": 0
+    },
+    {
+      "clip": "ToolUse",
+      "motion_extent": 0.4566452319824059,
+      "loop_seam": 8.89858151551528e-19,
+      "max_contact_floor_error": 1.1920928955078125e-07,
+      "death_hold_error": 0
+    },
+    {
+      "clip": "Hit",
+      "motion_extent": 0.38506597438278056,
+      "loop_seam": 8.89858151551528e-19,
+      "max_contact_floor_error": 1.1920928955078125e-07,
+      "death_hold_error": 0
+    },
+    {
+      "clip": "Death",
+      "motion_extent": 2.814321140262743,
+      "loop_seam": 2.814321140262743,
+      "max_contact_floor_error": 1.1920928955078125e-07,
+      "death_hold_error": 0
+    }
+  ],
+  "fixed_face": true,
+  "in_place_locomotion": true,
+  "game_runtime_verified": false
+}
