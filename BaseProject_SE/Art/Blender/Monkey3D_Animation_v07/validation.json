@@ -1,0 +1,68 @@
+{
+  "source_unchanged": true,
+  "other_actions_exact": true,
+  "changed_channels": [
+    [
+      "pose.bones[\"upper_arm_L\"].rotation_euler",
+      0
+    ],
+    [
+      "pose.bones[\"upper_arm_L\"].rotation_euler",
+      1
+    ],
+    [
+      "pose.bones[\"upper_arm_L\"].rotation_euler",
+      2
+    ],
+    [
+      "pose.bones[\"forearm_L\"].rotation_euler",
+      0
+    ],
+    [
+      "pose.bones[\"forearm_L\"].rotation_euler",
+      1
+    ],
+    [
+      "pose.bones[\"forearm_L\"].rotation_euler",
+      2
+    ],
+    [
+      "pose.bones[\"hand_L\"].rotation_euler",
+      0
+    ],
+    [
+      "pose.bones[\"upper_arm_R\"].rotation_euler",
+      0
+    ],
+    [
+      "pose.bones[\"upper_arm_R\"].rotation_euler",
+      1
+    ],
+    [
+      "pose.bones[\"upper_arm_R\"].rotation_euler",
+      2
+    ],
+    [
+      "pose.bones[\"forearm_R\"].rotation_euler",
+      0
+    ],
+    [
+      "pose.bones[\"forearm_R\"].rotation_euler",
+      1
+    ],
+    [
+      "pose.bones[\"forearm_R\"].rotation_euler",
+      2
+    ],
+    [
+      "pose.bones[\"hand_R\"].rotation_euler",
+      0
+    ]
+  ],
+  "only_six_arm_bone_rotations_changed": true,
+  "lower_body_and_torso_matrix_error": 0,
+  "subframe_samples": 41,
+  "hand_loop_error": 0.0,
+  "max_half_frame_hand_step": 0.044835644586900814,
+  "game_runtime_verified": false
+}
