@@ -24,6 +24,30 @@
       "frames": 21,
       "fps": 24,
       "reference_speed": 6.5
+    },
+    {
+      "name": "Harvest",
+      "frames": 49,
+      "fps": 24,
+      "reference_speed": 0.0
+    },
+    {
+      "name": "ToolUse",
+      "frames": 49,
+      "fps": 24,
+      "reference_speed": 0.0
+    },
+    {
+      "name": "Hit",
+      "frames": 17,
+      "fps": 24,
+      "reference_speed": 0.0
+    },
+    {
+      "name": "Death",
+      "frames": 79,
+      "fps": 24,
+      "reference_speed": 0.0
     }
   ],
   "materials": [

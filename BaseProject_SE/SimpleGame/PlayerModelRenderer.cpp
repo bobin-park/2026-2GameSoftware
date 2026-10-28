@@ -315,19 +315,35 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                                   unsigned revision,
                                   bool paused,
                                   bool moving,
-                                  bool running)
+                                  bool running,
+                                  unsigned action,
+                                  float actionProgress)
 {
     Transform scale;
     scale.scale = {model.scale, model.scale, model.scale};
     placement = actor * SceneMatrix::FromTransform(scale);
     const float actorScale =
         std::sqrt(actor.m[0] * actor.m[0] + actor.m[1] * actor.m[1] + actor.m[2] * actor.m[2]);
-    playback.Update(model, actor.Point({}), time, revision, paused, moving, running, actorScale);
+    playback.Update(model,
+                    actor.Point({}),
+                    time,
+                    revision,
+                    paused,
+                    moving,
+                    running,
+                    actorScale,
+                    action,
+                    actionProgress);
 }
 
 Vec3 PlayerModelRenderer::Socket() const
 {
     return placement.Point(playback.WorldBones()[model.socket].Point({}));
+}
+
+SceneMatrix PlayerModelRenderer::SocketMatrix() const
+{
+    return placement * playback.WorldBones()[model.socket];
 }
 
 Vec3 PlayerModelRenderer::BonePoint(const char* name) const

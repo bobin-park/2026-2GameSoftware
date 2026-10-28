@@ -1,4 +1,5 @@
 #include "../SimpleGame/CharacterModel.h"
+#include "../SimpleGame/EnvironmentMesh.h"
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -66,7 +67,7 @@ int main()
             reference.read(reinterpret_cast<char*>(&vertex), 4);
             reference.read(reinterpret_cast<char*>(&time), 4);
             reference.read(reinterpret_cast<char*>(&expected), 12);
-            Require(bool(reference) && clip < 3 && vertex < model.vertices.size(), "invalid reference");
+            Require(bool(reference) && clip < 7 && vertex < model.vertices.size(), "invalid reference");
             std::array<SceneMatrix, CharacterModel::MaximumBones> world;
             std::array<std::array<float, 8>, CharacterModel::MaximumBones> dq;
             for (unsigned i = 0; i < model.bones.size(); ++i)
@@ -136,6 +137,27 @@ int main()
         Require(playback.Clip() == 0 && playback.ClipTime() == 0, "teleport reset");
         playback.Update(model, {0, 0, 20}, .6, 2, false, true, true, 1);
         Require(playback.ClipTime() == 0, "scene reset");
+        playback.Update(model, {0, 0, 20}, .7, 2, false, true, true, 1, 3, .4f);
+        Require(playback.Clip() == 3 && std::abs(playback.ClipTime() - .8) < .00001,
+                "harvest contact timing");
+        playback.Update(model, {0, 0, 20}, .8, 2, false, true, true, 1, 4, .46f);
+        Require(playback.Clip() == 4 && std::abs(playback.ClipTime() - .92) < .00001, "tool contact timing");
+        playback.Update(model, {0, 0, 20}, .9, 2, false, false, false, 1, 5, .5f);
+        Require(playback.Clip() == 5, "hit priority");
+        playback.Update(model, {0, 0, 20}, 1., 2, false, false, false, 1, 6, 1.f);
+        Require(playback.Clip() == 6 && std::abs(playback.ClipTime() - 3.25) < .00001, "death end timing");
+        const auto corpse = playback.Skin();
+        playback.Update(model, {0, 0, 20}, 1.1, 2, false, false, false, 1, 6, 1.5f);
+        Require(std::memcmp(corpse.data(), playback.Skin().data(), sizeof(corpse)) == 0,
+                "death must hold, not loop");
+        playback.Update(model, {0, 0, 20}, 1.2, 2, false, false, false, 1);
+        Require(playback.Clip() == 0, "respawn locomotion recovery");
+        EnvironmentMeshData torch;
+        Require(EnvironmentMesh::Load(L"../../SimpleGame/Assets/Models/Torch_v1/torch.sgmesh", torch, error),
+                error.c_str());
+        Require(torch.vertices.size() > 10000 && torch.vertices.size() < 13000 &&
+                    std::abs(torch.minimum.y) < .00001 && torch.maximum.y > 1,
+                "approved 3D torch bounds");
         std::ifstream file(path, std::ios::binary);
         const std::string bytes((std::istreambuf_iterator<char>(file)), {});
         Reject(bytes.substr(0, 100));

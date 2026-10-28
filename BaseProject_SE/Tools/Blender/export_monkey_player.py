@@ -92,7 +92,7 @@ def main():
     payload += vertices
     rig.data.pose_position = 'POSE'
     clips = []
-    for clip_name in ('Idle','Walk','Run'):
+    for clip_name in ('Idle','Walk','Run','Harvest','ToolUse','Hit','Death'):
         spec = next(c for c in source_manifest['clips'] if c['name'] == clip_name)
         action = bpy.data.actions[spec['action']]
         rig.animation_data.action = action
@@ -101,7 +101,7 @@ def main():
         count = spec['end']-spec['start']+1
         # Game-space reference speeds preserve the approved cadence at the current movement settings.
         # Exact stride/ground-contact warping is deliberately not baked into the approved action.
-        speed = {'Idle':0.,'Walk':5.,'Run':6.5}[spec['name']]
+        speed = {'Walk':5.,'Run':6.5}.get(spec['name'],0.)
         payload += struct.pack('<32sIff',spec['name'].encode(),count,24.,speed)
         for frame in range(spec['start'],spec['end']+1):
             scene.frame_set(frame)

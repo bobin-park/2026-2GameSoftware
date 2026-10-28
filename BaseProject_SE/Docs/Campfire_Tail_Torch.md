@@ -1,5 +1,8 @@
 # 모닥불·꼬리 횃불 적용
 
+> 2026-10-28 최신 요청: 기존 Torch_v01의 실제 3D 메시를 꼬리 소켓에 연결했다.
+> 아래 2D 몸체 기록은 폴백용으로 남긴다. Docs/Monkey_Runtime_v02.md 참고.
+
 ## 횃불 2D 교체 (2026-10-27)
 
 횃불 손잡이는 Blender 렌더 대신 `Assets/Sprites/Fire/torch-body-2d.png`를 사용한다.

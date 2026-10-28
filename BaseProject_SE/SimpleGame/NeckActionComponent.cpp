@@ -72,6 +72,11 @@ float NeckActionComponent::Facing() const
     return facing;
 }
 
+float NeckActionComponent::Elapsed() const
+{
+    return elapsed;
+}
+
 NeckAction NeckActionComponent::Action() const
 {
     return action;

@@ -23,6 +23,7 @@ enum class EnvironmentModel
     BananaTree,
     PalmTree,
     Campfire,
+    Torch,
     Count
 };
 
@@ -54,6 +55,11 @@ inline EnvironmentModel EnvironmentModelForSprite(const std::string& name,
 class Environment3D
 {
 public:
+    bool HasModel(EnvironmentModel kind) const
+    {
+        return size_t(kind) < ModelCount && count[size_t(kind)] > 0;
+    }
+
     Environment3D() = default;
     ~Environment3D();
     Environment3D(const Environment3D&) = delete;

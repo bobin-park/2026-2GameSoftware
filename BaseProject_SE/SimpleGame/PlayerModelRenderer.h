@@ -24,8 +24,11 @@ public:
                  unsigned revision,
                  bool paused,
                  bool moving,
-                 bool running);
+                 bool running,
+                 unsigned action = 0,
+                 float actionProgress = 0);
     Vec3 Socket() const;
+    SceneMatrix SocketMatrix() const;
     Vec3 BonePoint(const char* name) const;
     void Render(const float* viewProjection,
                 Vec3 light,

@@ -37,7 +37,7 @@ struct CharacterModel
     std::vector<SkeletonBone> bones;
     std::vector<CharacterVertex> vertices;
     std::vector<CharacterPart> parts;
-    std::array<CharacterClip, 3> clips;
+    std::array<CharacterClip, 7> clips;
     unsigned socket = 0;
     float scale = 1.4f;
     static bool Read(std::istream& input, CharacterModel& result, std::string& error);
@@ -60,7 +60,9 @@ public:
                 bool paused,
                 bool moving,
                 bool running,
-                float worldScale);
+                float worldScale,
+                unsigned action = 0,
+                float actionProgress = 0);
 
     const Palette& Skin() const
     {

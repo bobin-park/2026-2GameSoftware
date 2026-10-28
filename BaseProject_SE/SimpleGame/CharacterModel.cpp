@@ -211,8 +211,8 @@ bool CharacterModel::Read(std::istream& input, CharacterModel& result, std::stri
             hash = (hash ^ bytes[i]) * 1099511628211ULL;
         }
         if (!bones || bones > MaximumBones || !vertices || vertices > 300000 || vertices % 3 || !parts ||
-            parts > 16 || clips != 3 || data.socket >= bones || data.scale < .1f || data.scale > 10 ||
-            hash != expected)
+            parts > 16 || (clips != 3 && clips != 7) || data.socket >= bones || data.scale < .1f ||
+            data.scale > 10 || hash != expected)
         {
             throw std::runtime_error("invalid character header or checksum");
         }
@@ -293,8 +293,8 @@ bool CharacterModel::Read(std::istream& input, CharacterModel& result, std::stri
                 throw std::runtime_error("unnormalized weights");
             }
         }
-        const char* clipNames[] = {"Idle", "Walk", "Run"};
-        for (unsigned i = 0; i < 3; ++i)
+        const char* clipNames[] = {"Idle", "Walk", "Run", "Harvest", "ToolUse", "Hit", "Death"};
+        for (unsigned i = 0; i < clips; ++i)
         {
             if (r.Name(32) != clipNames[i])
             {
@@ -305,7 +305,7 @@ bool CharacterModel::Read(std::istream& input, CharacterModel& result, std::stri
             clip.fps = r.Float();
             clip.speed = r.Float();
             if (clip.frames < 2 || clip.frames > 1201 || clip.fps < 1 || clip.fps > 60 ||
-                (i == 0 ? clip.speed != 0 : clip.speed <= 0) || clip.speed > 20)
+                ((i == 1 || i == 2) ? clip.speed <= 0 : clip.speed != 0) || clip.speed > 20)
             {
                 throw std::runtime_error("invalid clip timing");
             }
@@ -368,8 +368,9 @@ CharacterPose CharacterModel::Blend(const CharacterPose& a, const CharacterPose&
 CharacterPose CharacterModel::Sample(unsigned clipIndex, unsigned bone, double seconds) const
 {
     const auto& clip = clips[clipIndex];
-    const double frame = std::fmod(std::max(0.0, seconds) * clip.fps, double(clip.frames - 1));
-    const unsigned first = unsigned(frame);
+    const double frame = clipIndex < 3 ? std::fmod(std::max(0.0, seconds) * clip.fps, double(clip.frames - 1))
+                                       : std::min(std::max(0.0, seconds) * clip.fps, double(clip.frames - 1));
+    const unsigned first = std::min(unsigned(frame), clip.frames - 2);
     return Blend(clip.poses[first * bones.size() + bone],
                  clip.poses[(first + 1) * bones.size() + bone],
                  float(frame - first));
@@ -382,35 +383,51 @@ void CharacterPlayback::Update(const CharacterModel& model,
                                bool paused,
                                bool moving,
                                bool running,
-                               float worldScale)
+                               float worldScale,
+                               unsigned action,
+                               float actionProgress)
 {
     CpuScope scope(CpuMetric::AnimationSample);
     const double dt = time - lastTime;
     const float distance = Distance(position, previous);
+    if (action < 3 || action >= model.clips.size() || model.clips[action].frames < 2)
+    {
+        action = 0;
+    }
     const bool reset = !initialized || revision != sceneRevision || dt < 0 || dt > .5 || distance > 2;
     if (reset)
     {
-        clip = 0;
-        clipTime = 0;
+        clip = action;
+        clipTime = action ? std::max(0.f, std::min(1.f, actionProgress)) * (model.clips[action].frames - 1) /
+                                model.clips[action].fps
+                          : 0;
         blendTime = 1;
         initialized = true;
     }
     else if (!paused && dt > 0)
     {
-        const unsigned next = moving && distance > .00001f ? (running ? 2 : 1) : 0;
+        const unsigned next = action ? action : moving && distance > .00001f ? (running ? 2 : 1) : 0;
         if (next != clip)
         {
             transition = pose;
-            const double phase = clip ? clipTime * model.clips[clip].fps / (model.clips[clip].frames - 1) : 0;
+            const double phase =
+                clip > 0 && clip < 3 ? clipTime * model.clips[clip].fps / (model.clips[clip].frames - 1) : 0;
             clip = next;
             clipTime =
                 clip ? std::fmod(phase, 1.0) * (model.clips[clip].frames - 1) / model.clips[clip].fps : 0;
             blendTime = 0;
         }
-        clipTime += clip ? distance / (model.clips[clip].speed * std::max(.01f, worldScale)) : dt;
         const double duration = (model.clips[clip].frames - 1) / double(model.clips[clip].fps);
-        clipTime = std::fmod(clipTime, duration);
-        blendTime = std::min(1.f, blendTime + float(dt) / .15f);
+        if (action)
+        {
+            clipTime = std::max(0.f, std::min(1.f, actionProgress)) * duration;
+        }
+        else
+        {
+            clipTime += clip ? distance / (model.clips[clip].speed * std::max(.01f, worldScale)) : dt;
+            clipTime = std::fmod(clipTime, duration);
+        }
+        blendTime = std::min(1.f, blendTime + float(dt) / (action ? .05f : .15f));
     }
     for (unsigned i = 0; i < model.bones.size(); ++i)
     {

@@ -99,6 +99,20 @@ void Environment3D::Crown(Vec3 p, Vec3 s, Color color)
 
 bool Environment3D::Import(EnvironmentModel kind)
 {
+    if (kind == EnvironmentModel::Torch)
+    {
+        EnvironmentMeshData data;
+        std::string error;
+        if (!EnvironmentMesh::Load(AssetDirectory(L"Torch_v1") + L"torch.sgmesh", data, error))
+        {
+            std::cerr << "torch_mesh_fallback reason=" << error << '\n';
+            return false;
+        }
+        vertices.insert(vertices.end(), data.vertices.begin(), data.vertices.end());
+        ++importedModels;
+        importedVertices += data.vertices.size();
+        return true;
+    }
     const wchar_t* asset = kind == EnvironmentModel::Campfire     ? L"campfire.sgmesh"
                            : kind == EnvironmentModel::BananaTree ? L"banana.sgmesh"
                            : kind == EnvironmentModel::PalmTree   ? L"palm.sgmesh"

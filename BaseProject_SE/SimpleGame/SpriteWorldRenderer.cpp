@@ -1443,12 +1443,35 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         player3DVisible = playerModel.Ready() && playerActor && sprites.size() > playerBegin;
         if (player3DVisible)
         {
+            unsigned action = 0;
+            float progress = 0;
+            if (world.firstLevel && world.firstLevel->deathTimer > 0)
+            {
+                action = 6;
+                progress = 1 - world.firstLevel->deathTimer / 2.f;
+            }
+            else if (world.firstLevel && world.firstLevel->hurtVisual > 0)
+            {
+                action = 5;
+                progress = 1 - world.firstLevel->hurtVisual / .25f;
+            }
+            else if (world.neckAction.Busy())
+            {
+                action = world.neckAction.Action() == NeckAction::Gather ? 3 : 4;
+                // Authored contact poses: Harvest 40%, ToolUse 46%. Gameplay contact stays at .25s.
+                const float contact = action == 3 ? .40f : .46f;
+                const float elapsed = world.neckAction.Elapsed();
+                progress = elapsed <= .25f ? contact * elapsed / .25f
+                                           : contact + (1 - contact) * (elapsed - .25f) / .35f;
+            }
             playerModel.Prepare(world.scene.WorldMatrix(playerActor->Id()),
                                 world.time,
                                 world.sceneRevision,
                                 world.paused,
                                 world.moving && !world.neckAction.Busy(),
-                                world.running);
+                                world.running,
+                                action,
+                                progress);
         }
         // Breathing is authored into the idle frames; never lift the planted feet off the ground.
         const Actor* tailActor = world.scene.Find("player/tail");
@@ -1538,9 +1561,23 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 const Vec3 grip = TailTorchGrip(tip, tangent, normal);
                 const Vec3 torchUp = up * 1.35f - right * (side * .16f);
                 const Vec3 base = grip - torchUp * .28333333f;
-                const Vec3 flame = base + torchUp * .90833333f;
-                sprites.push_back(
-                    {base, 14, right * .9f, 0, torchUp, 1, {1, 1, 1}, 0, player.footDepth + .0008f});
+                Vec3 flame = base + torchUp * .90833333f;
+                if (environment.HasModel(EnvironmentModel::Torch))
+                {
+                    Transform torch;
+                    torch.position = grip - Vec3{0, .28103413f * 1.25f, 0};
+                    torch.yaw = world.yaw;
+                    environment.Queue(EnvironmentModel::Torch,
+                                      SceneMatrix::FromTransform(torch),
+                                      torch.position,
+                                      1.25f);
+                    flame = grip + Vec3{0, .75f * 1.25f, 0};
+                }
+                else
+                {
+                    sprites.push_back(
+                        {base, 14, right * .9f, 0, torchUp, 1, {1, 1, 1}, 0, player.footDepth + .0008f});
+                }
                 sprites.push_back({flame - up * .08f,
                                    13,
                                    right * .85f,
@@ -1632,8 +1669,19 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 const Vec3 grip = playerModel.Socket();
                 const Vec3 torchUp = up * 1.35f;
                 const Vec3 base = grip - torchUp * .28333333f;
-                const Vec3 flame = base + torchUp * .90833333f;
-                sprites.push_back({base, 14, right * .9f, 0, torchUp, 1, {1, 1, 1}, 0, footDepth + .0008f});
+                Vec3 flame = base + torchUp * .90833333f;
+                if (environment.HasModel(EnvironmentModel::Torch))
+                {
+                    const auto socket = playerModel.SocketMatrix();
+                    const Vec3 bottom = socket.Point({0, -.28103413f, 0});
+                    environment.Queue(EnvironmentModel::Torch, socket, bottom, 1);
+                    flame = socket.Point({0, .75f, 0});
+                }
+                else
+                {
+                    sprites.push_back(
+                        {base, 14, right * .9f, 0, torchUp, 1, {1, 1, 1}, 0, footDepth + .0008f});
+                }
                 sprites.push_back(
                     {flame - up * .08f, 13, right * .85f, 1, up * .85f, 1, {1, 1, 1}, 0, footDepth + .0012f});
                 if (fireCount < 17)

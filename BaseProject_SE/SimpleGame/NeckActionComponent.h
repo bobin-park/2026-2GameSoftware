@@ -23,6 +23,7 @@ public:
     void Reset();
     bool Busy() const;
     float Amount() const;
+    float Elapsed() const;
     float Facing() const;
     NeckAction Action() const;
     void ApplyPose(SceneGraph& graph, ActorId player) const;

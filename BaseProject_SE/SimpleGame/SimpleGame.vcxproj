@@ -261,9 +261,12 @@
   <Target Name="CopyMonitoringDashboard" AfterTargets="Build">
     <ItemGroup>
       <MonkeyModel Include="$(ProjectDir)Assets\Models\Monkey_v1\*.sgchar;$(ProjectDir)Assets\Models\Monkey_v1\*.png;$(ProjectDir)Assets\Models\Monkey_v1\manifest.json" />
+      <TorchModel Include="$(ProjectDir)Assets\Models\Torch_v1\*.sgmesh;$(ProjectDir)Assets\Models\Torch_v1\manifest.json" />
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Models\Monkey_v1" />
     <Copy SourceFiles="@(MonkeyModel)" DestinationFolder="$(TargetDir)Assets\Models\Monkey_v1" SkipUnchangedFiles="true" />
+    <MakeDir Directories="$(TargetDir)Assets\Models\Torch_v1" />
+    <Copy SourceFiles="@(TorchModel)" DestinationFolder="$(TargetDir)Assets\Models\Torch_v1" SkipUnchangedFiles="true" />
     <ItemGroup>
       <EnvironmentMeshes Include="$(ProjectDir)Assets\Models\Environment_v1\*.sgmesh" />
       <EnvironmentMeshes Include="$(ProjectDir)Assets\Models\Environment_v1\manifest.json" Condition="Exists('$(ProjectDir)Assets\Models\Environment_v1\manifest.json')" />
