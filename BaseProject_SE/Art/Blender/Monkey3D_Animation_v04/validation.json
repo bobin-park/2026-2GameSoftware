@@ -1,0 +1,29 @@
+{
+  "limb_ground_distances": {
+    "hand_L": 0.003983616828918457,
+    "foot_L": 0.0038007497787475586,
+    "hand_R": 0.004050850868225098,
+    "foot_R": 0.0039136409759521484
+  },
+  "forward_direction_verified": true,
+  "final_up_world": [
+    0.0,
+    -0.9999988079071045,
+    0.0007963927928358316
+  ],
+  "native_reopen": true,
+  "source_unchanged": true,
+  "head_mesh_uv_unchanged": true,
+  "six_body_clips_max_sample_error": 8.397700073483808e-07,
+  "death_frames_evaluated": 65,
+  "minimum_world_z": -0.0003376007080078125,
+  "maximum_ground_contact_error": 0.0003376007080078125,
+  "death_hold_error": 0,
+  "max_per_frame_sample_movement": 0.1156246921496546,
+  "final_body_ground_distance": 0.0038007497787475586,
+  "final_head_ground_distance": 0.0,
+  "four_expression_controls": true,
+  "blink_control": true,
+  "face_maps_packed": 6,
+  "game_runtime_verified": false
+}
