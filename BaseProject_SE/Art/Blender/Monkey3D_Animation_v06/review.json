@@ -1,0 +1,12 @@
+{
+  "frames": 108,
+  "fps": 12,
+  "duration_seconds": 9.0,
+  "sections": [
+    "BEFORE - SIDE",
+    "AFTER - SIDE",
+    "BEFORE - FRONT",
+    "AFTER - FRONT"
+  ],
+  "native_saved_model": true
+}

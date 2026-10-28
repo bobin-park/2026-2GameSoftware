@@ -1,5 +1,7 @@
 # 초기 게임 기획서
 
+> 2026-10-28 원숭이 v06: 무릎 중심·IK pole을 재배치하고 접지·공중 구간이 있는 달리기로 수정했다. 기존 6종 동작은 새 기준 골격에 변환해 유지한다. Docs/Monkey_Run_Rig_v06.md 참고. 게임 연결은 후속이다.
+
 > 2026-10-28 최신 사망 v05: Mixamo Two Handed Sword Death의 Falling Forward Death를 시각 분석해 무릎 착지→상체 붕괴→팔다리 안정 순서로 다시 제작했다. 사용자가 선택한 엎드린 마무리를 유지한다. Docs/Monkey_Animation_v05.md 참고. Blender 저작 단계다.
 
 > 2026-10-28 최신 사망 동작: 앞으로 쓰러지면서 팔·다리가 힘없이 바닥으로 내려앉도록 변경한다. Docs/Monkey_Animation_v04.md 참고. 이전 방향 기록보다 우선하며 Blender 저작 단계다.
