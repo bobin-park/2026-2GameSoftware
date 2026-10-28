@@ -1,0 +1,17 @@
+{
+  "native_reopen": true,
+  "source_unchanged": true,
+  "head_mesh_uv_unchanged": true,
+  "six_body_clips_max_sample_error": 0,
+  "death_frames_evaluated": 65,
+  "minimum_world_z": -0.0003504753112792969,
+  "maximum_ground_contact_error": 0.0003504753112792969,
+  "death_hold_error": 3.371747880871523e-07,
+  "max_per_frame_sample_movement": 0.09144306584183305,
+  "final_body_ground_distance": 1.1920928955078125e-07,
+  "final_head_ground_distance": 0.009803295135498047,
+  "four_expression_controls": true,
+  "blink_control": true,
+  "face_maps_packed": 6,
+  "game_runtime_verified": false
+}
