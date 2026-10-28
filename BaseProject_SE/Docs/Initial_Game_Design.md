@@ -1,5 +1,7 @@
 # 초기 게임 기획서
 
+> 2026-10-28 최신 사망 v05: Mixamo Two Handed Sword Death의 Falling Forward Death를 시각 분석해 무릎 착지→상체 붕괴→팔다리 안정 순서로 다시 제작했다. 사용자가 선택한 엎드린 마무리를 유지한다. Docs/Monkey_Animation_v05.md 참고. Blender 저작 단계다.
+
 > 2026-10-28 최신 사망 동작: 앞으로 쓰러지면서 팔·다리가 힘없이 바닥으로 내려앉도록 변경한다. Docs/Monkey_Animation_v04.md 참고. 이전 방향 기록보다 우선하며 Blender 저작 단계다.
 
 > 2026-10-28 사망 방향 수정: 사용자 요청으로 사망을 옆이 아닌 뒤로 넘어져 등을 대고 눕는 동작으로 교체했다. `Docs/Monkey_Animation_v03.md` 참고. 표정과 나머지 6종 동작은 유지하며 게임 연결은 후속이다.

@@ -1,0 +1,37 @@
+{
+  "kneeling_surface_heights": {
+    "L": 0.004328489303588867,
+    "R": 1.1920928955078125e-07
+  },
+  "kneeling_bone_heights": {
+    "L": 0.17409256100654602,
+    "R": 0.17409256100654602
+  },
+  "limb_ground_distances": {
+    "hand_L": 0.00398409366607666,
+    "foot_L": 0.00380098819732666,
+    "hand_R": 0.004051327705383301,
+    "foot_R": 0.00391387939453125
+  },
+  "forward_direction_verified": true,
+  "final_up_world": [
+    0.0,
+    -0.9999997019767761,
+    0.0007963934913277626
+  ],
+  "native_reopen": true,
+  "source_unchanged": true,
+  "head_mesh_uv_unchanged": true,
+  "six_body_clips_max_sample_error": 2.961697160912715e-06,
+  "death_frames_evaluated": 79,
+  "minimum_world_z": -1.1920928955078125e-07,
+  "maximum_ground_contact_error": 1.1920928955078125e-07,
+  "death_hold_error": 0,
+  "max_per_frame_sample_movement": 0.1939527409332377,
+  "final_body_ground_distance": 0.00380098819732666,
+  "final_head_ground_distance": 0.0,
+  "four_expression_controls": true,
+  "blink_control": true,
+  "face_maps_packed": 6,
+  "game_runtime_verified": false
+}
