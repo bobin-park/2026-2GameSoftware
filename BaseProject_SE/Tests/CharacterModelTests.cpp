@@ -1,5 +1,6 @@
 #include "../SimpleGame/CharacterModel.h"
 #include "../SimpleGame/EnvironmentMesh.h"
+#include "../SimpleGame/CharacterPoseIK.h"
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -152,6 +153,55 @@ int main()
                 "death must hold, not loop");
         playback.Update(model, {0, 0, 20}, 1.2, 2, false, false, false, 1);
         Require(playback.Clip() == 0, "respawn locomotion recovery");
+        unsigned lockedSamples = 0;
+        for (bool run : {false, true})
+        {
+            CharacterPlayback movement;
+            CharacterPoseCorrection grounding;
+            grounding.Configure(model);
+            Transform actor;
+            actor.scale = {model.scale, model.scale, model.scale};
+            for (unsigned frame = 0; frame < 360; ++frame)
+            {
+                const double time = frame / 60.;
+                actor.yaw = frame / 360.f;
+                actor.position = {float(time) * (run ? 6.5f : 5.f), 0, 0};
+                movement.Update(model, actor.position, time, 1, false, true, run, 1);
+                grounding.Ground(model, movement, SceneMatrix::FromTransform(actor), time, 1, false);
+                lockedSamples += grounding.PlantedFeet();
+                Require(grounding.MaximumSlip() < .0001f, "planted sole moved in world space");
+                for (const auto* side : {"_L", "_R"})
+                {
+                    const int hip = character_ik::Bone(model, std::string("thigh") + side);
+                    const int knee = character_ik::Bone(model, std::string("shin") + side);
+                    const int ankle = character_ik::Bone(model, std::string("foot") + side);
+                    const auto& bones = movement.WorldBones();
+                    const float upper = character_ik::Length(bones[knee].Point({}) - bones[hip].Point({}));
+                    const float lower = character_ik::Length(bones[ankle].Point({}) - bones[knee].Point({}));
+                    Require(upper > .1f && upper < .5f && lower > .1f && lower < .5f, "leg overextended");
+                }
+                if (frame == 180)
+                {
+                    const auto before = movement.Skin();
+                    movement.Update(model, actor.position, time, 1, true, true, run, 1);
+                    grounding.Ground(model, movement, SceneMatrix::FromTransform(actor), time, 1, true);
+                    for (unsigned i = 0; i < model.bones.size(); ++i)
+                    {
+                        for (int j = 0; j < 16; ++j)
+                        {
+                            Require(std::abs(before[i].m[j] - movement.Skin()[i].m[j]) < .0001f,
+                                    "paused grounding changed pose");
+                        }
+                    }
+                }
+            }
+            actor.position.x += 20;
+            movement.Update(model, actor.position, 6.1, 2, false, true, run, 1);
+            grounding.Ground(model, movement, SceneMatrix::FromTransform(actor), 6.1, 2, false);
+            Require(grounding.PlantedFeet() == 0, "foot anchors survived teleport/scene reset");
+        }
+        Require(lockedSamples > 10, "grounding never acquired contact");
+        std::cout << "grounded_foot_samples=" << lockedSamples << '\n';
         EnvironmentMeshData torch;
         Require(EnvironmentMesh::Load(L"../../SimpleGame/Assets/Models/Torch_v1/torch.sgmesh", torch, error),
                 error.c_str());

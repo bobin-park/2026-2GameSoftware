@@ -286,6 +286,7 @@ bool PlayerModelRenderer::Initialize()
         Shutdown();
         return false;
     }
+    correction.Configure(model);
     std::cout << "player_3d_loaded bones=" << model.bones.size() << " vertices=" << model.vertices.size()
               << '\n';
     return true;
@@ -308,6 +309,7 @@ void PlayerModelRenderer::Shutdown()
     textureBytes = 0;
     model = CharacterModel{};
     playback = CharacterPlayback{};
+    correction = CharacterPoseCorrection{};
 }
 
 void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
@@ -334,6 +336,7 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                     actorScale,
                     action,
                     actionProgress);
+    correction.Ground(model, playback, placement, time, revision, paused);
 }
 
 Vec3 PlayerModelRenderer::Socket() const

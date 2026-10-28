@@ -39,6 +39,7 @@ public:
 private:
     CharacterModel model;
     CharacterPlayback playback;
+    CharacterPoseCorrection correction;
     SceneMatrix placement;
     GLuint program = 0, vao = 0, vertexBuffer = 0, boneBuffer = 0;
     std::vector<GLuint> textures;

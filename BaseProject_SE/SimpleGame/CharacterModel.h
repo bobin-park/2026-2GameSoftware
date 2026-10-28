@@ -51,6 +51,8 @@ struct CharacterModel
 // Presentation state only: reads resolved movement, never changes game rules or Actor transforms.
 class CharacterPlayback
 {
+    friend class CharacterPoseCorrection;
+
 public:
     using Palette = std::array<SceneMatrix, CharacterModel::MaximumBones>;
     void Update(const CharacterModel& model,
@@ -92,5 +94,43 @@ private:
     Vec3 previous;
     std::array<CharacterPose, CharacterModel::MaximumBones> pose{}, transition{};
     Palette skin{}, worldBones{};
+};
+
+// Bounded presentation-only corrections; never move the Actor or alter collision/harvest rules.
+class CharacterPoseCorrection
+{
+public:
+    void Configure(const CharacterModel& model);
+    void Ground(const CharacterModel& model,
+                CharacterPlayback& playback,
+                const SceneMatrix& placement,
+                double time,
+                unsigned revision,
+                bool paused);
+    unsigned PlantedFeet() const;
+
+    float MaximumSlip() const
+    {
+        return maximumSlip;
+    }
+
+private:
+    struct Foot
+    {
+        int hip = -1, knee = -1, ankle = -1;
+        Vec3 sole, anchor, releaseOffset;
+        SceneMatrix rotation;
+        bool planted = false, released = false;
+        float lift = 0;
+        float releaseBlend = 0;
+    };
+
+    std::array<Foot, 2> feet;
+    double previousTime = -1;
+    unsigned previousRevision = 0, previousClip = 0;
+    Vec3 previousPosition;
+    float maximumSlip = 0;
+    CharacterPlayback::Palette cachedWorld{};
+    bool cached = false;
 };
 } // namespace tutorial
