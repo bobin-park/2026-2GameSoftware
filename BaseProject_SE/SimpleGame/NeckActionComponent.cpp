@@ -77,6 +77,11 @@ float NeckActionComponent::Elapsed() const
     return elapsed;
 }
 
+Vec3 NeckActionComponent::GatherPoint() const
+{
+    return gatherPoint;
+}
+
 NeckAction NeckActionComponent::Action() const
 {
     return action;

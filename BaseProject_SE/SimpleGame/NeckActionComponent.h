@@ -24,6 +24,7 @@ public:
     bool Busy() const;
     float Amount() const;
     float Elapsed() const;
+    Vec3 GatherPoint() const;
     float Facing() const;
     NeckAction Action() const;
     void ApplyPose(SceneGraph& graph, ActorId player) const;

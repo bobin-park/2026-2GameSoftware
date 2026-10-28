@@ -202,6 +202,57 @@ int main()
         }
         Require(lockedSamples > 10, "grounding never acquired contact");
         std::cout << "grounded_foot_samples=" << lockedSamples << '\n';
+        std::ofstream tailReview("tail-review.bin", std::ios::binary);
+        const unsigned reviewBones = unsigned(model.bones.size());
+        tailReview.write(reinterpret_cast<const char*>(&reviewBones), 4);
+        for (const auto& bone : model.bones)
+        {
+            char name[32]{};
+            std::memcpy(name, bone.name.c_str(), bone.name.size());
+            tailReview.write(name, 32);
+        }
+        for (Vec3 target : {Vec3{.4f, 1.6f, -.8f}, Vec3{0, .8f, 1.2f}, Vec3{20, 1, 20}})
+        {
+            CharacterPlayback gather;
+            CharacterPoseCorrection correction;
+            correction.Configure(model);
+            Transform actor;
+            actor.scale = {model.scale, model.scale, model.scale};
+            const auto placement = SceneMatrix::FromTransform(actor);
+            gather.Update(model, {}, 0, 1, false, false, false, 1, 3, .4f);
+            const auto authored = gather.WorldBones();
+            const float error = correction.ReachTail(model, gather, placement, target, 1);
+            std::cout << "tail_target=" << target.x << ',' << target.y << ',' << target.z
+                      << " error=" << error << " limited=" << correction.TailLimited() << '\n';
+            Require(error < .06f, "tail solver did not converge toward reachable/clamped target");
+            const int root = character_ik::Bone(model, "tail_0");
+            for (int i = 0; i < 5; ++i)
+            {
+                const int joint = character_ik::Bone(model, "tail_" + std::to_string(i));
+                const int next =
+                    i == 4 ? int(model.socket) : character_ik::Bone(model, "tail_" + std::to_string(i + 1));
+                const float oldLength =
+                    character_ik::Length(authored[next].Point({}) - authored[joint].Point({}));
+                const float newLength = character_ik::Length(gather.WorldBones()[next].Point({}) -
+                                                             gather.WorldBones()[joint].Point({}));
+                Require(std::abs(oldLength - newLength) < .0001f, "tail length changed");
+            }
+            for (int i = 0; i < root; ++i)
+            {
+                for (int j = 0; j < 16; ++j)
+                {
+                    Require(std::abs(authored[i].m[j] - gather.WorldBones()[i].m[j]) < .00001f,
+                            "tail correction changed body/limb pose");
+                }
+            }
+            tailReview.write(reinterpret_cast<const char*>(&target), 12);
+            tailReview.write(reinterpret_cast<const char*>(gather.WorldBones().data()),
+                             reviewBones * sizeof(SceneMatrix));
+            const auto corrected = gather.Skin();
+            correction.ReachTail(model, gather, placement, target, 0);
+            Require(std::memcmp(corrected.data(), gather.Skin().data(), sizeof(corrected)) == 0,
+                    "inactive tail correction modified pose");
+        }
         EnvironmentMeshData torch;
         Require(EnvironmentMesh::Load(L"../../SimpleGame/Assets/Models/Torch_v1/torch.sgmesh", torch, error),
                 error.c_str());

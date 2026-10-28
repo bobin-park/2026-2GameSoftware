@@ -108,6 +108,16 @@ public:
                 unsigned revision,
                 bool paused);
     unsigned PlantedFeet() const;
+    float ReachTail(const CharacterModel& model,
+                    CharacterPlayback& playback,
+                    const SceneMatrix& placement,
+                    Vec3 target,
+                    float amount);
+
+    bool TailLimited() const
+    {
+        return tailLimited;
+    }
 
     float MaximumSlip() const
     {
@@ -132,5 +142,7 @@ private:
     float maximumSlip = 0;
     CharacterPlayback::Palette cachedWorld{};
     bool cached = false;
+    std::array<int, 5> tail{{-1, -1, -1, -1, -1}};
+    bool tailLimited = false;
 };
 } // namespace tutorial

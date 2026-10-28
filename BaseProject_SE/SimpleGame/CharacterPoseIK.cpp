@@ -146,6 +146,10 @@ void Orient(const CharacterModel& model,
 void CharacterPoseCorrection::Configure(const CharacterModel& model)
 {
     *this = CharacterPoseCorrection{};
+    for (unsigned i = 0; i < tail.size(); ++i)
+    {
+        tail[i] = character_ik::Bone(model, "tail_" + std::to_string(i));
+    }
     for (unsigned side = 0; side < 2; ++side)
     {
         auto& foot = feet[side];
@@ -193,6 +197,81 @@ void CharacterPoseCorrection::Configure(const CharacterModel& model)
 unsigned CharacterPoseCorrection::PlantedFeet() const
 {
     return unsigned(feet[0].planted) + unsigned(feet[1].planted);
+}
+
+float CharacterPoseCorrection::ReachTail(const CharacterModel& model,
+                                         CharacterPlayback& playback,
+                                         const SceneMatrix& placement,
+                                         Vec3 target,
+                                         float amount)
+{
+    CpuScope scope(CpuMetric::AnimationSample);
+    tailLimited = false;
+    if (amount <= 0 || playback.Clip() != 3 || model.socket >= model.bones.size())
+    {
+        return 0;
+    }
+    for (int bone : tail)
+    {
+        if (bone < 0)
+        {
+            return 0;
+        }
+    }
+    SceneMatrix inverse;
+    if (!placement.Inverse(inverse))
+    {
+        return 0;
+    }
+    auto& bones = playback.worldBones;
+    const Vec3 root = bones[tail[0]].Point({});
+    const Vec3 tip = bones[model.socket].Point({});
+    float length = 0;
+    for (unsigned i = 0; i < tail.size(); ++i)
+    {
+        const unsigned next = i + 1 < tail.size() ? unsigned(tail[i + 1]) : model.socket;
+        length += character_ik::Length(bones[next].Point({}) - bones[tail[i]].Point({}));
+    }
+    Vec3 goal = inverse.Point(target);
+    const float distance = character_ik::Length(goal - root);
+    if (distance > length * .90f)
+    {
+        goal = root + (goal - root) * (length * .90f / distance);
+        tailLimited = true;
+    }
+    goal = tip + (goal - tip) * std::max(0.f, std::min(1.f, amount));
+    for (unsigned iteration = 0; iteration < 20; ++iteration)
+    {
+        if (character_ik::Length(bones[model.socket].Point({}) - goal) < .001f)
+        {
+            break;
+        }
+        for (int index = int(tail.size()) - 1; index >= 0; --index)
+        {
+            const unsigned joint = unsigned(tail[index]);
+            const Vec3 pivot = bones[joint].Point({});
+            const auto delta =
+                character_ik::RotationBetween(bones[model.socket].Point({}) - pivot, goal - pivot);
+            const auto dq = CharacterModel::DualQuaternion(delta);
+            BonePose rotation;
+            rotation.rotation = {{dq[0], dq[1], dq[2], dq[3]}};
+            const float angle = 2 * std::acos(std::min(1.f, std::abs(dq[3])));
+            CharacterPose from, to;
+            to.rigid = rotation;
+            auto transform =
+                CharacterModel::Matrix(CharacterModel::Blend(from, to, angle > .20f ? .20f / angle : 1));
+            const Vec3 offset = pivot - transform.Point(pivot);
+            transform.m[12] = offset.x;
+            transform.m[13] = offset.y;
+            transform.m[14] = offset.z;
+            character_ik::TransformBranch(model, bones, joint, transform);
+        }
+    }
+    for (unsigned i = 0; i < model.bones.size(); ++i)
+    {
+        playback.skin[i] = bones[i] * model.bones[i].inverseBind;
+    }
+    return character_ik::Length(placement.Point(bones[model.socket].Point({})) - placement.Point(goal));
 }
 
 void CharacterPoseCorrection::Ground(const CharacterModel& model,

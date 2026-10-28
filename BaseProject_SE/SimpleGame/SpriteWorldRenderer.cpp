@@ -1464,14 +1464,20 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 progress = elapsed <= .25f ? contact * elapsed / .25f
                                            : contact + (1 - contact) * (elapsed - .25f) / .35f;
             }
-            playerModel.Prepare(world.scene.WorldMatrix(playerActor->Id()),
-                                world.time,
-                                world.sceneRevision,
-                                world.paused,
-                                world.moving && !world.neckAction.Busy(),
-                                world.running,
-                                action,
-                                progress);
+            playerModel.Prepare(
+                world.scene.WorldMatrix(playerActor->Id()),
+                world.time,
+                world.sceneRevision,
+                world.paused,
+                world.moving && !world.neckAction.Busy(),
+                world.running,
+                action,
+                progress,
+                world.neckAction.GatherPoint(),
+                action == 3 && world.neckAction.TailGathering() &&
+                        !(world.firstLevel && world.firstLevel->inventory.Equipped(ResourceItem::Torch))
+                    ? world.neckAction.Amount()
+                    : 0);
         }
         // Breathing is authored into the idle frames; never lift the planted feet off the ground.
         const Actor* tailActor = world.scene.Find("player/tail");

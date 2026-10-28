@@ -1,5 +1,9 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+> 2026-10-29 발/꼬리 IK: 기존 animation_sample에 표시용 보정 CPU를 포함한다. 발 2본 해석 IK,
+> 꼬리 5본 CCD는 최대20회로 제한한다. 고정 크기 배열을 사용하며 새 draw/GPU 업로드는 없다.
+> Docs/Monkey_Grounding_v01.md와 Docs/Monkey_Tail_IK_v01.md의 검증 한계를 따른다.
+
 > 원숭이 런타임 v02: 행동 클립 4개는 초기화 시 추가 로드한다. 3D 횃불은 환경 공유 메시
 > 12,540정점/852,720bytes와 장착 시 배치 1회를 추가하며 기존 draw/업로드/환경 계측을 사용한다.
 > 실제 FPS 검증과 Blender/CPU 검증은 구분한다. Docs/Monkey_Runtime_v02.md 참고.

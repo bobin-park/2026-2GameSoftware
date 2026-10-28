@@ -26,7 +26,9 @@ public:
                  bool moving,
                  bool running,
                  unsigned action = 0,
-                 float actionProgress = 0);
+                 float actionProgress = 0,
+                 Vec3 tailTarget = {},
+                 float tailReach = 0);
     Vec3 Socket() const;
     SceneMatrix SocketMatrix() const;
     Vec3 BonePoint(const char* name) const;

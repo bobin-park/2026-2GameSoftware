@@ -319,7 +319,9 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                                   bool moving,
                                   bool running,
                                   unsigned action,
-                                  float actionProgress)
+                                  float actionProgress,
+                                  Vec3 tailTarget,
+                                  float tailReach)
 {
     Transform scale;
     scale.scale = {model.scale, model.scale, model.scale};
@@ -337,6 +339,7 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                     action,
                     actionProgress);
     correction.Ground(model, playback, placement, time, revision, paused);
+    correction.ReachTail(model, playback, placement, tailTarget, tailReach);
 }
 
 Vec3 PlayerModelRenderer::Socket() const
