@@ -24,4 +24,5 @@ __pycache__/
 
 # Hidden GL test deployment copies; canonical art/runtime assets remain tracked.
 /Tests/Validation-EnvironmentMaterialGL/
+/Tests/Validation-Character/
 

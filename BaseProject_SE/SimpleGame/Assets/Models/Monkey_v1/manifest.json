@@ -1,0 +1,73 @@
+{
+  "source": "Art\\Blender\\Monkey3D_Animation_v07\\Woodland_Monkey_Animation_v07.blend",
+  "source_sha256": "a1564928afa51e3f9201e7cf2e0a92d1a033520b1c69ee4d68be8b5a8f5f6587",
+  "bones": 80,
+  "vertices": 151068,
+  "triangles": 50356,
+  "influences": 8,
+  "model_scale": 1.4,
+  "clips": [
+    {
+      "name": "Idle",
+      "frames": 49,
+      "fps": 24,
+      "reference_speed": 0.0
+    },
+    {
+      "name": "Walk",
+      "frames": 25,
+      "fps": 24,
+      "reference_speed": 5.0
+    },
+    {
+      "name": "Run",
+      "frames": 21,
+      "fps": 24,
+      "reference_speed": 6.5
+    }
+  ],
+  "materials": [
+    {
+      "layer": 0,
+      "object": "Simple cream ear interior",
+      "file": "color-0.png"
+    },
+    {
+      "layer": 1,
+      "object": "Simple cream ear interior.001",
+      "file": "color-1.png"
+    },
+    {
+      "layer": 2,
+      "object": "Simple rounded A head",
+      "file": "color-2.png"
+    },
+    {
+      "layer": 3,
+      "object": "Simple rounded ear",
+      "file": "color-3.png"
+    },
+    {
+      "layer": 4,
+      "object": "Simple rounded ear.001",
+      "file": "color-4.png"
+    },
+    {
+      "layer": 5,
+      "object": "Single soft forelock",
+      "file": "color-5.png"
+    },
+    {
+      "layer": 6,
+      "object": "Tapered prehensile tail",
+      "file": "color-6.png"
+    },
+    {
+      "layer": 7,
+      "object": "Unified sculpted body",
+      "file": "color-7.png"
+    }
+  ],
+  "coordinate_system": "Y up, +Z forward; Blender (x,y,z) -> (x,z,-y)",
+  "runtime_verified": false
+}

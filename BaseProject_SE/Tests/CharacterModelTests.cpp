@@ -1,0 +1,166 @@
+#include "../SimpleGame/CharacterModel.h"
+#include <fstream>
+#include <sstream>
+#include <iostream>
+#include <stdexcept>
+#include <cstring>
+using namespace tutorial;
+
+namespace
+{
+void Require(bool ok, const char* message)
+{
+    if (!ok)
+    {
+        throw std::runtime_error(message);
+    }
+}
+
+void Rehash(std::string& bytes)
+{
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (std::size_t i = 44; i < bytes.size(); ++i)
+    {
+        hash = (hash ^ static_cast<unsigned char>(bytes[i])) * 1099511628211ULL;
+    }
+    std::memcpy(&bytes[36], &hash, 8);
+}
+
+void Reject(const std::string& bytes)
+{
+    CharacterModel model;
+    model.scale = 9;
+    std::string error;
+    std::istringstream stream(bytes, std::ios::binary);
+    Require(!CharacterModel::Read(stream, model, error), "malformed model accepted");
+    Require(model.scale == 9 && model.bones.empty() && !error.empty(), "failure was not atomic");
+}
+} // namespace
+
+int main()
+{
+    try
+    {
+        const std::wstring path = L"../../SimpleGame/Assets/Models/Monkey_v1/monkey.sgchar";
+        CharacterModel model;
+        std::string error;
+        Require(CharacterModel::Load(path, model, error), error.c_str());
+        Require(model.bones.size() == 80 && model.parts.size() == 8, "wrong source model");
+        Require(model.bones[model.socket].name == "tail_grip", "wrong tail socket");
+        bool eightWeights = false;
+        for (const auto& v : model.vertices)
+        {
+            eightWeights = eightWeights || v.weights[7] > 0;
+        }
+        Require(eightWeights, "eight influence data lost");
+        // Ground truth is evaluated from the unmodified Blender source, not this C++ sampler.
+        std::ifstream reference("../Fixtures/monkey-skin-v1.bin", std::ios::binary);
+        Require(bool(reference), "missing Blender skin reference");
+        unsigned referenceCount = 0;
+        while (reference.peek() != std::char_traits<char>::eof())
+        {
+            unsigned clip, vertex;
+            float time;
+            Vec3 expected;
+            reference.read(reinterpret_cast<char*>(&clip), 4);
+            reference.read(reinterpret_cast<char*>(&vertex), 4);
+            reference.read(reinterpret_cast<char*>(&time), 4);
+            reference.read(reinterpret_cast<char*>(&expected), 12);
+            Require(bool(reference) && clip < 3 && vertex < model.vertices.size(), "invalid reference");
+            std::array<SceneMatrix, CharacterModel::MaximumBones> world;
+            std::array<std::array<float, 8>, CharacterModel::MaximumBones> dq;
+            for (unsigned i = 0; i < model.bones.size(); ++i)
+            {
+                const auto& bone = model.bones[i];
+                world[i] = (bone.parent < 0 ? SceneMatrix::Identity() : world[bone.parent]) *
+                           CharacterModel::Matrix(model.Sample(clip, i, time));
+                dq[i] = CharacterModel::DualQuaternion(world[i] * bone.inverseBind);
+            }
+            const auto& v = model.vertices[vertex];
+            float q[8]{};
+            for (unsigned j = 0; j < 8; ++j)
+            {
+                const auto& b = dq[v.joints[j]];
+                float dot = 0;
+                for (unsigned k = 0; k < 4; ++k)
+                {
+                    dot += dq[v.joints[0]][k] * b[k];
+                }
+                for (unsigned k = 0; k < 8; ++k)
+                {
+                    q[k] += b[k] * v.weights[j] * (dot < 0 ? -1.f : 1.f);
+                }
+            }
+            const float length = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+            for (auto& x : q)
+            {
+                x /= length;
+            }
+            BonePose pose;
+            pose.rotation = {{q[0], q[1], q[2], q[3]}};
+            pose.translation = {2 * (q[3] * q[4] - q[7] * q[0] + q[1] * q[6] - q[2] * q[5]),
+                                2 * (q[3] * q[5] - q[7] * q[1] + q[2] * q[4] - q[0] * q[6]),
+                                2 * (q[3] * q[6] - q[7] * q[2] + q[0] * q[5] - q[1] * q[4])};
+            const auto delta = SkeletalAnimation::Matrix(pose).Point(v.position) - expected;
+            Require(std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z) < .00003f,
+                    "C++ skinning differs from Blender reference");
+            ++referenceCount;
+        }
+        Require(referenceCount > 100, "insufficient reference coverage");
+        for (unsigned clip = 0; clip < 3; ++clip)
+        {
+            const double duration = (model.clips[clip].frames - 1) / double(model.clips[clip].fps);
+            for (unsigned bone = 0; bone < model.bones.size(); ++bone)
+            {
+                const auto a = CharacterModel::Matrix(model.Sample(clip, bone, 0));
+                const auto b = CharacterModel::Matrix(model.Sample(clip, bone, duration));
+                for (int j = 0; j < 16; ++j)
+                {
+                    Require(std::abs(a.m[j] - b.m[j]) < .0001f, "loop timing mismatch");
+                }
+            }
+        }
+        CharacterPlayback playback;
+        playback.Update(model, {}, 0, 1, false, false, false, 1);
+        playback.Update(model, {0, 0, .5f}, .1, 1, false, true, false, 1);
+        Require(playback.Clip() == 1 && std::abs(playback.ClipTime() - .1) < .0001, "walk distance cadence");
+        const auto before = playback.Skin();
+        playback.Update(model, {0, 0, .5f}, .2, 1, true, false, false, 1);
+        Require(std::memcmp(before.data(), playback.Skin().data(), sizeof(before)) == 0,
+                "paused pose changed");
+        playback.Update(model, {0, 0, 1.15f}, .3, 1, false, true, true, 1);
+        Require(playback.Clip() == 2, "run transition");
+        playback.Update(model, {0, 0, 1.15f}, .4, 1, false, true, true, 1);
+        Require(playback.Clip() == 0, "blocked movement must idle");
+        playback.Update(model, {0, 0, 20}, .5, 1, false, true, true, 1);
+        Require(playback.Clip() == 0 && playback.ClipTime() == 0, "teleport reset");
+        playback.Update(model, {0, 0, 20}, .6, 2, false, true, true, 1);
+        Require(playback.ClipTime() == 0, "scene reset");
+        std::ifstream file(path, std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(file)), {});
+        Reject(bytes.substr(0, 100));
+        auto changed = bytes;
+        changed.back() ^= 1;
+        Reject(changed);
+        changed = bytes;
+        changed[44] = 0; // root cannot parent itself, even with valid checksum
+        changed[45] = changed[46] = changed[47] = 0;
+        Rehash(changed);
+        Reject(changed);
+        changed = bytes;
+        const auto vertexOffset = 44 + model.bones.size() * 76 + model.parts.size() * 12;
+        changed[vertexOffset + 32] = char(255);
+        Rehash(changed);
+        Reject(changed);
+        changed = bytes + 'x';
+        Rehash(changed);
+        Reject(changed);
+        std::cout << "PASS: character parser, corrupt data, eight weights, locomotion, pause and reset\n";
+        return 0;
+    }
+    catch (const std::exception& e)
+    {
+        std::cerr << "FAIL: " << e.what() << '\n';
+        return 1;
+    }
+}

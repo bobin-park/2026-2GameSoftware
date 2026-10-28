@@ -1,0 +1,94 @@
+#pragma once
+#include "SkeletalAnimation.h"
+#include <array>
+#include <istream>
+
+namespace tutorial
+{
+struct CharacterPose
+{
+    BonePose rigid;
+    Vec3 scale{1, 1, 1};
+};
+
+struct CharacterVertex
+{
+    Vec3 position, normal;
+    float uv[2]{};
+    std::uint8_t joints[8]{};
+    float weights[8]{};
+};
+
+struct CharacterPart
+{
+    std::uint32_t first = 0, count = 0, material = 0;
+};
+
+struct CharacterClip
+{
+    std::uint32_t frames = 0;
+    float fps = 24, speed = 0;
+    std::vector<CharacterPose> poses;
+};
+
+struct CharacterModel
+{
+    static constexpr unsigned MaximumBones = 96;
+    std::vector<SkeletonBone> bones;
+    std::vector<CharacterVertex> vertices;
+    std::vector<CharacterPart> parts;
+    std::array<CharacterClip, 3> clips;
+    unsigned socket = 0;
+    float scale = 1.4f;
+    static bool Read(std::istream& input, CharacterModel& result, std::string& error);
+    static bool Load(const std::wstring& path, CharacterModel& result, std::string& error);
+    static SceneMatrix Matrix(const CharacterPose& pose);
+    static std::array<float, 8> DualQuaternion(const SceneMatrix& matrix);
+    static CharacterPose Blend(const CharacterPose& a, const CharacterPose& b, float amount);
+    CharacterPose Sample(unsigned clip, unsigned bone, double seconds) const;
+};
+
+// Presentation state only: reads resolved movement, never changes game rules or Actor transforms.
+class CharacterPlayback
+{
+public:
+    using Palette = std::array<SceneMatrix, CharacterModel::MaximumBones>;
+    void Update(const CharacterModel& model,
+                Vec3 position,
+                double time,
+                unsigned revision,
+                bool paused,
+                bool moving,
+                bool running,
+                float worldScale);
+
+    const Palette& Skin() const
+    {
+        return skin;
+    }
+
+    const Palette& WorldBones() const
+    {
+        return worldBones;
+    }
+
+    unsigned Clip() const
+    {
+        return clip;
+    }
+
+    double ClipTime() const
+    {
+        return clipTime;
+    }
+
+private:
+    bool initialized = false;
+    unsigned revision = 0, clip = 0;
+    double lastTime = 0, clipTime = 0;
+    float blendTime = 1;
+    Vec3 previous;
+    std::array<CharacterPose, CharacterModel::MaximumBones> pose{}, transition{};
+    Palette skin{}, worldBones{};
+};
+} // namespace tutorial

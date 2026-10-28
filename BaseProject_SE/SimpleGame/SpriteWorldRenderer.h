@@ -1,4 +1,5 @@
 #pragma once
+#include "PlayerModelRenderer.h"
 #include "Dependencies/glew.h"
 #include "TutorialWorld.h"
 #include "Environment3D.h"
@@ -73,5 +74,6 @@ private:
     std::uint64_t atlasBytes = 0;
     std::vector<Instance> ground, shadows, sprites;
     Environment3D environment;
+    PlayerModelRenderer playerModel;
 };
 } // namespace tutorial

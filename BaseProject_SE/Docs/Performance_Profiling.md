@@ -1,5 +1,15 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+## 원숭이 3D 플레이어 v01 (2026-10-28)
+
+공유 정적 메시 151,068코너/8부분, 80본 DQ 팔레트 2,560bytes를 표시 프레임마다 업로드한다.
+DrawCallCounter와 기존 World GPU 범위, skeleton_import/animation_sample CPU를 재사용한다.
+새 gauge player_model_vertices(정점 개수), player_model_texture_bytes(mipmap 포함 bytes)를 추가한다.
+기존 animation_palettes/animation_uniform_bytes에는 환경+플레이어 비용을 합산한다.
+원본 변형/CPU 검증 및 Debug 빌드와 별개로 GL 실행은 Device Guard에 차단되어 미확인이다.
+FPS는 같은 Release·1920×1080·지도·이동/횃불 조건에서 이전 2D 경로와 비교해야 한다.
+상세 범위·한계는 Docs/Monkey_Runtime_v01.md 참고.
+
 그리즐리 공격 v2는 같은 2048×3072 RGBA8 시트 한 개로 교체한다(25,165,824 bytes, 동시 이중 로드 없음).
 기존 sprite 수집/업로드/DrawCallCounter/World GPU 범위를 유지한다. 캔버스 quad가 넓어져
 투명 영역 픽셀 작업은 늘 수 있으므로 같은 Release 조건으로 비용을 비교해야 한다.

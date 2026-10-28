@@ -1,0 +1,386 @@
+#include "stdafx.h"
+#include "PlayerModelRenderer.h"
+#include "DrawCallCounter.h"
+#include <Windows.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+#include <algorithm>
+#include <cstddef>
+#include <iostream>
+
+#pragma comment(lib, "windowscodecs.lib")
+#pragma comment(lib, "ole32.lib")
+
+namespace tutorial
+{
+namespace
+{
+const char* VertexSource = R"GLSL(#version 330 core
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec2 uv;
+layout(location=3) in uvec4 joints0;
+layout(location=4) in uvec4 joints1;
+layout(location=5) in vec4 weights0;
+layout(location=6) in vec4 weights1;
+struct BoneDQ { vec4 real; vec4 dual; };
+layout(std140) uniform CharacterPalette { BoneDQ bones[96]; };
+uniform mat4 viewProjection;
+uniform mat4 actor;
+out vec3 worldNormal;
+out vec3 worldPoint;
+out vec2 texcoord;
+void main()
+{
+    vec4 real=vec4(0), dual=vec4(0);
+    vec4 reference=bones[joints0.x].real;
+    for(int i=0;i<4;++i)
+    {
+        BoneDQ a=bones[joints0[i]], b=bones[joints1[i]];
+        float wa=weights0[i]*(dot(reference,a.real)<0.?-1.:1.);
+        float wb=weights1[i]*(dot(reference,b.real)<0.?-1.:1.);
+        real+=a.real*wa+b.real*wb;
+        dual+=a.dual*wa+b.dual*wb;
+    }
+    float norm=length(real);
+    real/=norm;
+    dual/=norm;
+    vec3 translated=position+2.*cross(real.xyz,cross(real.xyz,position)+real.w*position);
+    translated+=2.*(real.w*dual.xyz-dual.w*real.xyz+cross(real.xyz,dual.xyz));
+    vec4 p=actor*vec4(translated,1);
+    worldPoint=p.xyz;
+    vec3 rotated=normal+2.*cross(real.xyz,cross(real.xyz,normal)+real.w*normal);
+    worldNormal=transpose(inverse(mat3(actor)))*rotated;
+    texcoord=uv;
+    gl_Position=viewProjection*p;
+}
+)GLSL";
+const char* FragmentSource = R"GLSL(#version 330 core
+in vec3 worldNormal;
+in vec3 worldPoint;
+in vec2 texcoord;
+uniform sampler2D colorMap;
+uniform vec3 lightDirection;
+uniform float daylight;
+uniform int fireCount;
+uniform vec4 fireLights[17];
+out vec4 color;
+void main()
+{
+    vec3 base=texture(colorMap,texcoord).rgb;
+    vec3 n=normalize(worldNormal);
+    float diffuse=max(dot(n,normalize(lightDirection)),0.);
+    vec3 lit=base*(.55+.45*diffuse)*mix(vec3(.48,.52,.65),vec3(1),daylight);
+    for(int i=0;i<fireCount;++i)
+    {
+        float f=max(0.,1.-distance(worldPoint,fireLights[i].xyz)/fireLights[i].w);
+        lit+=base*vec3(.65,.35,.10)*f*f*(1.-daylight*.7);
+    }
+    color=vec4(pow(max(lit,vec3(0)),vec3(2.2)),1);
+}
+)GLSL";
+
+GLuint Compile(GLenum type, const char* source)
+{
+    const GLuint shader = glCreateShader(type);
+    glShaderSource(shader, 1, &source, nullptr);
+    glCompileShader(shader);
+    GLint ok = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok)
+    {
+        char log[2048]{};
+        glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
+        std::cerr << "player_shader_error: " << log << '\n';
+        glDeleteShader(shader);
+        return 0;
+    }
+    return shader;
+}
+
+bool LoadTexture(const std::wstring& path, GLuint& texture, std::uint64_t& bytes)
+{
+    using Microsoft::WRL::ComPtr;
+    const HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    bool success = false;
+    {
+        ComPtr<IWICImagingFactory> factory;
+        ComPtr<IWICBitmapDecoder> decoder;
+        ComPtr<IWICBitmapFrameDecode> frame;
+        ComPtr<IWICFormatConverter> converter;
+        UINT width = 0, height = 0;
+        if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory,
+                                       nullptr,
+                                       CLSCTX_INPROC_SERVER,
+                                       IID_PPV_ARGS(&factory))) &&
+            SUCCEEDED(factory->CreateDecoderFromFilename(path.c_str(),
+                                                         nullptr,
+                                                         GENERIC_READ,
+                                                         WICDecodeMetadataCacheOnLoad,
+                                                         &decoder)) &&
+            SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(frame->GetSize(&width, &height)) &&
+            width >= 16 && width <= 2048 && height == width &&
+            SUCCEEDED(factory->CreateFormatConverter(&converter)) &&
+            SUCCEEDED(converter->Initialize(frame.Get(),
+                                            GUID_WICPixelFormat32bppRGBA,
+                                            WICBitmapDitherTypeNone,
+                                            nullptr,
+                                            0,
+                                            WICBitmapPaletteTypeCustom)))
+        {
+            std::vector<unsigned char> pixels(std::size_t(width) * height * 4);
+            if (SUCCEEDED(converter->CopyPixels(nullptr, width * 4, UINT(pixels.size()), pixels.data())))
+            {
+                for (unsigned y = 0; y < height / 2; ++y)
+                {
+                    for (unsigned x = 0; x < width * 4; ++x)
+                    {
+                        std::swap(pixels[y * width * 4 + x], pixels[(height - 1 - y) * width * 4 + x]);
+                    }
+                }
+                glGenTextures(1, &texture);
+                glBindTexture(GL_TEXTURE_2D, texture);
+                glTexImage2D(GL_TEXTURE_2D,
+                             0,
+                             GL_RGBA8,
+                             width,
+                             height,
+                             0,
+                             GL_RGBA,
+                             GL_UNSIGNED_BYTE,
+                             pixels.data());
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glGenerateMipmap(GL_TEXTURE_2D);
+                Profiler::Add(PerfCounter::UploadBytes, pixels.size());
+                for (unsigned side = width; side; side /= 2)
+                {
+                    bytes += std::uint64_t(side) * side * 4;
+                }
+                success = texture && glGetError() == GL_NO_ERROR;
+            }
+        }
+    }
+    if (SUCCEEDED(initialized))
+    {
+        CoUninitialize();
+    }
+    return success;
+}
+} // namespace
+
+PlayerModelRenderer::~PlayerModelRenderer()
+{
+    Shutdown();
+}
+
+bool PlayerModelRenderer::Initialize()
+{
+    Shutdown();
+    wchar_t executable[32768]{};
+    const DWORD count = GetModuleFileNameW(nullptr, executable, 32768);
+    if (!count || count >= 32768)
+    {
+        return false;
+    }
+    std::wstring directory(executable, count);
+    directory.resize(directory.find_last_of(L"\\/") + 1);
+    directory += L"Assets\\Models\\Monkey_v1\\";
+    std::string error;
+    if (!CharacterModel::Load(directory + L"monkey.sgchar", model, error))
+    {
+        std::cerr << "player_3d_fallback: " << error << '\n';
+        return false;
+    }
+    CpuScope scope(CpuMetric::ShaderCompile);
+    const GLuint vertex = Compile(GL_VERTEX_SHADER, VertexSource);
+    const GLuint fragment = Compile(GL_FRAGMENT_SHADER, FragmentSource);
+    if (!vertex || !fragment)
+    {
+        if (vertex)
+            glDeleteShader(vertex);
+        if (fragment)
+            glDeleteShader(fragment);
+        Shutdown();
+        return false;
+    }
+    program = glCreateProgram();
+    glAttachShader(program, vertex);
+    glAttachShader(program, fragment);
+    glLinkProgram(program);
+    glDeleteShader(vertex);
+    glDeleteShader(fragment);
+    GLint ok = 0;
+    glGetProgramiv(program, GL_LINK_STATUS, &ok);
+    if (!ok)
+    {
+        char log[2048]{};
+        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
+        std::cerr << "player_link_error: " << log << '\n';
+        Shutdown();
+        return false;
+    }
+    glUseProgram(program);
+    matrixLocation = glGetUniformLocation(program, "viewProjection");
+    actorLocation = glGetUniformLocation(program, "actor");
+    lightLocation = glGetUniformLocation(program, "lightDirection");
+    daylightLocation = glGetUniformLocation(program, "daylight");
+    fireCountLocation = glGetUniformLocation(program, "fireCount");
+    firesLocation = glGetUniformLocation(program, "fireLights");
+    glUniform1i(glGetUniformLocation(program, "colorMap"), 12);
+    glUniformBlockBinding(program, glGetUniformBlockIndex(program, "CharacterPalette"), 4);
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+    glGenBuffers(1, &vertexBuffer);
+    glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
+    static_assert(sizeof(CharacterVertex) == 72, "Character vertex layout mismatch");
+    DrawCallCounter::BufferData(GL_ARRAY_BUFFER,
+                                model.vertices.size() * sizeof(CharacterVertex),
+                                model.vertices.data(),
+                                GL_STATIC_DRAW);
+    const unsigned offsets[] = {0, 12, 24, 32, 36, 40, 56};
+    const int sizes[] = {3, 3, 2, 4, 4, 4, 4};
+    for (unsigned i = 0; i < 7; ++i)
+    {
+        glEnableVertexAttribArray(i);
+        if (i == 3 || i == 4)
+        {
+            glVertexAttribIPointer(i,
+                                   sizes[i],
+                                   GL_UNSIGNED_BYTE,
+                                   sizeof(CharacterVertex),
+                                   reinterpret_cast<const void*>(std::uintptr_t(offsets[i])));
+        }
+        else
+        {
+            glVertexAttribPointer(i,
+                                  sizes[i],
+                                  GL_FLOAT,
+                                  GL_FALSE,
+                                  sizeof(CharacterVertex),
+                                  reinterpret_cast<const void*>(std::uintptr_t(offsets[i])));
+        }
+    }
+    glGenBuffers(1, &boneBuffer);
+    glBindBuffer(GL_UNIFORM_BUFFER, boneBuffer);
+    DrawCallCounter::BufferData(GL_UNIFORM_BUFFER,
+                                CharacterModel::MaximumBones * 8 * sizeof(float),
+                                nullptr,
+                                GL_DYNAMIC_DRAW);
+    glActiveTexture(GL_TEXTURE12);
+    textures.resize(model.parts.size());
+    for (unsigned i = 0; i < textures.size(); ++i)
+    {
+        if (!LoadTexture(directory + L"color-" + std::to_wstring(i) + L".png", textures[i], textureBytes))
+        {
+            std::cerr << "player_texture_fallback material=" << i << '\n';
+            Shutdown();
+            return false;
+        }
+    }
+    glBindVertexArray(0);
+    if (!vao || !vertexBuffer || !boneBuffer || glGetError() != GL_NO_ERROR)
+    {
+        Shutdown();
+        return false;
+    }
+    std::cout << "player_3d_loaded bones=" << model.bones.size() << " vertices=" << model.vertices.size()
+              << '\n';
+    return true;
+}
+
+void PlayerModelRenderer::Shutdown()
+{
+    if (!textures.empty())
+        glDeleteTextures(GLsizei(textures.size()), textures.data());
+    if (boneBuffer)
+        glDeleteBuffers(1, &boneBuffer);
+    if (vertexBuffer)
+        glDeleteBuffers(1, &vertexBuffer);
+    if (vao)
+        glDeleteVertexArrays(1, &vao);
+    if (program)
+        glDeleteProgram(program);
+    textures.clear();
+    program = vao = vertexBuffer = boneBuffer = 0;
+    textureBytes = 0;
+    model = CharacterModel{};
+    playback = CharacterPlayback{};
+}
+
+void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
+                                  double time,
+                                  unsigned revision,
+                                  bool paused,
+                                  bool moving,
+                                  bool running)
+{
+    Transform scale;
+    scale.scale = {model.scale, model.scale, model.scale};
+    placement = actor * SceneMatrix::FromTransform(scale);
+    const float actorScale =
+        std::sqrt(actor.m[0] * actor.m[0] + actor.m[1] * actor.m[1] + actor.m[2] * actor.m[2]);
+    playback.Update(model, actor.Point({}), time, revision, paused, moving, running, actorScale);
+}
+
+Vec3 PlayerModelRenderer::Socket() const
+{
+    return placement.Point(playback.WorldBones()[model.socket].Point({}));
+}
+
+Vec3 PlayerModelRenderer::BonePoint(const char* name) const
+{
+    for (unsigned i = 0; i < model.bones.size(); ++i)
+    {
+        if (model.bones[i].name == name)
+        {
+            return placement.Point(playback.WorldBones()[i].Point({}));
+        }
+    }
+    return placement.Point({});
+}
+
+void PlayerModelRenderer::Render(const float* viewProjection,
+                                 Vec3 light,
+                                 float daylight,
+                                 const std::array<std::array<float, 4>, 17>& fires,
+                                 int fireCount)
+{
+    glUseProgram(program);
+    glBindVertexArray(vao);
+    glBindBuffer(GL_UNIFORM_BUFFER, boneBuffer);
+    std::array<std::array<float, 8>, CharacterModel::MaximumBones> palette{};
+    for (unsigned i = 0; i < model.bones.size(); ++i)
+    {
+        palette[i] = CharacterModel::DualQuaternion(playback.Skin()[i]);
+    }
+    const auto bytes = model.bones.size() * sizeof(palette[0]);
+    DrawCallCounter::BufferSubData(GL_UNIFORM_BUFFER, 0, bytes, palette.data());
+    glBindBufferBase(GL_UNIFORM_BUFFER, 4, boneBuffer);
+    Profiler::Add(PerfCounter::AnimationPalettes);
+    Profiler::Add(PerfCounter::AnimationUniformBytes, bytes);
+    Profiler::Set(PerfCounter::PlayerModelVertices, model.vertices.size());
+    Profiler::Set(PerfCounter::PlayerModelTextureBytes, textureBytes);
+    glUniformMatrix4fv(matrixLocation, 1, GL_FALSE, viewProjection);
+    glUniformMatrix4fv(actorLocation, 1, GL_FALSE, placement.m);
+    glUniform3f(lightLocation, light.x, light.y, light.z);
+    glUniform1f(daylightLocation, daylight);
+    glUniform1i(fireCountLocation, fireCount);
+    glUniform4fv(firesLocation, fireCount, fires[0].data());
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glDepthFunc(GL_LESS);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
+    glActiveTexture(GL_TEXTURE12);
+    for (const auto& part : model.parts)
+    {
+        glBindTexture(GL_TEXTURE_2D, textures[part.material]);
+        DrawCallCounter::DrawArrays(GL_TRIANGLES, part.first, part.count);
+    }
+    glBindVertexArray(0);
+    glActiveTexture(GL_TEXTURE0);
+}
+} // namespace tutorial

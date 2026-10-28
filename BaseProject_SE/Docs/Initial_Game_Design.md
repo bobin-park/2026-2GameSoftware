@@ -1,5 +1,8 @@
 # 초기 게임 기획서
 
+> 2026-10-28 원숭이 런타임 v01: 승인 v07 모델의 80본/8가중치와 Idle·Walk·Run을 3D 플레이어에 연결한다.
+> 기존 UI·NPC는 유지하며 행동·사망·표정·발 접지 워핑은 후속이다. 검증 경계는 Docs/Monkey_Runtime_v01.md 참고.
+
 > 2026-10-28 원숭이 v06: 무릎 중심·IK pole을 재배치하고 접지·공중 구간이 있는 달리기로 수정했다. 기존 6종 동작은 새 기준 골격에 변환해 유지한다. Docs/Monkey_Run_Rig_v06.md 참고. 게임 연결은 후속이다.
 
 > 2026-10-28 최신 사망 v05: Mixamo Two Handed Sword Death의 Falling Forward Death를 시각 분석해 무릎 착지→상체 붕괴→팔다리 안정 순서로 다시 제작했다. 사용자가 선택한 엎드린 마무리를 유지한다. Docs/Monkey_Animation_v05.md 참고. Blender 저작 단계다.

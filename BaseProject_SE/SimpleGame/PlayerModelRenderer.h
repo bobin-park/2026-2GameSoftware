@@ -1,0 +1,46 @@
+#pragma once
+#include "CharacterModel.h"
+#include "Dependencies/glew.h"
+
+namespace tutorial
+{
+class PlayerModelRenderer
+{
+public:
+    PlayerModelRenderer() = default;
+    ~PlayerModelRenderer();
+    PlayerModelRenderer(const PlayerModelRenderer&) = delete;
+    PlayerModelRenderer& operator=(const PlayerModelRenderer&) = delete;
+    bool Initialize();
+    void Shutdown();
+
+    bool Ready() const
+    {
+        return program != 0;
+    }
+
+    void Prepare(const SceneMatrix& actor,
+                 double time,
+                 unsigned revision,
+                 bool paused,
+                 bool moving,
+                 bool running);
+    Vec3 Socket() const;
+    Vec3 BonePoint(const char* name) const;
+    void Render(const float* viewProjection,
+                Vec3 light,
+                float daylight,
+                const std::array<std::array<float, 4>, 17>& fires,
+                int fireCount);
+
+private:
+    CharacterModel model;
+    CharacterPlayback playback;
+    SceneMatrix placement;
+    GLuint program = 0, vao = 0, vertexBuffer = 0, boneBuffer = 0;
+    std::vector<GLuint> textures;
+    GLint matrixLocation = -1, actorLocation = -1, lightLocation = -1, daylightLocation = -1;
+    GLint fireCountLocation = -1, firesLocation = -1;
+    std::uint64_t textureBytes = 0;
+};
+} // namespace tutorial

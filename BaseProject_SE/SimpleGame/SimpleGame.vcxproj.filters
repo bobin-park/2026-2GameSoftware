@@ -38,6 +38,10 @@
     <ClInclude Include="EnvironmentShaders.h" />
     <ClCompile Include="EnvironmentMaterials.cpp" />
     <ClInclude Include="SkeletalAnimation.h" />
+    <ClInclude Include="CharacterModel.h" />
+    <ClInclude Include="PlayerModelRenderer.h" />
+    <ClCompile Include="CharacterModel.cpp" />
+    <ClCompile Include="PlayerModelRenderer.cpp" />
     <ClCompile Include="SkeletalAnimation.cpp" />
     <ClInclude Include="DrawCallCounter.h" />
     <ClInclude Include="Profiler.h" />

@@ -824,6 +824,8 @@ bool SpriteWorldRenderer::Initialize()
         Shutdown();
         return false;
     }
+    // Optional character asset: failure retains the established 2D fallback.
+    playerModel.Initialize();
     return true;
 }
 
@@ -837,6 +839,7 @@ void SpriteWorldRenderer::Shutdown()
     fireAtlas = torchAtlas = 0;
     fireAtlasBytes = torchAtlasBytes = 0;
     environment.Shutdown();
+    playerModel.Shutdown();
     glDeleteTextures(1, &homeAtlas);
     homeAtlas = 0;
     homeAtlasBytes = 0;
@@ -899,6 +902,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     const auto& climate = TimeWeatherManager::Instance().State();
     std::array<std::array<float, 4>, 17> fireLights{};
     int fireCount = 0;
+    bool player3DVisible = false;
     {
         CpuScope collect(CpuMetric::SpriteCollect);
         ground.clear();
@@ -1435,9 +1439,21 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         float x = std::sin(world.yaw), z = std::cos(world.yaw);
         size_t playerBegin = sprites.size();
         sprite("player", 16, 3.6f);
+        const Actor* playerActor = world.scene.Find("player");
+        player3DVisible = playerModel.Ready() && playerActor && sprites.size() > playerBegin;
+        if (player3DVisible)
+        {
+            playerModel.Prepare(world.scene.WorldMatrix(playerActor->Id()),
+                                world.time,
+                                world.sceneRevision,
+                                world.paused,
+                                world.moving && !world.neckAction.Busy(),
+                                world.running);
+        }
         // Breathing is authored into the idle frames; never lift the planted feet off the ground.
         const Actor* tailActor = world.scene.Find("player/tail");
-        if (sprites.size() > playerBegin && tailActor && world.scene.IsVisible(tailActor->Id()))
+        if (!player3DVisible && sprites.size() > playerBegin && tailActor &&
+            world.scene.IsVisible(tailActor->Id()))
         {
             const Instance player = sprites[playerBegin];
             const bool holdingTorch = world.ActorActive("player/tail/torch") && world.firstLevel &&
@@ -1566,7 +1582,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 const Instance player = sprites[playerBegin];
                 const float swing = world.neckAction.TailGathering() ? 0 : world.neckAction.Amount();
                 const float side = x - z >= 0 ? 1.f : -1.f;
-                const Vec3 hand = player.position + up * 1.05f + right * (side * (.65f + swing * .35f));
+                const Vec3 hand = player3DVisible
+                                      ? playerModel.BonePoint("hand_R")
+                                      : player.position + up * 1.05f + right * (side * (.65f + swing * .35f));
                 const Vec3 handle = up * (.9f - swing * .4f) + right * (side * swing * .65f);
                 sprites.push_back(
                     {hand, 5, right * .12f, 0, handle, 1, {.48f, .28f, .12f}, 0, player.footDepth});
@@ -1581,13 +1599,13 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                    player.footDepth});
             }
         }
-        if (sprites.size() > playerBegin && world.neckAction.Busy())
+        if (!player3DVisible && sprites.size() > playerBegin && world.neckAction.Busy())
         {
             // Whole-body anticipation: no giraffe neck split or scaling.
             sprites[playerBegin].up =
                 sprites[playerBegin].up + Vec3{x, 0, z} * (world.neckAction.Amount() * .35f);
         }
-        if (sprites.size() > playerBegin && world.firstLevel &&
+        if (!player3DVisible && sprites.size() > playerBegin && world.firstLevel &&
             world.firstLevel->inventory.Equipped(ResourceItem::WinterCoat))
         {
             const Instance player = sprites[playerBegin];
@@ -1600,6 +1618,29 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                {.38f, .24f, .14f},
                                0,
                                player.footDepth});
+        }
+        if (player3DVisible)
+        {
+            const float footDepth = sprites[playerBegin].footDepth;
+            // Remove only the old body card. Its existing ground shadow is retained.
+            sprites.erase(sprites.begin() + playerBegin);
+            if (tailActor && world.scene.IsVisible(tailActor->Id()) &&
+                world.ActorActive("player/tail/torch") && world.firstLevel &&
+                world.firstLevel->stats.health > 0 &&
+                world.firstLevel->inventory.Equipped(ResourceItem::Torch))
+            {
+                const Vec3 grip = playerModel.Socket();
+                const Vec3 torchUp = up * 1.35f;
+                const Vec3 base = grip - torchUp * .28333333f;
+                const Vec3 flame = base + torchUp * .90833333f;
+                sprites.push_back({base, 14, right * .9f, 0, torchUp, 1, {1, 1, 1}, 0, footDepth + .0008f});
+                sprites.push_back(
+                    {flame - up * .08f, 13, right * .85f, 1, up * .85f, 1, {1, 1, 1}, 0, footDepth + .0012f});
+                if (fireCount < 17)
+                {
+                    fireLights[fireCount++] = {{flame.x, flame.y, flame.z, 6.f}};
+                }
+            }
         }
         if (!world.hasResin)
             sprite("resin", 14, 1.8f);
@@ -1693,6 +1734,12 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     glDepthMask(GL_TRUE);
     glClear(GL_DEPTH_BUFFER_BIT);
     environment.Render(matrix, sun.toSun, climate.daylight, world.time);
+    Profiler::Set(PerfCounter::PlayerModelVertices, 0);
+    Profiler::Set(PerfCounter::PlayerModelTextureBytes, 0);
+    if (player3DVisible)
+    {
+        playerModel.Render(matrix, sun.toSun, climate.daylight, fireLights, fireCount);
+    }
     glUseProgram(program);
     glBindVertexArray(vao);
     glEnable(GL_DEPTH_TEST);

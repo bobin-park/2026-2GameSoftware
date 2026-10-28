@@ -175,6 +175,8 @@ enum class PerfCounter
     TailTorchActive,
     BossActive,
     BossImpacts,
+    PlayerModelVertices,
+    PlayerModelTextureBytes,
     Count
 };
 
