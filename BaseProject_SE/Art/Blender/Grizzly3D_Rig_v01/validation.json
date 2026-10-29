@@ -1,0 +1,11 @@
+{
+  "source_sha256": "b1b3e051c19721b04338888e326e1efd081b18e62f3164daf78276bd688b05ff",
+  "bones": 29,
+  "weighted_vertices": 46265,
+  "normalized_weights": true,
+  "maximum_influences": 3,
+  "runtime_verified": false,
+  "animation_created": false,
+  "source_unchanged": true,
+  "lifted_forepaw_ik_error": 2.016012015973063e-06
+}
