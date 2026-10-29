@@ -1,0 +1,20 @@
+{
+  "source": "Art\\Blender\\HandTools_v01\\Woodland_Hand_Tools_v01.blend",
+  "source_sha256": "51e4cf55ee81b76e06d5dfdd55a0d7acb8fc0d275781f9ddc70091f27d988ef6",
+  "tools": [
+    {
+      "name": "Axe",
+      "vertices": 7368,
+      "triangles": 2456,
+      "grip_height": 0.18,
+      "degenerate_removed": 0
+    },
+    {
+      "name": "Pickaxe",
+      "vertices": 7848,
+      "triangles": 2616,
+      "grip_height": 0.18,
+      "degenerate_removed": 0
+    }
+  ]
+}

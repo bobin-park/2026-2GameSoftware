@@ -384,12 +384,14 @@ void World::Update(float dt, Input& input)
             }
             bool resourceSelected = false;
             bool resourceReachable = false;
+            ResourceItem harvestedItem = ResourceItem::Count;
             if (firstLevel)
                 for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
                     for (const auto& resource : chunk.second.resources)
                         if (selected == resource.id)
                         {
                             resourceSelected = true;
+                            harvestedItem = resource.harvest.Item();
                             resourceReachable =
                                 firstLevel->infiniteWorld.CanHarvest(resource, player, head, scene);
                         }
@@ -398,16 +400,22 @@ void World::Update(float dt, Input& input)
                     if (selected == "resource/" + std::to_string(i))
                     {
                         resourceSelected = true;
+                        harvestedItem = firstLevel->resources[i].Item();
                         resourceReachable = firstLevel->CanHarvest(firstLevel->resources[i], player, head);
                         break;
                     }
+            const bool rightHandTool =
+                firstLevel &&
+                ((harvestedItem == ResourceItem::Wood && firstLevel->inventory.Equipped(ResourceItem::Axe)) ||
+                 (harvestedItem == ResourceItem::Stone &&
+                  firstLevel->inventory.Equipped(ResourceItem::Pickaxe)));
             if (tailInReach &&
                 (resourceSelected ? resourceReachable
                                   : (NeckActionComponent::Overlaps(
                                          head,
                                          target + Vec3{0, kind == NeckAction::Attack ? 1.3f : .7f, 0}) &&
                                      GiraffeController::ClearPath(*this, player, target))) &&
-                (tailGather ? neckAction.StartTailGather(facing, selected, head)
+                (tailGather ? neckAction.StartTailGather(facing, selected, head, rightHandTool)
                             : neckAction.Start(kind, facing, selected)))
                 yaw = facing;
         }

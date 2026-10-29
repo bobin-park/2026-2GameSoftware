@@ -1443,6 +1443,14 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         player3DVisible = playerModel.Ready() && playerActor && sprites.size() > playerBegin;
         if (player3DVisible)
         {
+            const ResourceItem selected =
+                world.firstLevel ? world.firstLevel->inventory.Selected() : ResourceItem::Count;
+            const CharacterTool heldTool = selected == ResourceItem::Axe       ? CharacterTool::Axe
+                                           : selected == ResourceItem::Pickaxe ? CharacterTool::Pickaxe
+                                                                               : CharacterTool::None;
+            const bool holdingTorch = world.ActorActive("player/tail/torch") && world.firstLevel &&
+                                      world.firstLevel->stats.health > 0 &&
+                                      world.firstLevel->inventory.Equipped(ResourceItem::Torch);
             unsigned action = 0;
             float progress = 0;
             if (world.firstLevel && world.firstLevel->deathTimer > 0)
@@ -1457,7 +1465,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             }
             else if (world.neckAction.Busy())
             {
-                action = world.neckAction.Action() == NeckAction::Gather ? 3 : 4;
+                action = world.neckAction.Action() == NeckAction::Gather && !world.neckAction.UsesRightTool()
+                             ? 3
+                             : 4;
                 // Authored contact poses: Harvest 40%, ToolUse 46%. Gameplay contact stays at .25s.
                 const float contact = action == 3 ? .40f : .46f;
                 const float elapsed = world.neckAction.Elapsed();
@@ -1477,7 +1487,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 action == 3 && world.neckAction.TailGathering() &&
                         !(world.firstLevel && world.firstLevel->inventory.Equipped(ResourceItem::Torch))
                     ? world.neckAction.Amount()
-                    : 0);
+                    : 0,
+                heldTool,
+                holdingTorch);
         }
         // Breathing is authored into the idle frames; never lift the planted feet off the ground.
         const Actor* tailActor = world.scene.Find("player/tail");
@@ -1622,24 +1634,34 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             const ResourceItem tool = world.firstLevel->inventory.Selected();
             if (tool == ResourceItem::Axe || tool == ResourceItem::Pickaxe)
             {
-                const Instance player = sprites[playerBegin];
-                const float swing = world.neckAction.TailGathering() ? 0 : world.neckAction.Amount();
-                const float side = x - z >= 0 ? 1.f : -1.f;
-                const Vec3 hand = player3DVisible
-                                      ? playerModel.BonePoint("hand_R")
-                                      : player.position + up * 1.05f + right * (side * (.65f + swing * .35f));
-                const Vec3 handle = up * (.9f - swing * .4f) + right * (side * swing * .65f);
-                sprites.push_back(
-                    {hand, 5, right * .12f, 0, handle, 1, {.48f, .28f, .12f}, 0, player.footDepth});
-                sprites.push_back({hand + handle * .8f,
-                                   5,
-                                   right * (tool == ResourceItem::Pickaxe ? .65f : .38f),
-                                   0,
-                                   up * .22f,
-                                   1,
-                                   {.65f, .72f, .70f},
-                                   0,
-                                   player.footDepth});
+                const auto model =
+                    tool == ResourceItem::Axe ? EnvironmentModel::Axe : EnvironmentModel::Pickaxe;
+                if (player3DVisible && environment.HasModel(model))
+                {
+                    const auto socket = playerModel.RightToolMatrix();
+                    environment.Queue(model, socket, socket.Point({0, -.18f, 0}), 1);
+                }
+                else
+                {
+                    const Instance player = sprites[playerBegin];
+                    const float swing = world.neckAction.TailGathering() ? 0 : world.neckAction.Amount();
+                    const float side = x - z >= 0 ? 1.f : -1.f;
+                    const Vec3 hand = player3DVisible ? playerModel.BonePoint("hand_R")
+                                                      : player.position + up * 1.05f +
+                                                            right * (side * (.65f + swing * .35f));
+                    const Vec3 handle = up * (.9f - swing * .4f) + right * (side * swing * .65f);
+                    sprites.push_back(
+                        {hand, 5, right * .12f, 0, handle, 1, {.48f, .28f, .12f}, 0, player.footDepth});
+                    sprites.push_back({hand + handle * .8f,
+                                       5,
+                                       right * (tool == ResourceItem::Pickaxe ? .65f : .38f),
+                                       0,
+                                       up * .22f,
+                                       1,
+                                       {.65f, .72f, .70f},
+                                       0,
+                                       player.footDepth});
+                }
             }
         }
         if (!player3DVisible && sprites.size() > playerBegin && world.neckAction.Busy())

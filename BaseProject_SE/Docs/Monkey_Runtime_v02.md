@@ -1,5 +1,7 @@
 # 원숭이 행동 동작과 3D 횃불
 
+> 후속: 도끼·곡괭이 오른손 사용과 횃불 꼬리 감기는 Docs/Monkey_Right_Hand_Tools_v01.md를 따른다.
+
 2026-10-28. v01 이동 3종에 승인 v07 파일의 Harvest/ToolUse/Hit/Death를 추가했다.
 사용자 최신 요청에 따라 횃불 몸체는 기존 Torch_v01의 실제 3D 메시를 재사용한다.
 

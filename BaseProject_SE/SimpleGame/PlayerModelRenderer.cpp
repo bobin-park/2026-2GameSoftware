@@ -33,14 +33,14 @@ out vec2 texcoord;
 void main()
 {
     vec4 real=vec4(0), dual=vec4(0);
-    vec4 reference=bones[joints0.x].real;
-    for(int i=0;i<4;++i)
+    for(int i=0;i<8;++i)
     {
-        BoneDQ a=bones[joints0[i]], b=bones[joints1[i]];
-        float wa=weights0[i]*(dot(reference,a.real)<0.?-1.:1.);
-        float wb=weights1[i]*(dot(reference,b.real)<0.?-1.:1.);
-        real+=a.real*wa+b.real*wb;
-        dual+=a.dual*wa+b.dual*wb;
+        uint joint=i<4?joints0[i]:joints1[i-4];
+        float weight=i<4?weights0[i]:weights1[i-4];
+        BoneDQ b=bones[joint];
+        float w=weight*(dot(real,b.real)<0.?-1.:1.);
+        real+=b.real*w;
+        dual+=b.dual*w;
     }
     float norm=length(real);
     real/=norm;
@@ -321,7 +321,9 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                                   unsigned action,
                                   float actionProgress,
                                   Vec3 tailTarget,
-                                  float tailReach)
+                                  float tailReach,
+                                  CharacterTool tool,
+                                  bool holdingTorch)
 {
     Transform scale;
     scale.scale = {model.scale, model.scale, model.scale};
@@ -340,6 +342,11 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                     actionProgress);
     correction.Ground(model, playback, placement, time, revision, paused);
     correction.ReachTail(model, playback, placement, tailTarget, tailReach);
+    correction.HoldRightTool(model, playback, tool);
+    if (holdingTorch)
+    {
+        correction.HoldTorch(model, playback);
+    }
 }
 
 Vec3 PlayerModelRenderer::Socket() const
@@ -350,6 +357,11 @@ Vec3 PlayerModelRenderer::Socket() const
 SceneMatrix PlayerModelRenderer::SocketMatrix() const
 {
     return placement * playback.WorldBones()[model.socket];
+}
+
+SceneMatrix PlayerModelRenderer::RightToolMatrix() const
+{
+    return placement * correction.RightToolSocket(playback);
 }
 
 Vec3 PlayerModelRenderer::BonePoint(const char* name) const

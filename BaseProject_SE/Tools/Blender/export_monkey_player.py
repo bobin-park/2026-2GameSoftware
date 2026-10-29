@@ -1,4 +1,4 @@
-"""Export the approved v07 monkey, evaluated IK clips and neutral material bakes.
+"""Export the approved monkey with v08 right-hand ToolUse and neutral material bakes.
 
 Run with Blender --background --factory-startup --python-exit-code 1 --python.
 The source blend is read only. SGCHAR1 is documented in Docs/Monkey_Runtime_v01.md.
@@ -8,11 +8,13 @@ import hashlib
 import json
 import math
 import struct
+import sys
+import os
 from pathlib import Path
 from mathutils import Matrix
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / 'Art/Blender/Monkey3D_Animation_v07/Woodland_Monkey_Animation_v07.blend'
+SOURCE = ROOT / 'Art/Blender/Monkey3D_Animation_v08/Woodland_Monkey_Animation_v08.blend'
 OUT = ROOT / 'SimpleGame/Assets/Models/Monkey_v1'
 C = Matrix(((1,0,0,0),(0,0,1,0),(0,-1,0,0),(0,0,0,1)))
 
@@ -71,7 +73,7 @@ def main():
         for v in mesh.vertices:
             pairs = [(ids[obj.vertex_groups[g.group].name],g.weight) for g in v.groups
                      if obj.vertex_groups[g.group].name in ids and g.weight > 0]
-            pairs.sort(key=lambda x:-x[1])
+            # Preserve Blender's vertex-group accumulation order for DQ hemisphere selection.
             assert 1 <= len(pairs) <= 8
             total = sum(w for _,w in pairs)
             pairs = [(j,w/total) for j,w in pairs] + [(0,0)]*(8-len(pairs))
@@ -113,7 +115,9 @@ def main():
                 payload += trs(parent.inverted() @ world)
         clips.append(dict(name=spec['name'],frames=count,fps=24,reference_speed=speed))
     header = struct.pack('<8s6IfQ',b'SGCHAR1\0',1,len(bones),len(vertices)//72,len(parts),len(clips),ids['tail_grip'],1.4,fnv(payload))
-    (OUT/'monkey.sgchar').write_bytes(header+payload)
+    temporary=OUT/'monkey.sgchar.pending'
+    temporary.write_bytes(header+payload)
+    os.replace(temporary,OUT/'monkey.sgchar')
 
     # Bake only color, not studio lighting. Existing UVs and skin weights stay unchanged.
     rig.animation_data.action = None
@@ -129,7 +133,10 @@ def main():
     for obj in objects:
         obj.hide_set(False)
         obj.hide_render = False
-    for layer,obj in enumerate(objects):
+    mesh_only='--mesh-only' in sys.argv
+    if mesh_only:
+        assert all((OUT/f'color-{i}.png').is_file() for i in range(len(objects)))
+    for layer,obj in ([] if mesh_only else enumerate(objects)):
         bpy.ops.object.select_all(action='DESELECT')
         obj.select_set(True)
         bpy.context.view_layer.objects.active = obj
@@ -152,9 +159,10 @@ def main():
         nodes.active = target
         bpy.context.view_layer.update()
         bpy.ops.object.bake(type='EMIT')
-        image.filepath_raw = str(OUT/f'color-{layer}.png')
+        image.filepath_raw = str(OUT/f'color-{layer}.pending.png')
         image.file_format = 'PNG'
         image.save()
+        os.replace(image.filepath_raw,OUT/f'color-{layer}.png')
         print('BAKED',layer,obj.name,flush=True)
     assert hashlib.sha256(SOURCE.read_bytes()).hexdigest() == before
     manifest = dict(source=str(SOURCE.relative_to(ROOT)),source_sha256=before,
@@ -162,6 +170,8 @@ def main():
                     influences=8,model_scale=1.4,clips=clips,
                     materials=[dict(layer=i,object=o.name,file=f'color-{i}.png') for i,o in enumerate(objects)],
                     coordinate_system='Y up, +Z forward; Blender (x,y,z) -> (x,z,-y)',
+                    texture_mode='retained approved neutral UV maps' if mesh_only else 'neutral emission bake',
+                    texture_sha256=[hashlib.sha256((OUT/f'color-{i}.png').read_bytes()).hexdigest() for i in range(len(objects))],
                     runtime_verified=False)
     (OUT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
     print('MONKEY_RUNTIME_EXPORT_OK',flush=True)

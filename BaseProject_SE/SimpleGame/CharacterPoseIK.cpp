@@ -146,6 +146,21 @@ void Orient(const CharacterModel& model,
 void CharacterPoseCorrection::Configure(const CharacterModel& model)
 {
     *this = CharacterPoseCorrection{};
+    upperArm = character_ik::Bone(model, "upper_arm_R");
+    forearm = character_ik::Bone(model, "forearm_R");
+    hand = character_ik::Bone(model, "hand_R");
+    unsigned fingerIndex = 0;
+    for (unsigned digit = 0; digit < 4; ++digit)
+    {
+        for (unsigned segment = 0; segment < 3; ++segment)
+        {
+            fingers[fingerIndex++] =
+                character_ik::Bone(model,
+                                   "finger_R_" + std::to_string(digit) + "_" + std::to_string(segment));
+        }
+    }
+    fingers[12] = character_ik::Bone(model, "thumb_R_0");
+    fingers[13] = character_ik::Bone(model, "thumb_R_1");
     for (unsigned i = 0; i < tail.size(); ++i)
     {
         tail[i] = character_ik::Bone(model, "tail_" + std::to_string(i));
@@ -197,6 +212,105 @@ void CharacterPoseCorrection::Configure(const CharacterModel& model)
 unsigned CharacterPoseCorrection::PlantedFeet() const
 {
     return unsigned(feet[0].planted) + unsigned(feet[1].planted);
+}
+
+SceneMatrix CharacterPoseCorrection::RightToolSocket(const CharacterPlayback& playback) const
+{
+    if (hand < 0)
+    {
+        return SceneMatrix::Identity();
+    }
+    // Tool +Y follows the across-palm X axis; +Z is the palm normal.
+    auto grip = SceneMatrix::Identity();
+    grip.m[0] = 0;
+    grip.m[1] = -1;
+    grip.m[4] = 1;
+    grip.m[5] = 0;
+    grip.m[13] = .055f;
+    grip.m[14] = .040f;
+    return playback.worldBones[hand] * grip;
+}
+
+void CharacterPoseCorrection::HoldRightTool(const CharacterModel& model,
+                                            CharacterPlayback& playback,
+                                            CharacterTool tool)
+{
+    CpuScope scope(CpuMetric::AnimationSample);
+    if (tool == CharacterTool::None || hand < 0 || upperArm < 0 || forearm < 0 || playback.Clip() == 6)
+    {
+        return;
+    }
+    auto& bones = playback.worldBones;
+    if (playback.Clip() != 4 && playback.Clip() != 5)
+    {
+        // Carry without replacing the approved walk/run shoulder rhythm.
+        const Vec3 target = bones[hand].Point({}) + Vec3{0, .10f, .12f};
+        character_ik::Leg(model, bones, upperArm, forearm, hand, target);
+        const Vec3 shaft{0, .9928768f, .1191452f};
+        const Vec3 normal{0, -.1191452f, .9928768f};
+        auto rotation = SceneMatrix::Identity();
+        rotation.m[0] = shaft.x;
+        rotation.m[1] = shaft.y;
+        rotation.m[2] = shaft.z;
+        rotation.m[4] = -1;
+        rotation.m[5] = rotation.m[6] = 0;
+        rotation.m[8] = normal.x;
+        rotation.m[9] = normal.y;
+        rotation.m[10] = normal.z;
+        character_ik::Orient(model, bones, hand, rotation);
+    }
+    for (unsigned i = 0; i < fingers.size(); ++i)
+    {
+        const int bone = fingers[i];
+        if (bone < 0)
+        {
+            continue;
+        }
+        const float angles[] = {.35f, .45f, .25f};
+        const float x = i < 12 ? angles[i % 3] : i == 12 ? .25f : .40f;
+        const float z = i == 12 ? -.25f : 0;
+        BonePose rx, rz;
+        rx.rotation = {{std::sin(x * .5f), 0, 0, std::cos(x * .5f)}};
+        rz.rotation = {{0, 0, std::sin(z * .5f), std::cos(z * .5f)}};
+        const int parent = model.bones[bone].parent;
+        const auto rotation = (parent >= 0 ? bones[parent] : SceneMatrix::Identity()) *
+                              SkeletalAnimation::Matrix(model.bones[bone].bind) *
+                              SkeletalAnimation::Matrix(rz) * SkeletalAnimation::Matrix(rx);
+        character_ik::Orient(model, bones, unsigned(bone), rotation);
+    }
+    for (unsigned i = 0; i < model.bones.size(); ++i)
+    {
+        playback.skin[i] = bones[i] * model.bones[i].inverseBind;
+    }
+}
+
+void CharacterPoseCorrection::HoldTorch(const CharacterModel& model, CharacterPlayback& playback)
+{
+    CpuScope scope(CpuMetric::AnimationSample);
+    if (tail[2] < 0 || tail[3] < 0 || tail[4] < 0 || playback.Clip() == 6)
+    {
+        return;
+    }
+    auto& bones = playback.worldBones;
+    const auto socket = bones[model.socket];
+    // Preserve the authored attachment frame while the terminal tail wraps around the shaft.
+    const Vec3 target = socket.Point({.070f, -.025f, 0});
+    if (character_ik::Leg(model, bones, tail[2], tail[3], tail[4], target))
+    {
+        const Vec3 pivot = bones[tail[4]].Point({});
+        auto rotation = character_ik::RotationBetween(bones[tail[4]].Normal({0, 1, 0}),
+                                                      socket.Normal({-.058f, 0, -.069f}));
+        const Vec3 offset = pivot - rotation.Point(pivot);
+        rotation.m[12] = offset.x;
+        rotation.m[13] = offset.y;
+        rotation.m[14] = offset.z;
+        character_ik::TransformBranch(model, bones, tail[4], rotation);
+    }
+    bones[model.socket] = socket; // nondeforming socket, fixed to the carried shaft
+    for (unsigned i = 0; i < model.bones.size(); ++i)
+    {
+        playback.skin[i] = bones[i] * model.bones[i].inverseBind;
+    }
 }
 
 float CharacterPoseCorrection::ReachTail(const CharacterModel& model,

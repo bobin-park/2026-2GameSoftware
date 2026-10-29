@@ -24,6 +24,8 @@ enum class EnvironmentModel
     PalmTree,
     Campfire,
     Torch,
+    Axe,
+    Pickaxe,
     Count
 };
 

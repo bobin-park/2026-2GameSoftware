@@ -1,6 +1,6 @@
 {
-  "source": "Art\\Blender\\Monkey3D_Animation_v07\\Woodland_Monkey_Animation_v07.blend",
-  "source_sha256": "a1564928afa51e3f9201e7cf2e0a92d1a033520b1c69ee4d68be8b5a8f5f6587",
+  "source": "Art\\Blender\\Monkey3D_Animation_v08\\Woodland_Monkey_Animation_v08.blend",
+  "source_sha256": "c8d1a678f96ec485a5f804f7299e7b37b2dac5f1389a05acdebe95a80e05e6cf",
   "bones": 80,
   "vertices": 151068,
   "triangles": 50356,
@@ -93,5 +93,16 @@
     }
   ],
   "coordinate_system": "Y up, +Z forward; Blender (x,y,z) -> (x,z,-y)",
+  "texture_mode": "retained approved neutral UV maps",
+  "texture_sha256": [
+    "38d3fcf6fc8bad54823d96e65898a6515aabfe5ff0e26ff9a231b95230a3c148",
+    "1287cd74ea6241d9f6d9b33bf43177b3c2914f764d3dd8af62478c6542bf0ee7",
+    "45c03198ba86dd28878c8990dbec24baaa3821fa7baf68d068fbdeae43ac50c1",
+    "0fb646f4cf949fd0c4bed0dc27f4ecb1d40a9d645bfac2074a613504586df86f",
+    "d57dd69fda08101fdb5d28698ba4bf037da8d238292ee8293ebaa069b5165c87",
+    "1133f56fbc7da4fc17b25be433e0930ddf7b714b1f0f43a88277b966efca01d9",
+    "b88893dab08a2ce041819641bf7c815786ee135676a35dc0efa734699982b5d4",
+    "7e2babb8c0820848f2bb38ce71afd57f1b6cee41d26203c8bca9a3f17363266c"
+  ],
   "runtime_verified": false
 }

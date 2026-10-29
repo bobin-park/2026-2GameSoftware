@@ -18,21 +18,31 @@ bool NeckActionComponent::Start(NeckAction kind, float yaw, const std::string& t
     active = true;
     fired = false;
     tailGathering = false;
+    usingRightTool = kind == NeckAction::Attack;
     return true;
 }
 
-bool NeckActionComponent::StartTailGather(float yaw, const std::string& targetName, Vec3 point)
+bool NeckActionComponent::StartTailGather(float yaw,
+                                          const std::string& targetName,
+                                          Vec3 point,
+                                          bool rightHandTool)
 {
     if (!Start(NeckAction::Gather, yaw, targetName))
         return false;
     gatherPoint = point;
     tailGathering = true;
+    usingRightTool = rightHandTool;
     return true;
 }
 
 bool NeckActionComponent::TailGathering() const
 {
     return active && tailGathering;
+}
+
+bool NeckActionComponent::UsesRightTool() const
+{
+    return active && usingRightTool;
 }
 
 bool NeckActionComponent::Update(float dt)
@@ -60,6 +70,7 @@ void NeckActionComponent::Reset()
     active = fired = false;
     tailGathering = false;
     target.clear();
+    usingRightTool = false;
 }
 
 bool NeckActionComponent::Busy() const

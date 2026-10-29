@@ -1,11 +1,11 @@
 """Compare exported dual-quaternion skinning against Blender (not game/FPS QA)."""
-import bpy, json, struct
+import bpy, json, struct, os
 from pathlib import Path
 from mathutils import Matrix, Quaternion, Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSET = ROOT/'SimpleGame/Assets/Models/Monkey_v1'
-SOURCE = ROOT/'Art/Blender/Monkey3D_Animation_v07/Woodland_Monkey_Animation_v07.blend'
+SOURCE = ROOT/json.loads((ASSET/'manifest.json').read_text(encoding='utf-8'))['source']
 C = Matrix(((1,0,0,0),(0,0,1,0),(0,-1,0,0),(0,0,0,1)))
 
 def main():
@@ -67,7 +67,7 @@ def main():
                         q = skin[j].to_quaternion()
                         t = skin[j].translation
                         d = Quaternion((0,*t)) @ q
-                        sign = -1 if reference.dot(q)<0 else 1
+                        sign = -1 if real.dot(Vector(q))<0 else 1
                         real += Vector(q)*w*sign
                         dual += Vector(d)*(.5*w*sign)
                     length = real.length
@@ -84,14 +84,18 @@ def main():
                     part_error = max(part_error,(actual-expected).length)
                     samples += 1
                 evaluated.to_mesh_clear()
+                if part_error > .0002:
+                    print('SKIN_DIFFERENCE',name,frame,obj.name,part_error,flush=True)
     assert max_error < .0002, max_error
-    report = dict(source='v07',samples=samples,max_blender_skin_error=max_error,
+    report = dict(source=SOURCE.parent.name,samples=samples,max_blender_skin_error=max_error,
                   source_deformation_matches=True,game_runtime_verified=False)
-    path = ROOT/'Art/Blender/Monkey3D_Animation_v07/runtime-validation.json'
-    path.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+    path = SOURCE.parent/'runtime-validation.json'
     fixtures = ROOT/'Tests/Fixtures'
     fixtures.mkdir(exist_ok=True)
-    (fixtures/'monkey-skin-v1.bin').write_bytes(references)
+    temporary=fixtures/'monkey-skin-v1.pending'
+    temporary.write_bytes(references)
+    os.replace(temporary,fixtures/'monkey-skin-v1.bin')
+    path.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     print('MONKEY_SKIN_REFERENCE_OK',report)
 
 main()

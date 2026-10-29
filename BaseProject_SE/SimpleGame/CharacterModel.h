@@ -24,6 +24,13 @@ struct CharacterPart
     std::uint32_t first = 0, count = 0, material = 0;
 };
 
+enum class CharacterTool
+{
+    None,
+    Axe,
+    Pickaxe
+};
+
 struct CharacterClip
 {
     std::uint32_t frames = 0;
@@ -113,6 +120,9 @@ public:
                     const SceneMatrix& placement,
                     Vec3 target,
                     float amount);
+    void HoldRightTool(const CharacterModel& model, CharacterPlayback& playback, CharacterTool tool);
+    void HoldTorch(const CharacterModel& model, CharacterPlayback& playback);
+    SceneMatrix RightToolSocket(const CharacterPlayback& playback) const;
 
     bool TailLimited() const
     {
@@ -144,5 +154,7 @@ private:
     bool cached = false;
     std::array<int, 5> tail{{-1, -1, -1, -1, -1}};
     bool tailLimited = false;
+    int upperArm = -1, forearm = -1, hand = -1;
+    std::array<int, 14> fingers{};
 };
 } // namespace tutorial

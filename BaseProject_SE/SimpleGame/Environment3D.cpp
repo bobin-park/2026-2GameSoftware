@@ -99,13 +99,16 @@ void Environment3D::Crown(Vec3 p, Vec3 s, Color color)
 
 bool Environment3D::Import(EnvironmentModel kind)
 {
-    if (kind == EnvironmentModel::Torch)
+    if (kind == EnvironmentModel::Torch || kind == EnvironmentModel::Axe || kind == EnvironmentModel::Pickaxe)
     {
         EnvironmentMeshData data;
         std::string error;
-        if (!EnvironmentMesh::Load(AssetDirectory(L"Torch_v1") + L"torch.sgmesh", data, error))
+        const auto directory = AssetDirectory(kind == EnvironmentModel::Torch ? L"Torch_v1" : L"Tools_v1");
+        const wchar_t* file = kind == EnvironmentModel::Torch ? L"torch.sgmesh" :
+                              kind == EnvironmentModel::Axe ? L"axe.sgmesh" : L"pickaxe.sgmesh";
+        if (!EnvironmentMesh::Load(directory + file, data, error))
         {
-            std::cerr << "torch_mesh_fallback reason=" << error << '\n';
+            std::cerr << "held_tool_mesh_fallback model=" << int(kind) << " reason=" << error << '\n';
             return false;
         }
         vertices.insert(vertices.end(), data.vertices.begin(), data.vertices.end());

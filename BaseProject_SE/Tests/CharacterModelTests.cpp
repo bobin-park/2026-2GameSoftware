@@ -1,6 +1,7 @@
 #include "../SimpleGame/CharacterModel.h"
 #include "../SimpleGame/EnvironmentMesh.h"
 #include "../SimpleGame/CharacterPoseIK.h"
+#include "../SimpleGame/NeckActionComponent.h"
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -86,7 +87,7 @@ int main()
                 float dot = 0;
                 for (unsigned k = 0; k < 4; ++k)
                 {
-                    dot += dq[v.joints[0]][k] * b[k];
+                    dot += q[k] * b[k];
                 }
                 for (unsigned k = 0; k < 8; ++k)
                 {
@@ -259,6 +260,91 @@ int main()
         Require(torch.vertices.size() > 10000 && torch.vertices.size() < 13000 &&
                     std::abs(torch.minimum.y) < .00001 && torch.maximum.y > 1,
                 "approved 3D torch bounds");
+        for (const auto* name : {L"axe", L"pickaxe"})
+        {
+            EnvironmentMeshData tool;
+            Require(EnvironmentMesh::Load(std::wstring(L"../../SimpleGame/Assets/Models/Tools_v1/") + name +
+                                              L".sgmesh",
+                                          tool,
+                                          error),
+                    error.c_str());
+            Require(tool.vertices.size() > 1000 && tool.maximum.y > .6f && std::abs(tool.minimum.y) < .00001f,
+                    "hand tool mesh bounds");
+        }
+        NeckActionComponent harvestAction;
+        Require(harvestAction.StartTailGather(0, "wood", {0, 0, 1}, true) && harvestAction.UsesRightTool() &&
+                    harvestAction.Action() == NeckAction::Gather,
+                "right-hand tool changed harvest semantics");
+        harvestAction.Reset();
+        Require(!harvestAction.UsesRightTool(), "tool presentation flag survived reset");
+        Require(harvestAction.StartTailGather(0, "banana", {0, 1, 1}) && !harvestAction.UsesRightTool(),
+                "fruit harvesting lost tail presentation");
+        std::ofstream toolReview("tool-grip-review.bin", std::ios::binary);
+        toolReview.write(reinterpret_cast<const char*>(&reviewBones), 4);
+        for (const auto& bone : model.bones)
+        {
+            char name[32]{};
+            std::memcpy(name, bone.name.c_str(), bone.name.size());
+            toolReview.write(name, 32);
+        }
+        const char* labels[] = {"carry-axe", "windup-axe", "impact-axe", "recover-pickaxe", "tail-torch"};
+        const float progress[] = {0, .22f, .46f, .66f, 0};
+        for (unsigned scene = 0; scene < 5; ++scene)
+        {
+            CharacterPlayback equipped;
+            CharacterPoseCorrection correction;
+            correction.Configure(model);
+            equipped.Update(model,
+                            {},
+                            0,
+                            1,
+                            false,
+                            false,
+                            false,
+                            1,
+                            scene > 0 && scene < 4 ? 4 : 0,
+                            progress[scene]);
+            const auto source = equipped.WorldBones();
+            const unsigned tool = scene == 4 ? 0 : scene == 3 ? 2 : 1;
+            const unsigned holdingTorch = scene == 4 ? 1 : 0;
+            correction.HoldRightTool(model,
+                                     equipped,
+                                     tool == 1   ? CharacterTool::Axe
+                                     : tool == 2 ? CharacterTool::Pickaxe
+                                                 : CharacterTool::None);
+            if (holdingTorch)
+            {
+                correction.HoldTorch(model, equipped);
+                for (int i = 0; i < 16; ++i)
+                {
+                    Require(std::abs(source[model.socket].m[i] - equipped.WorldBones()[model.socket].m[i]) <
+                                .00001f,
+                            "torch grip moved the carried shaft socket");
+                }
+            }
+            const auto socket = correction.RightToolSocket(equipped);
+            const int hand = character_ik::Bone(model, "hand_R");
+            Require(character_ik::Length(socket.Point({}) - equipped.WorldBones()[hand].Point({})) < .10f,
+                    "tool detached from right palm");
+            for (const auto* name : {"thigh_L", "shin_L", "foot_L", "thigh_R", "shin_R", "foot_R"})
+            {
+                const int index = character_ik::Bone(model, name);
+                for (int j = 0; j < 16; ++j)
+                {
+                    Require(std::abs(source[index].m[j] - equipped.WorldBones()[index].m[j]) < .00001f,
+                            "tool grip changed a leg");
+                }
+            }
+            char label[32]{};
+            std::memcpy(label, labels[scene], std::strlen(labels[scene]));
+            toolReview.write(label, 32);
+            toolReview.write(reinterpret_cast<const char*>(&tool), 4);
+            toolReview.write(reinterpret_cast<const char*>(&holdingTorch), 4);
+            toolReview.write(reinterpret_cast<const char*>(&socket), 64);
+            toolReview.write(reinterpret_cast<const char*>(&equipped.WorldBones()[model.socket]), 64);
+            toolReview.write(reinterpret_cast<const char*>(equipped.WorldBones().data()),
+                             reviewBones * sizeof(SceneMatrix));
+        }
         std::ifstream file(path, std::ios::binary);
         const std::string bytes((std::istreambuf_iterator<char>(file)), {});
         Reject(bytes.substr(0, 100));

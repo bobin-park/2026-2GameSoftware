@@ -28,9 +28,12 @@ public:
                  unsigned action = 0,
                  float actionProgress = 0,
                  Vec3 tailTarget = {},
-                 float tailReach = 0);
+                 float tailReach = 0,
+                 CharacterTool tool = CharacterTool::None,
+                 bool holdingTorch = false);
     Vec3 Socket() const;
     SceneMatrix SocketMatrix() const;
+    SceneMatrix RightToolMatrix() const;
     Vec3 BonePoint(const char* name) const;
     void Render(const float* viewProjection,
                 Vec3 light,
