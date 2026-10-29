@@ -194,6 +194,7 @@
     <ClInclude Include="EnvironmentMaterials.h" />
     <ClInclude Include="SkeletalAnimation.h" />
     <ClInclude Include="CharacterModel.h" />
+    <ClInclude Include="CharacterExpression.h" />
     <ClInclude Include="CharacterPoseIK.h" />
     <ClInclude Include="PlayerModelRenderer.h" />
     <ClInclude Include="EnvironmentShaders.h" />
@@ -240,6 +241,7 @@
     <ClCompile Include="EnvironmentMaterials.cpp" />
     <ClCompile Include="SkeletalAnimation.cpp" />
     <ClCompile Include="CharacterModel.cpp" />
+    <ClCompile Include="CharacterExpression.cpp" />
     <ClCompile Include="CharacterPoseIK.cpp" />
     <ClCompile Include="PlayerModelRenderer.cpp" />
 
@@ -262,7 +264,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyMonitoringDashboard" AfterTargets="Build">
     <ItemGroup>
-      <MonkeyModel Include="$(ProjectDir)Assets\Models\Monkey_v1\*.sgchar;$(ProjectDir)Assets\Models\Monkey_v1\*.png;$(ProjectDir)Assets\Models\Monkey_v1\manifest.json" />
+      <MonkeyModel Include="$(ProjectDir)Assets\Models\Monkey_v1\*.sgchar;$(ProjectDir)Assets\Models\Monkey_v1\*.png;$(ProjectDir)Assets\Models\Monkey_v1\*.json" />
       <TorchModel Include="$(ProjectDir)Assets\Models\Torch_v1\*.sgmesh;$(ProjectDir)Assets\Models\Torch_v1\manifest.json" />
       <HandTools Include="$(ProjectDir)Assets\Models\Tools_v1\*.sgmesh;$(ProjectDir)Assets\Models\Tools_v1\manifest.json" />
     </ItemGroup>

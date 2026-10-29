@@ -288,6 +288,7 @@ void FirstLevel::Enter(World& world)
     world.speaker.clear();
     ++world.sceneRevision;
     attackVisual = hurtVisual = deathTimer = 0;
+    happyVisual = 0;
     invulnerability = 2.f;
     stats.health = stats.MaxHealth();
     stats.ResetTemperature();
@@ -492,8 +493,13 @@ bool FirstLevel::InteractFacility(World& world)
             openStorage = 0;
             if (inventory.Selected() == ResourceItem::Banana || inventory.Selected() == ResourceItem::Coconut)
             {
+                const bool roasted = facility.Roast(inventory);
+                if (roasted)
+                {
+                    happyVisual = .9f;
+                }
                 Notify(
-                    facility.Roast(inventory)
+                    roasted
                         ? "굽기 완료 · 재료 1개 / 연료 2초 사용 · 가방에서 선택해 먹으세요."
                         : "굽기 실패 · 연료 2초와 가방 공간이 필요합니다. 목재를 선택하고 E로 보충하세요.");
                 world.neckAction.Reset();
@@ -512,7 +518,12 @@ bool FirstLevel::InteractFacility(World& world)
                 const ResourceItem crop = facility.crop;
                 const int amount = facility.HarvestCount(season);
                 const bool seasonal = HomeFacility::SeasonalCrop(season) == crop;
-                Notify(facility.Harvest(inventory, world.elapsed, season)
+                const bool harvested = facility.Harvest(inventory, world.elapsed, season);
+                if (harvested)
+                {
+                    happyVisual = .9f;
+                }
+                Notify(harvested
                            ? std::string(HarvestableObject::Name(crop)) + " " + std::to_string(amount) +
                                  "개 수확" + (seasonal ? " (제철 +1 포함)" : "") + " · 다시 심을 수 있습니다."
                            : "가방 공간이 부족합니다. 작물은 텃밭에 그대로 남아 있습니다.");
@@ -1123,6 +1134,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
             if (stoneTarget)
                 welcomeStone = true;
             SyncWelcome(world);
+            happyVisual = .9f;
             Profiler::Add(PerfCounter::NeckHits);
             Notify(resinTarget ? "호박 수지 획득! 가방 자원과 별개인 의뢰 재료입니다."
                                : "햇돌 획득! 두 재료를 모으면 브루노에게 E로 전달하세요.");
@@ -1155,6 +1167,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                             world.scene);
         if (result == HarvestResult::Collected)
         {
+            happyVisual = .9f;
             for (const auto& chunk : infiniteWorld.Chunks())
             {
                 for (const auto& resource : chunk.second.resources)
@@ -1194,6 +1207,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
         if (result == HarvestResult::Collected)
         {
             intro.Gathered(resource.Item(), resource.RewardCount());
+            happyVisual = .9f;
             Notify(std::string(HarvestableObject::Name(resource.Item())) + " +" +
                    std::to_string(resource.RewardCount()) + " / 경험치 +40" +
                    (stats.level > previousLevel ? " / 레벨 상승! 체력 완전 회복" : ""));
@@ -1223,6 +1237,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
             ClearSegment(world.player, herbSites[i]))
         {
             herbsCollected[i] = true;
+            happyVisual = .9f;
             Profiler::Add(PerfCounter::NeckHits);
             Notify("손으로 약초를 모았어요. 피프에게 가져다주세요.");
         }
@@ -1438,6 +1453,7 @@ void FirstLevel::BeginDeath(World& world)
     }
     stats.gold = stats.potions = stats.charms = 0;
     deathTimer = 2;
+    happyVisual = 0;
     humanInteractionTarget.clear();
     craftingOpen = craftingCatalog = false;
     world.journal = false;
@@ -1895,6 +1911,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             if (crafted)
             {
                 intro.Crafted(CraftingSystem::Recipes()[craftRequest].output);
+                happyVisual = .9f;
             }
             Notify(crafted ? std::string(
                                  HarvestableObject::Name(CraftingSystem::Recipes()[craftRequest].output)) +
@@ -2084,6 +2101,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     // Visual idle clock also advances while tutorial guidance holds gameplay time.
     // The pause branch above and application focus guard still stop it.
     world.idleTime += dt;
+    happyVisual = std::max(0.f, happyVisual - dt);
     BeginDeath(world);
     if (deathTimer <= 0 && intro.Active() && (intro.speaking || input.pressed['h']))
     {

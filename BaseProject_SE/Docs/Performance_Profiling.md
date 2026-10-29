@@ -1,5 +1,10 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+> 원숭이 표정: 초기화 시1024² RGBA8 표정5장(+mipmap 27,962,020bytes)을 추가한다.
+> player_model_texture_bytes와 초기 gpu_upload_bytes에 포함한다. 기존8부분 draw/World GPU 범위를 유지하며,
+> 머리의 텍스처 선택과 UV 보간만 바꾼다. 상태 계산은 sprite_world_collect에 포함된다.
+> Docs/Monkey_Expressions_v01.md의 게임 실행/성능 검증 경계를 따른다.
+
 > 오른손 도구: 도끼/곡괭이 공유 정점 합계15,216개(1,034,688bytes)를 초기화 시 추가한다.
 > 장착 도구 1개만 기존 환경 배치로 표시한다. 손/꼬리 잡기 보정은 animation_sample CPU에 포함한다.
 > DQ는 원본 그룹 순서대로 누적한다. 새 GPU 패스·청크별 캐시·프레임별 리소스 로드는 없다.

@@ -1,5 +1,6 @@
 #pragma once
 #include "CharacterModel.h"
+#include "CharacterExpression.h"
 #include "Dependencies/glew.h"
 
 namespace tutorial
@@ -30,7 +31,9 @@ public:
                  Vec3 tailTarget = {},
                  float tailReach = 0,
                  CharacterTool tool = CharacterTool::None,
-                 bool holdingTorch = false);
+                 bool holdingTorch = false,
+                 bool happy = false,
+                 double expressionTime = -1);
     Vec3 Socket() const;
     SceneMatrix SocketMatrix() const;
     SceneMatrix RightToolMatrix() const;
@@ -45,9 +48,13 @@ private:
     CharacterModel model;
     CharacterPlayback playback;
     CharacterPoseCorrection correction;
+    CharacterExpression expression;
     SceneMatrix placement;
     GLuint program = 0, vao = 0, vertexBuffer = 0, boneBuffer = 0;
     std::vector<GLuint> textures;
+    std::array<GLuint, 5> faces{};
+    bool facesReady = false;
+    GLint faceBlendLocation = -1;
     GLint matrixLocation = -1, actorLocation = -1, lightLocation = -1, daylightLocation = -1;
     GLint fireCountLocation = -1, firesLocation = -1;
     std::uint64_t textureBytes = 0;

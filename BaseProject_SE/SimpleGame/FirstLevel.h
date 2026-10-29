@@ -198,6 +198,7 @@ public:
     std::vector<HarvestableObject> resources;
     float attackVisual = 0;
     float hurtVisual = 0;
+    float happyVisual = 0;
     float deathTimer = 0;
     std::string notice;
     float noticeTimer = 0;

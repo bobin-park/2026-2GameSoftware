@@ -60,6 +60,8 @@ in vec3 worldNormal;
 in vec3 worldPoint;
 in vec2 texcoord;
 uniform sampler2D colorMap;
+uniform sampler2D blinkMap;
+uniform float faceBlend;
 uniform vec3 lightDirection;
 uniform float daylight;
 uniform int fireCount;
@@ -68,6 +70,8 @@ out vec4 color;
 void main()
 {
     vec3 base=texture(colorMap,texcoord).rgb;
+    if(faceBlend>0.)
+        base=mix(base,texture(blinkMap,texcoord).rgb,faceBlend);
     vec3 n=normalize(worldNormal);
     float diffuse=max(dot(n,normalize(lightDirection)),0.);
     vec3 lit=base*(.55+.45*diffuse)*mix(vec3(.48,.52,.65),vec3(1),daylight);
@@ -230,6 +234,8 @@ bool PlayerModelRenderer::Initialize()
     fireCountLocation = glGetUniformLocation(program, "fireCount");
     firesLocation = glGetUniformLocation(program, "fireLights");
     glUniform1i(glGetUniformLocation(program, "colorMap"), 12);
+    glUniform1i(glGetUniformLocation(program, "blinkMap"), 13);
+    faceBlendLocation = glGetUniformLocation(program, "faceBlend");
     glUniformBlockBinding(program, glGetUniformBlockIndex(program, "CharacterPalette"), 4);
     glGenVertexArrays(1, &vao);
     glBindVertexArray(vao);
@@ -280,6 +286,32 @@ bool PlayerModelRenderer::Initialize()
             return false;
         }
     }
+    // Optional expressions: an incomplete set retains the existing neutral face.
+    const wchar_t* faceFiles[] = {L"face-blink.png",
+                                  L"face-happy.png",
+                                  L"face-happy-blink.png",
+                                  L"face-hit.png",
+                                  L"face-death.png"};
+    std::uint64_t faceBytes = 0;
+    facesReady = true;
+    for (unsigned i = 0; i < faces.size(); ++i)
+    {
+        if (!LoadTexture(directory + faceFiles[i], faces[i], faceBytes))
+        {
+            facesReady = false;
+            break;
+        }
+    }
+    if (!facesReady)
+    {
+        glDeleteTextures(GLsizei(faces.size()), faces.data());
+        faces.fill(0);
+        std::cerr << "player_face_maps_fallback: neutral face retained\n";
+    }
+    else
+    {
+        textureBytes += faceBytes;
+    }
     glBindVertexArray(0);
     if (!vao || !vertexBuffer || !boneBuffer || glGetError() != GL_NO_ERROR)
     {
@@ -305,11 +337,18 @@ void PlayerModelRenderer::Shutdown()
     if (program)
         glDeleteProgram(program);
     textures.clear();
+    if (faces[0])
+    {
+        glDeleteTextures(GLsizei(faces.size()), faces.data());
+    }
+    faces.fill(0);
+    facesReady = false;
     program = vao = vertexBuffer = boneBuffer = 0;
     textureBytes = 0;
     model = CharacterModel{};
     playback = CharacterPlayback{};
     correction = CharacterPoseCorrection{};
+    expression = CharacterExpression{};
 }
 
 void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
@@ -323,7 +362,9 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                                   Vec3 tailTarget,
                                   float tailReach,
                                   CharacterTool tool,
-                                  bool holdingTorch)
+                                  bool holdingTorch,
+                                  bool happy,
+                                  double expressionTime)
 {
     Transform scale;
     scale.scale = {model.scale, model.scale, model.scale};
@@ -341,6 +382,12 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                     action,
                     actionProgress);
     correction.Ground(model, playback, placement, time, revision, paused);
+    expression.Update(expressionTime >= 0 ? expressionTime : time,
+                      revision,
+                      paused,
+                      action == 6,
+                      action == 5,
+                      happy);
     correction.ReachTail(model, playback, placement, tailTarget, tailReach);
     correction.HoldRightTool(model, playback, tool);
     if (holdingTorch)
@@ -408,10 +455,36 @@ void PlayerModelRenderer::Render(const float* viewProjection,
     glDepthFunc(GL_LESS);
     glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
-    glActiveTexture(GL_TEXTURE12);
     for (const auto& part : model.parts)
     {
-        glBindTexture(GL_TEXTURE_2D, textures[part.material]);
+        GLuint primary = textures[part.material], blink = primary;
+        float blend = 0;
+        if (facesReady && part.material == CharacterExpression::FaceMaterial)
+        {
+            switch (expression.Face())
+            {
+            case CharacterFace::Happy:
+                primary = faces[1];
+                blink = faces[2];
+                blend = expression.Blink();
+                break;
+            case CharacterFace::Hit:
+                primary = blink = faces[3];
+                break;
+            case CharacterFace::Death:
+                primary = blink = faces[4];
+                break;
+            default:
+                blink = faces[0];
+                blend = expression.Blink();
+                break;
+            }
+        }
+        glActiveTexture(GL_TEXTURE13);
+        glBindTexture(GL_TEXTURE_2D, blink);
+        glActiveTexture(GL_TEXTURE12);
+        glBindTexture(GL_TEXTURE_2D, primary);
+        glUniform1f(faceBlendLocation, blend);
         DrawCallCounter::DrawArrays(GL_TRIANGLES, part.first, part.count);
     }
     glBindVertexArray(0);

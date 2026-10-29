@@ -2,6 +2,7 @@
 #include "../SimpleGame/EnvironmentMesh.h"
 #include "../SimpleGame/CharacterPoseIK.h"
 #include "../SimpleGame/NeckActionComponent.h"
+#include "../SimpleGame/CharacterExpression.h"
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -344,6 +345,50 @@ int main()
             toolReview.write(reinterpret_cast<const char*>(&equipped.WorldBones()[model.socket]), 64);
             toolReview.write(reinterpret_cast<const char*>(equipped.WorldBones().data()),
                              reviewBones * sizeof(SceneMatrix));
+        }
+        CharacterExpression facial;
+        unsigned blinkSamples = 0, fullBlinks = 0;
+        float lastBlink = 0;
+        for (unsigned frame = 0; frame < 1800; ++frame)
+        {
+            facial.Update(frame / 60., 1, false, false, false, false);
+            Require(facial.Face() == CharacterFace::Neutral && facial.Blink() >= 0 && facial.Blink() <= 1,
+                    "invalid neutral blink state");
+            if (facial.Blink() > 0)
+            {
+                ++blinkSamples;
+            }
+            if (facial.Blink() == 1 && lastBlink < 1)
+            {
+                ++fullBlinks;
+                facial.Update(frame / 60., 1, true, false, false, false);
+                Require(facial.Blink() == 1, "pause changed closed eyelids");
+            }
+            lastBlink = facial.Blink();
+        }
+        Require(blinkSamples > 20 && fullBlinks >= 4 && fullBlinks <= 12, "natural blink cadence missing");
+        facial.Update(30., 1, false, false, false, true);
+        Require(facial.Face() == CharacterFace::Happy, "success face missing");
+        facial.Update(30.01, 1, false, false, true, true);
+        Require(facial.Face() == CharacterFace::Hit && facial.Blink() == 0,
+                "hit must override happiness/blink");
+        facial.Update(30.02, 1, false, true, true, true);
+        Require(facial.Face() == CharacterFace::Death && facial.Blink() == 0, "death priority");
+        facial.Update(30.03, 1, false, false, false, false);
+        Require(facial.Face() == CharacterFace::Neutral && facial.Blink() == 0, "respawn face reset");
+        facial.Update(0., 2, false, false, false, false);
+        Require(facial.Face() == CharacterFace::Neutral && facial.Blink() == 0, "load/new scene blink reset");
+        for (const char* state : {"blink", "happy", "happy-blink", "hit", "death"})
+        {
+            std::ifstream png(std::string("../../SimpleGame/Assets/Models/Monkey_v1/face-") + state + ".png",
+                              std::ios::binary);
+            unsigned char header[24]{};
+            png.read(reinterpret_cast<char*>(header), sizeof(header));
+            Require(bool(png) && header[0] == 137 && header[1] == 'P' && header[2] == 'N' && header[3] == 'G',
+                    "invalid expression PNG");
+            Require(header[16] == 0 && header[17] == 0 && header[18] == 4 && header[19] == 0 &&
+                        header[20] == 0 && header[21] == 0 && header[22] == 4 && header[23] == 0,
+                    "unbounded face texture");
         }
         std::ifstream file(path, std::ios::binary);
         const std::string bytes((std::istreambuf_iterator<char>(file)), {});

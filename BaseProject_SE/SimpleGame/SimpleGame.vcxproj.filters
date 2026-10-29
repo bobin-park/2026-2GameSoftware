@@ -39,6 +39,8 @@
     <ClCompile Include="EnvironmentMaterials.cpp" />
     <ClInclude Include="SkeletalAnimation.h" />
     <ClInclude Include="CharacterModel.h" />
+    <ClInclude Include="CharacterExpression.h" />
+    <ClCompile Include="CharacterExpression.cpp" />
     <ClInclude Include="CharacterPoseIK.h" />
     <ClCompile Include="CharacterPoseIK.cpp" />
     <ClInclude Include="PlayerModelRenderer.h" />

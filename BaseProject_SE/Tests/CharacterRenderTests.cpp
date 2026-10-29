@@ -216,6 +216,48 @@ void Test()
             Save(path.c_str(), pixels);
         }
     }
+    std::vector<unsigned char> neutralFace;
+    for (unsigned state = 0; state < 2; ++state)
+    {
+        player.Prepare(SceneMatrix::Identity(),
+                       0,
+                       100 + state,
+                       false,
+                       false,
+                       false,
+                       0,
+                       0,
+                       {},
+                       0,
+                       CharacterTool::None,
+                       false,
+                       state == 1);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glViewport(0, 0, Width, Height);
+        glDepthMask(GL_TRUE);
+        glClearColor(.19f, .23f, .09f, 1);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        player.Render(camera.m, {-1, 1, 1}, 1, fires, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, resolve);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+        glUseProgram(post);
+        glBindVertexArray(screen);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, scene);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        std::vector<unsigned char> pixels(std::size_t(Width) * Height * 4);
+        glReadPixels(0, 0, Width, Height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        Require(glGetError() == GL_NO_ERROR, "face render GL error");
+        if (state == 0)
+        {
+            neutralFace = pixels;
+        }
+        else
+        {
+            Require(pixels != neutralFace, "happy face texture did not change identical-pose pixels");
+        }
+    }
     player.Shutdown();
     Require(!player.Ready(), "shutdown state");
     Require(player.Initialize(), "reinitialize");

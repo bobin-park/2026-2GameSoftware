@@ -1489,7 +1489,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     ? world.neckAction.Amount()
                     : 0,
                 heldTool,
-                holdingTorch);
+                holdingTorch,
+                world.firstLevel && world.firstLevel->happyVisual > 0,
+                world.idleTime);
         }
         // Breathing is authored into the idle frames; never lift the planted feet off the ground.
         const Actor* tailActor = world.scene.Find("player/tail");
