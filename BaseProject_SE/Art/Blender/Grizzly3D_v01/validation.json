@@ -1,0 +1,54 @@
+{
+  "source_sha256": "b1b3e051c19721b04338888e326e1efd081b18e62f3164daf78276bd688b05ff",
+  "body_manifold": true,
+  "body_vertices": 9147,
+  "model_objects": 307,
+  "evaluated_triangles": 55038,
+  "minimum": [
+    -1.3824796676635742,
+    -2.5450000762939453,
+    0.00238509988412261
+  ],
+  "maximum": [
+    1.3830269575119019,
+    1.8824018239974976,
+    2.7613067626953125
+  ],
+  "fore_claws": 10,
+  "hind_claws": 10,
+  "textures": [
+    {
+      "name": "Grizzly ochre muzzle_BaseColor",
+      "sha256": "92538980228673f0f0725c9125a9249a3d4ac9d1d587c3d6f9903af64ea377df",
+      "color_space": "sRGB"
+    },
+    {
+      "name": "Grizzly umber brushed coat_BaseColor",
+      "sha256": "fe8155cf9f2203e17975f32b9c443fb82ff15b5588a49100b3e1761a71d1a895",
+      "color_space": "sRGB"
+    },
+    {
+      "name": "Grizzly worn ivory claws_BaseColor",
+      "sha256": "e627adebf0a6a1d367f73c64be269c61df72f44d6697d97d00f0c5c0e4c68510",
+      "color_space": "sRGB"
+    },
+    {
+      "name": "Grizzly_Brush_Height",
+      "sha256": "d3f930db99641e18edc9d064212ed6b1b53505c2f608f5ffaabf666e6855f31c",
+      "color_space": "Non-Color"
+    },
+    {
+      "name": "Grizzly_Brush_NormalGL",
+      "sha256": "54fa14510d6260fb3e37d0e0525c7cd9d8d5d4628c93da5512cb0f794dda7ce7",
+      "color_space": "Non-Color"
+    },
+    {
+      "name": "Grizzly_Brush_Roughness",
+      "sha256": "59ed5fdfd1f50c4f96f4bddc0c4827a593d627a5bbdd5317d5e9f9cee90ef103",
+      "color_space": "Non-Color"
+    }
+  ],
+  "source_reopened": true,
+  "skeleton_created": false,
+  "game_runtime_verified": false
+}
