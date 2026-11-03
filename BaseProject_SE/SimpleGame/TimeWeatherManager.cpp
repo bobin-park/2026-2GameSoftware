@@ -55,10 +55,16 @@ void TimeWeatherManager::Refresh()
     unsigned int index = state.dayOfYear / settings.daysPerSeason;
     state.season = static_cast<Season>(index);
     state.weather = static_cast<SeasonalWeather>(index);
+    state.raining = (state.season == Season::Spring || state.season == Season::Autumn) &&
+                    state.dayOfYear % 2 == 0 && state.hour >= 14 && state.hour < 17;
+    if (state.raining)
+    {
+        state.weather = SeasonalWeather::Rain;
+    }
     state.isNight = state.hour < 6 || state.hour >= 18;
     float sun = static_cast<float>(std::sin((state.hour - 6) / 24 * 6.283185307));
     state.daylight = std::max(0.f, sun);
-    state.temperatureCelsius = SeasonTemperatures[index] + 4.f * sun;
+    state.temperatureCelsius = SeasonTemperatures[index] + 4.f * sun - 6.f * std::max(0.f, -sun);
     ++state.revision;
 }
 
@@ -82,7 +88,7 @@ WeatherForecast TimeWeatherManager::Forecast() const
     result.season = static_cast<Season>(next);
     result.weather = static_cast<SeasonalWeather>(next);
     result.daysRemaining = std::max(0.0, seasonLength - progress) / settings.secondsPerDay;
-    result.minimumTemperature = SeasonTemperatures[next] - 4;
+    result.minimumTemperature = SeasonTemperatures[next] - 10;
     result.maximumTemperature = SeasonTemperatures[next] + 4;
     result.imminent = result.daysRemaining <= 1;
     return result;
@@ -142,6 +148,8 @@ const char* TimeWeatherManager::WeatherName(SeasonalWeather value)
 {
     switch (value)
     {
+    case SeasonalWeather::Rain:
+        return "비";
     case SeasonalWeather::YellowDust:
         return "황사";
     case SeasonalWeather::HeatWave:

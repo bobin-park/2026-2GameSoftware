@@ -14,6 +14,9 @@ double Inventory::ShelfLifeDays(ResourceItem item)
         return 4;
     case ResourceItem::Coconut:
         return 6;
+    case ResourceItem::Mushroom:
+    case ResourceItem::MushroomSoup:
+    case ResourceItem::BananaSkewer:
     case ResourceItem::Seaweed:
     case ResourceItem::Snail:
     case ResourceItem::WarmMeal:
@@ -73,9 +76,44 @@ float Inventory::Freshness(int index) const
 int Inventory::StackLimit(ResourceItem item)
 {
     return MaxDurability(item) > 0 || item == ResourceItem::StorageKit || item == ResourceItem::CookingKit ||
-                   item == ResourceItem::GardenKit || item == ResourceItem::CampfireKit
+                   item == ResourceItem::GardenKit || item == ResourceItem::CampfireKit ||
+                   item == ResourceItem::DryingRackKit || item == ResourceItem::FiberBag ||
+                   item == ResourceItem::ClayPot || item == ResourceItem::FieldNotebook
                ? 1
                : 64;
+}
+
+bool Inventory::BulkMaterial(ResourceItem item)
+{
+    return item == ResourceItem::Wood || item == ResourceItem::Stone ||
+           (item >= ResourceItem::PlantFiber && item <= ResourceItem::Resin) || item == ResourceItem::Rope;
+}
+
+int Inventory::CarryLimit(ResourceItem item) const
+{
+    return StackLimit(item) * (BulkMaterial(item) && Count(ResourceItem::FiberBag) > 0 ? 2 : 1);
+}
+
+bool Inventory::AddDried(ResourceItem item)
+{
+    CpuScope scope(CpuMetric::InventoryMutation);
+    if (item != ResourceItem::Banana && item != ResourceItem::Mushroom && item != ResourceItem::Seaweed)
+    {
+        return false;
+    }
+    Inventory next = *this;
+    // A separate slot avoids refreshing an existing stack's older food.
+    for (int i = 0; i < Capacity; ++i)
+    {
+        if (next.items[i].count == 0)
+        {
+            const double span = 6 * freshnessDay * freshnessScale;
+            next.items[i] = {item, 1, 0, freshnessNow + span, span};
+            *this = next;
+            return true;
+        }
+    }
+    return false;
 }
 
 int Inventory::MaxDurability(ResourceItem item)
@@ -87,6 +125,7 @@ int Inventory::MaxDurability(ResourceItem item)
     case ResourceItem::Pickaxe:
     case ResourceItem::Axe:
         return 64;
+    case ResourceItem::RainCover:
     case ResourceItem::WinterCoat:
     case ResourceItem::Umbrella:
     case ResourceItem::IceBag:
@@ -109,7 +148,7 @@ bool Inventory::Add(ResourceItem item, int count)
         return false;
     auto next = items;
     int remaining = count;
-    int limit = StackLimit(item);
+    int limit = CarryLimit(item);
     const double freshSpan = ShelfLifeDays(item) * freshnessDay * freshnessScale;
     const double freshUntil = freshSpan > 0 ? freshnessNow + freshSpan : 0;
     for (auto& slot : next)
@@ -120,7 +159,7 @@ bool Inventory::Add(ResourceItem item, int count)
         {
             break;
         }
-        int amount = std::min(remaining, limit - slot.count);
+        int amount = std::min(remaining, std::max(0, limit - slot.count));
         if (freshSpan > 0)
         {
             slot.freshUntil = std::min(slot.freshUntil, freshUntil);
@@ -257,7 +296,8 @@ bool Inventory::Select(int page, int slot)
     if (item == ResourceItem::Count)
         return false;
     selected = page * 8 + slot;
-    if (item == ResourceItem::WinterCoat || item == ResourceItem::Umbrella || item == ResourceItem::IceBag)
+    if (item == ResourceItem::WinterCoat || item == ResourceItem::Umbrella || item == ResourceItem::IceBag ||
+        item == ResourceItem::RainCover)
     {
         worn = worn == selected ? -1 : selected;
         protectionSeconds = 0;
@@ -282,8 +322,8 @@ int Inventory::WornIndex() const
 
 bool Inventory::Equipped(ResourceItem item) const
 {
-    bool protection =
-        item == ResourceItem::WinterCoat || item == ResourceItem::Umbrella || item == ResourceItem::IceBag;
+    bool protection = item == ResourceItem::WinterCoat || item == ResourceItem::Umbrella ||
+                      item == ResourceItem::IceBag || item == ResourceItem::RainCover;
     const auto& slot = At(protection ? worn : selected);
     return slot.count > 0 && slot.item == item && (MaxDurability(item) == 0 || slot.durability > 0);
 }
@@ -306,18 +346,19 @@ bool Inventory::DamageSlot(int index, int amount)
 
 void Inventory::WearTool(ResourceItem resource)
 {
-    if (resource == ResourceItem::Stone || resource == ResourceItem::Wood)
+    if (resource == ResourceItem::Stone || resource == ResourceItem::Wood || resource == ResourceItem::Resin)
         DamageSlot(selected, 1);
 }
 
-void Inventory::UpdateProtection(float seconds, float temperature, bool sunlight)
+void Inventory::UpdateProtection(float seconds, float temperature, bool sunlight, bool raining)
 {
     if (!std::isfinite(seconds) || seconds <= 0)
         return;
     climateProtectionSeconds = std::max(0.f, climateProtectionSeconds - seconds);
-    bool clothingActive = (temperature < 0 && Equipped(ResourceItem::WinterCoat)) ||
-                          (temperature >= 30 && (Equipped(ResourceItem::IceBag) ||
-                                                 (sunlight && Equipped(ResourceItem::Umbrella))));
+    bool clothingActive =
+        (raining && ProtectsFromRain()) || (temperature < 8 && Equipped(ResourceItem::WinterCoat)) ||
+        (temperature >= 30 &&
+         (Equipped(ResourceItem::IceBag) || (sunlight && Equipped(ResourceItem::Umbrella))));
     if (!clothingActive)
         return;
     protectionSeconds += seconds;
@@ -332,14 +373,14 @@ void Inventory::UpdateProtection(float seconds, float temperature, bool sunlight
 
 bool Inventory::CanHarvest(ResourceItem resource) const
 {
-    return resource == ResourceItem::Stone  ? Equipped(ResourceItem::Pickaxe)
-           : resource == ResourceItem::Wood ? Equipped(ResourceItem::Axe)
-                                            : true;
+    return resource == ResourceItem::Stone ? Equipped(ResourceItem::Pickaxe)
+           : (resource == ResourceItem::Wood || resource == ResourceItem::Resin) ? Equipped(ResourceItem::Axe)
+                                                                                 : true;
 }
 
 bool Inventory::ProtectsFromCold(float temperature) const
 {
-    return temperature < 0 && (climateProtectionSeconds > 0 || Equipped(ResourceItem::WinterCoat));
+    return temperature < 8 && (climateProtectionSeconds > 0 || Equipped(ResourceItem::WinterCoat));
 }
 
 bool Inventory::ProtectsFromHeat(float temperature, bool sunlight) const
@@ -363,7 +404,7 @@ float Inventory::ClimateProtectionRemaining() const
 
 bool Inventory::ProtectsFromRain() const
 {
-    return Equipped(ResourceItem::Umbrella);
+    return Equipped(ResourceItem::Umbrella) || Equipped(ResourceItem::RainCover);
 }
 
 bool Inventory::Empty() const
@@ -407,13 +448,13 @@ bool Inventory::TransferSlotTo(int index, Inventory& destination, int destinatio
         target.freshnessNow = now;
     }
     int remaining = source.count;
-    const int limit = StackLimit(source.item);
+    const int limit = target.CarryLimit(source.item);
     for (int i = 0; i < destinationCapacity; ++i)
     {
         auto& slot = target.items[i];
         if (slot.item == source.item && limit > 1)
         {
-            const int moved = std::min(remaining, limit - slot.count);
+            const int moved = std::min(remaining, std::max(0, limit - slot.count));
             if (moved > 0 && source.freshSpan > 0)
             {
                 slot.freshUntil = std::min(slot.freshUntil, source.freshUntil);
@@ -457,9 +498,9 @@ void Inventory::UpdateTorch(float seconds)
     }
 }
 
-const std::array<CraftRecipe, 16>& CraftingSystem::Recipes()
+const std::array<CraftRecipe, 24>& CraftingSystem::Recipes()
 {
-    static const std::array<CraftRecipe, 16> recipes = {
+    static const std::array<CraftRecipe, 24> recipes = {
         {{ResourceItem::Pickaxe,
           2,
           3,
@@ -613,7 +654,112 @@ const std::array<CraftRecipe, 16>& CraftingSystem::Recipes()
           0,
           0,
           "home.campfire_kit",
-          RecipeCategory::Survival}}};
+          RecipeCategory::Survival},
+         {ResourceItem::Rope,
+          0,
+          0,
+          0,
+          "식물 섬유를 꼬아 만드는 제작 재료",
+          0,
+          0,
+          "survival.rope",
+          RecipeCategory::Survival,
+          RecipeUnlock::AfterTutorial,
+          false,
+          "기초 생존 제작",
+          {{{ResourceItem::PlantFiber, 3}}}},
+         {ResourceItem::FiberBag,
+          0,
+          0,
+          0,
+          "휴대 중 재료 묶음 64 → 128 / 가방 칸 수 유지",
+          0,
+          0,
+          "survival.fiber_bag",
+          RecipeCategory::Survival,
+          RecipeUnlock::AfterTutorial,
+          false,
+          "기초 생존 제작",
+          {{{ResourceItem::PlantFiber, 6}, {ResourceItem::Rope, 2}}}},
+         {ResourceItem::ClayPot,
+          0,
+          2,
+          0,
+          "수프 조리에 필요 / 조리 시 소비하지 않음",
+          0,
+          0,
+          "survival.clay_pot",
+          RecipeCategory::Survival,
+          RecipeUnlock::AfterTutorial,
+          false,
+          "기초 생존 제작",
+          {{{ResourceItem::Clay, 4}}}},
+         {ResourceItem::DryingRackKit,
+          4,
+          0,
+          0,
+          "설치 후 E / 바나나·버섯·미역 1개를 반나절 건조",
+          0,
+          0,
+          "home.drying_rack",
+          RecipeCategory::Survival,
+          RecipeUnlock::AfterTutorial,
+          false,
+          "기초 생존 제작",
+          {{{ResourceItem::Rope, 2}, {ResourceItem::Twig, 4}}}},
+         {ResourceItem::RainCover,
+          0,
+          0,
+          0,
+          "선택해 착용 / 비로 인한 체온 변화 보호",
+          0,
+          0,
+          "clothing.rain_cover",
+          RecipeCategory::Clothing,
+          RecipeUnlock::AfterTutorial,
+          false,
+          "기초 생존 제작",
+          {{{ResourceItem::PlantFiber, 4}, {ResourceItem::Resin, 2}, {ResourceItem::Rope, 1}}}},
+         {ResourceItem::MushroomSoup,
+          0,
+          0,
+          2,
+          "냄비 필요·보존 / 포만 +50 · 체력 +25",
+          0,
+          0,
+          "food.mushroom_soup",
+          RecipeCategory::Food,
+          RecipeUnlock::AfterTutorial,
+          true,
+          "기초 생존 제작",
+          {{{ResourceItem::Mushroom, 2}}},
+          ResourceItem::ClayPot},
+         {ResourceItem::BananaSkewer,
+          0,
+          0,
+          0,
+          "불 또는 조리대 필요 / 포만 +40 · 체력 +15",
+          2,
+          0,
+          "food.banana_skewer",
+          RecipeCategory::Food,
+          RecipeUnlock::AfterTutorial,
+          true,
+          "기초 생존 제작",
+          {{{ResourceItem::Twig, 1}}}},
+         {ResourceItem::FieldNotebook,
+          0,
+          0,
+          0,
+          "선택하면 탐사 기록 열기 / J 닫기",
+          0,
+          0,
+          "exploration.field_notebook",
+          RecipeCategory::Survival,
+          RecipeUnlock::AfterTutorial,
+          false,
+          "기초 생존 제작",
+          {{{ResourceItem::PlantFiber, 2}, {ResourceItem::Twig, 1}}}}}};
     return recipes;
 }
 
@@ -654,6 +800,10 @@ CraftAvailability CraftingSystem::Evaluate(const Inventory& inventory,
             result.missing[result.missingCount++] = {ingredient.item, shortage};
         }
     }
+    if (recipe.requiredTool != ResourceItem::Count && inventory.Count(recipe.requiredTool) == 0)
+    {
+        result.missing[result.missingCount++] = {recipe.requiredTool, 1};
+    }
     if (result.missingCount > 0)
     {
         result.status = CraftStatus::MissingMaterials;
@@ -685,7 +835,7 @@ const char* CraftingSystem::StatusText(CraftStatus status)
     case CraftStatus::InventoryFull:
         return "가방에 완성품을 넣을 공간이 없습니다";
     case CraftStatus::StationRequired:
-        return "조리대 가까이에서 제작하세요";
+        return "조리대 또는 불이 켜진 모닥불 가까이에서 제작하세요";
     default:
         return "제작법 정보를 확인할 수 없습니다";
     }
@@ -864,6 +1014,32 @@ const char* HarvestableObject::Name(ResourceItem value)
 {
     switch (value)
     {
+    case ResourceItem::PlantFiber:
+        return "식물 섬유";
+    case ResourceItem::Twig:
+        return "나뭇가지";
+    case ResourceItem::Clay:
+        return "점토";
+    case ResourceItem::Mushroom:
+        return "버섯";
+    case ResourceItem::Resin:
+        return "나무 수지";
+    case ResourceItem::Rope:
+        return "밧줄";
+    case ResourceItem::FiberBag:
+        return "섬유 가방";
+    case ResourceItem::ClayPot:
+        return "점토 냄비";
+    case ResourceItem::DryingRackKit:
+        return "건조대 설치 꾸러미";
+    case ResourceItem::RainCover:
+        return "방수 덮개";
+    case ResourceItem::MushroomSoup:
+        return "버섯 미역 수프";
+    case ResourceItem::BananaSkewer:
+        return "구운 바나나 꼬치";
+    case ResourceItem::FieldNotebook:
+        return "탐사 수첩";
     case ResourceItem::WinterFur:
         return "거수의 겨울털";
     case ResourceItem::RoastedBanana:

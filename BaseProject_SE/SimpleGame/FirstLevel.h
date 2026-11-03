@@ -66,7 +66,7 @@ struct InventoryUILayout
     static constexpr int MakeLeft = 216, MakeTop = 516, MakeWidth = 200, MakeHeight = 34;
     static constexpr int CatalogLeft = 166, CatalogTop = 170, CatalogWidth = 510, CatalogHeight = 510;
     static constexpr int CategoryLeft = 220, CategoryTop = 254, CategoryWidth = 100, CategoryHeight = 40;
-    static constexpr int CatalogGridLeft = 220, CatalogGridTop = 310, CatalogCell = 80;
+    static constexpr int CatalogGridLeft = 220, CatalogGridTop = 310, CatalogCell = 64;
     static constexpr int CatalogMakeLeft = 476, CatalogMakeTop = 612;
 
     static bool Contains(float x, float y, int left, int top, int width, int height)
@@ -144,6 +144,9 @@ public:
     bool CanPlaceFacility(Vec3 position, Vec3 player, bool restoring = false) const;
     bool PlaceFacility(World& world, Vec3 position);
     bool NearFacility(Vec3 position, FacilityKind kind) const;
+    bool NearCookingHeat(Vec3 position) const;
+    unsigned discoveryMask = 0;
+    bool notebookOpen = false;
     bool InteractFacility(World& world);
     bool craftingOpen = false;
     bool craftingCatalog = false;
@@ -189,7 +192,7 @@ public:
         return CraftingSystem::Evaluate(inventory,
                                         CraftingSystem::Recipes()[index],
                                         RecipeUnlocked(index),
-                                        NearFacility(player, FacilityKind::Cooking));
+                                        NearCookingHeat(player));
     }
 
     int inventoryPage = 0;

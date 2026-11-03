@@ -40,7 +40,7 @@ void TestForecast()
 {
     auto& clock = TimeWeatherManager::Instance();
     const TimeWeatherSettings settings{120, 3};
-    const float minimum[] = {14, 32, 10, -20};
+    const float minimum[] = {8, 26, 4, -26};
     const float maximum[] = {22, 40, 18, -12};
     for (int current = 0; current < 4; ++current)
     {

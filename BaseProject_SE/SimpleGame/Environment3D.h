@@ -26,11 +26,22 @@ enum class EnvironmentModel
     Torch,
     Axe,
     Pickaxe,
+    FiberPlant,
+    FallenTwig,
+    ClayDeposit,
+    MushroomPatch,
+    ResinTree,
+    DryingRack,
     Count
 };
 
 inline EnvironmentModel EnvironmentModelForHarvest(ResourceItem item)
 {
+    if (item >= ResourceItem::PlantFiber && item <= ResourceItem::Resin)
+    {
+        return static_cast<EnvironmentModel>(int(EnvironmentModel::FiberPlant) + int(item) -
+                                             int(ResourceItem::PlantFiber));
+    }
     return item == ResourceItem::Banana    ? EnvironmentModel::BananaTree
            : item == ResourceItem::Coconut ? EnvironmentModel::PalmTree
                                            : EnvironmentModel::Tree;

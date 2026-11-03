@@ -113,6 +113,15 @@ int main()
     std::string payload = bytes.substr(bytes.find('\n') + 1);
     const auto bossRecord = payload.find("grizzly ");
     payload.erase(bossRecord, payload.find('\n', bossRecord) - bossRecord + 1);
+    const auto explorationRecord = payload.find("exploration ");
+    payload.erase(explorationRecord, payload.find('\n', explorationRecord) - explorationRecord + 1);
+    const std::string recipeHeader = "recipes " + std::to_string(CraftingSystem::Recipes().size()) + "\n";
+    payload.replace(payload.find(recipeHeader), recipeHeader.size(), "recipes 16\n");
+    for (std::size_t i = 16; i < CraftingSystem::Recipes().size(); ++i)
+    {
+        const std::string line = std::string(CraftingSystem::Recipes()[i].id) + "\n";
+        payload.erase(payload.find(line), line.size());
+    }
     std::uint64_t checksum = 14695981039346656037ull;
     for (unsigned char byte : payload)
     {

@@ -104,8 +104,9 @@ bool Environment3D::Import(EnvironmentModel kind)
         EnvironmentMeshData data;
         std::string error;
         const auto directory = AssetDirectory(kind == EnvironmentModel::Torch ? L"Torch_v1" : L"Tools_v1");
-        const wchar_t* file = kind == EnvironmentModel::Torch ? L"torch.sgmesh" :
-                              kind == EnvironmentModel::Axe ? L"axe.sgmesh" : L"pickaxe.sgmesh";
+        const wchar_t* file = kind == EnvironmentModel::Torch ? L"torch.sgmesh"
+                              : kind == EnvironmentModel::Axe ? L"axe.sgmesh"
+                                                              : L"pickaxe.sgmesh";
         if (!EnvironmentMesh::Load(directory + file, data, error))
         {
             std::cerr << "held_tool_mesh_fallback model=" << int(kind) << " reason=" << error << '\n';
@@ -307,6 +308,45 @@ bool Environment3D::Initialize()
             Crown({0, .24f, 0}, {.4f, .24f, .35f}, {.43f, .44f, .42f});
             Crown({.15f, .3f, -.08f}, {.24f, .3f, .24f}, {.53f, .52f, .48f});
             Crown({.12f, .48f, -.08f}, {.18f, .035f, .16f}, {.43f, .49f, .24f});
+            break;
+        case EnvironmentModel::FiberPlant:
+            for (float x : {-.16f, 0.f, .16f})
+            {
+                Box({x, .22f, 0}, {.035f, .44f, .04f}, leaf);
+                Crown({x, .38f, 0}, {.09f, .16f, .065f}, {.56f, .62f, .22f});
+            }
+            break;
+        case EnvironmentModel::FallenTwig:
+            Box({0, .055f, 0}, {.7f, .08f, .07f}, wood);
+            Box({.16f, .055f, .13f}, {.06f, .07f, .28f}, wood);
+            break;
+        case EnvironmentModel::ClayDeposit:
+            Crown({0, .10f, 0}, {.42f, .12f, .34f}, {.57f, .31f, .19f});
+            Crown({.15f, .16f, -.08f}, {.20f, .10f, .18f}, {.7f, .43f, .28f});
+            break;
+        case EnvironmentModel::MushroomPatch:
+            for (float x : {-.18f, .16f})
+            {
+                Box({x, .12f, 0}, {.09f, .24f, .09f}, cream);
+                Crown({x, .27f, 0}, {.20f, .10f, .18f}, {.55f, .23f, .12f});
+            }
+            break;
+        case EnvironmentModel::ResinTree:
+            Box({0, .3f, 0}, {.26f, .6f, .22f}, wood);
+            Crown({0, .65f, 0}, {.37f, .32f, .30f}, leaf);
+            Crown({.14f, .32f, .12f}, {.07f, .15f, .065f}, {.95f, .53f, .09f});
+            break;
+        case EnvironmentModel::DryingRack:
+            for (float x : {-.38f, .38f})
+            {
+                Box({x, .45f, 0}, {.09f, .9f, .10f}, wood);
+            }
+            Box({0, .86f, 0}, {.95f, .08f, .08f}, wood);
+            for (float x : {-.24f, 0.f, .24f})
+            {
+                Box({x, .64f, 0}, {.025f, .40f, .025f}, cream);
+                Crown({x, .43f, 0}, {.10f, .12f, .05f}, {.62f, .37f, .14f});
+            }
             break;
         case EnvironmentModel::Bush:
             Crown({0, .2f, 0}, {.34f, .2f, .3f}, leaf);

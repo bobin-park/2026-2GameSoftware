@@ -112,6 +112,8 @@ void TestPlacementAndSave()
     std::string legacy = bytes.substr(bytes.find('\n') + 1);
     const auto bossRecord = legacy.find("grizzly ");
     legacy.erase(bossRecord, legacy.find('\n', bossRecord) - bossRecord + 1);
+    const auto explorationRecord = legacy.find("exploration ");
+    legacy.erase(explorationRecord, legacy.find('\n', explorationRecord) - explorationRecord + 1);
     const auto torchClock = legacy.find("torch_clock ");
     legacy.erase(torchClock, legacy.find('\n', torchClock) - torchClock + 1);
     const auto tutorial = legacy.find("tutorial ");

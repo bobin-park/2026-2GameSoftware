@@ -211,6 +211,44 @@ void FirstLevel::Generate(std::uint32_t newSeed)
                 resources.back().SetFruitCount(2);
         }
     }
+    // Append deterministic gather sites without changing tile topology or prior resource IDs.
+    const ResourceItem additions[] = {ResourceItem::PlantFiber,
+                                      ResourceItem::Twig,
+                                      ResourceItem::Clay,
+                                      ResourceItem::Mushroom,
+                                      ResourceItem::Resin};
+    for (int kind = 0; kind < 5; ++kind)
+    {
+        int placed = 0;
+        for (int offset = 0; offset < CellCount && placed < 12; ++offset)
+        {
+            const int cell = int((seed % CellCount + offset * 37u + kind * 71u) % CellCount);
+            if (cells[cell] != 0 || layers[cell] == WorldLayer::Village || Distance(CellCenter(cell), {}) < 6)
+            {
+                continue;
+            }
+            bool occupied = false;
+            for (const auto& other : resources)
+            {
+                occupied = occupied || CellIndex(other.position) == cell;
+            }
+            bool shoreline = false;
+            for (int neighbor : {cell - 1, cell + 1, cell - Side, cell + Side})
+            {
+                if (neighbor >= 0 && neighbor < CellCount && cells[neighbor] == 2)
+                {
+                    shoreline = true;
+                }
+            }
+            // Clay prefers shorelines; second half of the scan guarantees an accessible fallback.
+            if (occupied || (kind == 2 && !shoreline && offset < CellCount / 2))
+            {
+                continue;
+            }
+            resources.emplace_back(additions[kind], CellCenter(cell) + Vec3{0, .5f, 0});
+            ++placed;
+        }
+    }
     // Keep the existing coconut resource/slot, but make its palm visible near the new-game entry.
     // Only visuals/harvest position move onto an already connected ground tile; topology is unchanged.
     // Saved resource positions are restored by SaveSystem and are never migrated here.
@@ -422,10 +460,11 @@ bool FirstLevel::PlaceFacility(World& world, Vec3 position)
     }
     HomeFacility facility;
     facility.id = home.nextId;
-    facility.kind = kit == ResourceItem::StorageKit    ? FacilityKind::Storage
-                    : kit == ResourceItem::CampfireKit ? FacilityKind::Campfire
-                    : kit == ResourceItem::GardenKit   ? FacilityKind::Garden
-                                                       : FacilityKind::Cooking;
+    facility.kind = kit == ResourceItem::StorageKit      ? FacilityKind::Storage
+                    : kit == ResourceItem::CampfireKit   ? FacilityKind::Campfire
+                    : kit == ResourceItem::DryingRackKit ? FacilityKind::DryingRack
+                    : kit == ResourceItem::GardenKit     ? FacilityKind::Garden
+                                                         : FacilityKind::Cooking;
     facility.position = position;
     facility.fuelSeconds = facility.kind == FacilityKind::Campfire ? 60 : 0;
     facility.storage.SetFreshnessContext(world.elapsed,
@@ -439,6 +478,30 @@ bool FirstLevel::PlaceFacility(World& world, Vec3 position)
     world.neckAction.Reset();
     Notify("설치 완료 · 가까이 다가가 E로 사용하세요.");
     return true;
+}
+
+bool FirstLevel::NearCookingHeat(Vec3 position) const
+{
+    if (NearFacility(position, FacilityKind::Cooking))
+    {
+        return true;
+    }
+    for (const auto& facility : home.facilities)
+    {
+        const float distance = Distance(position, facility.position);
+        const Actor* actor = collisionScene ? collisionScene->Find(facility.ActorName(seed)) : nullptr;
+        if (facility.kind != FacilityKind::Campfire || facility.fuelSeconds < 2 || distance < .01f ||
+            distance > 3.2f || (collisionScene && (!actor || !collisionScene->IsActive(actor->Id()))))
+        {
+            continue;
+        }
+        const Vec3 approach = facility.position + (position - facility.position) * (1.6f / distance);
+        if (ClearSegment(position, approach))
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool FirstLevel::NearFacility(Vec3 position, FacilityKind kind) const
@@ -508,6 +571,26 @@ bool FirstLevel::InteractFacility(World& world)
             const bool added = facility.Refuel(inventory);
             Notify(std::string(added ? "목재 1개 보충 · " : "목재 필요 또는 연료 여유 부족 · ") +
                    "모닥불 연료 " + std::to_string(int(std::ceil(facility.fuelSeconds))) + "/240초");
+        }
+        else if (facility.kind == FacilityKind::DryingRack)
+        {
+            openStorage = 0;
+            const bool wasDrying = facility.crop != ResourceItem::Count;
+            const bool done = facility.Dry(inventory,
+                                           world.elapsed,
+                                           TimeWeatherManager::Instance().Settings().secondsPerDay);
+            if (done)
+            {
+                Notify(wasDrying ? "건조 식량 회수 · 6일 보관 / 가방 별도 1칸 필요"
+                                 : "건조 시작 · 반나절 뒤 E로 회수하세요.");
+            }
+            else
+            {
+                Notify(wasDrying
+                           ? "건조 중 또는 가방 공간 부족 · 남은 시간 " +
+                                 std::to_string(int(std::max(0., facility.readyAt - world.elapsed))) + "초"
+                           : "신선한 바나나·버섯·미역을 선택하고 E로 건조하세요.");
+            }
         }
         else if (facility.kind == FacilityKind::Garden)
         {
@@ -1725,11 +1808,26 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             return;
         }
     }
+    if (input.pressed['j'])
+    {
+        notebookOpen = !notebookOpen && inventory.Count(ResourceItem::FieldNotebook) > 0;
+        input.pressed['j'] = false;
+    }
+    if (input.pressed[27] && notebookOpen)
+    {
+        notebookOpen = false;
+        input.pressed[27] = false;
+    }
     if (input.pressed[27] && (craftingOpen || world.journal))
     {
         craftingOpen = false;
         world.journal = false;
         input.pressed[27] = false;
+        input.moveClicked = false;
+    }
+    if (notebookOpen && input.moveClicked &&
+        InventoryUILayout::Contains(input.clickUIX, input.clickUIY, 165, 225, 410, 345))
+    {
         input.moveClicked = false;
     }
     if (input.pressed['\t'])
@@ -1813,12 +1911,12 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
                                                  input.clickUIY,
                                                  InventoryUILayout::CatalogGridLeft,
                                                  InventoryUILayout::CatalogGridTop,
-                                                 InventoryUILayout::CatalogCell * 5,
+                                                 InventoryUILayout::CatalogCell * 6,
                                                  InventoryUILayout::CatalogCell * 2))
             {
                 const int cell = int(input.clickUIX - InventoryUILayout::CatalogGridLeft) /
                                      InventoryUILayout::CatalogCell +
-                                 5 * (int(input.clickUIY - InventoryUILayout::CatalogGridTop) /
+                                 6 * (int(input.clickUIY - InventoryUILayout::CatalogGridTop) /
                                       InventoryUILayout::CatalogCell);
                 int visible = 0;
                 for (int i = 0; i < int(CraftingSystem::Recipes().size()); ++i)
@@ -1905,9 +2003,8 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         }
         else
         {
-            const bool crafted = CraftingSystem::Craft(inventory,
-                                                       craftRequest,
-                                                       NearFacility(world.player, FacilityKind::Cooking));
+            const bool crafted =
+                CraftingSystem::Craft(inventory, craftRequest, NearCookingHeat(world.player));
             if (crafted)
             {
                 intro.Crafted(CraftingSystem::Recipes()[craftRequest].output);
@@ -1930,6 +2027,12 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             continue;
         }
         ResourceItem item = inventory.Selected();
+        if (item == ResourceItem::FieldNotebook)
+        {
+            notebookOpen = true;
+            world.journal = false;
+            continue;
+        }
         if (item == ResourceItem::Torch)
         {
             world.neckAction.Reset();
@@ -2037,6 +2140,37 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         }
     };
     syncFreshness();
+    for (int kind = 0; kind < 5; ++kind)
+    {
+        const auto item = static_cast<ResourceItem>(int(ResourceItem::PlantFiber) + kind);
+        if (inventory.Count(item) > 0)
+        {
+            discoveryMask |= 1u << kind;
+        }
+        for (const auto& resource : resources)
+        {
+            if (resource.Item() == item && !resource.Depleted() &&
+                Distance(world.player, resource.position) < 6)
+            {
+                discoveryMask |= 1u << kind;
+            }
+        }
+        for (const auto& chunk : infiniteWorld.Chunks())
+        {
+            for (const auto& resource : chunk.second.resources)
+            {
+                if (resource.harvest.Item() == item && !resource.harvest.Depleted() &&
+                    Distance(world.player, resource.harvest.position) < 6)
+                {
+                    discoveryMask |= 1u << kind;
+                }
+            }
+        }
+    }
+    if (inventory.Count(ResourceItem::FieldNotebook) == 0)
+    {
+        notebookOpen = false;
+    }
     world.moving = world.running = false;
     if (input.pressed[27])
     {
@@ -2225,8 +2359,9 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                 weather,
                                 inventory.ProtectsFromHeat(weather.temperatureCelsius, !weather.isNight),
                                 inventory.ProtectsFromCold(weather.temperatureCelsius),
-                                nearCampfire);
-    inventory.UpdateProtection(dt, weather.temperatureCelsius, !weather.isNight);
+                                nearCampfire,
+                                inventory.ProtectsFromRain() || inventory.ClimateProtectionRemaining() > 0);
+    inventory.UpdateProtection(dt, weather.temperatureCelsius, !weather.isNight, weather.raining);
     int hungerDamage = 0;
     if (!intro.Active())
     {

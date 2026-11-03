@@ -35,6 +35,19 @@ enum class ResourceItem
     RoastedBanana,
     RoastedCoconut,
     WinterFur,
+    PlantFiber,
+    Twig,
+    Clay,
+    Mushroom,
+    Resin,
+    Rope,
+    FiberBag,
+    ClayPot,
+    DryingRackKit,
+    RainCover,
+    MushroomSoup,
+    BananaSkewer,
+    FieldNotebook,
     Count
 };
 enum class HitSource
@@ -72,6 +85,9 @@ public:
     static constexpr int Capacity = 24;
     static constexpr int PageCount = 3;
     static int StackLimit(ResourceItem item);
+    int CarryLimit(ResourceItem item) const;
+    static bool BulkMaterial(ResourceItem item);
+    bool AddDried(ResourceItem item);
     static int MaxDurability(ResourceItem item);
     static double ShelfLifeDays(ResourceItem item);
     static float Freshness(const ItemSlot& slot, double now);
@@ -85,7 +101,7 @@ public:
     bool RoastSelected();
     bool DamageSlot(int index, int amount);
     void WearTool(ResourceItem resource);
-    void UpdateProtection(float seconds, float temperature, bool sunlight);
+    void UpdateProtection(float seconds, float temperature, bool sunlight, bool raining = false);
     void UpdateTorch(float seconds);
     bool Select(int page, int slot);
     ResourceItem Selected() const;
@@ -150,14 +166,19 @@ struct CraftRecipe
     RecipeUnlock unlock = RecipeUnlock::AfterTutorial;
     bool needsCookingStation = false;
     const char* unlockHint = "튜토리얼 진행 후 제작 가능";
+    std::array<CraftIngredient, 3> extra{};
+    ResourceItem requiredTool = ResourceItem::Count;
 
-    std::array<CraftIngredient, 5> Ingredients() const
+    std::array<CraftIngredient, 8> Ingredients() const
     {
         return {{{ResourceItem::Wood, wood},
                  {ResourceItem::Stone, stone},
                  {ResourceItem::Seaweed, seaweed},
                  {ResourceItem::Banana, banana},
-                 {ResourceItem::Coconut, coconut}}};
+                 {ResourceItem::Coconut, coconut},
+                 extra[0],
+                 extra[1],
+                 extra[2]}};
     }
 };
 
@@ -174,7 +195,7 @@ enum class CraftStatus
 struct CraftAvailability
 {
     CraftStatus status = CraftStatus::InvalidRecipe;
-    std::array<CraftIngredient, 5> missing{};
+    std::array<CraftIngredient, 9> missing{};
     int missingCount = 0;
     const char* unlockHint = "아직 배우지 않은 제작법입니다";
 
@@ -187,7 +208,7 @@ struct CraftAvailability
 class CraftingSystem
 {
 public:
-    static const std::array<CraftRecipe, 16>& Recipes();
+    static const std::array<CraftRecipe, 24>& Recipes();
 
     static int Category(ResourceItem item)
     {
@@ -229,6 +250,10 @@ inline ConsumableEffect ItemNutrition(ResourceItem item)
     {
     case ResourceItem::Banana:
         return {20, 18};
+    case ResourceItem::MushroomSoup:
+        return {25, 50};
+    case ResourceItem::BananaSkewer:
+        return {15, 40};
     case ResourceItem::Coconut:
         return {20, 24};
     case ResourceItem::RoastedBanana:

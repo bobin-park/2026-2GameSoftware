@@ -47,9 +47,20 @@ void TestRecipes()
         supplies.Add(ResourceItem::Seaweed, 10);
         supplies.Add(ResourceItem::Banana, 10);
         supplies.Add(ResourceItem::Coconut, 10);
+        supplies.Add(ResourceItem::PlantFiber, 10);
+        supplies.Add(ResourceItem::Twig, 10);
+        supplies.Add(ResourceItem::Clay, 10);
+        supplies.Add(ResourceItem::Mushroom, 10);
+        supplies.Add(ResourceItem::Resin, 10);
+        supplies.Add(ResourceItem::Rope, 10);
         const auto& recipe = CraftingSystem::Recipes()[i];
+        if (recipe.requiredTool != ResourceItem::Count)
+        {
+            supplies.Add(recipe.requiredTool, 1);
+        }
+        const int beforeOutput = supplies.Count(recipe.output);
         assert(CraftingSystem::Craft(supplies, i, true));
-        assert(supplies.Count(recipe.output) == 1);
+        assert(supplies.Count(recipe.output) == beforeOutput + 1);
         assert(supplies.Count(ResourceItem::Wood) == 10 - recipe.wood);
         assert(supplies.Count(ResourceItem::Stone) == 10 - recipe.stone);
         assert(supplies.Count(ResourceItem::Seaweed) == 10 - recipe.seaweed);

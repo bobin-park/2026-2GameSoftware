@@ -15,7 +15,8 @@ enum class SeasonalWeather
     YellowDust,
     HeatWave,
     AutumnLeaves,
-    SevereCold
+    SevereCold,
+    Rain
 };
 
 struct TimeWeatherSettings
@@ -33,6 +34,7 @@ struct TimeWeatherState
     float temperatureCelsius = 18;
     float daylight = 1;
     bool isNight = false;
+    bool raining = false;
     std::uint64_t revision = 0;
 };
 

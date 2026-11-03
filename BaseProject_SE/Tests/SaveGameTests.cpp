@@ -207,7 +207,7 @@ void TestRejectedData()
     assert(!SaveSystem::Decode(corrupt, settings, seconds, error));
     assert(!SaveSystem::Decode(bytes.substr(0, bytes.size() / 2), settings, seconds, error));
     auto future = bytes;
-    future.replace(std::string("ANIMAL_VILLAGE_SAVE ").size(), 2, "12");
+    future.replace(std::string("ANIMAL_VILLAGE_SAVE ").size(), 2, "13");
     assert(!SaveSystem::Decode(future, settings, seconds, error));
     assert(!SaveSystem::Decode("", settings, seconds, error));
     assert(settings.secondsPerDay == 333 && settings.daysPerSeason == 7 && seconds == 123);
@@ -259,7 +259,7 @@ std::string VersionSevenPayload(const std::string& bytes)
     std::string line, output;
     while (std::getline(input, line))
     {
-        if (line.find("torch_clock ") == 0 || line.find("grizzly ") == 0)
+        if (line.find("torch_clock ") == 0 || line.find("grizzly ") == 0 || line.find("exploration ") == 0)
         {
             continue;
         }

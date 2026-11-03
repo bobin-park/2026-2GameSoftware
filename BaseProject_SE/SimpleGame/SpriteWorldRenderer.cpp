@@ -1117,7 +1117,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     return;
                 }
                 Profiler::Add(PerfCounter::InstancesVisible);
-                const auto model = kind == 3   ? EnvironmentModel::Campfire
+                const auto model = kind == 4   ? EnvironmentModel::DryingRack
+                                   : kind == 3 ? EnvironmentModel::Campfire
                                    : kind == 0 ? EnvironmentModel::Chest
                                    : kind == 1 ? EnvironmentModel::Cooking
                                                : EnvironmentModel::Garden;
@@ -1170,10 +1171,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             if (IsFacilityKit(level.pendingPlacement))
             {
                 facilitySprite("home/preview",
-                               level.pendingPlacement == ResourceItem::StorageKit    ? 0
-                               : level.pendingPlacement == ResourceItem::GardenKit   ? 2
-                               : level.pendingPlacement == ResourceItem::CampfireKit ? 3
-                                                                                     : 1,
+                               level.pendingPlacement == ResourceItem::StorageKit      ? 0
+                               : level.pendingPlacement == ResourceItem::DryingRackKit ? 4
+                               : level.pendingPlacement == ResourceItem::GardenKit     ? 2
+                               : level.pendingPlacement == ResourceItem::CampfireKit   ? 3
+                                                                                       : 1,
                                true);
             }
             const Actor* sceneryRoot = world.scene.Find("scenery");
@@ -1219,14 +1221,16 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 int cell = resource.Aquatic() ? 15 : resource.Item() == ResourceItem::Stone ? 11 : 10;
                 sprite("resource/" + std::to_string(i),
                        cell,
-                       cell == 10 ? 6.f : 2.2f,
+                       resource.Item() >= ResourceItem::PlantFiber ? 2.2f
+                       : cell == 10                                ? 6.f
+                                                                   : 2.2f,
                        0,
                        -resource.position.y,
                        {},
                        -1,
                        {1, 1, 1},
                        EnvironmentModelForHarvest(resource.Item()));
-                for (unsigned fruit = 0; fruit < resource.FruitCount(); ++fruit)
+                for (unsigned fruit = 0; resource.KeepsTree() && fruit < resource.FruitCount(); ++fruit)
                     if (resource.FruitAvailable(fruit))
                         sprite("resource/" + std::to_string(i),
                                14,
@@ -1277,14 +1281,18 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                                                      : 0);
                     sprite(resource.id,
                            rock ? 11 : 10,
-                           rock ? 2.4f : 6.f,
+                           resource.harvest.Item() >= ResourceItem::PlantFiber ? 2.2f
+                           : rock                                              ? 2.4f
+                                                                               : 6.f,
                            0,
                            -resource.harvest.position.y,
                            {},
-                           prop,
+                           resource.harvest.Item() >= ResourceItem::PlantFiber ? -1 : prop,
                            {1, 1, 1},
                            EnvironmentModelForHarvest(resource.harvest.Item()));
-                    for (unsigned fruit = 0; fruit < resource.harvest.FruitCount(); ++fruit)
+                    for (unsigned fruit = 0;
+                         resource.harvest.KeepsTree() && fruit < resource.harvest.FruitCount();
+                         ++fruit)
                         if (resource.harvest.FruitAvailable(fruit))
                             sprite(resource.id,
                                    14,

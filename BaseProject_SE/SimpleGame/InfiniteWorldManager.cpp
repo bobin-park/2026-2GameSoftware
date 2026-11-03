@@ -136,6 +136,18 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                 }
             }
             std::uint32_t hash = TileHash(seed, tileX, tileZ);
+            // Additional resources occupy previously empty odd cells; legacy IDs and corridor cells stay
+            // intact.
+            if (x % 2 != 0 && z % 2 != 0 && hash % 4 == 1)
+            {
+                const auto item = static_cast<ResourceItem>(int(ResourceItem::PlantFiber) + (hash / 8) % 5);
+                const std::string id = chunk.id + "/resource/" + std::to_string(z * TilesPerChunk + x);
+                const auto saved = changed.find(id);
+                HarvestableObject harvest(item, center + Vec3{0, .5f, 0});
+                chunk.resources.push_back(
+                    {id, BasicResourceKind::Tree, saved == changed.end() ? harvest : saved->second});
+                continue;
+            }
             // Even rows/columns form an uninterrupted walkable network across every seam.
             if (x % 2 == 0 || z % 2 == 0 || hash % 4 != 0)
                 continue;

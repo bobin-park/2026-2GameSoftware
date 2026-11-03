@@ -267,6 +267,8 @@ void TestLegacyCalendarAndMode()
     std::string payload = bytes.substr(bytes.find('\n') + 1);
     const auto bossRecord = payload.find("grizzly ");
     payload.erase(bossRecord, payload.find('\n', bossRecord) - bossRecord + 1);
+    const auto explorationRecord = payload.find("exploration ");
+    payload.erase(explorationRecord, payload.find('\n', explorationRecord) - explorationRecord + 1);
     const auto flag = payload.find("tutorial 0 ");
     assert(flag != std::string::npos);
     payload.erase(flag + 9, 2);

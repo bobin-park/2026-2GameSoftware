@@ -41,7 +41,8 @@ public:
                           const TimeWeatherState& climate,
                           bool heatProtected,
                           bool coldProtected,
-                          bool nearCampfire = false);
+                          bool nearCampfire = false,
+                          bool rainProtected = false);
 
 private:
     unsigned animalTraits = 0;

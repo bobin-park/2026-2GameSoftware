@@ -39,7 +39,8 @@ int StatComponent::UpdateTemperature(double seconds,
                                      const TimeWeatherState& climate,
                                      bool heatProtected,
                                      bool coldProtected,
-                                     bool nearCampfire)
+                                     bool nearCampfire,
+                                     bool rainProtected)
 {
     CpuScope scope(CpuMetric::Temperature);
     if (!std::isfinite(seconds) || seconds <= 0 || !std::isfinite(climate.temperatureCelsius) || health <= 0)
@@ -48,13 +49,16 @@ int StatComponent::UpdateTemperature(double seconds,
     bool heat = climate.season == Season::Summer &&
                 (climate.weather == SeasonalWeather::HeatWave || nearCampfire) &&
                 climate.temperatureCelsius >= 30 && !heatProtected;
-    bool cold = climate.season == Season::Winter && climate.weather == SeasonalWeather::SevereCold &&
-                climate.temperatureCelsius <= 0 && !coldProtected && !nearCampfire;
+    bool cold = (climate.temperatureCelsius < 8 ||
+                 (climate.season == Season::Winter && climate.temperatureCelsius <= 0)) &&
+                !coldProtected && !nearCampfire;
+    const bool wetCold = climate.raining && !rainProtected && !nearCampfire && !coldProtected;
+    const double cooling = cold ? CoolingPerSecond : .12;
     double rate = heat                              ? HeatingPerSecond
-                  : cold                            ? -CoolingPerSecond * (HasAnimalTrait(1) ? .8 : 1.0)
+                  : (cold || wetCold)               ? -cooling * (HasAnimalTrait(1) ? .8 : 1.0)
                   : temperature < NormalTemperature ? RecoveryPerSecond
                                                     : -RecoveryPerSecond;
-    double duration = heat || cold
+    double duration = heat || cold || wetCold
                           ? seconds
                           : std::min(seconds, std::abs(NormalTemperature - temperature) / RecoveryPerSecond);
 

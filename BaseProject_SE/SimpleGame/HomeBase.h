@@ -12,7 +12,8 @@ enum class FacilityKind
     Storage,
     Cooking,
     Garden,
-    Campfire
+    Campfire,
+    DryingRack
 };
 
 struct HomeFacility
@@ -25,6 +26,34 @@ struct HomeFacility
     ResourceItem crop = ResourceItem::Count;
     double readyAt = 0;
     double fuelSeconds = 0;
+
+    bool Dry(Inventory& inventory, double now, double day)
+    {
+        if (kind != FacilityKind::DryingRack || !std::isfinite(now) || !std::isfinite(day) || day <= 0)
+        {
+            return false;
+        }
+        if (crop != ResourceItem::Count)
+        {
+            if (now < readyAt || !inventory.AddDried(crop))
+            {
+                return false;
+            }
+            crop = ResourceItem::Count;
+            readyAt = 0;
+            return true;
+        }
+        const auto item = inventory.Selected();
+        if ((item != ResourceItem::Banana && item != ResourceItem::Mushroom &&
+             item != ResourceItem::Seaweed) ||
+            inventory.Freshness(inventory.SelectedIndex()) <= .25f || !inventory.RemoveSelected())
+        {
+            return false;
+        }
+        crop = item;
+        readyAt = now + day * .5;
+        return true;
+    }
 
     bool Roast(Inventory& inventory)
     {
@@ -118,7 +147,8 @@ struct HomeFacility
 inline bool IsFacilityKit(ResourceItem item)
 {
     return item == ResourceItem::StorageKit || item == ResourceItem::CookingKit ||
-           item == ResourceItem::GardenKit || item == ResourceItem::CampfireKit;
+           item == ResourceItem::GardenKit || item == ResourceItem::CampfireKit ||
+           item == ResourceItem::DryingRackKit;
 }
 
 struct HomeBase

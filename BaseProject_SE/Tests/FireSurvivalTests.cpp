@@ -25,7 +25,7 @@ int main()
     assert(inventory.Add(ResourceItem::Wood, 30));
     assert(inventory.Add(ResourceItem::Stone, 20));
     assert(inventory.Add(ResourceItem::Seaweed, 5));
-    assert(CraftingSystem::Recipes().size() == 16);
+    assert(CraftingSystem::Recipes().size() == 24);
     assert(CraftingSystem::Craft(inventory, 14));
     assert(CraftingSystem::Craft(inventory, 15));
     const int torch = Find(inventory, ResourceItem::Torch);
@@ -89,7 +89,7 @@ int main()
     level.inventory.UpdateTorch(.25f);
     std::string bytes, error;
     assert(SaveSystem::Encode(world, bytes, error));
-    assert(bytes.find("ANIMAL_VILLAGE_SAVE 11 ") == 0);
+    assert(bytes.find("ANIMAL_VILLAGE_SAVE 12 ") == 0);
     TimeWeatherSettings settings;
     double time = 0;
     auto restored = SaveSystem::Decode(bytes, settings, time, error);
