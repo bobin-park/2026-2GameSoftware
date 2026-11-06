@@ -99,6 +99,25 @@ void Environment3D::Crown(Vec3 p, Vec3 s, Color color)
 
 bool Environment3D::Import(EnvironmentModel kind)
 {
+    if (kind == EnvironmentModel::FiberPlant || kind == EnvironmentModel::ClayDeposit ||
+        kind == EnvironmentModel::MushroomPatch)
+    {
+        EnvironmentMeshData data;
+        std::string error;
+        const auto directory = AssetDirectory(L"Gatherables_v1");
+        const wchar_t* file = kind == EnvironmentModel::FiberPlant    ? L"plant-fiber.sgmesh"
+                              : kind == EnvironmentModel::ClayDeposit ? L"clay.sgmesh"
+                                                                      : L"mushroom.sgmesh";
+        if (!EnvironmentMesh::Load(directory + file, data, error))
+        {
+            std::cerr << "gatherable_mesh_fallback model=" << int(kind) << " reason=" << error << '\n';
+            return false;
+        }
+        vertices.insert(vertices.end(), data.vertices.begin(), data.vertices.end());
+        ++importedModels;
+        importedVertices += data.vertices.size();
+        return true;
+    }
     if (kind == EnvironmentModel::ResinDrop || kind == EnvironmentModel::TwigDrop)
     {
         EnvironmentMeshData data;

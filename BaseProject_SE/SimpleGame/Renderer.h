@@ -37,6 +37,7 @@ private:
     GLuint woodItemUI = 0;
     GLuint roastedBananaUI = 0, roastedCoconutUI = 0;
     GLuint resinItemUI = 0;
+    GLuint gatherItemUI = 0;
     GLuint dialogueUI = 0;
     GLuint inventoryProfileUI = 0;
     GLuint missionUI = 0;

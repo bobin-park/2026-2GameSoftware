@@ -168,12 +168,30 @@ void ItemIcon(float x,
               GLuint homeTexture = 0,
               GLuint roastedBanana = 0,
               GLuint roastedCoconut = 0,
-              GLuint resinIcon = 0)
+              GLuint resinIcon = 0,
+              GLuint gatherIcon = 0)
 {
     ActorUIScope actor;
     if (!actor.Visible() || item == ResourceItem::Count)
         return;
     float alpha = owned ? 1.f : .3f;
+    if (gatherIcon &&
+        (item == ResourceItem::PlantFiber || item == ResourceItem::Clay || item == ResourceItem::Mushroom))
+    {
+        const int cell = item == ResourceItem::PlantFiber ? 0 : item == ResourceItem::Clay ? 1 : 2;
+        ui::Quad(x,
+                 y,
+                 34 * iconScale,
+                 34 * iconScale,
+                 {1, 1, 1},
+                 alpha,
+                 gatherIcon,
+                 cell / 3.f,
+                 0,
+                 (cell + 1) / 3.f,
+                 1);
+        return;
+    }
     if (item == ResourceItem::Resin && resinIcon)
     {
         ui::Quad(x, y, 34 * iconScale, 34 * iconScale, {1, 1, 1}, alpha, resinIcon);
@@ -408,7 +426,8 @@ void InventorySlotUI(const Inventory& inventory,
                      GLuint homeTexture = 0,
                      GLuint roastedBanana = 0,
                      GLuint roastedCoconut = 0,
-                     GLuint resinIcon = 0)
+                     GLuint resinIcon = 0,
+                     GLuint gatherIcon = 0)
 {
     const auto& slot = inventory.At(index);
     if (!quickbar)
@@ -427,7 +446,8 @@ void InventorySlotUI(const Inventory& inventory,
                      homeTexture,
                      roastedBanana,
                      roastedCoconut,
-                     resinIcon);
+                     resinIcon,
+                     gatherIcon);
             Label(x + 65, y + 65, std::to_string(slot.count), 12, {.22f, .13f, .07f});
             FreshnessBar(slot, inventory.Freshness(index), x + 20, y + 60, 38);
         }
@@ -445,7 +465,8 @@ void InventorySlotUI(const Inventory& inventory,
              homeTexture,
              roastedBanana,
              roastedCoconut,
-             resinIcon);
+             resinIcon,
+             gatherIcon);
     const Color ink{.22f, .13f, .07f};
     if (slot.count == 0)
         return;
@@ -800,7 +821,8 @@ void Renderer::FirstLevelHUD(const World& world)
                             spriteWorld.HomeTexture(),
                             roastedBananaUI,
                             roastedCoconutUI,
-                            resinItemUI);
+                            resinItemUI,
+                            gatherItemUI);
         }
     }
 
@@ -838,7 +860,8 @@ void Renderer::FirstLevelHUD(const World& world)
                         spriteWorld.HomeTexture(),
                         roastedBananaUI,
                         roastedCoconutUI,
-                        resinItemUI);
+                        resinItemUI,
+                        gatherItemUI);
     Label(1000,
           InventoryUILayout::Top + 66.f,
           "포만감 " + std::to_string(int(stats.survival.Fullness())) + "/100",
@@ -932,7 +955,8 @@ void Renderer::FirstLevelHUD(const World& world)
                      spriteWorld.HomeTexture(),
                      0,
                      0,
-                     resinItemUI);
+                     resinItemUI,
+                     gatherItemUI);
         }
         if (level.craftingOpen && level.craftingCatalog)
         {
@@ -976,7 +1000,8 @@ void Renderer::FirstLevelHUD(const World& world)
                          0,
                          0,
                          0,
-                         resinItemUI);
+                         resinItemUI,
+                         gatherItemUI);
                 Label(x + 40, InventoryUILayout::CategoryTop + 27, categories[category], 17, ink);
             }
 
@@ -1007,7 +1032,8 @@ void Renderer::FirstLevelHUD(const World& world)
                          spriteWorld.HomeTexture(),
                          roastedBananaUI,
                          roastedCoconutUI,
-                         resinItemUI);
+                         resinItemUI,
+                         gatherItemUI);
                 const std::string name = HarvestableObject::Name(recipe.output);
                 int size = 13;
                 while (size > 1 && text::Measure(name, size) > 56)
@@ -1059,7 +1085,8 @@ void Renderer::FirstLevelHUD(const World& world)
                              0,
                              0,
                              0,
-                             resinItemUI);
+                             resinItemUI,
+                             gatherItemUI);
                     const std::string material = std::string(HarvestableObject::Name(ingredient.item)) + " " +
                                                  std::to_string(owned) + "/" +
                                                  std::to_string(ingredient.count);
@@ -1137,7 +1164,8 @@ void Renderer::FirstLevelHUD(const World& world)
                      spriteWorld.HomeTexture(),
                      0,
                      0,
-                     resinItemUI);
+                     resinItemUI,
+                     gatherItemUI);
             fittedLabel(373, recipe.description, 14);
             int materialRow = 0;
             for (const auto& ingredient : recipe.Ingredients())
@@ -1158,7 +1186,8 @@ void Renderer::FirstLevelHUD(const World& world)
                          0,
                          0,
                          0,
-                         resinItemUI);
+                         resinItemUI,
+                         gatherItemUI);
                 Label(contentLeft + 37,
                       y + 5,
                       std::string(HarvestableObject::Name(ingredient.item)) + " " + std::to_string(owned) +
@@ -1209,7 +1238,8 @@ void Renderer::FirstLevelHUD(const World& world)
                          spriteWorld.HomeTexture(),
                          roastedBananaUI,
                          roastedCoconutUI,
-                         resinItemUI);
+                         resinItemUI,
+                         gatherItemUI);
                 if (slot.count > 0)
                 {
                     Label(x + 32, y + 39, std::to_string(slot.count), 10, {.25f, .15f, .08f});
