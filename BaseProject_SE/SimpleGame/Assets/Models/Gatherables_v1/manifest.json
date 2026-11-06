@@ -3,9 +3,10 @@
     "file": "plant-fiber.sgmesh",
     "collection": "01_PlantFiber",
     "source_sha256": "8ba132261f61c26e77df976832617b08676e85d77b473c01a0a8e5437e72f9be",
-    "vertices": 7992,
-    "triangles": 2664,
-    "bytes": 319712,
+    "vertices": 7536,
+    "triangles": 2512,
+    "bytes": 301472,
+    "degenerate_triangles_skipped": 152,
     "minimum": [
       -0.4749999940395355,
       0.0,
@@ -30,6 +31,7 @@
     "vertices": 4176,
     "triangles": 1392,
     "bytes": 167072,
+    "degenerate_triangles_skipped": 0,
     "minimum": [
       -0.4750000238418579,
       0.0,
@@ -54,6 +56,7 @@
     "vertices": 12168,
     "triangles": 4056,
     "bytes": 486752,
+    "degenerate_triangles_skipped": 0,
     "minimum": [
       -0.47499996423721313,
       0.0,

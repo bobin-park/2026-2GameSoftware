@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <sstream>
 
@@ -218,6 +219,35 @@ void TestTexturedValidation()
     Reject(corrupt);
 }
 
+void TestGatherableAsset(const char* path)
+{
+    std::ifstream file(path, std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    assert(!bytes.empty());
+    std::istringstream input(bytes, std::ios::in | std::ios::binary);
+    EnvironmentMeshData data;
+    std::string error;
+    assert(EnvironmentMesh::Read(input, data, error) && error.empty());
+    const auto acceptedCount = data.vertices.size();
+    assert(data.version == 1 && acceptedCount > 0);
+    ++checks;
+
+    // A valid checksum must not let a collapsed face bypass the actual game loader.
+    auto collapsed = bytes;
+    collapsed.replace(32, 12, bytes.substr(32 + 40, 12));
+    std::uint64_t hash = 14695981039346656037ull;
+    for (std::size_t i = 32; i < collapsed.size(); ++i)
+    {
+        hash = (hash ^ static_cast<unsigned char>(collapsed[i])) * 1099511628211ull;
+    }
+    U32(collapsed, 24, std::uint32_t(hash));
+    U32(collapsed, 28, std::uint32_t(hash >> 32));
+    std::istringstream rejected(collapsed, std::ios::in | std::ios::binary);
+    assert(!EnvironmentMesh::Read(rejected, data, error));
+    assert(error == "degenerate_triangle" && data.vertices.size() == acceptedCount);
+    ++checks;
+}
+
 void TestAsset(const char* path, bool tree)
 {
     std::ifstream input(path, std::ios::binary);
@@ -336,6 +366,16 @@ int main(int argc, char** argv)
 {
     TestFormatValidation();
     TestTexturedValidation();
+    if (argc == 5 && std::string(argv[1]) == "--gatherables")
+    {
+        for (int i = 2; i < argc; ++i)
+        {
+            TestGatherableAsset(argv[i]);
+        }
+        std::printf("PASS: %d mesh checks including delivered gatherables and collapsed-face rejection.\n",
+                    checks);
+        return 0;
+    }
     if (argc >= 3)
     {
         TestAsset(argv[1], true);

@@ -61,17 +61,26 @@ for collection, name, ratio in SPECS:
     pivot = Vector(((low.x + high.x) / 2, (low.y + high.y) / 2, low.z))
     scale = .95 / max(high.x - low.x, high.y - low.y, high.z - low.z)
     records = []
+    degenerate_triangles_skipped = 0
     for triangle in triangles:
+        face = []
         for p, n, rgb in triangle:
             p = (p - pivot) * scale
-            records.append((p.x, p.z, -p.y, n.x, n.z, -n.y, *rgb, 0.))
+            # Inspect the actual float32 positions the game loader will receive.
+            face.append(struct.unpack('<10f', struct.pack('<10f', p.x, p.z, -p.y, n.x, n.z, -n.y, *rgb, 0.)))
+        a, b, c = [Vector(vertex[:3]) for vertex in face]
+        if (b - a).cross(c - a).length_squared <= 1e-16:
+            degenerate_triangles_skipped += 1
+            continue
+        records.extend(face)
     payload = b''.join(struct.pack('<10f', *record) for record in records)
     header = struct.pack('<8sIIIIQ', b'SGMESH1\0', 1, 40, len(records), len(payload), checksum(payload))
     (OUT / (name + '.sgmesh')).write_bytes(header + payload)
     assert 0 < len(records) <= 90000
     assert all(math.isfinite(value) for record in records for value in record)
     reports.append(dict(file=name + '.sgmesh', collection=collection, source_sha256=digest,
-                        vertices=len(records), triangles=len(triangles), bytes=len(header + payload),
+                        vertices=len(records), triangles=len(records) // 3, bytes=len(header + payload),
+                        degenerate_triangles_skipped=degenerate_triangles_skipped,
                         minimum=[min(v[i] for v in records) for i in range(3)],
                         maximum=[max(v[i] for v in records) for i in range(3)],
                         scale_from_source=scale, pivot_blender=list(pivot)))
