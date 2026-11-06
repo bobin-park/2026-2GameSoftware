@@ -1,0 +1,11 @@
+{
+  "resource": "Twig_v01",
+  "label": "나뭇가지",
+  "collection": "02_FallenTwig",
+  "original_source": "Art\\Blender\\Gatherables_v01\\Woodland_Gatherables_v01.blend",
+  "original_sha256": "8ba132261f61c26e77df976832617b08676e85d77b473c01a0a8e5437e72f9be",
+  "runtime": "SimpleGame\\Assets\\Models\\TreeDrops_v1\\twig.sgmesh",
+  "runtime_sha256": "3ba1d1c0c94433114206d48c1ab70c4cbad7c7b62e37380405e75570a59190ff",
+  "source_reopened": true,
+  "runtime_changed": false
+}
