@@ -1,0 +1,11 @@
+{
+  "resource": "Mushroom_v01",
+  "label": "버섯",
+  "collection": "04_MushroomPatch",
+  "original_source": "Art\\Blender\\Gatherables_v02\\Woodland_Gatherables_v02.blend",
+  "original_sha256": "5e7d22f7f9bcc28f1876597ce6e25403e84bddf95de8b60c3f515875964343a8",
+  "runtime": "SimpleGame\\Assets\\Models\\Gatherables_v1\\mushroom.sgmesh",
+  "runtime_sha256": "f0bcebb997226c0f2a67c22dde3a0717433d076bb117ff32f76093f2a59c27af",
+  "source_reopened": true,
+  "runtime_changed": false
+}
