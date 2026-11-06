@@ -1,0 +1,11 @@
+{
+  "resource": "Resin_v02",
+  "label": "수지",
+  "collection": "Resin_Drop_Bowl",
+  "original_source": "Art\\Blender\\ResinDrop_v02\\Woodland_Resin_Drop_v02.blend",
+  "original_sha256": "bf1af5aef4c2a7ff3db822a75cfed010498fff57838771636b3904aa880c5b69",
+  "runtime": "SimpleGame\\Assets\\Models\\TreeDrops_v1\\resin.sgmesh",
+  "runtime_sha256": "4b65d06be29374a6273ae033cc57217ee580e6df5a03682c55abc4cddb3810ad",
+  "source_reopened": true,
+  "runtime_changed": false
+}
