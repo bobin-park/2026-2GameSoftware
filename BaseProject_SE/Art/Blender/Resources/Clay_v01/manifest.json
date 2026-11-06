@@ -1,0 +1,11 @@
+{
+  "resource": "Clay_v01",
+  "label": "점토",
+  "collection": "03_ClayDeposit",
+  "original_source": "Art\\Blender\\Gatherables_v02\\Woodland_Gatherables_v02.blend",
+  "original_sha256": "5e7d22f7f9bcc28f1876597ce6e25403e84bddf95de8b60c3f515875964343a8",
+  "runtime": "SimpleGame\\Assets\\Models\\Gatherables_v1\\clay.sgmesh",
+  "runtime_sha256": "0356edb933088057c118eba298a775291c11b93ce2c06954c22c91d543e3ce58",
+  "source_reopened": true,
+  "runtime_changed": false
+}
