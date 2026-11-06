@@ -144,8 +144,9 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                 const std::string id = chunk.id + "/resource/" + std::to_string(z * TilesPerChunk + x);
                 const auto saved = changed.find(id);
                 HarvestableObject harvest(item, center + Vec3{0, .5f, 0});
-                chunk.resources.push_back(
-                    {id, BasicResourceKind::Tree, saved == changed.end() ? harvest : saved->second});
+                HarvestableObject value = saved == changed.end() ? harvest : saved->second;
+                value.RetireLegacyDropNode();
+                chunk.resources.push_back({id, BasicResourceKind::Tree, value});
                 continue;
             }
             // Even rows/columns form an uninterrupted walkable network across every seam.

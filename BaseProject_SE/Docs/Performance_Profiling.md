@@ -1,5 +1,10 @@
 # 렌더링 최적화와 지속적인 프로파일링
 
+> 나무 채집 드롭: 공유 메시 25,998정점/1,767,864bytes를 초기화 시 추가한다.
+> 수지 아이콘 256² RGBA8(+mipmap)은 기존 UI 업로드 계측을 사용한다. 바닥 채집 드롭은 최대256묶음이며,
+> 기존 SceneGraph/청크 해제·환경 인스턴스 배치와 UI 배칭을 재사용한다. 매 프레임 로드나 새 GPU 패스는 없다.
+> Blender 투과 재질은 원본/아이콘에 유지하고 월드는 불투명 정점색이다. 실제 Release 성능 비교는 미수행이다.
+
 > 원숭이 표정: 초기화 시1024² RGBA8 표정5장(+mipmap 27,962,020bytes)을 추가한다.
 > player_model_texture_bytes와 초기 gpu_upload_bytes에 포함한다. 기존8부분 draw/World GPU 범위를 유지하며,
 > 머리의 텍스처 선택과 UV 보간만 바꾼다. 상태 계산은 sprite_world_collect에 포함된다.

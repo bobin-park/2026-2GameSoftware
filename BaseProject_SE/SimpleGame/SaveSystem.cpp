@@ -17,7 +17,7 @@ namespace
 {
 constexpr size_t MaximumBytes = 16 * 1024 * 1024;
 constexpr int MaximumRecords = 10000;
-constexpr unsigned SaveVersion = 12;
+constexpr unsigned SaveVersion = 13;
 
 void Require(bool condition)
 {
@@ -256,8 +256,8 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
             out << bag.instance << ' ';
             Position(out, bag.position);
             out << bag.gold << ' ' << bag.potions << ' ' << bag.charms << ' ' << bag.remainingTime << ' '
-                << bag.deathDrop << '\n';
-            if (bag.deathDrop)
+                << bag.deathDrop << ' ' << bag.harvestDrop << '\n';
+            if (bag.deathDrop || bag.harvestDrop)
             {
                 for (int i = 0; i < Inventory::Capacity; ++i)
                 {
@@ -527,6 +527,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             reader.Tag(("village/" + std::to_string(seed) + "/resource/" + std::to_string(i)).c_str());
             auto harvest = readHarvest();
             Require(!InfiniteWorldManager::OutsideVillageMap(harvest.position));
+            harvest.RetireLegacyDropNode();
             level.resources.push_back(harvest);
         }
         if (version < 12)
@@ -568,6 +569,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                     Distance(expected->harvest.position, harvest.position) < .001f &&
                     expected->harvest.position.y == harvest.position.y &&
                     expected->harvest.fruitCount == harvest.fruitCount);
+            harvest.RetireLegacyDropNode();
             Require(level.infiniteWorld.changed.emplace(id, harvest).second);
         }
         level.infiniteWorld.SetTutorialGuidance(!intro.survivalMode && intro.Active());
@@ -631,8 +633,13 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             {
                 reader.Flag(bag.deathDrop);
             }
-            Require(bag.deathDrop ? bag.remainingTime == 0 : bag.remainingTime > 0);
-            if (bag.deathDrop)
+            if (version >= 13)
+            {
+                reader.Flag(bag.harvestDrop);
+                Require(!bag.harvestDrop || !bag.deathDrop);
+            }
+            Require((bag.deathDrop || bag.harvestDrop) ? bag.remainingTime == 0 : bag.remainingTime > 0);
+            if (bag.deathDrop || bag.harvestDrop)
             {
                 bag.contents.SetFreshnessContext(next->elapsed, savedSettings.secondsPerDay);
                 for (int i = 0; i < Inventory::Capacity; ++i)

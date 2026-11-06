@@ -219,6 +219,10 @@ void FirstLevel::Generate(std::uint32_t newSeed)
                                       ResourceItem::Resin};
     for (int kind = 0; kind < 5; ++kind)
     {
+        if (additions[kind] == ResourceItem::Twig || additions[kind] == ResourceItem::Resin)
+        {
+            continue;
+        }
         int placed = 0;
         for (int offset = 0; offset < CellCount && placed < 12; ++offset)
         {
@@ -1202,6 +1206,33 @@ bool FirstLevel::CanHarvest(const HarvestableObject& resource, Vec3 from, Vec3 h
 void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
 {
     CpuScope scope(CpuMetric::Interaction);
+    if (action == NeckAction::Gather)
+    {
+        bool treeTarget = false;
+        for (size_t i = 0; i < resources.size(); ++i)
+        {
+            treeTarget = treeTarget || (resources[i].Item() == ResourceItem::Wood &&
+                                        world.neckAction.Target() == "resource/" + std::to_string(i));
+        }
+        for (const auto& chunk : infiniteWorld.Chunks())
+        {
+            for (const auto& resource : chunk.second.resources)
+            {
+                treeTarget = treeTarget || (resource.harvest.Item() == ResourceItem::Wood &&
+                                            resource.id == world.neckAction.Target());
+            }
+        }
+        if (treeTarget && std::count_if(loot.begin(),
+                                        loot.end(),
+                                        [](const LootBag& bag)
+                                        {
+                                            return bag.harvestDrop;
+                                        }) >= 254)
+        {
+            Notify("바닥에 남은 나뭇가지·수지를 먼저 회수하세요. 나무는 소비하지 않았습니다.");
+            return;
+        }
+    }
     if (welcomeActive && !welcomeComplete && action == NeckAction::Gather)
     {
         const auto& target = world.neckAction.Target();
@@ -1259,6 +1290,10 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                     {
                         reward = resource.harvest.RewardCount();
                         intro.Gathered(resource.harvest.Item(), reward);
+                        if (resource.harvest.Item() == ResourceItem::Wood)
+                        {
+                            DropTreeMaterials(world.player);
+                        }
                     }
                 }
             }
@@ -1290,6 +1325,10 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
         if (result == HarvestResult::Collected)
         {
             intro.Gathered(resource.Item(), resource.RewardCount());
+            if (resource.Item() == ResourceItem::Wood)
+            {
+                DropTreeMaterials(world.player);
+            }
             happyVisual = .9f;
             Notify(std::string(HarvestableObject::Name(resource.Item())) + " +" +
                    std::to_string(resource.RewardCount()) + " / 경험치 +40" +
@@ -1556,15 +1595,37 @@ void FirstLevel::RemoveExpiredLoot()
                               loot.end(),
                               [](const LootBag& bag)
                               {
-                                  return bag.deathDrop ? bag.Empty() : bag.remainingTime <= 0;
+                                  return bag.Empty() ||
+                                         (!bag.deathDrop && !bag.harvestDrop && bag.remainingTime <= 0);
                               }),
                loot.end());
+}
+
+void FirstLevel::DropTreeMaterials(Vec3 position)
+{
+    // One shared loot container per item keeps the 3D model and remaining count unambiguous.
+    for (auto item : {ResourceItem::Twig, ResourceItem::Resin})
+    {
+        LootBag drop;
+        drop.instance = nextLootInstance++;
+        drop.position = {position.x + (item == ResourceItem::Twig ? -.5f : .5f), 0, position.z};
+        if (!CanWalk(drop.position))
+        {
+            drop.position = position;
+            drop.position.y = 0;
+        }
+        drop.gold = drop.potions = drop.charms = 0;
+        drop.harvestDrop = true;
+        drop.remainingTime = 0;
+        drop.contents.Add(item, item == ResourceItem::Twig ? 2 : 1);
+        loot.push_back(std::move(drop));
+    }
 }
 
 bool FirstLevel::RecoverLoot(World& world)
 {
     CpuScope scope(CpuMetric::Interaction);
-    bool nearby = false, recovered = false, remaining = false, deathDrop = false;
+    bool nearby = false, recovered = false, remaining = false, deathDrop = false, harvestDrop = false;
     for (auto& bag : loot)
     {
         const auto* actor = world.scene.Find("loot/" + std::to_string(bag.instance));
@@ -1574,9 +1635,10 @@ bool FirstLevel::RecoverLoot(World& world)
             continue;
         }
         nearby = true;
-        if (bag.deathDrop)
+        if (bag.deathDrop || bag.harvestDrop)
         {
-            deathDrop = true;
+            deathDrop = deathDrop || bag.deathDrop;
+            harvestDrop = harvestDrop || bag.harvestDrop;
             bag.contents.SetFreshnessContext(world.elapsed,
                                              TimeWeatherManager::Instance().Settings().secondsPerDay);
             for (int i = 0; i < Inventory::Capacity; ++i)
@@ -1606,10 +1668,13 @@ bool FirstLevel::RecoverLoot(World& world)
     }
     if (nearby)
     {
-        Notify(deathDrop ? (remaining ? (recovered ? "일부 회수했습니다. 남은 물품은 사망 가방에 보관됩니다."
-                                                   : "가방 공간이 부족합니다. 사망 물품은 그대로 남습니다.")
-                                      : "사망 물품을 모두 회수했습니다. 장비는 다시 착용하세요.")
-                         : "전리품 획득! 부적은 자동 적용됩니다. Tab으로 확인하세요.");
+        Notify(harvestDrop ? (remaining ? "가방 공간이 부족합니다. 남은 채집 드롭은 바닥에 남습니다."
+                                        : "나뭇가지·수지 드롭을 주웠습니다.")
+               : deathDrop
+                   ? (remaining ? (recovered ? "일부 회수했습니다. 남은 물품은 사망 가방에 보관됩니다."
+                                             : "가방 공간이 부족합니다. 사망 물품은 그대로 남습니다.")
+                                : "사망 물품을 모두 회수했습니다. 장비는 다시 착용하세요.")
+                   : "전리품 획득! 부적은 자동 적용됩니다. Tab으로 확인하세요.");
     }
     RemoveExpiredLoot();
     return nearby;
@@ -2295,7 +2360,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     noticeTimer = std::max(0.f, noticeTimer - dt);
     for (auto& bag : loot)
     {
-        if (!bag.deathDrop)
+        if (!bag.deathDrop && !bag.harvestDrop)
         {
             bag.remainingTime -= dt;
         }

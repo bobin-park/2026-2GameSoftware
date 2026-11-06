@@ -99,6 +99,22 @@ void Environment3D::Crown(Vec3 p, Vec3 s, Color color)
 
 bool Environment3D::Import(EnvironmentModel kind)
 {
+    if (kind == EnvironmentModel::ResinDrop || kind == EnvironmentModel::TwigDrop)
+    {
+        EnvironmentMeshData data;
+        std::string error;
+        const auto directory = AssetDirectory(L"TreeDrops_v1");
+        const wchar_t* file = kind == EnvironmentModel::ResinDrop ? L"resin.sgmesh" : L"twig.sgmesh";
+        if (!EnvironmentMesh::Load(directory + file, data, error))
+        {
+            std::cerr << "tree_drop_mesh_fallback reason=" << error << '\n';
+            return false;
+        }
+        vertices.insert(vertices.end(), data.vertices.begin(), data.vertices.end());
+        ++importedModels;
+        importedVertices += data.vertices.size();
+        return true;
+    }
     if (kind == EnvironmentModel::Torch || kind == EnvironmentModel::Axe || kind == EnvironmentModel::Pickaxe)
     {
         EnvironmentMeshData data;
@@ -316,9 +332,14 @@ bool Environment3D::Initialize()
                 Crown({x, .38f, 0}, {.09f, .16f, .065f}, {.56f, .62f, .22f});
             }
             break;
+        case EnvironmentModel::TwigDrop:
         case EnvironmentModel::FallenTwig:
             Box({0, .055f, 0}, {.7f, .08f, .07f}, wood);
             Box({.16f, .055f, .13f}, {.06f, .07f, .28f}, wood);
+            break;
+        case EnvironmentModel::ResinDrop:
+            Crown({0, .10f, 0}, {.35f, .12f, .35f}, wood);
+            Crown({0, .26f, 0}, {.23f, .20f, .22f}, {.9f, .43f, .04f});
             break;
         case EnvironmentModel::ClayDeposit:
             Crown({0, .10f, 0}, {.42f, .12f, .34f}, {.57f, .31f, .19f});
