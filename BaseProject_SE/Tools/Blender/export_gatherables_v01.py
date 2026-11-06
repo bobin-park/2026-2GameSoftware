@@ -8,7 +8,7 @@ from pathlib import Path
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / 'Art/Blender/Gatherables_v01/Woodland_Gatherables_v01.blend'
+SOURCE = ROOT / 'Art/Blender/Gatherables_v02/Woodland_Gatherables_v02.blend'
 OUT = ROOT / 'SimpleGame/Assets/Models/Gatherables_v1'
 OUT.mkdir(parents=True, exist_ok=True)
 SPECS = [('01_PlantFiber', 'plant-fiber', .75),
@@ -34,7 +34,8 @@ for collection, name, ratio in SPECS:
     triangles = []
     for obj in bpy.data.collections[collection].objects:
         # These small authoring details remain in the source and the rendered icon.
-        if 'central vein' in obj.name or obj.name.startswith('Radial underside gill'):
+        if ('central vein' in obj.name or obj.name.startswith('Radial underside gill') or
+                obj.name.startswith(('Organic earth patch', 'Soft moss'))):
             continue
         if len(obj.data.polygons) > 100:
             modifier = obj.modifiers.new('Shared gatherable runtime reduction', 'DECIMATE')
@@ -58,8 +59,10 @@ for collection, name, ratio in SPECS:
     positions = [p for triangle in triangles for p, _, _ in triangle]
     low = Vector([min(p[i] for p in positions) for i in range(3)])
     high = Vector([max(p[i] for p in positions) for i in range(3)])
-    pivot = Vector(((low.x + high.x) / 2, (low.y + high.y) / 2, low.z))
-    scale = .95 / max(high.x - low.x, high.y - low.y, high.z - low.z)
+    source_collection = bpy.data.collections[collection]
+    pivot = Vector((source_collection.get('runtime_center_x', (low.x + high.x) / 2),
+                    source_collection.get('runtime_center_y', (low.y + high.y) / 2), low.z))
+    scale = source_collection.get('runtime_scale', .95 / max(high.x - low.x, high.y - low.y, high.z - low.z))
     records = []
     degenerate_triangles_skipped = 0
     for triangle in triangles:

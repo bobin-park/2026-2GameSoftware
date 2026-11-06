@@ -1,23 +1,27 @@
 # 식물 섬유·점토·버섯 승인 모델 적용
 
+최신 외형: `Art/Blender/Gatherables_v02/Woodland_Gatherables_v02.blend`에서 세 채집물의 흙판과
+이끼를 제거했다. v01은 보존하며 게임 모델과 아이콘은 본체만 사용한다. 기존 크기를 유지하고
+본체 최저점을 지면에 맞춘다. 채집·배치·보상·저장 규칙은 변경하지 않았다.
+
 후속 수정: 식물 섬유 잎 밑부분/끝의 퇴화 삼각형 152개 때문에 실제 로더가 `degenerate_triangle`로
 파일을 거부하는 문제를 수정했다. 정규화·float32 변환 후 해당 면을 제외하며 원본 Blender는 보존한다.
 `Tests/Run_Environment_Import_Validation.cmd gatherables-only`로 실제 EnvironmentMesh::Read의
 세 채집물 로딩과 체크섬이 유효한 퇴화 면 거부를 포함한 43개 검사를 통과했다.
 `Tools/Blender/validate_gatherable_meshes.py`도 삼각형 면적까지 검사한다. 게임 화면 확인은 별도다.
 
-승인한 `Art/Blender/Gatherables_v01/Woodland_Gatherables_v01.blend`의 세 컬렉션을
+승인 v01에서 바닥을 제거한 v02의 세 컬렉션을
 기존 FiberPlant / ClayDeposit / MushroomPatch 모델에 연결했다. 생존 규칙·배치 seed·자원 ID·
 타격 위치·보상 수량·저장 형식은 변경하지 않는다. 기존 저장에서도 같은 채집 지점의 외형만 바뀐다.
 
 ## 리소스
 
-`SimpleGame/Assets/Models/Gatherables_v1/`에 식물 섬유 2,512 / 점토 1,392 / 버섯 4,056삼각형의
+`SimpleGame/Assets/Models/Gatherables_v1/`에 식물 섬유 2,032 / 점토 912 / 버섯 3,576삼각형의
 공유 SGMESH1 메시를 둔다. 컬렉션별 중심과 최저점을 피벗으로 정규화해 지면에 접지한다.
 기존 resource Actor의 높이 보정·크기 2.2·중앙/외곽 공유 인스턴싱을 사용한다.
 
 가느다란 잎맥·버섯 갓 아래 주름은 작은 게임 화면에서 생략하고 큰 버섯 갓은 감량했다.
-원본 Blender 모델은 변경하지 않았다. 월드 재질은 기존 불투명 정점색 경로를 사용하므로
+기존 v01은 보존하고 본체만 남긴 v02를 별도로 저장했다. 월드 재질은 기존 불투명 정점색 경로를 사용하므로
 원본의 절차 범프를 그대로 실행하지는 않는다. 식물 바람 애니메이션은 이번 범위에 포함하지 않는다.
 
 `Assets/UI/Items/gatherables-v1.png`는 승인 원본을 직접 렌더한 768×256 투명 배경 아틀라스다.
