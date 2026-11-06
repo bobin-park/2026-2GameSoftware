@@ -347,4 +347,20 @@
   </ItemDefinitionGroup>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <Target Name="CopyTreeDropAssets" AfterTargets="Build">
+    <ItemGroup>
+      <TreeDropMeshes Include="$(ProjectDir)Assets\Models\TreeDrops_v1\*.sgmesh;$(ProjectDir)Assets\Models\TreeDrops_v1\manifest.json" />
+    </ItemGroup>
+    <MakeDir Directories="$(TargetDir)Assets\Models\TreeDrops_v1;$(TargetDir)Assets\UI\Items" />
+    <Copy SourceFiles="@(TreeDropMeshes)" DestinationFolder="$(TargetDir)Assets\Models\TreeDrops_v1" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)Assets\UI\Items\resin-bowl-v2.png" DestinationFolder="$(TargetDir)Assets\UI\Items" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyGatherableAssets" AfterTargets="Build">
+    <ItemGroup>
+      <GatherableMeshes Include="$(ProjectDir)Assets\Models\Gatherables_v1\*.sgmesh;$(ProjectDir)Assets\Models\Gatherables_v1\manifest.json" />
+    </ItemGroup>
+    <MakeDir Directories="$(TargetDir)Assets\Models\Gatherables_v1;$(TargetDir)Assets\UI\Items" />
+    <Copy SourceFiles="@(GatherableMeshes)" DestinationFolder="$(TargetDir)Assets\Models\Gatherables_v1" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)Assets\UI\Items\gatherables-v1.png" DestinationFolder="$(TargetDir)Assets\UI\Items" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

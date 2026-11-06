@@ -1,0 +1,20 @@
+[
+  {
+    "file": "resin.sgmesh",
+    "source": "Art/Blender/ResinDrop_v02/Woodland_Resin_Drop_v02.blend",
+    "source_sha256": "bf1af5aef4c2a7ff3db822a75cfed010498fff57838771636b3904aa880c5b69",
+    "vertices": 16542,
+    "triangles": 5514,
+    "bytes": 661712,
+    "material_scope": "opaque display vertex colours; Blender transmission stays in icon/source"
+  },
+  {
+    "file": "twig.sgmesh",
+    "source": "Art/Blender/Gatherables_v01/Woodland_Gatherables_v01.blend",
+    "source_sha256": "8ba132261f61c26e77df976832617b08676e85d77b473c01a0a8e5437e72f9be",
+    "vertices": 9456,
+    "triangles": 3152,
+    "bytes": 378272,
+    "material_scope": "opaque display vertex colours; Blender transmission stays in icon/source"
+  }
+]

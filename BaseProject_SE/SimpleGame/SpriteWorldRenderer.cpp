@@ -1409,7 +1409,26 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 if (level.enemies[i].health > 0)
                     sprite("monster/" + std::to_string(i), 8, 3.6f);
             for (const auto& bag : level.loot)
-                sprite("loot/" + std::to_string(bag.instance), 14, 1.1f);
+            {
+                const std::string id = "loot/" + std::to_string(bag.instance);
+                if (bag.harvestDrop)
+                {
+                    const auto* actor = world.scene.Find(id);
+                    if (actor && world.scene.IsVisible(actor->Id()))
+                    {
+                        const bool resin = bag.contents.Count(ResourceItem::Resin) > 0;
+                        environment.Queue(resin ? EnvironmentModel::ResinDrop : EnvironmentModel::TwigDrop,
+                                          world.scene.WorldMatrix(actor->Id()),
+                                          world.scene.WorldPosition(actor->Id()),
+                                          1.15f);
+                        Profiler::Add(PerfCounter::InstancesVisible);
+                    }
+                }
+                else
+                {
+                    sprite(id, 14, 1.1f);
+                }
+            }
             if (level.errandActive)
                 for (size_t i = 0; i < level.herbSites.size(); ++i)
                     if (!level.herbsCollected[i])

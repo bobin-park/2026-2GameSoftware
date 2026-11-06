@@ -1,0 +1,28 @@
+{
+  "01_PlantFiber": {
+    "objects": 52,
+    "vertices": 2253,
+    "triangles": 4298
+  },
+  "02_FallenTwig": {
+    "objects": 34,
+    "vertices": 1884,
+    "triangles": 3632
+  },
+  "03_ClayDeposit": {
+    "objects": 19,
+    "vertices": 774,
+    "triangles": 1472
+  },
+  "04_MushroomPatch": {
+    "objects": 154,
+    "vertices": 5900,
+    "triangles": 11200
+  },
+  "05_ResinSource": {
+    "objects": 37,
+    "vertices": 1734,
+    "triangles": 3320
+  },
+  "scope": "Blender look development; not exported or applied to game"
+}

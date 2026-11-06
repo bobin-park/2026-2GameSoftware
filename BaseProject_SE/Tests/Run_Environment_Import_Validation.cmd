@@ -12,6 +12,10 @@ if errorlevel 1 exit /b 1
 cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /Zi /Od /I..\..\SimpleGame ..\Environment3DTests.cpp /Fe:Environment3DTests.exe
 if errorlevel 1 exit /b 1
 if /I "%~1"=="build-only" exit /b 0
+if /I "%~1"=="gatherables-only" (
+    EnvironmentMeshTests.exe --gatherables ..\..\SimpleGame\Assets\Models\Gatherables_v1\plant-fiber.sgmesh ..\..\SimpleGame\Assets\Models\Gatherables_v1\clay.sgmesh ..\..\SimpleGame\Assets\Models\Gatherables_v1\mushroom.sgmesh
+    exit /b
+)
 EnvironmentMeshTests.exe ..\..\SimpleGame\Assets\Models\Environment_v1\broadleaf.sgmesh ..\..\SimpleGame\Assets\Models\Environment_v1\moss_rock.sgmesh ..\..\SimpleGame\Assets\Models\Environment_v2\broadleaf.sgmesh ..\..\SimpleGame\Assets\Models\Environment_v2\moss_rock.sgmesh >EnvironmentMeshTests.log 2>&1
 set MESH_EXIT=%errorlevel%
 type EnvironmentMeshTests.log

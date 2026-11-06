@@ -1,0 +1,41 @@
+{
+  "source_sha256": "8ba132261f61c26e77df976832617b08676e85d77b473c01a0a8e5437e72f9be",
+  "assets": [
+    {
+      "collection": "01_PlantFiber",
+      "removed": [
+        "Organic earth patch",
+        "Soft moss",
+        "Soft moss.001",
+        "Soft moss.002",
+        "Soft moss.003",
+        "Soft moss.004"
+      ],
+      "runtime_scale": 0.6619960751294389
+    },
+    {
+      "collection": "03_ClayDeposit",
+      "removed": [
+        "Organic earth patch.002",
+        "Soft moss.010",
+        "Soft moss.011",
+        "Soft moss.012",
+        "Soft moss.013",
+        "Soft moss.014"
+      ],
+      "runtime_scale": 0.7374441434831295
+    },
+    {
+      "collection": "04_MushroomPatch",
+      "removed": [
+        "Organic earth patch.003",
+        "Soft moss.015",
+        "Soft moss.016",
+        "Soft moss.017",
+        "Soft moss.018",
+        "Soft moss.019"
+      ],
+      "runtime_scale": 0.7283525451191047
+    }
+  ]
+}

@@ -167,12 +167,36 @@ void ItemIcon(float x,
               float iconScale = 1.f,
               GLuint homeTexture = 0,
               GLuint roastedBanana = 0,
-              GLuint roastedCoconut = 0)
+              GLuint roastedCoconut = 0,
+              GLuint resinIcon = 0,
+              GLuint gatherIcon = 0)
 {
     ActorUIScope actor;
     if (!actor.Visible() || item == ResourceItem::Count)
         return;
     float alpha = owned ? 1.f : .3f;
+    if (gatherIcon &&
+        (item == ResourceItem::PlantFiber || item == ResourceItem::Clay || item == ResourceItem::Mushroom))
+    {
+        const int cell = item == ResourceItem::PlantFiber ? 0 : item == ResourceItem::Clay ? 1 : 2;
+        ui::Quad(x,
+                 y,
+                 34 * iconScale,
+                 34 * iconScale,
+                 {1, 1, 1},
+                 alpha,
+                 gatherIcon,
+                 cell / 3.f,
+                 0,
+                 (cell + 1) / 3.f,
+                 1);
+        return;
+    }
+    if (item == ResourceItem::Resin && resinIcon)
+    {
+        ui::Quad(x, y, 34 * iconScale, 34 * iconScale, {1, 1, 1}, alpha, resinIcon);
+        return;
+    }
     if (item == ResourceItem::RoastedBanana || item == ResourceItem::RoastedCoconut)
     {
         ui::Quad(x,
@@ -401,7 +425,9 @@ void InventorySlotUI(const Inventory& inventory,
                      bool quickbar = false,
                      GLuint homeTexture = 0,
                      GLuint roastedBanana = 0,
-                     GLuint roastedCoconut = 0)
+                     GLuint roastedCoconut = 0,
+                     GLuint resinIcon = 0,
+                     GLuint gatherIcon = 0)
 {
     const auto& slot = inventory.At(index);
     if (!quickbar)
@@ -419,7 +445,9 @@ void InventorySlotUI(const Inventory& inventory,
                      1.25f,
                      homeTexture,
                      roastedBanana,
-                     roastedCoconut);
+                     roastedCoconut,
+                     resinIcon,
+                     gatherIcon);
             Label(x + 65, y + 65, std::to_string(slot.count), 12, {.22f, .13f, .07f});
             FreshnessBar(slot, inventory.Freshness(index), x + 20, y + 60, 38);
         }
@@ -436,7 +464,9 @@ void InventorySlotUI(const Inventory& inventory,
              1.25f,
              homeTexture,
              roastedBanana,
-             roastedCoconut);
+             roastedCoconut,
+             resinIcon,
+             gatherIcon);
     const Color ink{.22f, .13f, .07f};
     if (slot.count == 0)
         return;
@@ -721,10 +751,10 @@ void Renderer::FirstLevelHUD(const World& world)
         DialoguePanel(165, 225, 410, 345, "");
         Label(215, 278, "탐사 수첩 · J 닫기", 22, ink);
         const char* hints[] = {"풀숲 · 밧줄과 가방",
-                               "땅 위 · 꼬치와 제작 재료",
+                               "나무 채집 드롭 · 꼬치와 제작 재료",
                                "호숫가 · 점토 냄비",
                                "숲 바닥 · 수프와 건조",
-                               "수지 나무 · 도끼 필요"};
+                               "나무 채집 드롭 · 방수 덮개 재료"};
         for (int i = 0; i < 5; ++i)
         {
             const bool known = (level.discoveryMask & (1u << i)) != 0;
@@ -790,7 +820,9 @@ void Renderer::FirstLevelHUD(const World& world)
                             false,
                             spriteWorld.HomeTexture(),
                             roastedBananaUI,
-                            roastedCoconutUI);
+                            roastedCoconutUI,
+                            resinItemUI,
+                            gatherItemUI);
         }
     }
 
@@ -827,7 +859,9 @@ void Renderer::FirstLevelHUD(const World& world)
                         true,
                         spriteWorld.HomeTexture(),
                         roastedBananaUI,
-                        roastedCoconutUI);
+                        roastedCoconutUI,
+                        resinItemUI,
+                        gatherItemUI);
     Label(1000,
           InventoryUILayout::Top + 66.f,
           "포만감 " + std::to_string(int(stats.survival.Fullness())) + "/100",
@@ -918,7 +952,11 @@ void Renderer::FirstLevelHUD(const World& world)
                      minimapMarkers,
                      woodItemUI,
                      1,
-                     spriteWorld.HomeTexture());
+                     spriteWorld.HomeTexture(),
+                     0,
+                     0,
+                     resinItemUI,
+                     gatherItemUI);
         }
         if (level.craftingOpen && level.craftingCatalog)
         {
@@ -958,7 +996,12 @@ void Renderer::FirstLevelHUD(const World& world)
                          true,
                          minimapMarkers,
                          woodItemUI,
-                         .6f);
+                         .6f,
+                         0,
+                         0,
+                         0,
+                         resinItemUI,
+                         gatherItemUI);
                 Label(x + 40, InventoryUILayout::CategoryTop + 27, categories[category], 17, ink);
             }
 
@@ -988,7 +1031,9 @@ void Renderer::FirstLevelHUD(const World& world)
                          .85f,
                          spriteWorld.HomeTexture(),
                          roastedBananaUI,
-                         roastedCoconutUI);
+                         roastedCoconutUI,
+                         resinItemUI,
+                         gatherItemUI);
                 const std::string name = HarvestableObject::Name(recipe.output);
                 int size = 13;
                 while (size > 1 && text::Measure(name, size) > 56)
@@ -1030,7 +1075,18 @@ void Renderer::FirstLevelHUD(const World& world)
                     }
                     const float x = 220.f + column++ * 100;
                     const int owned = level.inventory.Count(ingredient.item);
-                    ItemIcon(x, 569, ingredient.item, true, minimapMarkers, woodItemUI, .75f);
+                    ItemIcon(x,
+                             569,
+                             ingredient.item,
+                             true,
+                             minimapMarkers,
+                             woodItemUI,
+                             .75f,
+                             0,
+                             0,
+                             0,
+                             resinItemUI,
+                             gatherItemUI);
                     const std::string material = std::string(HarvestableObject::Name(ingredient.item)) + " " +
                                                  std::to_string(owned) + "/" +
                                                  std::to_string(ingredient.count);
@@ -1105,7 +1161,11 @@ void Renderer::FirstLevelHUD(const World& world)
                      minimapMarkers,
                      woodItemUI,
                      1.4f,
-                     spriteWorld.HomeTexture());
+                     spriteWorld.HomeTexture(),
+                     0,
+                     0,
+                     resinItemUI,
+                     gatherItemUI);
             fittedLabel(373, recipe.description, 14);
             int materialRow = 0;
             for (const auto& ingredient : recipe.Ingredients())
@@ -1116,7 +1176,18 @@ void Renderer::FirstLevelHUD(const World& world)
                 }
                 const float y = 391.f + materialRow++ * 28;
                 const int owned = level.inventory.Count(ingredient.item);
-                ItemIcon(contentLeft, y - 14, ingredient.item, true, minimapMarkers, woodItemUI, .75f);
+                ItemIcon(contentLeft,
+                         y - 14,
+                         ingredient.item,
+                         true,
+                         minimapMarkers,
+                         woodItemUI,
+                         .75f,
+                         0,
+                         0,
+                         0,
+                         resinItemUI,
+                         gatherItemUI);
                 Label(contentLeft + 37,
                       y + 5,
                       std::string(HarvestableObject::Name(ingredient.item)) + " " + std::to_string(owned) +
@@ -1166,7 +1237,9 @@ void Renderer::FirstLevelHUD(const World& world)
                          .9f,
                          spriteWorld.HomeTexture(),
                          roastedBananaUI,
-                         roastedCoconutUI);
+                         roastedCoconutUI,
+                         resinItemUI,
+                         gatherItemUI);
                 if (slot.count > 0)
                 {
                     Label(x + 32, y + 39, std::to_string(slot.count), 10, {.25f, .15f, .08f});

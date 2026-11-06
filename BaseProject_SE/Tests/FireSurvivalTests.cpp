@@ -89,7 +89,7 @@ int main()
     level.inventory.UpdateTorch(.25f);
     std::string bytes, error;
     assert(SaveSystem::Encode(world, bytes, error));
-    assert(bytes.find("ANIMAL_VILLAGE_SAVE 12 ") == 0);
+    assert(bytes.find("ANIMAL_VILLAGE_SAVE 13 ") == 0);
     TimeWeatherSettings settings;
     double time = 0;
     auto restored = SaveSystem::Decode(bytes, settings, time, error);

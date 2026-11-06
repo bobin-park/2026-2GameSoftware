@@ -32,6 +32,8 @@ enum class EnvironmentModel
     MushroomPatch,
     ResinTree,
     DryingRack,
+    ResinDrop,
+    TwigDrop,
     Count
 };
 

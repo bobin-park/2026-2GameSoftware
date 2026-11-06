@@ -45,6 +45,7 @@ struct LootBag
     int charms = 0;
     float remainingTime = 120;
     bool deathDrop = false;
+    bool harvestDrop = false;
     Inventory contents;
 
     bool Empty() const
@@ -97,6 +98,7 @@ public:
     bool ClearSegment(Vec3 from, Vec3 to) const;
     Vec3 NextStep(Vec3 from, Vec3 to) const;
     void ResolveNeckHit(World& world, Vec3 head, NeckAction action);
+    void DropTreeMaterials(Vec3 position);
     Vec3 CellCenter(int index) const;
     int CellIndex(Vec3 position) const;
     std::string Objective() const;

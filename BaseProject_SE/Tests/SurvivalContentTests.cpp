@@ -141,7 +141,8 @@ void TestStreamResources()
         for (const auto& resource : chunk.second.resources)
         {
             const auto item = resource.harvest.Item();
-            if (item >= ResourceItem::PlantFiber && item <= ResourceItem::Resin)
+            if (item >= ResourceItem::PlantFiber && item <= ResourceItem::Resin &&
+                !resource.harvest.Depleted())
             {
                 found |= 1u << (int(item) - int(ResourceItem::PlantFiber));
                 if (item == ResourceItem::PlantFiber)
@@ -152,7 +153,7 @@ void TestStreamResources()
             }
         }
     }
-    assert(found == 31 && !target.empty());
+    assert(found == 13 && !target.empty());
     Inventory inventory;
     StatComponent stats;
     assert(manager.Harvest(target, position + Vec3{0, 0, 1.5f}, position, 1, 999, stats, inventory, scene) ==

@@ -304,6 +304,15 @@ public:
     ResourceItem Item() const;
     int Durability() const;
     bool Depleted() const;
+
+    void RetireLegacyDropNode()
+    {
+        if (item == ResourceItem::Twig || item == ResourceItem::Resin)
+        {
+            durability = 0;
+        }
+    }
+
     void SetFruitCount(unsigned count);
     unsigned FruitCount() const;
     bool FruitAvailable(unsigned index) const;
