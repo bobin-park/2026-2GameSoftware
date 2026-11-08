@@ -429,7 +429,7 @@ bool Inventory::GiveDeveloperMaterials()
     Inventory next = *this;
     for (const auto item : materials)
     {
-        if (!next.Add(item, 99))
+        if (!next.Add(item, 37))
         {
             return false;
         }

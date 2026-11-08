@@ -2615,7 +2615,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     if (input.pressed['k'])
     {
         CpuScope scope(CpuMetric::Interaction);
-        std::string materialsNotice = "기본 재료 10종 각 99개 지급";
+        std::string materialsNotice = "기본 재료 10종 각 37개 지급";
         if (!inventory.GiveDeveloperMaterials())
         {
             Inventory supplies;
@@ -2623,7 +2623,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                          TimeWeatherManager::Instance().Settings().secondsPerDay);
             if (loot.size() < 256 && supplies.GiveDeveloperMaterials() &&
                 StoreOverflow(supplies, world.player))
-                materialsNotice = "개발 재료 10종 각 99개는 발밑 보급 가방에서 회수하세요";
+                materialsNotice = "개발 재료 10종 각 37개는 발밑 보급 가방에서 회수하세요";
             else
                 materialsNotice = "보급 가방 생성 불가: 바닥 가방을 먼저 회수하세요";
         }

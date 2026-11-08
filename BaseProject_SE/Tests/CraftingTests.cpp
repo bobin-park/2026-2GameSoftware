@@ -306,7 +306,7 @@ void TestDeveloperMaterials()
     for (const auto item : materials)
     {
         const int starter = item == ResourceItem::Wood || item == ResourceItem::Stone ? 5 : 0;
-        assert(inventory.Count(item) == starter + 99);
+        assert(inventory.Count(item) == starter + 37);
     }
     assert(inventory.SelectedIndex() == selected);
     assert(inventory.At(selected).durability == Inventory::MaxDurability(ResourceItem::Pickaxe));
