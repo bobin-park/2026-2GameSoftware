@@ -193,6 +193,7 @@ void Renderer::Shutdown()
                            resinItemUI,
                            gatherItemUI,
                            craftItemUI,
+                           foodItemUI,
                            roastedBananaUI,
                            roastedCoconutUI,
                            dialogueUI,
@@ -206,6 +207,7 @@ void Renderer::Shutdown()
     woodItemUI = 0;
     roastedBananaUI = roastedCoconutUI = resinItemUI = gatherItemUI = 0;
     craftItemUI = 0;
+    foodItemUI = 0;
     dialogueUI = 0;
     inventoryProfileUI = 0;
     missionUI = 0;
@@ -307,6 +309,7 @@ bool Renderer::Initialize(World&)
     roastedCoconutUI = ui::LoadTexture(L"Assets\\Sprites\\Food\\roasted-coconut-v1.png", true);
     gatherItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\gatherables-v1.png", true);
     craftItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\crafting-props-v1.png", true);
+    foodItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\food-props-v1.png", true);
     resinItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\resin-bowl-v2.png", true);
     dialogueUI = ui::LoadTexture(L"Assets\\UI\\Dialogue\\speech-bubble-v1.png", true);
     inventoryProfileUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-profile-v1.png", true);
@@ -316,7 +319,7 @@ bool Renderer::Initialize(World&)
     if (!environmentUI || !inventoryUI || !playerPortrait || !minimapFrame || !minimapMarkers ||
         !woodItemUI || !dialogueUI || !inventoryProfileUI || !missionUI || !craftingUI ||
         !craftingCatalogIcon || !roastedBananaUI || !roastedCoconutUI || !resinItemUI || !gatherItemUI ||
-        !craftItemUI)
+        !craftItemUI || !foodItemUI)
     {
         Shutdown();
         return false;

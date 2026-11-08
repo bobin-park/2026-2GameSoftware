@@ -8,6 +8,7 @@ int main()
     assert(EnvironmentModelForHarvest(ResourceItem::Banana) == EnvironmentModel::BananaTree);
     assert(EnvironmentModelForHarvest(ResourceItem::Coconut) == EnvironmentModel::PalmTree);
     assert(EnvironmentModelForHarvest(ResourceItem::Wood) == EnvironmentModel::Tree);
+    assert(EnvironmentModelForHarvest(ResourceItem::Seaweed) == EnvironmentModel::Seaweed);
     assert(EnvironmentModelForSprite("player", 16, 3.6f) == EnvironmentModel::Count);
     assert(EnvironmentModelForSprite("resident/0", 0, 3.3f) == EnvironmentModel::Count);
     assert(EnvironmentModelForSprite("resident/1", 5, 3.3f) == EnvironmentModel::Count);

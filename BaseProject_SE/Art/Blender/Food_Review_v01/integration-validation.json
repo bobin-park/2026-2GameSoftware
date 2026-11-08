@@ -1,0 +1,12 @@
+{
+  "completed_at": "2026-11-08T14:38:14.125201+09:00",
+  "actual_mesh_loader_checks": 45,
+  "environment_representation_boundary_test": true,
+  "finite_normals_color_ground_and_checksum": true,
+  "msvc_syntax_check": true,
+  "project_xml": true,
+  "ui_atlas_visual_review": true,
+  "game_build": false,
+  "game_runtime": false,
+  "release_fps": false
+}

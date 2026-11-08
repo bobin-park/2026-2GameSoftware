@@ -372,4 +372,12 @@
     <Copy SourceFiles="@(CraftingPropMeshes)" DestinationFolder="$(TargetDir)Assets\Models\Crafting_v1" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)Assets\UI\Items\crafting-props-v1.png" DestinationFolder="$(TargetDir)Assets\UI\Items" SkipUnchangedFiles="true" />
   </Target>
+  <Target Name="CopyFoodPropAssets" AfterTargets="Build">
+    <ItemGroup>
+      <FoodPropMeshes Include="$(ProjectDir)Assets\Models\Food_v1\*.sgmesh;$(ProjectDir)Assets\Models\Food_v1\manifest.json" />
+    </ItemGroup>
+    <MakeDir Directories="$(TargetDir)Assets\Models\Food_v1;$(TargetDir)Assets\UI\Items" />
+    <Copy SourceFiles="@(FoodPropMeshes)" DestinationFolder="$(TargetDir)Assets\Models\Food_v1" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)Assets\UI\Items\food-props-v1.png" DestinationFolder="$(TargetDir)Assets\UI\Items" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

@@ -964,9 +964,10 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 return;
             Vec3 p = world.scene.WorldPosition(actor->Id()) + offset;
             p.y += verticalOffset;
-            // Characters and loose items stay sprites. Only placed scenery is routed to volume meshes.
+            // Route approved resource meshes through the existing bounded environment batches.
             auto model = EnvironmentModelForSprite(name, cell, size, biomeProp);
-            if (model == EnvironmentModel::Tree)
+            if (model == EnvironmentModel::Tree || treeModel == EnvironmentModel::Seaweed ||
+                treeModel == EnvironmentModel::BananaFruit)
             {
                 model = treeModel;
             }
@@ -1259,7 +1260,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                1.1f,
                                0,
                                0,
-                               resource.FruitPosition(fruit) - resource.position);
+                               resource.FruitPosition(fruit) - resource.position,
+                               -1,
+                               {1, 1, 1},
+                               resource.Item() == ResourceItem::Banana ? EnvironmentModel::BananaFruit
+                                                                       : EnvironmentModel::Tree);
             }
             for (const auto& entry : level.infiniteWorld.Chunks())
             {
@@ -1321,7 +1326,12 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                    1.1f,
                                    0,
                                    0,
-                                   resource.harvest.FruitPosition(fruit) - resource.harvest.position);
+                                   resource.harvest.FruitPosition(fruit) - resource.harvest.position,
+                                   -1,
+                                   {1, 1, 1},
+                                   resource.harvest.Item() == ResourceItem::Banana
+                                       ? EnvironmentModel::BananaFruit
+                                       : EnvironmentModel::Tree);
                 }
                 for (const auto& human : chunk.humans)
                     if (human.health > 0)

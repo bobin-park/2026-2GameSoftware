@@ -99,6 +99,21 @@ void Environment3D::Crown(Vec3 p, Vec3 s, Color color)
 
 bool Environment3D::Import(EnvironmentModel kind)
 {
+    if (kind == EnvironmentModel::BananaFruit || kind == EnvironmentModel::Seaweed)
+    {
+        EnvironmentMeshData data;
+        std::string error;
+        const wchar_t* file = kind == EnvironmentModel::BananaFruit ? L"banana.sgmesh" : L"seaweed.sgmesh";
+        if (!EnvironmentMesh::Load(AssetDirectory(L"Food_v1") + file, data, error))
+        {
+            std::cerr << "food_mesh_fallback model=" << int(kind) << " reason=" << error << '\n';
+            return false;
+        }
+        vertices.insert(vertices.end(), data.vertices.begin(), data.vertices.end());
+        ++importedModels;
+        importedVertices += data.vertices.size();
+        return true;
+    }
     if (kind == EnvironmentModel::DryingRack || kind >= EnvironmentModel::RackBanana)
     {
         const wchar_t* file = nullptr;

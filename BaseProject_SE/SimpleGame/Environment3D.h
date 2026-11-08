@@ -40,11 +40,17 @@ enum class EnvironmentModel
     BagWorn,
     CoverBody,
     CoverHood,
+    BananaFruit,
+    Seaweed,
     Count
 };
 
 inline EnvironmentModel EnvironmentModelForHarvest(ResourceItem item)
 {
+    if (item == ResourceItem::Seaweed)
+    {
+        return EnvironmentModel::Seaweed;
+    }
     if (item >= ResourceItem::PlantFiber && item <= ResourceItem::Resin)
     {
         return static_cast<EnvironmentModel>(int(EnvironmentModel::FiberPlant) + int(item) -
