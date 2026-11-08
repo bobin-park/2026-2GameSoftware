@@ -209,6 +209,7 @@
     <ClInclude Include="StatComponent.h" />
     <ClInclude Include="SurvivalComponent.h" />
     <ClInclude Include="HarvestableObject.h" />
+    <ClInclude Include="TreeHarvestRewards.h" />
     <ClInclude Include="DayNightShadowController.h" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="targetver.h" />

@@ -508,6 +508,15 @@ bool Environment3D::Initialize()
             Box({0, .25f, 0}, {.36f, .5f, .09f}, wood);
             Box({.02f, .25f, .035f}, {.30f, .44f, .045f}, cream);
             break;
+        case EnvironmentModel::WoodDrop:
+            for (float z : {-.12f, .12f})
+            {
+                Box({0, .06f, z}, {.65f, .12f, .12f}, wood);
+                Box({.33f, .06f, z}, {.012f, .095f, .095f}, {.68f, .44f, .20f});
+            }
+            Box({0, .17f, 0}, {.60f, .10f, .12f}, wood);
+            Box({.305f, .17f, 0}, {.012f, .08f, .095f}, {.68f, .44f, .20f});
+            break;
         default:
             break;
         }

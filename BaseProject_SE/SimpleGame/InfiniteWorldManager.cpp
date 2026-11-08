@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "TreeHarvestRewards.h"
 #include "InfiniteWorldManager.h"
 #include "Profiler.h"
 #include "NeckActionComponent.h"
@@ -335,14 +336,23 @@ HarvestResult InfiniteWorldManager::Harvest(const std::string& id,
                                             int damage,
                                             StatComponent& stats,
                                             Inventory& inventory,
-                                            SceneGraph& scene)
+                                            SceneGraph& scene,
+                                            bool dropWood)
 {
     for (auto& entry : active)
         for (auto& resource : entry.second.resources)
         {
             if (resource.id != id || !CanHarvest(resource, from, head, scene))
                 continue;
-            auto result = resource.harvest.ApplyHit(HitSource::Neck, strike, head, damage, stats, inventory);
+            auto result =
+                resource.harvest.ApplyHit(HitSource::Neck,
+                                          strike,
+                                          head,
+                                          damage,
+                                          stats,
+                                          inventory,
+                                          RollTreeHarvestRewards(seed, id).wood,
+                                          dropWood && resource.harvest.Item() == ResourceItem::Wood);
             if (result == HarvestResult::Damaged || result == HarvestResult::Collected)
             {
                 changed.erase(id);

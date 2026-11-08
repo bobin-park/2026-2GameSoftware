@@ -98,7 +98,7 @@ public:
     bool ClearSegment(Vec3 from, Vec3 to) const;
     Vec3 NextStep(Vec3 from, Vec3 to) const;
     void ResolveNeckHit(World& world, Vec3 head, NeckAction action);
-    void DropTreeMaterials(Vec3 position);
+    void DropTreeMaterials(Vec3 position, const std::string& resourceId);
     Vec3 CellCenter(int index) const;
     int CellIndex(Vec3 position) const;
     std::string Objective() const;

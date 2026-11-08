@@ -78,7 +78,8 @@ public:
                           int damage,
                           StatComponent& stats,
                           Inventory& inventory,
-                          SceneGraph& scene);
+                          SceneGraph& scene,
+                          bool dropWood = false);
     const std::map<ChunkCoordinate, WorldChunk>& Chunks() const;
     int UpdateHumans(float seconds, Vec3 player, bool playerAlive, SceneGraph& scene, float vision = 12);
     HumanNPC* FindHuman(const std::string& id);

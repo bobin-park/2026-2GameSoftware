@@ -347,7 +347,9 @@ public:
                            Vec3 head,
                            int damage,
                            StatComponent& stats,
-                           Inventory& inventory);
+                           Inventory& inventory,
+                           int woodReward = 2,
+                           bool dropWood = false);
     static const char* Name(ResourceItem item);
 
 private:
@@ -356,5 +358,6 @@ private:
     std::uint64_t lastStrike = 0;
     unsigned fruitCount = 1;
     unsigned fruitMask = 1;
+    int collectedReward = 2;
 };
 } // namespace tutorial

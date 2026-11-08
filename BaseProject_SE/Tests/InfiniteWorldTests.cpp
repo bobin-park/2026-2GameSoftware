@@ -184,7 +184,7 @@ void TestCraftingInput()
     input.clickUIY = InventoryUILayout::GridTop + 3 * InventoryUILayout::GridCell + 10;
     world.Update(0, input);
     assert(level.inventoryPage == 2);
-    assert(level.inventory.SelectedIndex() == 2); // Empty slots do not replace the current item.
+    assert(level.inventory.SelectedIndex() == -1); // Empty slots now select empty hands for pot retrieval.
     input.pressed[27] = true;
     world.Update(0, input);
     assert(!world.journal && !world.paused);
@@ -203,6 +203,9 @@ void TestSurvivalGameplay()
     World world;
     world.StartFirstLevel(42);
     auto& level = *world.firstLevel;
+    level.intro.survivalMode = false;
+    level.intro.stage = 0;
+    level.intro.speaking = true;
     Input input;
     world.Update(1, input);
     assert(level.stats.survival.Fullness() == 100); // Tutorial protection.
@@ -211,6 +214,9 @@ void TestSurvivalGameplay()
     level.stats.survival.Update(100, level.stats.health);
     assert(level.inventory.Add(ResourceItem::Banana, 1));
     input.pressed['3'] = true;
+    world.Update(0, input);
+    assert(level.inventory.Count(ResourceItem::Banana) == 1); // Selection carries food without eating it.
+    input.pressed['e'] = true;
     world.Update(0, input);
     assert(level.inventory.Count(ResourceItem::Banana) == 0);
     assert(level.stats.survival.Fullness() == 100); // Eating works even at full HP.

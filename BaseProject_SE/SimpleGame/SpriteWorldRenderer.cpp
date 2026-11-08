@@ -1465,7 +1465,10 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     if (actor && world.scene.IsVisible(actor->Id()))
                     {
                         const bool resin = bag.contents.Count(ResourceItem::Resin) > 0;
-                        environment.Queue(resin ? EnvironmentModel::ResinDrop : EnvironmentModel::TwigDrop,
+                        const bool wood = bag.contents.Count(ResourceItem::Wood) > 0;
+                        environment.Queue(wood    ? EnvironmentModel::WoodDrop
+                                          : resin ? EnvironmentModel::ResinDrop
+                                                  : EnvironmentModel::TwigDrop,
                                           world.scene.WorldMatrix(actor->Id()),
                                           world.scene.WorldPosition(actor->Id()),
                                           1.15f);

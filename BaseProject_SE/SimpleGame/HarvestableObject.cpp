@@ -941,7 +941,7 @@ Vec3 HarvestableObject::FruitPosition(unsigned index) const
 
 int HarvestableObject::RewardCount() const
 {
-    return KeepsTree() ? 1 : 2;
+    return KeepsTree() ? 1 : collectedReward;
 }
 
 ResourceItem HarvestableObject::Item() const
@@ -987,9 +987,15 @@ HarvestResult HarvestableObject::ApplyHit(HitSource source,
                                           Vec3 head,
                                           int damage,
                                           StatComponent& stats,
-                                          Inventory& inventory)
+                                          Inventory& inventory,
+                                          int woodReward,
+                                          bool dropWood)
 {
     CpuScope scope(CpuMetric::Harvest);
+    if (item == ResourceItem::Wood && (woodReward < 2 || woodReward > 3))
+    {
+        return HarvestResult::Miss;
+    }
     if (source != HitSource::Neck || strike == 0 || strike == lastStrike || Depleted() || damage <= 0 ||
         !InNeckRange(head))
         return HarvestResult::Miss;
@@ -1036,8 +1042,10 @@ HarvestResult HarvestableObject::ApplyHit(HitSource source,
         return HarvestResult::Damaged;
     }
     // Reserve the whole reward before consuming the resource or awarding experience.
-    if (!inventory.Add(item, 2))
+    const int reward = item == ResourceItem::Wood ? woodReward : 2;
+    if (!(item == ResourceItem::Wood && dropWood) && !inventory.Add(item, reward))
         return HarvestResult::InventoryFull;
+    collectedReward = reward;
     durability = 0;
     inventory.WearTool(item);
     stats.AddExperience(40);

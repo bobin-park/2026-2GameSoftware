@@ -2,6 +2,7 @@
 #include "FirstLevel.h"
 #include "Profiler.h"
 #include "TimeWeatherManager.h"
+#include "TreeHarvestRewards.h"
 #include <algorithm>
 #include <queue>
 #include <random>
@@ -1292,7 +1293,9 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                         [](const LootBag& bag)
                                         {
                                             return bag.harvestDrop;
-                                        }) >= 254)
+                                        }) +
+                                  RollTreeHarvestRewards(seed, world.neckAction.Target()).DropCount() >
+                              256)
         {
             Notify("바닥에 남은 나뭇가지·수지를 먼저 회수하세요. 나무는 소비하지 않았습니다.");
             return;
@@ -1336,6 +1339,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
     {
         int previousLevel = stats.level;
         int reward = 2;
+        bool woodReward = false;
         auto result = infiniteWorld.Harvest(world.neckAction.Target(),
                                             world.player,
                                             head,
@@ -1343,7 +1347,8 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                             stats.Attack(),
                                             stats,
                                             inventory,
-                                            world.scene);
+                                            world.scene,
+                                            true);
         if (result == HarvestResult::Collected)
         {
             happyVisual = .9f;
@@ -1354,15 +1359,21 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                     if (resource.id == world.neckAction.Target())
                     {
                         reward = resource.harvest.RewardCount();
-                        intro.Gathered(resource.harvest.Item(), reward);
                         if (resource.harvest.Item() == ResourceItem::Wood)
                         {
-                            DropTreeMaterials(world.player);
+                            woodReward = true;
+                            DropTreeMaterials(world.player, resource.id);
+                        }
+                        else
+                        {
+                            intro.Gathered(resource.harvest.Item(), reward);
                         }
                     }
                 }
             }
-            Notify("자원 +" + std::to_string(reward) + " / 경험치 +40" +
+            Notify((woodReward ? "목재 " + std::to_string(reward) + "개 바닥 드롭 · E 회수"
+                               : "자원 +" + std::to_string(reward)) +
+                   " / 경험치 +40" +
                    (stats.level > previousLevel ? " / 레벨 상승! 체력 회복" : " (Tab 가방)"));
         }
         else if (result == HarvestResult::Damaged)
@@ -1386,18 +1397,24 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                         head,
                                         stats.Attack(),
                                         stats,
-                                        inventory);
+                                        inventory,
+                                        RollTreeHarvestRewards(seed, name).wood,
+                                        resource.Item() == ResourceItem::Wood);
         if (result == HarvestResult::Collected)
         {
-            intro.Gathered(resource.Item(), resource.RewardCount());
             if (resource.Item() == ResourceItem::Wood)
             {
-                DropTreeMaterials(world.player);
+                DropTreeMaterials(world.player, name);
+            }
+            else
+            {
+                intro.Gathered(resource.Item(), resource.RewardCount());
             }
             happyVisual = .9f;
             Notify(std::string(HarvestableObject::Name(resource.Item())) + " +" +
-                   std::to_string(resource.RewardCount()) + " / 경험치 +40" +
-                   (stats.level > previousLevel ? " / 레벨 상승! 체력 완전 회복" : ""));
+                   std::to_string(resource.RewardCount()) +
+                   (resource.Item() == ResourceItem::Wood ? "개 바닥 드롭 · E 회수" : "개 획득") +
+                   " / 경험치 +40" + (stats.level > previousLevel ? " / 레벨 상승! 체력 완전 회복" : ""));
         }
         else if (result == HarvestResult::Damaged)
             Notify(std::string(HarvestableObject::Name(resource.Item())) + " 내구도 " +
@@ -1666,14 +1683,26 @@ void FirstLevel::RemoveExpiredLoot()
                loot.end());
 }
 
-void FirstLevel::DropTreeMaterials(Vec3 position)
+void FirstLevel::DropTreeMaterials(Vec3 position, const std::string& resourceId)
 {
+    const auto rewards = RollTreeHarvestRewards(seed, resourceId);
     // One shared loot container per item keeps the 3D model and remaining count unambiguous.
-    for (auto item : {ResourceItem::Twig, ResourceItem::Resin})
+    for (auto item : {ResourceItem::Wood, ResourceItem::Twig, ResourceItem::Resin})
     {
+        const int amount = item == ResourceItem::Wood   ? rewards.wood
+                           : item == ResourceItem::Twig ? int(rewards.twig)
+                                                        : int(rewards.resin);
+        if (amount == 0)
+        {
+            continue;
+        }
         LootBag drop;
         drop.instance = nextLootInstance++;
-        drop.position = {position.x + (item == ResourceItem::Twig ? -.5f : .5f), 0, position.z};
+        drop.position = {position.x + (item == ResourceItem::Wood   ? 0.f
+                                       : item == ResourceItem::Twig ? -.5f
+                                                                    : .5f),
+                         0,
+                         position.z};
         if (!CanWalk(drop.position))
         {
             drop.position = position;
@@ -1682,7 +1711,7 @@ void FirstLevel::DropTreeMaterials(Vec3 position)
         drop.gold = drop.potions = drop.charms = 0;
         drop.harvestDrop = true;
         drop.remainingTime = 0;
-        drop.contents.Add(item, item == ResourceItem::Twig ? 2 : 1);
+        drop.contents.Add(item, amount);
         loot.push_back(std::move(drop));
     }
 }
@@ -1708,7 +1737,12 @@ bool FirstLevel::RecoverLoot(World& world)
                                              TimeWeatherManager::Instance().Settings().secondsPerDay);
             for (int i = 0; i < Inventory::Capacity; ++i)
             {
+                const int beforeWood = inventory.Count(ResourceItem::Wood);
                 recovered = bag.contents.TransferSlotTo(i, inventory) || recovered;
+                if (bag.harvestDrop)
+                {
+                    intro.Gathered(ResourceItem::Wood, inventory.Count(ResourceItem::Wood) - beforeWood);
+                }
             }
             const auto retrieve = [&](int& target, int& source, int maximum)
             {
@@ -1734,7 +1768,7 @@ bool FirstLevel::RecoverLoot(World& world)
     if (nearby)
     {
         Notify(harvestDrop ? (remaining ? "가방 공간이 부족합니다. 남은 채집 드롭은 바닥에 남습니다."
-                                        : "나뭇가지·수지 드롭을 주웠습니다.")
+                                        : "목재·나뭇가지·수지 드롭을 주웠습니다.")
                : deathDrop
                    ? (remaining ? (recovered ? "일부 회수했습니다. 남은 물품은 사망 가방에 보관됩니다."
                                              : "가방 공간이 부족합니다. 사망 물품은 그대로 남습니다.")

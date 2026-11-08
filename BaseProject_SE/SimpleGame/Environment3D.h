@@ -49,6 +49,7 @@ enum class EnvironmentModel
     HeldSnail,
     HeldParcel,
     HeldNotebook,
+    WoodDrop,
     Count
 };
 
