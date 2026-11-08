@@ -1,0 +1,9 @@
+{
+  "resource": "RainCover_v01",
+  "label": "방수 덮개",
+  "objects": 12,
+  "triangles": 33204,
+  "source_reopened": true,
+  "game_applied": false,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+}
