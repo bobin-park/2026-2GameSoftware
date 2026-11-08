@@ -26,11 +26,11 @@ void TestRoundTrip()
     level.stats.survival.Update(500.25, level.stats.health);
     assert(CraftingSystem::Craft(level.inventory, 0));
     assert(level.inventory.Select(0, 2));
-    assert(level.inventory.DamageSlot(2, 17));
+    assert(level.inventory.DamageSlot(Inventory::EquipmentIndex(0), 17));
     assert(level.inventory.Add(ResourceItem::ClimateHerb, 1));
-    assert(level.inventory.Select(0, 3));
-    assert(level.inventory.UseClimateHerb());
     assert(level.inventory.Select(0, 2));
+    assert(level.inventory.UseClimateHerb());
+    assert(level.inventory.SelectEquipment(0));
     level.inventory.UpdateProtection(3.25f, 18, true);
     level.animals[1].affection = 65;
     level.welcomeActive = level.welcomeResin = true;
@@ -43,7 +43,7 @@ void TestRoundTrip()
     assert(level.inventory.Add(ResourceItem::Banana, 2));
     original.elapsed = 480;
     level.inventory.SetFreshnessContext(original.elapsed, 240);
-    assert(level.inventory.Freshness(3) == .5f);
+    assert(level.inventory.Freshness(2) == .5f);
     std::string bytes, error;
     assert(SaveSystem::Encode(original, bytes, error));
     TimeWeatherSettings settings;
@@ -54,11 +54,12 @@ void TestRoundTrip()
     assert(copy.seed == 42 && copy.intro.stage == 8 && !copy.intro.speaking);
     assert(copy.stats.gold == 37 && copy.stats.HasAnimalTrait(1));
     assert(copy.inventory.Count(ResourceItem::Pickaxe) == 1);
-    assert(copy.inventory.SelectedIndex() == 2 && copy.inventory.At(2).durability == 47);
+    assert(copy.inventory.SelectedIndex() == Inventory::EquipmentIndex(0) &&
+           copy.inventory.At(Inventory::EquipmentIndex(0)).durability == 47);
     assert(copy.inventory.ClimateProtectionRemaining() == 56.75f);
-    assert(copy.inventory.At(3).freshUntil == level.inventory.At(3).freshUntil);
-    assert(copy.inventory.At(3).freshSpan == level.inventory.At(3).freshSpan);
-    assert(copy.inventory.Freshness(3) == .5f);
+    assert(copy.inventory.At(2).freshUntil == level.inventory.At(2).freshUntil);
+    assert(copy.inventory.At(2).freshSpan == level.inventory.At(2).freshSpan);
+    assert(copy.inventory.Freshness(2) == .5f);
     assert(copy.stats.survival.Fullness() == savedFullness);
     assert(copy.animals[1].affection == 65 && copy.herbsCollected[1]);
     assert(copy.welcomeActive && copy.welcomeResin && restored->friendships == 2);
@@ -207,7 +208,7 @@ void TestRejectedData()
     assert(!SaveSystem::Decode(corrupt, settings, seconds, error));
     assert(!SaveSystem::Decode(bytes.substr(0, bytes.size() / 2), settings, seconds, error));
     auto future = bytes;
-    future.replace(std::string("ANIMAL_VILLAGE_SAVE ").size(), 2, "14");
+    future.replace(std::string("ANIMAL_VILLAGE_SAVE ").size(), 2, "16");
     assert(!SaveSystem::Decode(future, settings, seconds, error));
     assert(!SaveSystem::Decode("", settings, seconds, error));
     assert(settings.secondsPerDay == 333 && settings.daysPerSeason == 7 && seconds == 123);

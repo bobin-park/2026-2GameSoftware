@@ -86,6 +86,30 @@ public:
     bool GiveDeveloperMaterials();
 #endif
     static constexpr int Capacity = 24;
+    // Containers/loot retain their physical 24 records; the player uses seven plus four equipment records.
+    static constexpr int PlayerSlots = 7, EquipmentSlots = 4, EquipmentFirst = 20;
+
+    int OrdinaryCapacity() const
+    {
+        return playerLayout ? PlayerSlots : Capacity;
+    }
+
+    bool PlayerLayout() const
+    {
+        return playerLayout;
+    }
+
+    static int EquipmentCategory(ResourceItem item);
+
+    static int EquipmentIndex(int category)
+    {
+        return EquipmentFirst + category;
+    }
+
+    bool SelectEquipment(int category);
+    Inventory UsePlayerLayout(bool legacy = false);
+    bool ValidPlayerLayout() const;
+    ResourceItem Tool() const;
     static constexpr int PageCount = 3;
     static int StackLimit(ResourceItem item);
     int CarryLimit(ResourceItem item) const;
@@ -136,6 +160,7 @@ private:
     double freshnessNow = 0;
     double freshnessDay = 480;
     double freshnessScale = 1;
+    bool playerLayout = false;
 };
 
 enum class RecipeCategory

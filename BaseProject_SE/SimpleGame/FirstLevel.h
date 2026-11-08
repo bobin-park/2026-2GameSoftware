@@ -2,6 +2,7 @@
 #include "TutorialWorld.h"
 #include "WorldManager.h"
 #include "HarvestableObject.h"
+#include "InventoryBarLayout.h"
 #include "InfiniteWorldManager.h"
 #include "AnimalNPC.h"
 #include "StartingTutorial.h"
@@ -59,16 +60,16 @@ struct InventoryUILayout
 {
     static constexpr int Left = 328, Top = 710, SlotWidth = 78, Height = 64;
     static constexpr int CraftLeft = 16, CraftWidth = 140;
-    static constexpr int RecipeTop = 252, RecipeHeight = 62;
-    static constexpr int CraftListTop = 220, CraftListHeight = 370;
-    static constexpr int CraftPageTop = 596, CraftPageHeight = 76, RecipesPerPage = 5;
+    static constexpr int RecipeTop = 172, RecipeHeight = 62;
+    static constexpr int CraftListTop = 140, CraftListHeight = 370;
+    static constexpr int CraftPageTop = 516, CraftPageHeight = 76, RecipesPerPage = 5;
     static constexpr int CatalogButtonLeft = 48, CatalogButtonWidth = 76;
     static constexpr int DetailLeft = 166, DetailTop = 220, DetailWidth = 300, DetailHeight = 370;
     static constexpr int MakeLeft = 216, MakeTop = 516, MakeWidth = 200, MakeHeight = 34;
-    static constexpr int CatalogLeft = 166, CatalogTop = 170, CatalogWidth = 510, CatalogHeight = 510;
-    static constexpr int CategoryLeft = 220, CategoryTop = 254, CategoryWidth = 100, CategoryHeight = 40;
-    static constexpr int CatalogGridLeft = 220, CatalogGridTop = 310, CatalogCell = 64;
-    static constexpr int CatalogMakeLeft = 476, CatalogMakeTop = 612;
+    static constexpr int CatalogLeft = 166, CatalogTop = 90, CatalogWidth = 510, CatalogHeight = 510;
+    static constexpr int CategoryLeft = 220, CategoryTop = 174, CategoryWidth = 100, CategoryHeight = 40;
+    static constexpr int CatalogGridLeft = 220, CatalogGridTop = 230, CatalogCell = 64;
+    static constexpr int CatalogMakeLeft = 476, CatalogMakeTop = 532;
 
     static bool Contains(float x, float y, int left, int top, int width, int height)
     {
@@ -152,6 +153,7 @@ public:
     bool notebookOpen = false;
     bool InteractFacility(World& world);
     bool EatSelectedFood();
+    bool StoreOverflow(Inventory contents, Vec3 position);
     bool craftingOpen = false;
     bool craftingCatalog = false;
     int craftingCategory = 0;

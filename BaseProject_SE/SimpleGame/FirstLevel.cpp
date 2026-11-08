@@ -24,6 +24,7 @@ int PlayerStats::Defense() const
 
 FirstLevel::FirstLevel(std::uint32_t initialSeed) : seed(initialSeed)
 {
+    inventory.UsePlayerLayout();
     inventory.GiveStarterMaterials();
     Generate(seed);
 }
@@ -1716,6 +1717,23 @@ void FirstLevel::DropTreeMaterials(Vec3 position, const std::string& resourceId)
     }
 }
 
+bool FirstLevel::StoreOverflow(Inventory contents, Vec3 position)
+{
+    if (contents.Empty())
+        return true;
+    if (loot.size() >= 10000)
+        return false;
+    LootBag bag;
+    bag.instance = nextLootInstance++;
+    bag.position = {position.x, 0, position.z};
+    bag.gold = bag.potions = bag.charms = 0;
+    bag.deathDrop = true;
+    bag.remainingTime = 0;
+    bag.contents = std::move(contents);
+    loot.push_back(std::move(bag));
+    return true;
+}
+
 bool FirstLevel::RecoverLoot(World& world)
 {
     CpuScope scope(CpuMetric::Interaction);
@@ -1904,10 +1922,10 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         {
             if (input.moveClicked && InventoryUILayout::Contains(input.clickUIX,
                                                                  input.clickUIY,
-                                                                 InventoryUILayout::Left,
-                                                                 InventoryUILayout::Top,
-                                                                 InventoryUILayout::SlotWidth * 8,
-                                                                 InventoryUILayout::Height))
+                                                                 InventoryBarLayout::Left,
+                                                                 InventoryBarLayout::Top,
+                                                                 InventoryBarLayout::Width,
+                                                                 InventoryBarLayout::Height))
             {
                 input.moveClicked = false;
             }
@@ -2014,8 +2032,8 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         input.moveClicked = false;
     }
     int craftRequest = -1;
-    if (input.pressed['b'] && !craftingOpen)
-        inventoryPage = (inventoryPage + 1) % Inventory::PageCount;
+    int equipmentRequest = -1;
+    inventoryPage = 0;
 
     if (input.moveClicked && input.pointerValid)
     {
@@ -2125,27 +2143,20 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             }
             input.moveClicked = false;
         }
-        else if (world.journal)
+        else if (world.journal || InventoryUILayout::Contains(input.clickUIX,
+                                                              input.clickUIY,
+                                                              InventoryBarLayout::Left,
+                                                              InventoryBarLayout::Top,
+                                                              InventoryBarLayout::Width,
+                                                              InventoryBarLayout::Height))
         {
-            int x = int((input.clickUIX - InventoryUILayout::GridLeft) / InventoryUILayout::GridCell);
-            int y = int((input.clickUIY - InventoryUILayout::GridTop) / InventoryUILayout::GridCell);
-            if (input.clickUIX >= InventoryUILayout::GridLeft &&
-                input.clickUIY >= InventoryUILayout::GridTop && x >= 0 &&
-                x < InventoryUILayout::GridColumns && y >= 0 && y < InventoryUILayout::GridRows)
-            {
-                const int index = y * InventoryUILayout::GridColumns + x;
-                inventoryPage = index / 8;
-                input.pressed['1' + index % 8] = true;
-            }
-            input.moveClicked = false;
-        }
-        else if (input.clickUIX >= InventoryUILayout::Left &&
-                 input.clickUIX < InventoryUILayout::Left + 8 * InventoryUILayout::SlotWidth &&
-                 input.clickUIY >= InventoryUILayout::Top &&
-                 input.clickUIY < InventoryUILayout::Top + InventoryUILayout::Height)
-        {
-            int slot = int((input.clickUIX - InventoryUILayout::Left) / InventoryUILayout::SlotWidth);
-            input.pressed['1' + slot] = true;
+            int index = InventoryBarLayout::Hit(input.clickUIX, input.clickUIY);
+            if (index < 0 && world.journal)
+                index = InventoryBarLayout::Hit(input.clickUIX, input.clickUIY, true);
+            if (index >= 0 && index < Inventory::PlayerSlots)
+                input.pressed['1' + index] = true;
+            else if (index >= Inventory::PlayerSlots)
+                equipmentRequest = index - Inventory::PlayerSlots;
             input.moveClicked = false;
             world.giraffe.Cancel();
         }
@@ -2183,15 +2194,28 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         }
     }
 
-    for (int slot = 0; slot < 8; ++slot)
+    for (int slot = 0; slot < Inventory::PlayerSlots + Inventory::EquipmentSlots; ++slot)
     {
-        if (!input.pressed['1' + slot])
+        const bool equipment = slot >= Inventory::PlayerSlots;
+        if (equipment ? equipmentRequest != slot - Inventory::PlayerSlots : !input.pressed['1' + slot])
             continue;
-        if (!inventory.Select(inventoryPage, slot))
+        const bool chosen =
+            equipment ? inventory.SelectEquipment(slot - Inventory::PlayerSlots) : inventory.Select(0, slot);
+        if (!chosen)
         {
-            inventory.Deselect();
-            pendingPlacement = ResourceItem::Count;
-            Notify("빈손 상태 · 모닥불 앞에서 E로 냄비 회수 / C로 제작");
+            if (equipment)
+                Notify("가방에서 해당 장비를 선택해 착용하세요. 해제하려면 일반 칸의 여유가 필요합니다.");
+            else
+            {
+                inventory.Deselect();
+                pendingPlacement = ResourceItem::Count;
+                Notify("빈손 상태 · 모닥불 앞에서 E로 냄비 회수 / C로 제작");
+            }
+            continue;
+        }
+        if (equipment && inventory.Selected() == ResourceItem::Count)
+        {
+            Notify("장비를 해제해 일반 가방으로 옮겼습니다.");
             continue;
         }
         ResourceItem item = inventory.Selected();
@@ -2204,7 +2228,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         if (item == ResourceItem::Torch)
         {
             world.neckAction.Reset();
-            Notify("꼬리로 횃불 들기 · 선택 중 연료 소모 / 채집하려면 다른 아이템을 선택하세요.");
+            Notify("꼬리로 횃불 들기 · 장착 중 연료 소모 / 횃불 칸을 다시 눌러 해제하세요.");
             continue;
         }
         pendingPlacement = ResourceItem::Count;
@@ -2379,6 +2403,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                 welcomeActive = welcomeResin = welcomeStone = welcomeRepaired = welcomeComplete = false;
                 animals.clear();
                 inventory = Inventory{};
+                inventory.UsePlayerLayout();
                 inventory.GiveStarterMaterials();
                 errandsCompleted = 0;
                 guardCompleted = false;
@@ -2590,9 +2615,18 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     if (input.pressed['k'])
     {
         CpuScope scope(CpuMetric::Interaction);
-        const std::string materialsNotice = inventory.GiveDeveloperMaterials()
-                                                ? "기본 재료 10종 각 99개 지급"
-                                                : "재료 지급 취소: 가방 공간을 확보하세요";
+        std::string materialsNotice = "기본 재료 10종 각 99개 지급";
+        if (!inventory.GiveDeveloperMaterials())
+        {
+            Inventory supplies;
+            supplies.SetFreshnessContext(world.elapsed,
+                                         TimeWeatherManager::Instance().Settings().secondsPerDay);
+            if (loot.size() < 256 && supplies.GiveDeveloperMaterials() &&
+                StoreOverflow(supplies, world.player))
+                materialsNotice = "개발 재료 10종 각 99개는 발밑 보급 가방에서 회수하세요";
+            else
+                materialsNotice = "보급 가방 생성 불가: 바닥 가방을 먼저 회수하세요";
+        }
         if (intro.Active())
         {
             intro.Next();

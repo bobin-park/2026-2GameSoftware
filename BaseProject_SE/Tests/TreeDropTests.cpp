@@ -115,6 +115,7 @@ int main()
         if (level.inventory.At(i).item == ResourceItem::Axe)
         {
             assert(level.inventory.Select(i / 8, i % 8));
+            break;
         }
     }
     world.SynchronizeScene(false);

@@ -409,6 +409,11 @@ void World::Update(float dt, Input& input)
                 ((harvestedItem == ResourceItem::Wood && firstLevel->inventory.Equipped(ResourceItem::Axe)) ||
                  (harvestedItem == ResourceItem::Stone &&
                   firstLevel->inventory.Equipped(ResourceItem::Pickaxe)));
+            if (rightHandTool)
+            {
+                const auto delta = target - player;
+                tailInReach = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z) <= 5.f;
+            }
             if (tailInReach &&
                 (resourceSelected ? resourceReachable
                                   : (NeckActionComponent::Overlaps(

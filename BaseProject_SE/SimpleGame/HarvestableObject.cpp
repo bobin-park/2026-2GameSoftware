@@ -91,7 +91,8 @@ bool Inventory::BulkMaterial(ResourceItem item)
 
 int Inventory::CarryLimit(ResourceItem item) const
 {
-    return StackLimit(item) * (BulkMaterial(item) && Count(ResourceItem::FiberBag) > 0 ? 2 : 1);
+    const bool bag = playerLayout ? Equipped(ResourceItem::FiberBag) : Count(ResourceItem::FiberBag) > 0;
+    return StackLimit(item) * (BulkMaterial(item) && bag ? 2 : 1);
 }
 
 bool Inventory::AddDried(ResourceItem item)
@@ -103,7 +104,7 @@ bool Inventory::AddDried(ResourceItem item)
     }
     Inventory next = *this;
     // A separate slot avoids refreshing an existing stack's older food.
-    for (int i = 0; i < Capacity; ++i)
+    for (int i = 0; i < OrdinaryCapacity(); ++i)
     {
         if (next.items[i].count == 0)
         {
@@ -151,8 +152,9 @@ bool Inventory::Add(ResourceItem item, int count)
     int limit = CarryLimit(item);
     const double freshSpan = ShelfLifeDays(item) * freshnessDay * freshnessScale;
     const double freshUntil = freshSpan > 0 ? freshnessNow + freshSpan : 0;
-    for (auto& slot : next)
+    for (int i = 0; i < OrdinaryCapacity(); ++i)
     {
+        auto& slot = next[i];
         if (slot.item != item || slot.count >= limit)
             continue;
         if (remaining == 0)
@@ -168,8 +170,9 @@ bool Inventory::Add(ResourceItem item, int count)
         slot.count += amount;
         remaining -= amount;
     }
-    for (auto& slot : next)
+    for (int i = 0; i < OrdinaryCapacity(); ++i)
     {
+        auto& slot = next[i];
         if (remaining == 0)
             break;
         if (slot.count != 0)
@@ -182,6 +185,128 @@ bool Inventory::Add(ResourceItem item, int count)
         return false;
     items = next;
     return true;
+}
+
+int Inventory::EquipmentCategory(ResourceItem item)
+{
+    if (item == ResourceItem::Axe || item == ResourceItem::Pickaxe || item == ResourceItem::ClayPot ||
+        item == ResourceItem::FieldNotebook)
+        return 0;
+    if (item == ResourceItem::Torch)
+        return 1;
+    if (item == ResourceItem::FiberBag)
+        return 2;
+    if (item == ResourceItem::WinterCoat || item == ResourceItem::Umbrella || item == ResourceItem::IceBag ||
+        item == ResourceItem::RainCover)
+        return 3;
+    return -1;
+}
+
+ResourceItem Inventory::Tool() const
+{
+    return playerLayout ? At(EquipmentIndex(0)).item : Selected();
+}
+
+bool Inventory::SelectEquipment(int category)
+{
+    if (!playerLayout || category < 0 || category >= EquipmentSlots)
+        return false;
+    const int index = EquipmentIndex(category);
+    if (At(index).count <= 0)
+        return false;
+    if (selected != index)
+    {
+        selected = index;
+        return true;
+    }
+    for (int i = 0; i < PlayerSlots; ++i)
+    {
+        if (items[i].count == 0)
+        {
+            items[i] = items[index];
+            ClearSlot(index);
+            selected = -1;
+            return true;
+        }
+    }
+    return false;
+}
+
+Inventory Inventory::UsePlayerLayout(bool legacy)
+{
+    Inventory overflow;
+    if (playerLayout && !legacy)
+        return overflow;
+    Inventory source = *this;
+    Inventory next;
+    next.playerLayout = true;
+    next.freshnessNow = freshnessNow;
+    next.freshnessDay = freshnessDay;
+    next.freshnessScale = freshnessScale;
+    next.climateProtectionSeconds = climateProtectionSeconds;
+    next.protectionSeconds = protectionSeconds;
+    next.torchSeconds = torchSeconds;
+    for (int i = 0; i < Capacity; ++i)
+    {
+        const auto& slot = source.items[i];
+        if (slot.count <= 0)
+            continue;
+        const int category = EquipmentCategory(slot.item);
+        const bool equipped = category == 3   ? i == worn
+                              : category == 2 ? next.At(EquipmentIndex(2)).count == 0
+                                              : i == selected;
+        if (category >= 0 && equipped)
+        {
+            const int destination = EquipmentIndex(category);
+            next.items[destination] = slot;
+            if (category == 3)
+                next.worn = destination;
+            if (i == selected)
+                next.selected = destination;
+            source.items[i] = {};
+        }
+    }
+    for (int i = 0; i < Capacity; ++i)
+    {
+        const auto& slot = source.items[i];
+        if (slot.count <= 0)
+            continue;
+        // Moving a complete existing stack preserves its original freshness and over-limit amounts.
+        int empty = -1;
+        for (int j = 0; j < PlayerSlots; ++j)
+            if (next.items[j].count == 0)
+            {
+                empty = j;
+                break;
+            }
+        if (empty < 0)
+            continue;
+        next.items[empty] = slot;
+        if (i == selected)
+            next.selected = empty;
+        source.items[i] = {};
+    }
+    source.playerLayout = false;
+    source.selected = source.worn = -1;
+    source.protectionSeconds = source.climateProtectionSeconds = source.torchSeconds = 0;
+    *this = next;
+    return source;
+}
+
+bool Inventory::ValidPlayerLayout() const
+{
+    if (!playerLayout)
+        return false;
+    for (int i = PlayerSlots; i < EquipmentFirst; ++i)
+        if (items[i].count != 0)
+            return false;
+    for (int category = 0; category < EquipmentSlots; ++category)
+    {
+        const auto& slot = At(EquipmentIndex(category));
+        if (slot.count > 0 && (slot.count != 1 || EquipmentCategory(slot.item) != category))
+            return false;
+    }
+    return worn == (At(EquipmentIndex(3)).count > 0 ? EquipmentIndex(3) : -1);
 }
 
 int Inventory::Count(ResourceItem item) const
@@ -202,6 +327,10 @@ void Inventory::ClearSlot(int index)
     {
         worn = -1;
         protectionSeconds = 0;
+    }
+    if (playerLayout && index == EquipmentIndex(1))
+    {
+        torchSeconds = 0;
     }
 }
 
@@ -312,6 +441,10 @@ bool Inventory::GiveDeveloperMaterials()
 
 ResourceItem Inventory::Slot(int page, int slot) const
 {
+    if (playerLayout)
+    {
+        return page == 0 && slot >= 0 && slot < PlayerSlots ? At(slot).item : ResourceItem::Count;
+    }
     if (page < 0 || page >= PageCount || slot < 0 || slot >= 8)
         return ResourceItem::Count;
     return At(page * 8 + slot).item;
@@ -322,6 +455,30 @@ bool Inventory::Select(int page, int slot)
     ResourceItem item = Slot(page, slot);
     if (item == ResourceItem::Count)
         return false;
+    if (playerLayout)
+    {
+        const int category = EquipmentCategory(item);
+        if (category >= 0)
+        {
+            const int destination = EquipmentIndex(category);
+            std::swap(items[slot], items[destination]);
+            selected = destination;
+            if (category == 3)
+            {
+                worn = destination;
+                protectionSeconds = 0;
+            }
+            if (category == 1)
+            {
+                torchSeconds = 0;
+            }
+        }
+        else
+        {
+            selected = slot;
+        }
+        return true;
+    }
     selected = page * 8 + slot;
     if (item == ResourceItem::WinterCoat || item == ResourceItem::Umbrella || item == ResourceItem::IceBag ||
         item == ResourceItem::RainCover)
@@ -349,6 +506,16 @@ int Inventory::WornIndex() const
 
 bool Inventory::Equipped(ResourceItem item) const
 {
+    if (playerLayout)
+    {
+        const int category = EquipmentCategory(item);
+        if (category < 0)
+        {
+            return false;
+        }
+        const auto& slot = At(EquipmentIndex(category));
+        return slot.item == item && slot.count > 0 && (MaxDurability(item) == 0 || slot.durability > 0);
+    }
     bool protection = item == ResourceItem::WinterCoat || item == ResourceItem::Umbrella ||
                       item == ResourceItem::IceBag || item == ResourceItem::RainCover;
     const auto& slot = At(protection ? worn : selected);
@@ -374,7 +541,7 @@ bool Inventory::DamageSlot(int index, int amount)
 void Inventory::WearTool(ResourceItem resource)
 {
     if (resource == ResourceItem::Stone || resource == ResourceItem::Wood || resource == ResourceItem::Resin)
-        DamageSlot(selected, 1);
+        DamageSlot(playerLayout ? EquipmentIndex(0) : selected, 1);
 }
 
 void Inventory::UpdateProtection(float seconds, float temperature, bool sunlight, bool raining)
@@ -448,23 +615,28 @@ Inventory Inventory::TakeAll()
 {
     CpuScope scope(CpuMetric::InventoryMutation);
     Inventory contents = *this;
+    contents.playerLayout = false;
     contents.selected = contents.worn = -1;
     contents.protectionSeconds = contents.climateProtectionSeconds = 0;
+    contents.torchSeconds = 0;
     items = {};
     selected = worn = -1;
     protectionSeconds = climateProtectionSeconds = 0;
+    torchSeconds = 0;
     return contents;
 }
 
 bool Inventory::TransferSlotTo(int index, Inventory& destination, int destinationCapacity)
 {
     CpuScope scope(CpuMetric::InventoryMutation);
-    if (this == &destination || index < 0 || index >= Capacity || index == worn || items[index].count <= 0 ||
-        destinationCapacity <= 0 || destinationCapacity > Capacity)
+    if (this == &destination || index < 0 || index >= Capacity || index == worn ||
+        (playerLayout && index >= EquipmentFirst) || items[index].count <= 0 || destinationCapacity <= 0 ||
+        destinationCapacity > Capacity)
     {
         return false;
     }
     Inventory target = destination;
+    destinationCapacity = std::min(destinationCapacity, target.OrdinaryCapacity());
     ItemSlot source = items[index];
     if (source.freshSpan > 0 && freshnessScale != target.freshnessScale)
     {
@@ -521,7 +693,7 @@ void Inventory::UpdateTorch(float seconds)
     torchSeconds -= spent;
     if (spent > 0)
     {
-        DamageSlot(selected, spent);
+        DamageSlot(playerLayout ? EquipmentIndex(1) : selected, spent);
     }
 }
 

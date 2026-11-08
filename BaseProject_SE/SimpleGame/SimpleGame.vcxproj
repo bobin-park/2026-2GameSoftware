@@ -209,6 +209,7 @@
     <ClInclude Include="StatComponent.h" />
     <ClInclude Include="SurvivalComponent.h" />
     <ClInclude Include="HarvestableObject.h" />
+    <ClInclude Include="InventoryBarLayout.h" />
     <ClInclude Include="TreeHarvestRewards.h" />
     <ClInclude Include="DayNightShadowController.h" />
     <ClInclude Include="stdafx.h" />
@@ -380,5 +381,9 @@
     <MakeDir Directories="$(TargetDir)Assets\Models\Food_v1;$(TargetDir)Assets\UI\Items" />
     <Copy SourceFiles="@(FoodPropMeshes)" DestinationFolder="$(TargetDir)Assets\Models\Food_v1" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)Assets\UI\Items\food-props-v1.png" DestinationFolder="$(TargetDir)Assets\UI\Items" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyInventoryBarAssets" AfterTargets="Build">
+    <MakeDir Directories="$(TargetDir)Assets\UI\Inventory" />
+    <Copy SourceFiles="$(ProjectDir)Assets\UI\Inventory\inventory-seven-equipment-v1.png" DestinationFolder="$(TargetDir)Assets\UI\Inventory" SkipUnchangedFiles="true" />
   </Target>
 </Project>

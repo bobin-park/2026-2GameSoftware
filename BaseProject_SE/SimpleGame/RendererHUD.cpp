@@ -808,67 +808,127 @@ void Renderer::FirstLevelHUD(const World& world)
         }
         Label(215, 535, "밤에는 기온이 하락합니다 · 음식과 불을 준비하세요", 12, ink);
     }
+    const auto drawPlayerSlot = [&](int uiIndex, bool panel)
+    {
+        const auto rect = InventoryBarLayout::Cell(uiIndex, panel);
+        const int itemIndex = InventoryBarLayout::ItemIndex(uiIndex);
+        const auto& slot = level.inventory.At(itemIndex);
+        const bool equipment = uiIndex >= Inventory::PlayerSlots;
+        if (panel)
+        {
+            Art(inventoryBarUI,
+                rect.x,
+                rect.y,
+                rect.width,
+                rect.height,
+                (InventoryBarLayout::SourceLeft(uiIndex) - 9) / 2172.f,
+                270 / 724.f,
+                (InventoryBarLayout::SourceLeft(uiIndex) + InventoryBarLayout::SourceWidth(uiIndex) + 9) /
+                    2172.f,
+                460 / 724.f);
+        }
+        if (equipment && slot.count > 0)
+        {
+            Art(inventoryBarUI,
+                rect.x + 5,
+                rect.y + 5,
+                rect.width - 10,
+                rect.height - 10,
+                153 / 2172.f,
+                300 / 724.f,
+                300 / 2172.f,
+                440 / 724.f);
+        }
+        if (level.inventory.SelectedIndex() == itemIndex)
+        {
+            Art(inventoryUI,
+                rect.x - 5,
+                rect.y - 5,
+                rect.width + 10,
+                rect.height + 10,
+                .286f,
+                .609f,
+                .426f,
+                .860f);
+        }
+        if (slot.count <= 0)
+            return;
+        const float size = std::min(rect.width, rect.height) * .68f;
+        ItemIcon(rect.x + (rect.width - size) * .5f,
+                 rect.y + (rect.height - size) * .5f,
+                 slot.item,
+                 true,
+                 minimapMarkers,
+                 woodItemUI,
+                 size / 34.f,
+                 spriteWorld.HomeTexture(),
+                 roastedBananaUI,
+                 roastedCoconutUI,
+                 resinItemUI,
+                 gatherItemUI,
+                 craftItemUI,
+                 foodItemUI);
+        if (!equipment)
+        {
+            Label(rect.x + rect.width - 18,
+                  rect.y + rect.height - 7,
+                  std::to_string(slot.count),
+                  13,
+                  {.22f, .13f, .07f});
+            FreshnessBar(slot,
+                         level.inventory.Freshness(itemIndex),
+                         rect.x + 12,
+                         rect.y + rect.height - 6,
+                         rect.width - 35);
+        }
+        else if (Inventory::MaxDurability(slot.item) > 0)
+        {
+            const float ratio = float(slot.durability) / Inventory::MaxDurability(slot.item);
+            Card(rect.x + 10, rect.y + rect.height - 8, rect.width - 20, 3, {.24f, .17f, .09f});
+            Card(rect.x + 10, rect.y + rect.height - 8, (rect.width - 20) * ratio, 3, {.46f, .60f, .23f});
+        }
+    };
     if (world.journal)
     {
-        Art(inventoryProfileUI, 170, 195, 1010, 460);
+        Art(inventoryProfileUI, 170, 115, 320, 460, 0, 0, .31f, 1);
         const Color profileInk{.22f, .15f, .10f};
-        Art(playerPortrait, 280, 255, 140, 220, .035f, .06f, .225f, .495f);
+        Art(playerPortrait, 280, 175, 140, 220, .035f, .06f, .225f, .495f);
         Label(245,
-              522,
+              442,
               "레벨 " + std::to_string(stats.level) + " / HP " + std::to_string(stats.health) + "/" +
                   std::to_string(stats.MaxHealth()),
               17,
               profileInk);
-        Card(245, 532, 205, 8, {.18f, .13f, .08f}, 1);
-        Card(245, 532, 205.f * stats.health / stats.MaxHealth(), 8, {.66f, .3f, .22f}, 1);
+        Card(245, 452, 205, 8, {.18f, .13f, .08f}, 1);
+        Card(245, 452, 205.f * stats.health / stats.MaxHealth(), 8, {.66f, .3f, .22f}, 1);
         int requiredExperience = stats.RequiredExperience();
         float xp = requiredExperience > 0
                        ? std::max(0.f, std::min(1.f, float(stats.experience) / requiredExperience))
                        : 1.f;
-        Card(245, 560, 205, 8, {.18f, .13f, .08f}, 1);
-        Card(245, 560, 205 * xp, 8, {.44f, .55f, .22f}, 1);
+        Card(245, 480, 205, 8, {.18f, .13f, .08f}, 1);
+        Card(245, 480, 205 * xp, 8, {.44f, .55f, .22f}, 1);
         Label(245,
-              554,
+              474,
               requiredExperience > 0
                   ? "EXP " + std::to_string(stats.experience) + "/" + std::to_string(requiredExperience)
                   : "최대 레벨 달성",
               16,
               profileInk);
         Label(245,
-              588,
+              508,
               "포만 " + std::to_string(int(stats.survival.Fullness())) + " · 체온 " +
                   std::to_string(int(stats.Temperature())) + "°C",
               14,
               profileInk);
         Label(245,
-              612,
+              532,
               "공격력 " + std::to_string(stats.Attack()) + " / 방어 " + std::to_string(stats.Defense()),
               16,
               profileInk);
-        for (int i = 0; i < Inventory::Capacity; ++i)
+        DialoguePanel(505, 125, 660, 440, "");
+        for (int i = 0; i < Inventory::PlayerSlots + Inventory::EquipmentSlots; ++i)
         {
-            const float slotX = float(InventoryUILayout::GridLeft +
-                                      (i % InventoryUILayout::GridColumns) * InventoryUILayout::GridCell);
-            const float slotY = float(InventoryUILayout::GridTop +
-                                      (i / InventoryUILayout::GridColumns) * InventoryUILayout::GridCell);
-            if (level.inventory.SelectedIndex() == i)
-            {
-                Art(inventoryUI, slotX - 3, slotY - 3, 96, 96, .286f, .609f, .426f, .860f);
-            }
-            InventorySlotUI(level.inventory,
-                            i,
-                            slotX + 8,
-                            slotY + 14,
-                            minimapMarkers,
-                            woodItemUI,
-                            false,
-                            spriteWorld.HomeTexture(),
-                            roastedBananaUI,
-                            roastedCoconutUI,
-                            resinItemUI,
-                            gatherItemUI,
-                            craftItemUI,
-                            foodItemUI);
+            drawPlayerSlot(i, true);
         }
     }
 
@@ -882,62 +942,23 @@ void Renderer::FirstLevelHUD(const World& world)
         }
         else
         {
-            Card(24, 572, 1232, 40, {.12f, .2f, .18f});
-            Label(44, 598, level.notice, 17);
+            Card(24, 520, 1232, 40, {.12f, .2f, .18f});
+            Label(44, 546, level.notice, 17);
         }
     }
-    // Atlas backgrounds precede item/text overlays to keep texture changes bounded.
-    Art(inventoryUI, 266, InventoryUILayout::Top - 24.f, 736, 102, 0, .155f, 1, .46f);
-    const int quickbarSelection = level.inventory.SelectedIndex();
-    if (quickbarSelection >= 0 && quickbarSelection < Inventory::Capacity &&
-        quickbarSelection / 8 == level.inventoryPage)
-        SelectionFrame(
-            inventoryUI,
-            float(InventoryUILayout::Left + (quickbarSelection % 8) * InventoryUILayout::SlotWidth),
-            float(InventoryUILayout::Top));
-    for (int slot = 0; slot < 8; ++slot)
-        InventorySlotUI(level.inventory,
-                        level.inventoryPage * 8 + slot,
-                        float(InventoryUILayout::Left + slot * InventoryUILayout::SlotWidth),
-                        float(InventoryUILayout::Top),
-                        minimapMarkers,
-                        woodItemUI,
-                        true,
-                        spriteWorld.HomeTexture(),
-                        roastedBananaUI,
-                        roastedCoconutUI,
-                        resinItemUI,
-                        gatherItemUI,
-                        craftItemUI,
-                        foodItemUI);
-    Label(1000,
-          InventoryUILayout::Top + 66.f,
-          "포만감 " + std::to_string(int(stats.survival.Fullness())) + "/100",
-          15,
-          stats.survival.Fullness() <= 25 ? Color{1, .4f, .2f} : Color{.96f, .91f, .78f});
-    if (!level.intro.Active())
+    Art(inventoryBarUI,
+        InventoryBarLayout::Left,
+        InventoryBarLayout::Top,
+        InventoryBarLayout::Width,
+        InventoryBarLayout::Height,
+        0,
+        180 / 724.f,
+        1,
+        520 / 724.f);
+    for (int i = 0; i < Inventory::PlayerSlots + Inventory::EquipmentSlots; ++i)
     {
-        const char* survivalAdvice = stats.Temperature() >= 40         ? "고체온 · 얼음주머니를 확인하세요"
-                                     : stats.Temperature() <= 10       ? "저체온 · 방한복을 확인하세요"
-                                     : stats.survival.Fullness() <= 25 ? "배고픔 · 음식/도시락을 사용하세요"
-                                                                       : nullptr;
-        if (survivalAdvice)
-        {
-            Label(1000, InventoryUILayout::Top + 84.f, survivalAdvice, 12, {1, .72f, .38f});
-        }
+        drawPlayerSlot(i, false);
     }
-    const char* protection = level.inventory.ProtectsFromCold(weather.temperatureCelsius) ? "방한 적용"
-                             : level.inventory.ProtectsFromHeat(weather.temperatureCelsius, !weather.isNight)
-                                 ? "더위 보호 적용"
-                             : level.inventory.ProtectsFromRain() ? "방수 장비 착용"
-                                                                  : nullptr;
-    if (protection)
-        Label(1000, InventoryUILayout::Top + 45.f, protection, 15);
-    if (level.inventory.ClimateProtectionRemaining() > 0)
-        Label(1000,
-              InventoryUILayout::Top + 18.f,
-              "기후 약초 " + std::to_string(int(level.inventory.ClimateProtectionRemaining())) + "초",
-              15);
     Profiler::Set(PerfCounter::BodyTemperature, static_cast<std::uint64_t>(level.stats.Temperature() * 1000));
 
     if (!level.humanInteractionTarget.empty())
@@ -1016,8 +1037,8 @@ void Renderer::FirstLevelHUD(const World& world)
                           InventoryUILayout::CatalogWidth,
                           InventoryUILayout::CatalogHeight,
                           "");
-            Label(220, 239, "제작 도감", 24, ink);
-            Label(514, 237, "C / ESC 닫기", 13, ink);
+            Label(220, 159, "제작 도감", 24, ink);
+            Label(514, 157, "C / ESC 닫기", 13, ink);
             const char* categories[] = {"도구", "옷", "음식", "생존"};
             const ResourceItem categoryIcons[] = {ResourceItem::Axe,
                                                   ResourceItem::WinterCoat,
@@ -1106,19 +1127,19 @@ void Renderer::FirstLevelHUD(const World& world)
                 ++visible;
             }
 
-            Card(220, 478, 396, 2, {.48f, .31f, .16f}, 1);
+            Card(220, 398, 396, 2, {.48f, .31f, .16f}, 1);
             if (level.selectedRecipe >= 0 && level.selectedRecipe < int(CraftingSystem::Recipes().size()))
             {
                 const auto& recipe = CraftingSystem::Recipes()[level.selectedRecipe];
                 const auto availability = level.RecipeAvailability(level.selectedRecipe, world.player);
                 const bool available = availability.Ready();
-                Label(220, 510, HarvestableObject::Name(recipe.output), 22, ink);
+                Label(220, 430, HarvestableObject::Name(recipe.output), 22, ink);
                 int descriptionSize = 14;
                 while (descriptionSize > 8 && text::Measure(recipe.description, descriptionSize) > 396)
                 {
                     --descriptionSize;
                 }
-                Label(220, 535, recipe.description, descriptionSize, ink);
+                Label(220, 455, recipe.description, descriptionSize, ink);
                 Label(220, 558, "제작 재료  (보유 / 필요)", 14, ink);
                 int column = 0;
                 for (const auto& ingredient : recipe.Ingredients())
@@ -1152,7 +1173,7 @@ void Renderer::FirstLevelHUD(const World& world)
                         --materialSize;
                     }
                     Label(x,
-                          603,
+                          523,
                           material,
                           materialSize,
                           owned >= ingredient.count ? ink : Color{.7f, .18f, .12f});
@@ -1163,9 +1184,9 @@ void Renderer::FirstLevelHUD(const World& world)
                 {
                     --statusSize;
                 }
-                Label(220, 618, status, statusSize, ink);
+                Label(220, 538, status, statusSize, ink);
                 Label(220,
-                      643,
+                      563,
                       available ? "만들기를 누르면 1개 제작" : "재료 수량과 조건을 확인하세요",
                       12,
                       ink);
@@ -1174,12 +1195,12 @@ void Renderer::FirstLevelHUD(const World& world)
                                InventoryUILayout::CatalogMakeTop,
                                160,
                                38);
-                Label(526, 639, "만들기", 20, available ? ink : Color{.55f, .47f, .36f});
+                Label(526, 559, "만들기", 20, available ? ink : Color{.55f, .47f, .36f});
             }
             else
             {
-                Label(220, 516, "위의 아이템을 선택하세요.", 20, ink);
-                Label(220, 547, "소개와 제작 재료를 확인할 수 있습니다.", 16, ink);
+                Label(220, 436, "위의 아이템을 선택하세요.", 20, ink);
+                Label(220, 467, "소개와 제작 재료를 확인할 수 있습니다.", 16, ink);
             }
         }
         if (level.craftingOpen && !level.craftingCatalog && level.selectedRecipe >= 0 &&
@@ -1312,7 +1333,7 @@ void Renderer::FirstLevelHUD(const World& world)
                     }
                 }
             };
-            for (int i = 0; i < Inventory::Capacity; ++i)
+            for (int i = 0; i < Inventory::PlayerSlots; ++i)
             {
                 drawStorageSlot(level.inventory.At(i),
                                 StorageUILayout::BagLeft + i % 6 * 48.f,
@@ -1348,7 +1369,7 @@ void Renderer::FirstLevelHUD(const World& world)
         if (IsFacilityKit(level.pendingPlacement))
         {
             Label(220,
-                  690,
+                  582,
                   level.placementValid ? "설치 가능 · 땅 클릭 확정 / ESC 취소"
                                        : "설치 불가 · 마을 빈 땅·거리·통로 확인 / ESC 취소",
                   15,
@@ -1356,27 +1377,27 @@ void Renderer::FirstLevelHUD(const World& world)
         }
         else if (level.NearFacility(world.player, FacilityKind::Storage))
         {
-            Label(220, 690, "E 보관함 열기", 15, {1, .88f, .57f});
+            Label(220, 582, "E 보관함 열기", 15, {1, .88f, .57f});
         }
         else if (level.NearFacility(world.player, FacilityKind::Garden))
         {
-            Label(220, 690, "E 텃밭 성장 확인·수확 / 과일 선택: E 섭취 · Shift+E 심기", 15, {1, .95f, .7f});
+            Label(220, 582, "E 텃밭 성장 확인·수확 / 과일 선택: E 섭취 · Shift+E 심기", 15, {1, .95f, .7f});
         }
         else if (level.NearFacility(world.player, FacilityKind::Campfire))
         {
             Label(220,
-                  690,
+                  582,
                   "E 냄비 올리기·회수 / 목재 보충 · 음식 E 섭취 / Shift+E 굽기",
                   15,
                   {1, .88f, .57f});
         }
         else if (level.NearFacility(world.player, FacilityKind::DryingRack))
         {
-            Label(220, 690, "E 건조대 걸기·회수 / 음식 선택 중에는 Shift+E", 15, {1, .88f, .57f});
+            Label(220, 582, "E 건조대 걸기·회수 / 음식 선택 중에는 Shift+E", 15, {1, .88f, .57f});
         }
         else if (level.NearFacility(world.player, FacilityKind::Cooking))
         {
-            Label(220, 690, "E 조리대 사용", 15, {1, .88f, .57f});
+            Label(220, 582, "E 조리대 사용", 15, {1, .88f, .57f});
         }
     }
 
@@ -1455,7 +1476,7 @@ void Renderer::FirstLevelHUD(const World& world)
                                   "대상 클릭              꼬리 채집 / 적 공격",
                                   "E                           대화 · 교감 · 줍기 · 의뢰",
                                   "G / F                     주민 선물 / 숲길 의뢰",
-                                  "1~8 / B                 선택 / 가방 페이지 · 음식은 E 섭취",
+                                  "1~7                       아이템 선택 · 음식은 E 섭취",
                                   "Tab / C                  능력치·가방 / 제작창",
                                   "마우스 휠 / Q         확대·축소 / 회복약 사용",
                                   "E·Space·Enter / H   박박사 안내 확인 / 다시 듣기"};

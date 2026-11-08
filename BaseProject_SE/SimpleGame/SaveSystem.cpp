@@ -17,7 +17,7 @@ namespace
 {
 constexpr size_t MaximumBytes = 16 * 1024 * 1024;
 constexpr int MaximumRecords = 10000;
-constexpr unsigned SaveVersion = 14;
+constexpr unsigned SaveVersion = 15;
 
 void Require(bool condition)
 {
@@ -779,6 +779,15 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         level.invulnerability = 0;
         level.notice.clear();
         level.noticeTimer = 0;
+        if (version < 15)
+        {
+            auto overflow = inventory.UsePlayerLayout(true);
+            Require(level.StoreOverflow(std::move(overflow), next->player));
+            level.notice = "7칸과 장비 4칸으로 전환했습니다. 초과 물품은 발밑 보관 가방에 유지됩니다.";
+            level.noticeTimer = 8;
+        }
+        Require(inventory.ValidPlayerLayout());
+        level.inventoryPage = 0;
         next->paused = true;
         next->SynchronizeScene(false);
         const Actor* root = next->scene.Find("actors");

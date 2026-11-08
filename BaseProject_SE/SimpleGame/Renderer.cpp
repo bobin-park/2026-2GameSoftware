@@ -194,6 +194,7 @@ void Renderer::Shutdown()
                            gatherItemUI,
                            craftItemUI,
                            foodItemUI,
+                           inventoryBarUI,
                            roastedBananaUI,
                            roastedCoconutUI,
                            dialogueUI,
@@ -208,6 +209,7 @@ void Renderer::Shutdown()
     roastedBananaUI = roastedCoconutUI = resinItemUI = gatherItemUI = 0;
     craftItemUI = 0;
     foodItemUI = 0;
+    inventoryBarUI = 0;
     dialogueUI = 0;
     inventoryProfileUI = 0;
     missionUI = 0;
@@ -301,6 +303,7 @@ bool Renderer::Initialize(World&)
     GpuProfiler::Initialize();
     environmentUI = ui::LoadTexture(L"Assets\\UI\\environment-runtime.png");
     inventoryUI = ui::LoadTexture(L"Assets\\UI\\inventory-ui-v1.png");
+    inventoryBarUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-seven-equipment-v1.png", true);
     playerPortrait = ui::LoadTexture(L"Assets\\Sprites\\Walk\\monkey.png");
     minimapFrame = ui::LoadTexture(L"Assets\\UI\\Minimap\\frame-v1.png", true);
     minimapMarkers = ui::LoadTexture(L"Assets\\UI\\Minimap\\markers-small-v4.png", true, true);
@@ -319,7 +322,7 @@ bool Renderer::Initialize(World&)
     if (!environmentUI || !inventoryUI || !playerPortrait || !minimapFrame || !minimapMarkers ||
         !woodItemUI || !dialogueUI || !inventoryProfileUI || !missionUI || !craftingUI ||
         !craftingCatalogIcon || !roastedBananaUI || !roastedCoconutUI || !resinItemUI || !gatherItemUI ||
-        !craftItemUI || !foodItemUI)
+        !craftItemUI || !foodItemUI || !inventoryBarUI)
     {
         Shutdown();
         return false;
