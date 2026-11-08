@@ -1,0 +1,9 @@
+{
+  "resource": "DryingRack_v01",
+  "label": "건조대",
+  "objects": 33,
+  "triangles": 19846,
+  "source_reopened": true,
+  "game_applied": false,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+}
