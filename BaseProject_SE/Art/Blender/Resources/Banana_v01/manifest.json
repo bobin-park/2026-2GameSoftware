@@ -1,0 +1,9 @@
+{
+  "resource": "Banana_v01",
+  "label": "바나나",
+  "objects": 17,
+  "triangles": 14924,
+  "source_reopened": true,
+  "game_applied": false,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+}
