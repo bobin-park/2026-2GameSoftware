@@ -1360,23 +1360,19 @@ void Renderer::FirstLevelHUD(const World& world)
         }
         else if (level.NearFacility(world.player, FacilityKind::Garden))
         {
-            Label(220,
-                  690,
-                  "E: 텃밭 심기 / 성장 확인 / 수확 · G+숫자키: 먹지 않고 씨앗 선택",
-                  15,
-                  {1, .95f, .7f});
+            Label(220, 690, "E 텃밭 성장 확인·수확 / 과일 선택: E 섭취 · Shift+E 심기", 15, {1, .95f, .7f});
         }
         else if (level.NearFacility(world.player, FacilityKind::Campfire))
         {
             Label(220,
                   690,
-                  "E 모닥불: 냄비 올리기 / 빈손으로 냄비 회수 / 과일 굽기 / 목재 보충",
+                  "E 냄비 올리기·회수 / 목재 보충 · 음식 E 섭취 / Shift+E 굽기",
                   15,
                   {1, .88f, .57f});
         }
         else if (level.NearFacility(world.player, FacilityKind::DryingRack))
         {
-            Label(220, 690, "E 건조대: 신선한 바나나·버섯·미역 걸기 / 완료 후 회수", 15, {1, .88f, .57f});
+            Label(220, 690, "E 건조대 걸기·회수 / 음식 선택 중에는 Shift+E", 15, {1, .88f, .57f});
         }
         else if (level.NearFacility(world.player, FacilityKind::Cooking))
         {
@@ -1459,7 +1455,7 @@ void Renderer::FirstLevelHUD(const World& world)
                                   "대상 클릭              꼬리 채집 / 적 공격",
                                   "E                           대화 · 교감 · 줍기 · 의뢰",
                                   "G / F                     주민 선물 / 숲길 의뢰",
-                                  "1~8 / B                 아이템 선택·사용 / 가방 페이지",
+                                  "1~8 / B                 선택 / 가방 페이지 · 음식은 E 섭취",
                                   "Tab / C                  능력치·가방 / 제작창",
                                   "마우스 휠 / Q         확대·축소 / 회복약 사용",
                                   "E·Space·Enter / H   박박사 안내 확인 / 다시 듣기"};

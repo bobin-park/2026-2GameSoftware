@@ -48,6 +48,42 @@ void TestRecipesAndBag()
     assert(soup.Count(ResourceItem::MushroomSoup) == 1);
 }
 
+void TestFoodSelectionAndEating()
+{
+    World world;
+    world.StartFirstLevel(42);
+    auto& level = *world.firstLevel;
+    level.intro.stage = 8;
+    level.intro.speaking = false;
+    level.stats.health = 50;
+    assert(level.inventory.Add(ResourceItem::Banana, 3));
+    Input input;
+    input.pressed['3'] = true;
+    level.HandleInventoryInput(world, input);
+    level.Update(world, input, 0);
+    assert(level.inventory.Selected() == ResourceItem::Banana);
+    assert(level.inventory.Count(ResourceItem::Banana) == 3 && level.stats.health == 50);
+    world.journal = true;
+    input.Clear();
+    input.pressed['e'] = true;
+    level.Update(world, input, 0);
+    assert(level.inventory.Count(ResourceItem::Banana) == 2 && level.stats.health == 70);
+    world.journal = false;
+    input.Clear();
+    input.pressed['e'] = true;
+    input.sprintHeld = true;
+    level.Update(world, input, 0);
+    assert(level.inventory.Count(ResourceItem::Banana) == 2 && level.stats.health == 70);
+    input.Clear();
+    input.pressed['e'] = true;
+    level.Update(world, input, 0);
+    assert(level.inventory.Count(ResourceItem::Banana) == 1 && level.stats.health == 90);
+    level.stats.health = level.stats.MaxHealth();
+    level.stats.survival.Reset();
+    assert(level.EatSelectedFood());
+    assert(level.inventory.Count(ResourceItem::Banana) == 1);
+}
+
 void TestCampfirePot()
 {
     HomeFacility campfire;
@@ -244,6 +280,7 @@ void TestStreamResources()
 
 int main()
 {
+    TestFoodSelectionAndEating();
     TestCampfirePot();
     TestRecipesAndBag();
     TestDryingAndSave();

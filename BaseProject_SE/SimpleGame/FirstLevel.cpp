@@ -484,6 +484,35 @@ bool FirstLevel::PlaceFacility(World& world, Vec3 position)
     return true;
 }
 
+bool FirstLevel::EatSelectedFood()
+{
+    const auto item = inventory.Selected();
+    const float freshness = inventory.Freshness(inventory.SelectedIndex());
+    const auto nutrition = ItemNutrition(item, freshness);
+    if (nutrition.fullness <= 0)
+    {
+        return false;
+    }
+    CpuScope scope(CpuMetric::Interaction);
+    if (stats.health >= stats.MaxHealth() && stats.survival.Fullness() >= 100)
+    {
+        Notify("체력과 포만감이 가득 차 있습니다. 음식은 소모하지 않습니다.");
+        return true;
+    }
+    if (!inventory.RemoveSelected())
+    {
+        return true;
+    }
+    const int recovery = nutrition.health + (stats.HasAnimalTrait(0) ? 4 : 0);
+    stats.health = std::min(stats.MaxHealth(), stats.health + recovery);
+    stats.survival.Feed(nutrition.fullness);
+    Notify(std::string(HarvestableObject::Name(item)) +
+           (freshness <= 0      ? " 섭취 / 오래된 음식 · 기본 회복 효과 50%"
+            : freshness <= .25f ? " 섭취 / 오래된 음식 · 기본 회복 효과 75%"
+                                : " 섭취 / 체력·포만감 회복"));
+    return true;
+}
+
 bool FirstLevel::NearCookingHeat(Vec3 position) const
 {
     if (NearFacility(position, FacilityKind::Cooking))
@@ -2166,10 +2195,10 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             continue;
         }
         const float freshness = inventory.Freshness(inventory.SelectedIndex());
-        if ((item == ResourceItem::Banana || item == ResourceItem::Coconut) &&
-            NearFacility(world.player, FacilityKind::Campfire))
+        if (ItemNutrition(item).fullness > 0)
         {
-            Notify("모닥불에서 E로 1개 굽기 · 목재 선택 후 E로 연료 보충");
+            Notify(std::string(HarvestableObject::Name(item)) +
+                   " 선택 · E 섭취 / Shift+E 굽기·건조·상호작용");
             continue;
         }
         const auto nutrition = ItemNutrition(item, freshness);
@@ -2513,6 +2542,11 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     }
     if (world.journal || !humanInteractionTarget.empty())
     {
+        if (world.journal && humanInteractionTarget.empty() && !cookingConfirmation && input.pressed['e'] &&
+            !input.sprintHeld)
+        {
+            EatSelectedFood();
+        }
         UpdateEnemies(world, dt);
         input.Consume();
         return;
@@ -2578,7 +2612,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
 
     if (input.pressed['e'])
     {
-        if (!RecoverLoot(world))
+        if ((cookingConfirmation || input.sprintHeld || !EatSelectedFood()) && !RecoverLoot(world))
         {
             Interact(world);
         }

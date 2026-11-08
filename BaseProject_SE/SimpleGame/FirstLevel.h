@@ -151,6 +151,7 @@ public:
     unsigned discoveryMask = 0;
     bool notebookOpen = false;
     bool InteractFacility(World& world);
+    bool EatSelectedFood();
     bool craftingOpen = false;
     bool craftingCatalog = false;
     int craftingCategory = 0;

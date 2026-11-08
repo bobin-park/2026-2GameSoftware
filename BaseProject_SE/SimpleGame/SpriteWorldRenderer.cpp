@@ -1144,7 +1144,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                             environment.Queue(EnvironmentModel::ClayPot,
                                               matrix,
                                               p + matrix.Normal({0, .62f, 0}),
-                                              1);
+                                              2);
                         }
                     }
                 }
@@ -1776,11 +1776,10 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 {
                     const auto matrix = HeldItemUsesLeftHand(item) ? playerModel.LeftFoodMatrix()
                                                                    : playerModel.RightToolMatrix();
-                    const float size = model == EnvironmentModel::FoodSkewer ? .75f : .55f;
-                    const Vec3 offset =
-                        model == EnvironmentModel::ClayPot || model == EnvironmentModel::FoodSoup
-                            ? Vec3{-.25f, .01f, 0}
-                            : Vec3{0, .02f, 0};
+                    const bool pot =
+                        model == EnvironmentModel::ClayPot || model == EnvironmentModel::FoodSoup;
+                    const float size = pot ? 1.1f : model == EnvironmentModel::FoodSkewer ? .75f : .55f;
+                    const Vec3 offset = pot ? Vec3{-.50f, .01f, 0} : Vec3{0, .02f, 0};
                     const Color tint = item == ResourceItem::RoastedBanana    ? Color{.73f, .55f, .30f}
                                        : item == ResourceItem::RoastedCoconut ? Color{.8f, .65f, .45f}
                                                                               : Color{1, 1, 1};
