@@ -1,0 +1,9 @@
+{
+  "resource": "Seaweed_v01",
+  "label": "미역",
+  "objects": 22,
+  "triangles": 13106,
+  "source_reopened": true,
+  "game_applied": false,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+}
