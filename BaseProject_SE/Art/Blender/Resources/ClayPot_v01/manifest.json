@@ -1,0 +1,9 @@
+{
+  "resource": "ClayPot_v01",
+  "label": "점토 냄비",
+  "objects": 6,
+  "triangles": 8464,
+  "source_reopened": true,
+  "game_applied": false,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+}
