@@ -1,0 +1,87 @@
+{
+  "resources": [
+    {
+      "resource": "Banana_v01",
+      "source_sha256": "45338771f908df882194af6e2388c212d335fbd8840ddd9b65ab83fb3330aed2",
+      "objects": 17,
+      "triangles": 14924,
+      "minimum": [
+        -0.6825587153434753,
+        -0.3443151116371155,
+        0.0
+      ],
+      "maximum": [
+        0.5632529258728027,
+        0.2763527035713196,
+        0.7075026631355286
+      ],
+      "reopened": true,
+      "finite_coordinates": true,
+      "uv": true,
+      "materials": true
+    },
+    {
+      "resource": "Seaweed_v01",
+      "source_sha256": "b3557dabec1c5607910a35770ec04f29b59d9c7f28f6849cca107049bf9d6fa0",
+      "objects": 22,
+      "triangles": 13106,
+      "minimum": [
+        -0.2170594334602356,
+        -0.17133548855781555,
+        0.0
+      ],
+      "maximum": [
+        0.2949277460575104,
+        0.18539874255657196,
+        1.1864345073699951
+      ],
+      "reopened": true,
+      "finite_coordinates": true,
+      "uv": true,
+      "materials": true
+    },
+    {
+      "resource": "MushroomSoup_v01",
+      "source_sha256": "174d744c53a1266e94408831ca85a303cf537892a0c1a492b35784077318fd2b",
+      "objects": 43,
+      "triangles": 22292,
+      "minimum": [
+        -0.625,
+        -0.4360400140285492,
+        0.0
+      ],
+      "maximum": [
+        0.625,
+        0.4439600110054016,
+        0.7620000243186951
+      ],
+      "reopened": true,
+      "finite_coordinates": true,
+      "uv": true,
+      "materials": true
+    },
+    {
+      "resource": "BananaSkewer_v01",
+      "source_sha256": "99d5179daed29f3195328d1d51ec769946e1fe15c9e5517ca138936929275397",
+      "objects": 29,
+      "triangles": 17994,
+      "minimum": [
+        -0.8305281400680542,
+        -0.14146406948566437,
+        0.0
+      ],
+      "maximum": [
+        0.8700000047683716,
+        0.1431650072336197,
+        0.2501945495605469
+      ],
+      "reopened": true,
+      "finite_coordinates": true,
+      "uv": true,
+      "materials": true
+    }
+  ],
+  "approved_clay_pot_unchanged": true,
+  "game_applied": false,
+  "game_runtime_verified": false
+}
