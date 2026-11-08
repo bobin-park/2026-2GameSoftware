@@ -1,0 +1,9 @@
+{
+  "resource": "MushroomSoup_v01",
+  "label": "버섯 미역 수프",
+  "objects": 43,
+  "triangles": 22292,
+  "source_reopened": true,
+  "game_applied": false,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+}
