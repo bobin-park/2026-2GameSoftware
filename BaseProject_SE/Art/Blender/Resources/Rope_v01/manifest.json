@@ -1,0 +1,9 @@
+{
+  "resource": "Rope_v01",
+  "label": "밧줄",
+  "objects": 15,
+  "triangles": 23388,
+  "source_reopened": true,
+  "game_applied": false,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+}
