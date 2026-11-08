@@ -17,7 +17,7 @@ namespace
 {
 constexpr size_t MaximumBytes = 16 * 1024 * 1024;
 constexpr int MaximumRecords = 10000;
-constexpr unsigned SaveVersion = 13;
+constexpr unsigned SaveVersion = 14;
 
 void Require(bool condition)
 {
@@ -291,7 +291,7 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
             }
             if (facility.kind == FacilityKind::Campfire)
             {
-                out << facility.fuelSeconds << '\n';
+                out << facility.fuelSeconds << ' ' << facility.clayPot << '\n';
             }
         }
         out << "cooking_errand " << CookingErrand::Id() << ' ' << int(level.cookingErrand.stage) << ' '
@@ -728,6 +728,10 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                 if (facility.kind == FacilityKind::Campfire)
                 {
                     reader.Number(facility.fuelSeconds, 0, 240);
+                    if (version >= 14)
+                    {
+                        reader.Flag(facility.clayPot);
+                    }
                 }
                 level.home.facilities.push_back(facility);
             }

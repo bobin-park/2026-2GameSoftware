@@ -33,10 +33,12 @@ public:
                  CharacterTool tool = CharacterTool::None,
                  bool holdingTorch = false,
                  bool happy = false,
-                 double expressionTime = -1);
+                 double expressionTime = -1,
+                 bool holdingFood = false);
     Vec3 Socket() const;
     SceneMatrix SocketMatrix() const;
     SceneMatrix RightToolMatrix() const;
+    SceneMatrix LeftFoodMatrix() const;
     Vec3 BonePoint(const char* name) const;
     SceneMatrix AttachmentMatrix(const char* bone, float floorOffset) const;
     void Render(const float* viewProjection,

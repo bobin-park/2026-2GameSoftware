@@ -48,6 +48,77 @@ void TestRecipesAndBag()
     assert(soup.Count(ResourceItem::MushroomSoup) == 1);
 }
 
+void TestCampfirePot()
+{
+    HomeFacility campfire;
+    campfire.kind = FacilityKind::Campfire;
+    campfire.fuelSeconds = 45;
+    Inventory inventory;
+    assert(inventory.Add(ResourceItem::ClayPot, 1));
+    Select(inventory, ResourceItem::ClayPot);
+    assert(campfire.PlacePot(inventory));
+    assert(campfire.clayPot && inventory.Count(ResourceItem::ClayPot) == 0);
+    assert(!campfire.PlacePot(inventory));
+    assert(inventory.Add(ResourceItem::Mushroom, 2));
+    assert(inventory.Add(ResourceItem::Seaweed, 2));
+    assert(!CraftingSystem::Craft(inventory, 21, false, true));
+    assert(CraftingSystem::Craft(inventory, 21, true, true));
+    assert(inventory.Count(ResourceItem::MushroomSoup) == 1);
+    assert(campfire.clayPot && inventory.Count(ResourceItem::ClayPot) == 0);
+    Inventory full;
+    assert(full.Add(ResourceItem::Pickaxe, Inventory::Capacity));
+    assert(!campfire.TakePot(full) && campfire.clayPot);
+    assert(campfire.TakePot(inventory));
+    assert(!campfire.TakePot(inventory));
+    assert(inventory.Count(ResourceItem::ClayPot) == 1);
+    Select(inventory, ResourceItem::ClayPot);
+    inventory.Deselect();
+    assert(inventory.Selected() == ResourceItem::Count);
+
+    World original;
+    original.StartFirstLevel(42);
+    auto& level = *original.firstLevel;
+    campfire.id = level.home.nextId++;
+    level.intro.stage = 8;
+    level.intro.speaking = false;
+    campfire.clayPot = true;
+    bool placed = false;
+    for (int i = 0; i < FirstLevel::CellCount; ++i)
+    {
+        const Vec3 position = level.CellCenter(i);
+        if (level.CanPlaceFacility(position, original.player))
+        {
+            campfire.position = position;
+            placed = true;
+            break;
+        }
+    }
+    assert(placed);
+    level.home.facilities.push_back(campfire);
+    std::string bytes, error;
+    assert(SaveSystem::Encode(original, bytes, error));
+    TimeWeatherSettings settings;
+    double calendar = 0;
+    auto loaded = SaveSystem::Decode(bytes, settings, calendar, error);
+    assert(loaded && loaded->firstLevel->home.facilities[0].clayPot);
+    assert(loaded->firstLevel->home.facilities[0].fuelSeconds == 45);
+
+    // A v13 campfire has only fuel, so old saves must default to no mounted pot.
+    auto payload = bytes.substr(bytes.find('\n') + 1);
+    const auto fuel = payload.find("\n45 1\n");
+    assert(fuel != std::string::npos);
+    payload.replace(fuel, 6, "\n45\n");
+    std::uint64_t hash = 14695981039346656037ull;
+    for (unsigned char byte : payload)
+    {
+        hash = (hash ^ byte) * 1099511628211ull;
+    }
+    const std::string legacy = "ANIMAL_VILLAGE_SAVE 13 " + std::to_string(payload.size()) + " " +
+                               std::to_string(hash) + "\n" + payload;
+    loaded = SaveSystem::Decode(legacy, settings, calendar, error);
+    assert(loaded && !loaded->firstLevel->home.facilities[0].clayPot);
+}
+
 void TestDryingAndSave()
 {
     World original;
@@ -173,6 +244,7 @@ void TestStreamResources()
 
 int main()
 {
+    TestCampfirePot();
     TestRecipesAndBag();
     TestDryingAndSave();
     TestClimateAndGathering();

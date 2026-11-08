@@ -161,6 +161,21 @@ void CharacterPoseCorrection::Configure(const CharacterModel& model)
     }
     fingers[12] = character_ik::Bone(model, "thumb_R_0");
     fingers[13] = character_ik::Bone(model, "thumb_R_1");
+    leftUpperArm = character_ik::Bone(model, "upper_arm_L");
+    leftForearm = character_ik::Bone(model, "forearm_L");
+    leftHand = character_ik::Bone(model, "hand_L");
+    fingerIndex = 0;
+    for (unsigned digit = 0; digit < 4; ++digit)
+    {
+        for (unsigned segment = 0; segment < 3; ++segment)
+        {
+            leftFingers[fingerIndex++] =
+                character_ik::Bone(model,
+                                   "finger_L_" + std::to_string(digit) + "_" + std::to_string(segment));
+        }
+    }
+    leftFingers[12] = character_ik::Bone(model, "thumb_L_0");
+    leftFingers[13] = character_ik::Bone(model, "thumb_L_1");
     for (unsigned i = 0; i < tail.size(); ++i)
     {
         tail[i] = character_ik::Bone(model, "tail_" + std::to_string(i));
@@ -235,8 +250,43 @@ void CharacterPoseCorrection::HoldRightTool(const CharacterModel& model,
                                             CharacterPlayback& playback,
                                             CharacterTool tool)
 {
+    if (tool != CharacterTool::None)
+    {
+        HoldItemHand(model, playback, upperArm, forearm, hand, fingers, false);
+    }
+}
+
+SceneMatrix CharacterPoseCorrection::LeftFoodSocket(const CharacterPlayback& playback) const
+{
+    if (leftHand < 0)
+    {
+        return SceneMatrix::Identity();
+    }
+    auto grip = SceneMatrix::Identity();
+    grip.m[0] = 0;
+    grip.m[1] = 1;
+    grip.m[4] = -1;
+    grip.m[5] = 0;
+    grip.m[13] = .055f;
+    grip.m[14] = .040f;
+    return playback.worldBones[leftHand] * grip;
+}
+
+void CharacterPoseCorrection::HoldLeftFood(const CharacterModel& model, CharacterPlayback& playback)
+{
+    HoldItemHand(model, playback, leftUpperArm, leftForearm, leftHand, leftFingers, true);
+}
+
+void CharacterPoseCorrection::HoldItemHand(const CharacterModel& model,
+                                           CharacterPlayback& playback,
+                                           int arm,
+                                           int elbow,
+                                           int palm,
+                                           const std::array<int, 14>& digits,
+                                           bool left)
+{
     CpuScope scope(CpuMetric::AnimationSample);
-    if (tool == CharacterTool::None || hand < 0 || upperArm < 0 || forearm < 0 || playback.Clip() == 6)
+    if (palm < 0 || arm < 0 || elbow < 0 || playback.Clip() == 6)
     {
         return;
     }
@@ -244,31 +294,33 @@ void CharacterPoseCorrection::HoldRightTool(const CharacterModel& model,
     if (playback.Clip() != 4 && playback.Clip() != 5)
     {
         // Carry without replacing the approved walk/run shoulder rhythm.
-        const Vec3 target = bones[hand].Point({}) + Vec3{0, .10f, .12f};
-        character_ik::Leg(model, bones, upperArm, forearm, hand, target);
-        const Vec3 shaft{0, .9928768f, .1191452f};
+        const Vec3 target = bones[palm].Point({}) + Vec3{0, .10f, .12f};
+        character_ik::Leg(model, bones, arm, elbow, palm, target);
+        const float side = left ? -1.f : 1.f;
+        const Vec3 shaft{0, .9928768f * side, .1191452f * side};
         const Vec3 normal{0, -.1191452f, .9928768f};
         auto rotation = SceneMatrix::Identity();
         rotation.m[0] = shaft.x;
         rotation.m[1] = shaft.y;
         rotation.m[2] = shaft.z;
-        rotation.m[4] = -1;
+        rotation.m[4] = -side;
         rotation.m[5] = rotation.m[6] = 0;
         rotation.m[8] = normal.x;
         rotation.m[9] = normal.y;
         rotation.m[10] = normal.z;
-        character_ik::Orient(model, bones, hand, rotation);
+        character_ik::Orient(model, bones, palm, rotation);
     }
-    for (unsigned i = 0; i < fingers.size(); ++i)
+    for (unsigned i = 0; i < digits.size(); ++i)
     {
-        const int bone = fingers[i];
+        const int bone = digits[i];
         if (bone < 0)
         {
             continue;
         }
         const float angles[] = {.35f, .45f, .25f};
-        const float x = i < 12 ? angles[i % 3] : i == 12 ? .25f : .40f;
-        const float z = i == 12 ? -.25f : 0;
+        const float side = left ? -1.f : 1.f;
+        const float x = (i < 12 ? angles[i % 3] : i == 12 ? .25f : .40f) * side;
+        const float z = i == 12 ? -.25f * side : 0;
         BonePose rx, rz;
         rx.rotation = {{std::sin(x * .5f), 0, 0, std::cos(x * .5f)}};
         rz.rotation = {{0, 0, std::sin(z * .5f), std::cos(z * .5f)}};

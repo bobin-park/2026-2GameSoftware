@@ -288,6 +288,28 @@ int main()
             std::memcpy(name, bone.name.c_str(), bone.name.size());
             toolReview.write(name, 32);
         }
+        for (unsigned mode = 0; mode < 3; ++mode)
+        {
+            CharacterPlayback carrying;
+            CharacterPoseCorrection correction;
+            correction.Configure(model);
+            carrying.Update(model, {}, .4, 1, false, mode > 0, mode == 2, 1);
+            const auto source = carrying.WorldBones();
+            correction.HoldLeftFood(model, carrying);
+            const auto socket = correction.LeftFoodSocket(carrying);
+            const int left = character_ik::Bone(model, "hand_L");
+            const int right = character_ik::Bone(model, "hand_R");
+            Require(character_ik::Length(socket.Point({}) - carrying.WorldBones()[left].Point({})) < .10f,
+                    "food detached from left palm");
+            const Vec3 up = socket.Normal({0, 1, 0});
+            Require(up.y > .98f && character_ik::Length(up) > .99f, "food carry frame is not upright");
+            for (int j = 0; j < 16; ++j)
+            {
+                Require(std::isfinite(socket.m[j]), "nonfinite left carry frame");
+                Require(std::abs(source[right].m[j] - carrying.WorldBones()[right].m[j]) < .00001f,
+                        "left food carry changed the right hand");
+            }
+        }
         const char* labels[] = {"carry-axe", "windup-axe", "impact-axe", "recover-pickaxe", "tail-torch"};
         const float progress[] = {0, .22f, .46f, .66f, 0};
         for (unsigned scene = 0; scene < 5; ++scene)

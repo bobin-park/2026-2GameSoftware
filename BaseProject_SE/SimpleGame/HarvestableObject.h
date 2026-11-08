@@ -108,6 +108,12 @@ public:
     void UpdateTorch(float seconds);
     bool Select(int page, int slot);
     ResourceItem Selected() const;
+
+    void Deselect()
+    {
+        selected = -1;
+    }
+
     bool Equipped(ResourceItem item) const;
     bool CanHarvest(ResourceItem resource) const;
     bool ProtectsFromCold(float temperature) const;
@@ -228,7 +234,8 @@ public:
     static CraftAvailability Evaluate(const Inventory& inventory,
                                       const CraftRecipe& recipe,
                                       bool unlocked = true,
-                                      bool cookingStation = false);
+                                      bool cookingStation = false,
+                                      bool installedClayPot = false);
     static const char* StatusText(CraftStatus status);
 
     static const char* StatusText(const CraftAvailability& availability)
@@ -237,8 +244,14 @@ public:
                                                           : StatusText(availability.status);
     }
 
-    static bool CanCraft(const Inventory& inventory, const CraftRecipe& recipe, bool cookingStation = false);
-    static bool Craft(Inventory& inventory, std::size_t recipeIndex, bool cookingStation = false);
+    static bool CanCraft(const Inventory& inventory,
+                         const CraftRecipe& recipe,
+                         bool cookingStation = false,
+                         bool installedClayPot = false);
+    static bool Craft(Inventory& inventory,
+                      std::size_t recipeIndex,
+                      bool cookingStation = false,
+                      bool installedClayPot = false);
 };
 
 struct ConsumableEffect

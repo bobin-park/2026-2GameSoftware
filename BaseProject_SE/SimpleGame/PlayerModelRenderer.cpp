@@ -364,7 +364,8 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                                   CharacterTool tool,
                                   bool holdingTorch,
                                   bool happy,
-                                  double expressionTime)
+                                  double expressionTime,
+                                  bool holdingFood)
 {
     Transform scale;
     scale.scale = {model.scale, model.scale, model.scale};
@@ -390,6 +391,10 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                       happy);
     correction.ReachTail(model, playback, placement, tailTarget, tailReach);
     correction.HoldRightTool(model, playback, tool);
+    if (holdingFood)
+    {
+        correction.HoldLeftFood(model, playback);
+    }
     if (holdingTorch)
     {
         correction.HoldTorch(model, playback);
@@ -409,6 +414,11 @@ SceneMatrix PlayerModelRenderer::SocketMatrix() const
 SceneMatrix PlayerModelRenderer::RightToolMatrix() const
 {
     return placement * correction.RightToolSocket(playback);
+}
+
+SceneMatrix PlayerModelRenderer::LeftFoodMatrix() const
+{
+    return placement * correction.LeftFoodSocket(playback);
 }
 
 Vec3 PlayerModelRenderer::BonePoint(const char* name) const

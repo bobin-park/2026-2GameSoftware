@@ -508,6 +508,27 @@ bool FirstLevel::NearCookingHeat(Vec3 position) const
     return false;
 }
 
+bool FirstLevel::NearInstalledPot(Vec3 position) const
+{
+    for (const auto& facility : home.facilities)
+    {
+        const float distance = Distance(position, facility.position);
+        const Actor* actor = collisionScene ? collisionScene->Find(facility.ActorName(seed)) : nullptr;
+        if (facility.kind != FacilityKind::Campfire || !facility.clayPot || facility.fuelSeconds < 2 ||
+            distance < .01f || distance > 3.2f ||
+            (collisionScene && (!actor || !collisionScene->IsActive(actor->Id()))))
+        {
+            continue;
+        }
+        const Vec3 approach = facility.position + (position - facility.position) * (1.6f / distance);
+        if (ClearSegment(position, approach))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool FirstLevel::NearFacility(Vec3 position, FacilityKind kind) const
 {
     for (const auto& facility : home.facilities)
@@ -558,6 +579,21 @@ bool FirstLevel::InteractFacility(World& world)
         if (facility.kind == FacilityKind::Campfire)
         {
             openStorage = 0;
+            if (inventory.Selected() == ResourceItem::ClayPot)
+            {
+                Notify(facility.PlacePot(inventory)
+                           ? "냄비를 모닥불에 올렸습니다. 불을 켜고 제작창에서 수프를 조리하세요."
+                           : "이미 냄비가 올라가 있습니다. 빈손 상태에서 E로 회수하세요.");
+                world.neckAction.Reset();
+                return true;
+            }
+            if (facility.clayPot && inventory.Selected() == ResourceItem::Count)
+            {
+                Notify(facility.TakePot(inventory) ? "점토 냄비를 회수했습니다."
+                                                   : "가방 공간이 부족합니다. 냄비는 모닥불에 유지됩니다.");
+                world.neckAction.Reset();
+                return true;
+            }
             if (inventory.Selected() == ResourceItem::Banana || inventory.Selected() == ResourceItem::Coconut)
             {
                 const bool roasted = facility.Roast(inventory);
@@ -2068,8 +2104,10 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         }
         else
         {
-            const bool crafted =
-                CraftingSystem::Craft(inventory, craftRequest, NearCookingHeat(world.player));
+            const bool crafted = CraftingSystem::Craft(inventory,
+                                                       craftRequest,
+                                                       NearCookingHeat(world.player),
+                                                       NearInstalledPot(world.player));
             if (crafted)
             {
                 intro.Crafted(CraftingSystem::Recipes()[craftRequest].output);
@@ -2088,7 +2126,9 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             continue;
         if (!inventory.Select(inventoryPage, slot))
         {
-            Notify("빈 슬롯입니다. C로 도구와 생존용품을 제작하세요.");
+            inventory.Deselect();
+            pendingPlacement = ResourceItem::Count;
+            Notify("빈손 상태 · 모닥불 앞에서 E로 냄비 회수 / C로 제작");
             continue;
         }
         ResourceItem item = inventory.Selected();

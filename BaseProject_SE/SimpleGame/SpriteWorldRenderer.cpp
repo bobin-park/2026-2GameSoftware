@@ -1132,6 +1132,22 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             for (const auto& facility : level.home.facilities)
             {
                 facilitySprite(facility.ActorName(level.seed), int(facility.kind), false);
+                if (facility.kind == FacilityKind::Campfire && facility.clayPot)
+                {
+                    const Actor* actor = world.scene.Find(facility.ActorName(level.seed));
+                    if (actor && world.scene.IsVisible(actor->Id()))
+                    {
+                        const Vec3 p = world.scene.WorldPosition(actor->Id());
+                        if (visible(p, 3))
+                        {
+                            const auto matrix = world.scene.WorldMatrix(actor->Id());
+                            environment.Queue(EnvironmentModel::ClayPot,
+                                              matrix,
+                                              p + matrix.Normal({0, .62f, 0}),
+                                              1);
+                        }
+                    }
+                }
                 if (facility.kind == FacilityKind::DryingRack && facility.crop != ResourceItem::Count)
                 {
                     const Actor* actor = world.scene.Find(facility.ActorName(level.seed));
@@ -1167,9 +1183,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         {
                             sprites.push_back({p + up * .15f,
                                                13,
-                                               right * 2.3f,
+                                               right * (facility.clayPot ? 1.5f : 2.3f),
                                                0,
-                                               up * 2.3f,
+                                               up * (facility.clayPot ? .85f : 2.3f),
                                                1,
                                                {1, 1, 1},
                                                0,
@@ -1504,9 +1520,13 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         {
             const ResourceItem selected =
                 world.firstLevel ? world.firstLevel->inventory.Selected() : ResourceItem::Count;
-            const CharacterTool heldTool = selected == ResourceItem::Axe       ? CharacterTool::Axe
-                                           : selected == ResourceItem::Pickaxe ? CharacterTool::Pickaxe
-                                                                               : CharacterTool::None;
+            const CharacterTool heldTool =
+                selected == ResourceItem::Axe       ? CharacterTool::Axe
+                : selected == ResourceItem::Pickaxe ? CharacterTool::Pickaxe
+                : EnvironmentModelForHeldItem(selected) != EnvironmentModel::Count &&
+                        !HeldItemUsesLeftHand(selected) && !world.neckAction.Busy()
+                    ? CharacterTool::Carry
+                    : CharacterTool::None;
             const bool holdingTorch = world.ActorActive("player/tail/torch") && world.firstLevel &&
                                       world.firstLevel->stats.health > 0 &&
                                       world.firstLevel->inventory.Equipped(ResourceItem::Torch);
@@ -1550,7 +1570,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 heldTool,
                 holdingTorch,
                 world.firstLevel && world.firstLevel->happyVisual > 0,
-                world.idleTime);
+                world.idleTime,
+                HeldItemUsesLeftHand(selected) && !world.neckAction.Busy());
         }
         // Breathing is authored into the idle frames; never lift the planted feet off the ground.
         const Actor* tailActor = world.scene.Find("player/tail");
@@ -1747,6 +1768,25 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         }
         if (player3DVisible)
         {
+            if (world.firstLevel && world.firstLevel->stats.health > 0 && !world.neckAction.Busy())
+            {
+                const auto item = world.firstLevel->inventory.Selected();
+                const auto model = EnvironmentModelForHeldItem(item);
+                if (environment.HasModel(model))
+                {
+                    const auto matrix = HeldItemUsesLeftHand(item) ? playerModel.LeftFoodMatrix()
+                                                                   : playerModel.RightToolMatrix();
+                    const float size = model == EnvironmentModel::FoodSkewer ? .75f : .55f;
+                    const Vec3 offset =
+                        model == EnvironmentModel::ClayPot || model == EnvironmentModel::FoodSoup
+                            ? Vec3{-.25f, .01f, 0}
+                            : Vec3{0, .02f, 0};
+                    const Color tint = item == ResourceItem::RoastedBanana    ? Color{.73f, .55f, .30f}
+                                       : item == ResourceItem::RoastedCoconut ? Color{.8f, .65f, .45f}
+                                                                              : Color{1, 1, 1};
+                    environment.Queue(model, matrix, matrix.Point(offset), size, tint);
+                }
+            }
             if (world.firstLevel)
             {
                 const auto queueWearable = [&](EnvironmentModel model, const char* bone, float floor)

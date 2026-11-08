@@ -99,12 +99,19 @@ void Environment3D::Crown(Vec3 p, Vec3 s, Color color)
 
 bool Environment3D::Import(EnvironmentModel kind)
 {
-    if (kind == EnvironmentModel::BananaFruit || kind == EnvironmentModel::Seaweed)
+    if (kind == EnvironmentModel::BananaFruit || kind == EnvironmentModel::Seaweed ||
+        kind == EnvironmentModel::FoodSoup || kind == EnvironmentModel::FoodSkewer ||
+        kind == EnvironmentModel::ClayPot)
     {
         EnvironmentMeshData data;
         std::string error;
-        const wchar_t* file = kind == EnvironmentModel::BananaFruit ? L"banana.sgmesh" : L"seaweed.sgmesh";
-        if (!EnvironmentMesh::Load(AssetDirectory(L"Food_v1") + file, data, error))
+        const wchar_t* file = kind == EnvironmentModel::BananaFruit  ? L"banana.sgmesh"
+                              : kind == EnvironmentModel::Seaweed    ? L"seaweed.sgmesh"
+                              : kind == EnvironmentModel::FoodSoup   ? L"mushroom-soup.sgmesh"
+                              : kind == EnvironmentModel::FoodSkewer ? L"banana-skewer.sgmesh"
+                                                                     : L"clay-pot.sgmesh";
+        const auto folder = kind == EnvironmentModel::ClayPot ? L"Crafting_v1" : L"Food_v1";
+        if (!EnvironmentMesh::Load(AssetDirectory(folder) + file, data, error))
         {
             std::cerr << "food_mesh_fallback model=" << int(kind) << " reason=" << error << '\n';
             return false;
@@ -114,7 +121,8 @@ bool Environment3D::Import(EnvironmentModel kind)
         importedVertices += data.vertices.size();
         return true;
     }
-    if (kind == EnvironmentModel::DryingRack || kind >= EnvironmentModel::RackBanana)
+    if (kind == EnvironmentModel::DryingRack ||
+        (kind >= EnvironmentModel::RackBanana && kind <= EnvironmentModel::CoverHood))
     {
         const wchar_t* file = nullptr;
         switch (kind)
@@ -476,6 +484,29 @@ bool Environment3D::Initialize()
             break;
         case EnvironmentModel::Campfire:
             Box({0, .07f, 0}, {.75f, .14f, .65f}, wood);
+            break;
+        // Temporary shared carry models for foods whose final Blender assets are not authored yet.
+        case EnvironmentModel::HeldCoconut:
+            Crown({0, .25f, 0}, {.25f, .25f, .23f}, {.38f, .23f, .10f});
+            for (float x : {-.055f, .055f})
+            {
+                Crown({x, .40f, .15f}, {.025f, .025f, .02f}, {.12f, .075f, .035f});
+            }
+            break;
+        case EnvironmentModel::HeldSnail:
+            Box({0, .045f, .04f}, {.5f, .09f, .18f}, {.51f, .40f, .22f});
+            Crown({-.06f, .20f, 0}, {.19f, .19f, .17f}, {.45f, .23f, .085f});
+            Crown({-.06f, .23f, .15f}, {.10f, .10f, .025f}, {.66f, .40f, .14f});
+            break;
+        case EnvironmentModel::HeldParcel:
+            Box({0, .11f, 0}, {.48f, .22f, .34f}, {.53f, .59f, .25f});
+            Crown({0, .24f, 0}, {.25f, .10f, .18f}, {.38f, .46f, .18f});
+            Box({0, .18f, .18f}, {.03f, .30f, .02f}, cream);
+            Box({0, .34f, 0}, {.03f, .02f, .35f}, cream);
+            break;
+        case EnvironmentModel::HeldNotebook:
+            Box({0, .25f, 0}, {.36f, .5f, .09f}, wood);
+            Box({.02f, .25f, .035f}, {.30f, .44f, .045f}, cream);
             break;
         default:
             break;

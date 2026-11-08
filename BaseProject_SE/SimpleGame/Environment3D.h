@@ -42,8 +42,56 @@ enum class EnvironmentModel
     CoverHood,
     BananaFruit,
     Seaweed,
+    ClayPot,
+    FoodSoup,
+    FoodSkewer,
+    HeldCoconut,
+    HeldSnail,
+    HeldParcel,
+    HeldNotebook,
     Count
 };
+
+inline bool HeldItemUsesLeftHand(ResourceItem item)
+{
+    return item == ResourceItem::Seaweed || item == ResourceItem::Mushroom ||
+           ItemNutrition(item).fullness > 0;
+}
+
+inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
+{
+    switch (item)
+    {
+    case ResourceItem::Banana:
+    case ResourceItem::RoastedBanana:
+        return EnvironmentModel::BananaFruit;
+    case ResourceItem::Seaweed:
+        return EnvironmentModel::Seaweed;
+    case ResourceItem::Mushroom:
+        return EnvironmentModel::MushroomPatch;
+    case ResourceItem::MushroomSoup:
+    case ResourceItem::WarmMeal:
+        return EnvironmentModel::FoodSoup;
+    case ResourceItem::BananaSkewer:
+        return EnvironmentModel::FoodSkewer;
+    case ResourceItem::ClayPot:
+        return EnvironmentModel::ClayPot;
+    case ResourceItem::Coconut:
+    case ResourceItem::RoastedCoconut:
+    case ResourceItem::CoconutTreat:
+        return EnvironmentModel::HeldCoconut;
+    case ResourceItem::Snail:
+        return EnvironmentModel::HeldSnail;
+    case ResourceItem::TrailRation:
+    case ResourceItem::FruitMeal:
+    case ResourceItem::PicnicWrap:
+        return EnvironmentModel::HeldParcel;
+    case ResourceItem::FieldNotebook:
+        return EnvironmentModel::HeldNotebook;
+    default:
+        return EnvironmentModel::Count;
+    }
+}
 
 inline EnvironmentModel EnvironmentModelForHarvest(ResourceItem item)
 {

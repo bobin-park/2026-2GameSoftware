@@ -147,6 +147,7 @@ public:
     bool PlaceFacility(World& world, Vec3 position);
     bool NearFacility(Vec3 position, FacilityKind kind) const;
     bool NearCookingHeat(Vec3 position) const;
+    bool NearInstalledPot(Vec3 position) const;
     unsigned discoveryMask = 0;
     bool notebookOpen = false;
     bool InteractFacility(World& world);
@@ -194,7 +195,8 @@ public:
         return CraftingSystem::Evaluate(inventory,
                                         CraftingSystem::Recipes()[index],
                                         RecipeUnlocked(index),
-                                        NearCookingHeat(player));
+                                        NearCookingHeat(player),
+                                        NearInstalledPot(player));
     }
 
     int inventoryPage = 0;

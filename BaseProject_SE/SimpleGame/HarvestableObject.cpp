@@ -712,7 +712,7 @@ const std::array<CraftRecipe, 24>& CraftingSystem::Recipes()
           0,
           2,
           0,
-          "수프 조리에 필요 / 조리 시 소비하지 않음",
+          "모닥불 앞 E로 올리기 / 빈손 E로 회수",
           0,
           0,
           "survival.clay_pot",
@@ -793,7 +793,8 @@ const std::array<CraftRecipe, 24>& CraftingSystem::Recipes()
 CraftAvailability CraftingSystem::Evaluate(const Inventory& inventory,
                                            const CraftRecipe& recipe,
                                            bool unlocked,
-                                           bool cookingStation)
+                                           bool cookingStation,
+                                           bool installedClayPot)
 {
     CraftAvailability result;
     if (recipe.output < ResourceItem::Banana || recipe.output >= ResourceItem::Count)
@@ -827,7 +828,8 @@ CraftAvailability CraftingSystem::Evaluate(const Inventory& inventory,
             result.missing[result.missingCount++] = {ingredient.item, shortage};
         }
     }
-    if (recipe.requiredTool != ResourceItem::Count && inventory.Count(recipe.requiredTool) == 0)
+    if (recipe.requiredTool != ResourceItem::Count && inventory.Count(recipe.requiredTool) == 0 &&
+        !(recipe.requiredTool == ResourceItem::ClayPot && installedClayPot && cookingStation))
     {
         result.missing[result.missingCount++] = {recipe.requiredTool, 1};
     }
@@ -868,16 +870,23 @@ const char* CraftingSystem::StatusText(CraftStatus status)
     }
 }
 
-bool CraftingSystem::CanCraft(const Inventory& inventory, const CraftRecipe& recipe, bool cookingStation)
+bool CraftingSystem::CanCraft(const Inventory& inventory,
+                              const CraftRecipe& recipe,
+                              bool cookingStation,
+                              bool installedClayPot)
 {
-    return Evaluate(inventory, recipe, true, cookingStation).Ready();
+    return Evaluate(inventory, recipe, true, cookingStation, installedClayPot).Ready();
 }
 
-bool CraftingSystem::Craft(Inventory& inventory, std::size_t recipeIndex, bool cookingStation)
+bool CraftingSystem::Craft(Inventory& inventory,
+                           std::size_t recipeIndex,
+                           bool cookingStation,
+                           bool installedClayPot)
 {
     CpuScope scope(CpuMetric::Crafting);
     Profiler::Add(PerfCounter::CraftAttempts);
-    if (recipeIndex >= Recipes().size() || !CanCraft(inventory, Recipes()[recipeIndex], cookingStation))
+    if (recipeIndex >= Recipes().size() ||
+        !CanCraft(inventory, Recipes()[recipeIndex], cookingStation, installedClayPot))
         return false;
     const auto& recipe = Recipes()[recipeIndex];
     // Commit a complete transaction; a failed output insertion cannot consume materials.

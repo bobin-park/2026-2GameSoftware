@@ -28,7 +28,8 @@ enum class CharacterTool
 {
     None,
     Axe,
-    Pickaxe
+    Pickaxe,
+    Carry
 };
 
 struct CharacterClip
@@ -121,8 +122,10 @@ public:
                     Vec3 target,
                     float amount);
     void HoldRightTool(const CharacterModel& model, CharacterPlayback& playback, CharacterTool tool);
+    void HoldLeftFood(const CharacterModel& model, CharacterPlayback& playback);
     void HoldTorch(const CharacterModel& model, CharacterPlayback& playback);
     SceneMatrix RightToolSocket(const CharacterPlayback& playback) const;
+    SceneMatrix LeftFoodSocket(const CharacterPlayback& playback) const;
 
     bool TailLimited() const
     {
@@ -156,5 +159,14 @@ private:
     bool tailLimited = false;
     int upperArm = -1, forearm = -1, hand = -1;
     std::array<int, 14> fingers{};
+    int leftUpperArm = -1, leftForearm = -1, leftHand = -1;
+    std::array<int, 14> leftFingers{};
+    void HoldItemHand(const CharacterModel& model,
+                      CharacterPlayback& playback,
+                      int arm,
+                      int elbow,
+                      int palm,
+                      const std::array<int, 14>& digits,
+                      bool left);
 };
 } // namespace tutorial

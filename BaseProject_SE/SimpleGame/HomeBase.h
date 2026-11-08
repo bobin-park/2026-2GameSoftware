@@ -26,6 +26,28 @@ struct HomeFacility
     ResourceItem crop = ResourceItem::Count;
     double readyAt = 0;
     double fuelSeconds = 0;
+    bool clayPot = false;
+
+    bool PlacePot(Inventory& inventory)
+    {
+        if (kind != FacilityKind::Campfire || clayPot || inventory.Selected() != ResourceItem::ClayPot ||
+            !inventory.RemoveSelected())
+        {
+            return false;
+        }
+        clayPot = true;
+        return true;
+    }
+
+    bool TakePot(Inventory& inventory)
+    {
+        if (kind != FacilityKind::Campfire || !clayPot || !inventory.Add(ResourceItem::ClayPot, 1))
+        {
+            return false;
+        }
+        clayPot = false;
+        return true;
+    }
 
     bool Dry(Inventory& inventory, double now, double day)
     {
