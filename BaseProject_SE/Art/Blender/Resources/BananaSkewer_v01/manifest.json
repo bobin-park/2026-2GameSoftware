@@ -1,0 +1,9 @@
+{
+  "resource": "BananaSkewer_v01",
+  "label": "구운 바나나 꼬치",
+  "objects": 29,
+  "triangles": 17994,
+  "source_reopened": true,
+  "game_applied": false,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+}
