@@ -21,6 +21,7 @@ void Input::Clear()
 {
     sprintHeld = false;
     moveClicked = pointerValid = false;
+    leftHeld = leftReleased = false;
     clickUIX = clickUIY = -1;
     pointerCancelled = true;
 
@@ -31,6 +32,7 @@ void Input::Clear()
 void Input::Consume()
 {
     moveClicked = pointerCancelled = false;
+    leftReleased = false;
     for (bool& p : pressed)
         p = false;
 }

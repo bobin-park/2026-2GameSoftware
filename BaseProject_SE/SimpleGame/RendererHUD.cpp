@@ -1492,7 +1492,7 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(775, 496, "L  저장한 게임 불러오기", 15);
         Label(775, 526, "Q  종료 (자동 저장 없음)", 15);
 #ifndef NDEBUG
-        Label(775, 556, "개발: K 의뢰 완료·재료 99개", 13);
+        Label(775, 556, "개발: K 의뢰 완료·재료 37개", 13);
 #endif
         if (level.noticeTimer > 0)
         {
@@ -1505,6 +1505,26 @@ void Renderer::FirstLevelHUD(const World& world)
         }
         Label(184, 604, "지도: 파랑 목표 · 빨강 적 · 초록 자원 · 노랑 약초·전리품", 15);
         Label(184, 640, "열린 창은 ESC로 먼저 닫습니다. 조작 안내는 이 메뉴에서 확인하세요.", 14);
+    }
+
+    if (level.dragSlot >= 0 && !world.paused)
+    {
+        const auto& slot = level.inventory.At(level.dragSlot);
+        ItemIcon(level.dragUIX - 25,
+                 level.dragUIY - 25,
+                 slot.item,
+                 slot.count > 0,
+                 minimapMarkers,
+                 woodItemUI,
+                 50 / 34.f,
+                 spriteWorld.HomeTexture(),
+                 roastedBananaUI,
+                 roastedCoconutUI,
+                 resinItemUI,
+                 gatherItemUI,
+                 craftItemUI,
+                 foodItemUI);
+        Label(level.dragUIX + 21, level.dragUIY + 25, std::to_string(slot.count), 13);
     }
 
     glPopMatrix();

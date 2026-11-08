@@ -148,6 +148,7 @@ public:
     bool TransferSlotTo(int index, Inventory& destination, int destinationCapacity = Capacity);
     bool Empty() const;
     Inventory TakeAll();
+    bool ExtractSlot(int index, Inventory& contents);
 
 private:
     void ClearSlot(int index);

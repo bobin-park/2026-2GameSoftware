@@ -626,6 +626,24 @@ Inventory Inventory::TakeAll()
     return contents;
 }
 
+bool Inventory::ExtractSlot(int index, Inventory& contents)
+{
+    CpuScope scope(CpuMetric::InventoryMutation);
+    if (this == &contents || !contents.Empty() || index < 0 || index >= Capacity || At(index).count <= 0 ||
+        (playerLayout && index >= PlayerSlots && index < EquipmentFirst))
+    {
+        return false;
+    }
+    Inventory result;
+    result.freshnessNow = freshnessNow;
+    result.freshnessDay = freshnessDay;
+    result.freshnessScale = freshnessScale;
+    result.items[0] = items[index];
+    contents = result;
+    ClearSlot(index);
+    return true;
+}
+
 bool Inventory::TransferSlotTo(int index, Inventory& destination, int destinationCapacity)
 {
     CpuScope scope(CpuMetric::InventoryMutation);

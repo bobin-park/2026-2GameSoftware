@@ -154,6 +154,10 @@ public:
     bool InteractFacility(World& world);
     bool EatSelectedFood();
     bool StoreOverflow(Inventory contents, Vec3 position);
+    bool DropInventorySlot(World& world, int index, Vec3 target);
+    void HandleInventoryDrag(World& world, Input& input);
+    int dragSlot = -1;
+    float dragUIX = 0, dragUIY = 0;
     bool craftingOpen = false;
     bool craftingCatalog = false;
     int craftingCategory = 0;
@@ -214,6 +218,8 @@ public:
     float noticeTimer = 0;
 
 private:
+    float dragStartX = 0, dragStartY = 0;
+    ItemSlot dragOriginal;
     int cookingConfirmation = 0;
     int giftTarget = -1;
     int giftSlot = -1;

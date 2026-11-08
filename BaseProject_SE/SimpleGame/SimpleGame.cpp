@@ -88,6 +88,11 @@ void Pointer(int x, int y)
 void Mouse(int button, int state, int x, int y)
 {
     Pointer(x, y);
+    if (button == GLUT_LEFT_BUTTON)
+    {
+        input.leftHeld = state == GLUT_DOWN;
+        input.leftReleased = state == GLUT_UP;
+    }
     if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN)
     {
         clickX = x;
@@ -160,6 +165,8 @@ void Idle(void)
                              pointerY < viewportHeight;
         if (input.pointerValid)
         {
+            input.pointerUIX = pointerX * 1280.f / viewportWidth;
+            input.pointerUIY = pointerY * 800.f / viewportHeight;
             input.cursorWorld = tutorial::GiraffeController::GroundPoint(pointerX,
                                                                          pointerY,
                                                                          viewportWidth,

@@ -1788,9 +1788,9 @@ bool FirstLevel::RecoverLoot(World& world)
         Notify(harvestDrop ? (remaining ? "가방 공간이 부족합니다. 남은 채집 드롭은 바닥에 남습니다."
                                         : "목재·나뭇가지·수지 드롭을 주웠습니다.")
                : deathDrop
-                   ? (remaining ? (recovered ? "일부 회수했습니다. 남은 물품은 사망 가방에 보관됩니다."
-                                             : "가방 공간이 부족합니다. 사망 물품은 그대로 남습니다.")
-                                : "사망 물품을 모두 회수했습니다. 장비는 다시 착용하세요.")
+                   ? (remaining ? (recovered ? "일부 회수했습니다. 남은 물품은 바닥 가방에 보관됩니다."
+                                             : "가방 공간이 부족합니다. 바닥 물품은 그대로 남습니다.")
+                                : "바닥 물품을 모두 회수했습니다. 장비는 다시 착용하세요.")
                    : "전리품 획득! 부적은 자동 적용됩니다. Tab으로 확인하세요.");
     }
     RemoveExpiredLoot();
@@ -1861,8 +1861,137 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
     }
 }
 
+bool FirstLevel::DropInventorySlot(World& world, int index, Vec3 target)
+{
+    CpuScope scope(CpuMetric::Interaction);
+    if (loot.size() >= 256 || !std::isfinite(target.x) || !std::isfinite(target.z))
+    {
+        return false;
+    }
+    Vec3 offset = target - world.player;
+    offset.y = 0;
+    const float distance = Distance(offset, {});
+    if (distance > 2)
+    {
+        offset = offset * (2.f / distance);
+    }
+    target = world.player + offset;
+    target.y = 0;
+    if (!CanWalk(target) || !ClearSegment(world.player, target))
+    {
+        return false;
+    }
+    Inventory contents;
+    if (!inventory.ExtractSlot(index, contents))
+    {
+        return false;
+    }
+    // Reuse the persistent, arbitrary-item recovery container and its existing save records.
+    StoreOverflow(std::move(contents), target);
+    pendingPlacement = ResourceItem::Count;
+    giftTarget = -1;
+    world.giraffe.Cancel();
+    world.neckAction.Reset();
+    return true;
+}
+
+void FirstLevel::HandleInventoryDrag(World& world, Input& input)
+{
+    const bool cancel = input.pointerCancelled || input.pressed[27] || input.pressed['\t'] ||
+                        input.pressed['c'] || input.pressed['j'] || openStorage || notebookOpen ||
+                        cookingConfirmation || !humanInteractionTarget.empty() || intro.speaking;
+    if (cancel)
+    {
+        dragSlot = -1;
+        return;
+    }
+    if (dragSlot < 0 && input.moveClicked && input.pointerValid && (input.leftHeld || input.leftReleased))
+    {
+        int cell = InventoryBarLayout::Hit(input.clickUIX, input.clickUIY);
+        if (cell < 0 && world.journal)
+        {
+            cell = InventoryBarLayout::Hit(input.clickUIX, input.clickUIY, true);
+        }
+        const int index = cell >= 0 ? InventoryBarLayout::ItemIndex(cell) : -1;
+        if (inventory.At(index).count > 0)
+        {
+            dragSlot = index;
+            dragOriginal = inventory.At(index);
+            dragStartX = input.clickUIX;
+            dragStartY = input.clickUIY;
+            world.giraffe.Cancel();
+        }
+    }
+    if (dragSlot < 0)
+    {
+        return;
+    }
+    input.moveClicked = false;
+    dragUIX = input.pointerUIX;
+    dragUIY = input.pointerUIY;
+    if (!input.leftHeld && !input.leftReleased)
+    {
+        dragSlot = -1;
+        return;
+    }
+    if (!input.leftReleased)
+    {
+        return;
+    }
+    const int source = dragSlot;
+    dragSlot = -1;
+    if (!input.pointerValid || inventory.At(source).item != dragOriginal.item ||
+        inventory.At(source).count != dragOriginal.count)
+    {
+        return;
+    }
+    const float dx = dragUIX - dragStartX;
+    const float dy = dragUIY - dragStartY;
+    if (dx * dx + dy * dy < 64)
+    {
+        // A short press remains the existing select/equip action.
+        input.moveClicked = true;
+        input.clickUIX = dragStartX;
+        input.clickUIY = dragStartY;
+        return;
+    }
+    const auto inside = [&](int x, int y, int w, int h)
+    {
+        return InventoryUILayout::Contains(dragUIX, dragUIY, x, y, w, h);
+    };
+    const bool overUI = inside(InventoryBarLayout::Left,
+                               InventoryBarLayout::Top,
+                               InventoryBarLayout::Width,
+                               InventoryBarLayout::Height) ||
+                        inside(0, 0, 650, 160) || inside(650, 0, 630, 280) ||
+                        inside(InventoryUILayout::CraftLeft,
+                               InventoryUILayout::CraftListTop,
+                               InventoryUILayout::CraftWidth,
+                               452) ||
+                        (world.journal && inside(170, 115, 995, 460)) ||
+                        (craftingOpen && (craftingCatalog ? inside(InventoryUILayout::CatalogLeft,
+                                                                   InventoryUILayout::CatalogTop,
+                                                                   InventoryUILayout::CatalogWidth,
+                                                                   InventoryUILayout::CatalogHeight)
+                                                          : inside(InventoryUILayout::DetailLeft,
+                                                                   InventoryUILayout::DetailTop,
+                                                                   InventoryUILayout::DetailWidth,
+                                                                   InventoryUILayout::DetailHeight)));
+    if (!overUI)
+    {
+        Notify(DropInventorySlot(world, source, input.cursorWorld)
+                   ? "아이템 묶음을 바닥에 내려놓았습니다. 가까이에서 E로 회수하세요."
+                   : "이곳에는 내려놓을 수 없습니다. 아이템은 가방에 유지됩니다.");
+    }
+}
+
 void FirstLevel::HandleInventoryInput(World& world, Input& input)
 {
+    HandleInventoryDrag(world, input);
+    if (dragSlot >= 0)
+    {
+        return;
+    }
     if (cookingConfirmation)
     {
         const int issuer = CookingResidentIndex();

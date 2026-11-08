@@ -72,6 +72,8 @@ struct Input
     bool pressed[256]{};
     bool sprintHeld = false;
     bool moveClicked = false, pointerValid = false, pointerCancelled = false;
+    bool leftHeld = false, leftReleased = false;
+    float pointerUIX = -1, pointerUIY = -1;
     Vec3 cursorWorld, moveTarget;
     float clickUIX = -1, clickUIY = -1;
 

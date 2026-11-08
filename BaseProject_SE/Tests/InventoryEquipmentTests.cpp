@@ -4,6 +4,7 @@
 #include "../SimpleGame/FirstLevel.h"
 #include <cassert>
 #include <cstdio>
+#include <limits>
 
 using namespace tutorial;
 
@@ -128,6 +129,98 @@ void TestSaveMigration()
     assert(again->firstLevel->loot[0].contents.Count(ResourceItem::Axe) == 16);
 }
 
+void TestDragDrop()
+{
+    World world;
+    world.StartFirstLevel(42);
+    auto& level = *world.firstLevel;
+    level.intro.stage = 8;
+    level.intro.speaking = false;
+    world.elapsed = 100;
+    level.inventory.SetFreshnessContext(100, 480);
+    assert(level.inventory.Add(ResourceItem::Banana, 12));
+    const auto original = level.inventory.At(2);
+    const auto rect = InventoryBarLayout::Cell(2);
+    Input input;
+    input.pointerValid = input.moveClicked = input.leftHeld = true;
+    input.clickUIX = input.pointerUIX = rect.x + 20;
+    input.clickUIY = input.pointerUIY = rect.y + 20;
+    level.HandleInventoryInput(world, input);
+    assert(level.dragSlot == 2 && !input.moveClicked);
+    assert(level.inventory.Count(ResourceItem::Banana) == 12);
+    input.leftHeld = false;
+    input.leftReleased = true;
+    input.pointerUIX = 700;
+    input.pointerUIY = 560;
+    input.cursorWorld = world.player;
+    level.HandleInventoryInput(world, input);
+    assert(level.dragSlot == -1 && level.inventory.Count(ResourceItem::Banana) == 0);
+    assert(level.loot.size() == 1 && level.loot[0].contents.Count(ResourceItem::Banana) == 12);
+    assert(level.loot[0].contents.At(0).freshUntil == original.freshUntil);
+    assert(level.loot[0].remainingTime == 0);
+
+    // Persistent dropped stacks survive the existing save format.
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double seconds;
+    auto restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored && restored->firstLevel->loot[0].contents.Count(ResourceItem::Banana) == 12);
+    assert(!level.DropInventorySlot(world, 0, {std::numeric_limits<float>::quiet_NaN(), 0, 0}));
+    assert(level.inventory.Count(ResourceItem::Wood) == 5);
+
+    // Cancel outside the window; no item mutation.
+    input = Input{};
+    const auto wood = InventoryBarLayout::Cell(0);
+    input.pointerValid = input.moveClicked = input.leftHeld = true;
+    input.clickUIX = wood.x + 20;
+    input.clickUIY = wood.y + 20;
+    level.HandleInventoryDrag(world, input);
+    assert(level.dragSlot == 0);
+    input.Clear();
+    level.HandleInventoryDrag(world, input);
+    assert(level.dragSlot == -1 && level.inventory.Count(ResourceItem::Wood) == 5);
+
+    input = Input{};
+    input.pointerValid = input.moveClicked = input.leftHeld = true;
+    input.clickUIX = input.pointerUIX = wood.x + 20;
+    input.clickUIY = input.pointerUIY = wood.y + 20;
+    level.HandleInventoryInput(world, input);
+    input.leftHeld = false;
+    input.leftReleased = true;
+    level.HandleInventoryInput(world, input);
+    assert(level.inventory.Selected() == ResourceItem::Wood); // A click still selects.
+
+    input = Input{};
+    input.pointerValid = input.moveClicked = input.leftHeld = true;
+    input.clickUIX = wood.x + 20;
+    input.clickUIY = wood.y + 20;
+    level.HandleInventoryDrag(world, input);
+    input.leftHeld = false;
+    input.leftReleased = true;
+    input.pointerUIX = 1100;
+    input.pointerUIY = 100; // Releasing over the minimap cancels the drop.
+    level.HandleInventoryDrag(world, input);
+    assert(level.inventory.Count(ResourceItem::Wood) == 5 && level.loot.size() == 1);
+
+    // Equipment loses its effect on drop, and keeps the remaining durability.
+    assert(level.inventory.Add(ResourceItem::Axe, 1));
+    assert(level.inventory.Select(0, 2));
+    level.inventory.WearTool(ResourceItem::Wood);
+    assert(level.DropInventorySlot(world, 20, world.player));
+    assert(!level.inventory.Equipped(ResourceItem::Axe) && level.inventory.ValidPlayerLayout());
+    assert(level.loot.back().contents.At(0).durability == 63);
+    world.SynchronizeScene(false);
+    input = Input{};
+    input.pressed['e'] = true;
+    world.Update(1.f / 60, input);
+    assert(level.inventory.Count(ResourceItem::Banana) == 12);
+    assert(level.inventory.Count(ResourceItem::Axe) == 1);
+    level.loot.resize(256);
+    assert(!level.DropInventorySlot(world, 0, world.player));
+    assert(level.inventory.Count(ResourceItem::Wood) == 5);
+}
+
 int main()
 {
     TestCapacityAndEquipment();
@@ -135,5 +228,7 @@ int main()
     TestLegacyOverflow();
     TestLayout();
     TestSaveMigration();
-    std::puts("PASS: seven-slot capacity, equipment, death recovery, legacy overflow and UI hit layout");
+    TestDragDrop();
+    std::puts(
+        "PASS: seven-slot capacity, equipment, migration, drag/drop, cancellation, save and E recovery");
 }

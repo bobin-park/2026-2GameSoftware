@@ -246,6 +246,8 @@ void World::Update(float dt, Input& input)
     if (firstLevel && ActorActive("player") && !paused && dialogue.empty() && firstLevel->deathTimer <= 0 &&
         firstLevel->stats.health > 0)
         firstLevel->HandleInventoryInput(*this, input);
+    else if (firstLevel)
+        firstLevel->dragSlot = -1;
     bool canAct =
         ActorActive("player") && !paused && dialogue.empty() && (!firstLevel || firstLevel->deathTimer <= 0);
     canAct = canAct && (!firstLevel || (!firstLevel->intro.speaking && !journal &&
