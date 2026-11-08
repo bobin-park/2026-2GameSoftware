@@ -2478,13 +2478,17 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         return;
     }
 #ifndef NDEBUG
-    // Debug-only, edge-triggered shortcut. Reuse quest turn-in rewards, never kill/loot rewards.
+    // Debug-only, edge-triggered shortcut. Supply materials separately from quest turn-in rewards.
     if (input.pressed['k'])
     {
         CpuScope scope(CpuMetric::Interaction);
+        const std::string materialsNotice = inventory.GiveDeveloperMaterials()
+                                                ? "기본 재료 10종 각 99개 지급"
+                                                : "재료 지급 취소: 가방 공간을 확보하세요";
         if (intro.Active())
         {
             intro.Next();
+            Notify("[개발자] " + materialsNotice);
             Profiler::Add(PerfCounter::TutorialTransitions);
             craftingOpen = false;
             world.journal = false;
@@ -2498,7 +2502,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             world.friendships = std::max(world.friendships, 2);
             world.finishedTime = world.elapsed;
             SyncWelcome(world);
-            Notify("[개발자] 마을의 첫 불빛 완료. 자유 생활을 계속하세요.");
+            Notify("[개발자] 마을의 첫 불빛 완료 · " + materialsNotice);
             input.Consume();
             return;
         }
@@ -2519,6 +2523,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         {
             Notify("[개발자] 수락한 퀘스트가 없습니다. E 또는 F로 먼저 수락하세요.");
         }
+        Notify(notice + " · " + materialsNotice);
         input.Consume();
         return;
     }

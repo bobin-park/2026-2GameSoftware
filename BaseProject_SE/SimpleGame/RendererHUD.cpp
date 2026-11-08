@@ -1442,7 +1442,7 @@ void Renderer::FirstLevelHUD(const World& world)
         Label(775, 496, "L  저장한 게임 불러오기", 15);
         Label(775, 526, "Q  종료 (자동 저장 없음)", 15);
 #ifndef NDEBUG
-        Label(775, 556, "개발(플레이 중): K 의뢰 완료", 13);
+        Label(775, 556, "개발: K 의뢰 완료·재료 99개", 13);
 #endif
         if (level.noticeTimer > 0)
         {

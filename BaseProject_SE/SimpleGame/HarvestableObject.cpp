@@ -283,6 +283,33 @@ void Inventory::GiveStarterMaterials()
     Add(ResourceItem::Stone, 5);
 }
 
+#ifndef NDEBUG
+bool Inventory::GiveDeveloperMaterials()
+{
+    // Use ordinary stacks and freshness; never replace equipment or grant a partial bundle.
+    const ResourceItem materials[] = {ResourceItem::Wood,
+                                      ResourceItem::Stone,
+                                      ResourceItem::Seaweed,
+                                      ResourceItem::Banana,
+                                      ResourceItem::Coconut,
+                                      ResourceItem::PlantFiber,
+                                      ResourceItem::Twig,
+                                      ResourceItem::Clay,
+                                      ResourceItem::Mushroom,
+                                      ResourceItem::Resin};
+    Inventory next = *this;
+    for (const auto item : materials)
+    {
+        if (!next.Add(item, 99))
+        {
+            return false;
+        }
+    }
+    *this = next;
+    return true;
+}
+#endif
+
 ResourceItem Inventory::Slot(int page, int slot) const
 {
     if (page < 0 || page >= PageCount || slot < 0 || slot >= 8)

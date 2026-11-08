@@ -283,8 +283,56 @@ void TestPreservedStorageAndNutrition()
     assert(longLife.Freshness(0) <= previousFreshness);
 }
 
+#ifndef NDEBUG
+void TestDeveloperMaterials()
+{
+    const ResourceItem materials[] = {ResourceItem::Wood,
+                                      ResourceItem::Stone,
+                                      ResourceItem::Seaweed,
+                                      ResourceItem::Banana,
+                                      ResourceItem::Coconut,
+                                      ResourceItem::PlantFiber,
+                                      ResourceItem::Twig,
+                                      ResourceItem::Clay,
+                                      ResourceItem::Mushroom,
+                                      ResourceItem::Resin};
+    Inventory inventory;
+    inventory.SetFreshnessContext(1000, 480);
+    inventory.GiveStarterMaterials();
+    assert(inventory.Add(ResourceItem::Pickaxe, 1));
+    assert(SelectItem(inventory, ResourceItem::Pickaxe));
+    const int selected = inventory.SelectedIndex();
+    assert(inventory.GiveDeveloperMaterials());
+    for (const auto item : materials)
+    {
+        const int starter = item == ResourceItem::Wood || item == ResourceItem::Stone ? 5 : 0;
+        assert(inventory.Count(item) == starter + 99);
+    }
+    assert(inventory.SelectedIndex() == selected);
+    assert(inventory.At(selected).durability == Inventory::MaxDurability(ResourceItem::Pickaxe));
+    for (int i = 0; i < Inventory::Capacity; ++i)
+    {
+        assert(inventory.At(i).count <= inventory.CarryLimit(inventory.At(i).item));
+        assert(inventory.Freshness(i) == 1);
+    }
+
+    // The first two additions would fit; failure later must also undo those additions.
+    Inventory packed;
+    packed.GiveStarterMaterials();
+    assert(packed.Add(ResourceItem::Pickaxe, 19));
+    assert(!packed.GiveDeveloperMaterials());
+    assert(packed.Count(ResourceItem::Wood) == 5);
+    assert(packed.Count(ResourceItem::Stone) == 5);
+    assert(packed.Count(ResourceItem::Seaweed) == 0);
+    assert(packed.Count(ResourceItem::Pickaxe) == 19);
+}
+#endif
+
 int main()
 {
+#ifndef NDEBUG
+    TestDeveloperMaterials();
+#endif
     TestPreservedStorageAndNutrition();
     TestFreshness();
     Inventory ingredients;

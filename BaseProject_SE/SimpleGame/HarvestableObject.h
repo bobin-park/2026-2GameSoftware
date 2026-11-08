@@ -82,6 +82,9 @@ public:
     int Count(ResourceItem item) const;
     bool Remove(ResourceItem item, int count);
     void GiveStarterMaterials();
+#ifndef NDEBUG
+    bool GiveDeveloperMaterials();
+#endif
     static constexpr int Capacity = 24;
     static constexpr int PageCount = 3;
     static int StackLimit(ResourceItem item);
