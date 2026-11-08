@@ -423,6 +423,20 @@ Vec3 PlayerModelRenderer::BonePoint(const char* name) const
     return placement.Point({});
 }
 
+SceneMatrix PlayerModelRenderer::AttachmentMatrix(const char* bone, float floorOffset) const
+{
+    Transform offset;
+    offset.position.y = floorOffset;
+    for (unsigned i = 0; i < model.bones.size(); ++i)
+    {
+        if (model.bones[i].name == bone)
+        {
+            return placement * playback.Skin()[i] * SceneMatrix::FromTransform(offset);
+        }
+    }
+    return placement * SceneMatrix::FromTransform(offset);
+}
+
 void PlayerModelRenderer::Render(const float* viewProjection,
                                  Vec3 light,
                                  float daylight,

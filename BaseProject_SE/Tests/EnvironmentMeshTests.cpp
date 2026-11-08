@@ -366,13 +366,14 @@ int main(int argc, char** argv)
 {
     TestFormatValidation();
     TestTexturedValidation();
-    if (argc == 5 && std::string(argv[1]) == "--gatherables")
+    if ((argc == 5 && std::string(argv[1]) == "--gatherables") ||
+        (argc >= 3 && std::string(argv[1]) == "--crafting"))
     {
         for (int i = 2; i < argc; ++i)
         {
             TestGatherableAsset(argv[i]);
         }
-        std::printf("PASS: %d mesh checks including delivered gatherables and collapsed-face rejection.\n",
+        std::printf("PASS: %d mesh checks including delivered meshes and collapsed-face rejection.\n",
                     checks);
         return 0;
     }

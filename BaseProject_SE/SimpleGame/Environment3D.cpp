@@ -99,6 +99,47 @@ void Environment3D::Crown(Vec3 p, Vec3 s, Color color)
 
 bool Environment3D::Import(EnvironmentModel kind)
 {
+    if (kind == EnvironmentModel::DryingRack || kind >= EnvironmentModel::RackBanana)
+    {
+        const wchar_t* file = nullptr;
+        switch (kind)
+        {
+        case EnvironmentModel::DryingRack:
+            file = L"drying-rack.sgmesh";
+            break;
+        case EnvironmentModel::RackBanana:
+            file = L"rack-banana.sgmesh";
+            break;
+        case EnvironmentModel::RackMushroom:
+            file = L"rack-mushroom.sgmesh";
+            break;
+        case EnvironmentModel::RackSeaweed:
+            file = L"rack-seaweed.sgmesh";
+            break;
+        case EnvironmentModel::BagWorn:
+            file = L"bag-worn.sgmesh";
+            break;
+        case EnvironmentModel::CoverBody:
+            file = L"cover-body.sgmesh";
+            break;
+        case EnvironmentModel::CoverHood:
+            file = L"cover-hood.sgmesh";
+            break;
+        default:
+            return false;
+        }
+        EnvironmentMeshData data;
+        std::string error;
+        if (!EnvironmentMesh::Load(AssetDirectory(L"Crafting_v1") + file, data, error))
+        {
+            std::cerr << "crafting_mesh_fallback model=" << int(kind) << " reason=" << error << '\n';
+            return false;
+        }
+        vertices.insert(vertices.end(), data.vertices.begin(), data.vertices.end());
+        ++importedModels;
+        importedVertices += data.vertices.size();
+        return true;
+    }
     if (kind == EnvironmentModel::FiberPlant || kind == EnvironmentModel::ClayDeposit ||
         kind == EnvironmentModel::MushroomPatch)
     {

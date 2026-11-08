@@ -1,0 +1,18 @@
+{
+  "completed_at": "2026-11-08T14:09:51.713683+09:00",
+  "actual_environment_mesh_loader_checks": 59,
+  "delivered_mesh_files": 11,
+  "msvc_syntax_check": [
+    "Environment3D.cpp",
+    "PlayerModelRenderer.cpp",
+    "SpriteWorldRenderer.cpp",
+    "Renderer.cpp",
+    "RendererHUD.cpp"
+  ],
+  "clang_format": true,
+  "project_xml": true,
+  "blender_wear_fit_review": true,
+  "game_build": false,
+  "game_runtime": false,
+  "release_fps": false
+}

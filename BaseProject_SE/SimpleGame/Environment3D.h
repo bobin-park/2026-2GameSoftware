@@ -34,6 +34,12 @@ enum class EnvironmentModel
     DryingRack,
     ResinDrop,
     TwigDrop,
+    RackBanana,
+    RackMushroom,
+    RackSeaweed,
+    BagWorn,
+    CoverBody,
+    CoverHood,
     Count
 };
 

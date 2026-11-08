@@ -190,6 +190,7 @@
     <ClInclude Include="SaveSystem.h" />
     <ClInclude Include="HomeBase.h" />
     <ClInclude Include="Environment3D.h" />
+    <ClInclude Include="CraftingPropAnchors.h" />
     <ClInclude Include="EnvironmentMesh.h" />
     <ClInclude Include="EnvironmentMaterials.h" />
     <ClInclude Include="SkeletalAnimation.h" />
@@ -362,5 +363,13 @@
     <MakeDir Directories="$(TargetDir)Assets\Models\Gatherables_v1;$(TargetDir)Assets\UI\Items" />
     <Copy SourceFiles="@(GatherableMeshes)" DestinationFolder="$(TargetDir)Assets\Models\Gatherables_v1" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)Assets\UI\Items\gatherables-v1.png" DestinationFolder="$(TargetDir)Assets\UI\Items" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyCraftingPropAssets" AfterTargets="Build">
+    <ItemGroup>
+      <CraftingPropMeshes Include="$(ProjectDir)Assets\Models\Crafting_v1\*.sgmesh;$(ProjectDir)Assets\Models\Crafting_v1\manifest.json" />
+    </ItemGroup>
+    <MakeDir Directories="$(TargetDir)Assets\Models\Crafting_v1;$(TargetDir)Assets\UI\Items" />
+    <Copy SourceFiles="@(CraftingPropMeshes)" DestinationFolder="$(TargetDir)Assets\Models\Crafting_v1" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)Assets\UI\Items\crafting-props-v1.png" DestinationFolder="$(TargetDir)Assets\UI\Items" SkipUnchangedFiles="true" />
   </Target>
 </Project>

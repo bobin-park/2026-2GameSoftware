@@ -8,6 +8,7 @@
 #include "RiverLayout.h"
 #include "HomeSpriteLayout.h"
 #include "FirstLevel.h"
+#include "CraftingPropAnchors.h"
 #include "DayNightShadowController.h"
 #include "DrawCallCounter.h"
 #include "GpuProfiler.h"
@@ -1130,6 +1131,27 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             for (const auto& facility : level.home.facilities)
             {
                 facilitySprite(facility.ActorName(level.seed), int(facility.kind), false);
+                if (facility.kind == FacilityKind::DryingRack && facility.crop != ResourceItem::Count)
+                {
+                    const Actor* actor = world.scene.Find(facility.ActorName(level.seed));
+                    if (actor && world.scene.IsVisible(actor->Id()))
+                    {
+                        const Vec3 p = world.scene.WorldPosition(actor->Id());
+                        if (visible(p, 3))
+                        {
+                            const auto model =
+                                facility.crop == ResourceItem::Banana     ? EnvironmentModel::RackBanana
+                                : facility.crop == ResourceItem::Mushroom ? EnvironmentModel::RackMushroom
+                                                                          : EnvironmentModel::RackSeaweed;
+                            const float floor =
+                                facility.crop == ResourceItem::Banana     ? crafting_props::RackBananaFloor
+                                : facility.crop == ResourceItem::Mushroom ? crafting_props::RackMushroomFloor
+                                                                          : crafting_props::RackSeaweedFloor;
+                            const auto matrix = world.scene.WorldMatrix(actor->Id());
+                            environment.Queue(model, matrix, p + matrix.Normal({0, floor * 2.6f, 0}), 2.6f);
+                        }
+                    }
+                }
                 if (facility.kind == FacilityKind::Campfire && facility.fuelSeconds > 0)
                 {
                     const Actor* actor = world.scene.Find(facility.ActorName(level.seed));
@@ -1715,6 +1737,27 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         }
         if (player3DVisible)
         {
+            if (world.firstLevel)
+            {
+                const auto queueWearable = [&](EnvironmentModel model, const char* bone, float floor)
+                {
+                    if (environment.HasModel(model))
+                    {
+                        const auto matrix = playerModel.AttachmentMatrix(bone, floor);
+                        environment.Queue(model, matrix, matrix.Point({}), 1);
+                    }
+                };
+                const auto& inventory = world.firstLevel->inventory;
+                if (inventory.Equipped(ResourceItem::RainCover))
+                {
+                    queueWearable(EnvironmentModel::CoverBody, "chest", crafting_props::CoverBodyFloor);
+                    queueWearable(EnvironmentModel::CoverHood, "head", crafting_props::CoverHoodFloor);
+                }
+                else if (inventory.Count(ResourceItem::FiberBag) > 0)
+                {
+                    queueWearable(EnvironmentModel::BagWorn, "spine", crafting_props::BagWornFloor);
+                }
+            }
             const float footDepth = sprites[playerBegin].footDepth;
             // Remove only the old body card. Its existing ground shadow is retained.
             sprites.erase(sprites.begin() + playerBegin);

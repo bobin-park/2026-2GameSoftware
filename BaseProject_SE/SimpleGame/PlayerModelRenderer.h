@@ -38,6 +38,7 @@ public:
     SceneMatrix SocketMatrix() const;
     SceneMatrix RightToolMatrix() const;
     Vec3 BonePoint(const char* name) const;
+    SceneMatrix AttachmentMatrix(const char* bone, float floorOffset) const;
     void Render(const float* viewProjection,
                 Vec3 light,
                 float daylight,
