@@ -4,6 +4,8 @@
   "objects": 33,
   "triangles": 19846,
   "source_reopened": true,
-  "game_applied": false,
-  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+  "game_applied": true,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later",
+  "runtime_verified": false,
+  "integration_document": "Docs/Crafting_Props_v01.md"
 }
