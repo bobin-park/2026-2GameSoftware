@@ -5,6 +5,19 @@ using namespace tutorial;
 
 int main()
 {
+    for (int i = 0; i < int(ResourceItem::Count); ++i)
+    {
+        assert(EnvironmentModelForDrop(static_cast<ResourceItem>(i)) != EnvironmentModel::Count);
+    }
+    assert(EnvironmentModelForDrop(ResourceItem::Count) == EnvironmentModel::Count);
+    assert(EnvironmentModelForDrop(ResourceItem::Wood) == EnvironmentModel::WoodDrop);
+    assert(EnvironmentModelForDrop(ResourceItem::Stone) == EnvironmentModel::Rock);
+    assert(EnvironmentModelForDrop(ResourceItem::Axe) == EnvironmentModel::Axe);
+    assert(EnvironmentModelForDrop(ResourceItem::Pickaxe) == EnvironmentModel::Pickaxe);
+    assert(EnvironmentModelForDrop(ResourceItem::Rope) == EnvironmentModel::RopeDrop);
+    assert(EnvironmentModelForDrop(ResourceItem::FiberBag) == EnvironmentModel::BagDrop);
+    assert(EnvironmentModelForDrop(ResourceItem::RainCover) == EnvironmentModel::CoverDrop);
+    assert(EnvironmentModelForDrop(ResourceItem::Resin) == EnvironmentModel::ResinDrop);
     assert(EnvironmentModelForHarvest(ResourceItem::Banana) == EnvironmentModel::BananaTree);
     assert(EnvironmentModelForHarvest(ResourceItem::Coconut) == EnvironmentModel::PalmTree);
     assert(EnvironmentModelForHarvest(ResourceItem::Wood) == EnvironmentModel::Tree);

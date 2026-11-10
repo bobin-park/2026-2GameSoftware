@@ -121,12 +121,22 @@ bool Environment3D::Import(EnvironmentModel kind)
         importedVertices += data.vertices.size();
         return true;
     }
-    if (kind == EnvironmentModel::DryingRack ||
+    if (kind == EnvironmentModel::RopeDrop || kind == EnvironmentModel::BagDrop ||
+        kind == EnvironmentModel::CoverDrop || kind == EnvironmentModel::DryingRack ||
         (kind >= EnvironmentModel::RackBanana && kind <= EnvironmentModel::CoverHood))
     {
         const wchar_t* file = nullptr;
         switch (kind)
         {
+        case EnvironmentModel::RopeDrop:
+            file = L"rope.sgmesh";
+            break;
+        case EnvironmentModel::BagDrop:
+            file = L"fiber-bag.sgmesh";
+            break;
+        case EnvironmentModel::CoverDrop:
+            file = L"rain-cover.sgmesh";
+            break;
         case EnvironmentModel::DryingRack:
             file = L"drying-rack.sgmesh";
             break;
@@ -507,6 +517,35 @@ bool Environment3D::Initialize()
         case EnvironmentModel::HeldNotebook:
             Box({0, .25f, 0}, {.36f, .5f, .09f}, wood);
             Box({.02f, .25f, .035f}, {.30f, .44f, .045f}, cream);
+            break;
+        // Shared fallback meshes for equipment without a standalone Blender asset.
+        case EnvironmentModel::RopeDrop:
+            for (float z : {-.12f, 0.f, .12f})
+                Box({0, .06f, z}, {.5f, .08f, .07f}, {.65f, .48f, .25f});
+            break;
+        case EnvironmentModel::BagDrop:
+            Box({0, .24f, 0}, {.5f, .48f, .28f}, {.54f, .48f, .24f});
+            Box({0, .49f, 0}, {.28f, .08f, .08f}, wood);
+            break;
+        case EnvironmentModel::CoverDrop:
+        case EnvironmentModel::CoatDrop:
+        case EnvironmentModel::FurDrop:
+            Box({0, .06f, 0},
+                {.55f, .12f, .48f},
+                EnvironmentModel(model) == EnvironmentModel::CoverDrop ? Color{.34f, .48f, .29f}
+                                                                       : Color{.48f, .26f, .16f});
+            for (float x : {-.31f, .31f})
+                Crown({x, .08f, .08f}, {.14f, .08f, .20f}, wood);
+            if (EnvironmentModel(model) != EnvironmentModel::FurDrop)
+                Crown({0, .12f, -.20f}, {.18f, .12f, .12f}, cream);
+            break;
+        case EnvironmentModel::UmbrellaDrop:
+            Box({0, .3f, 0}, {.04f, .6f, .04f}, wood);
+            Crown({0, .58f, 0}, {.36f, .15f, .36f}, {.3f, .64f, .72f});
+            break;
+        case EnvironmentModel::IceBagDrop:
+            Box({0, .20f, 0}, {.36f, .4f, .22f}, {.25f, .63f, .78f});
+            Box({0, .43f, 0}, {.16f, .06f, .12f}, cream);
             break;
         case EnvironmentModel::WoodDrop:
             for (float z : {-.12f, .12f})

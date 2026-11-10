@@ -50,6 +50,13 @@ enum class EnvironmentModel
     HeldParcel,
     HeldNotebook,
     WoodDrop,
+    RopeDrop,
+    BagDrop,
+    CoverDrop,
+    CoatDrop,
+    UmbrellaDrop,
+    IceBagDrop,
+    FurDrop,
     Count
 };
 
@@ -91,6 +98,61 @@ inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
         return EnvironmentModel::HeldNotebook;
     default:
         return EnvironmentModel::Count;
+    }
+}
+
+// Ground drops use item identity, never the legacy loot sprite cell.
+inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
+{
+    switch (item)
+    {
+    case ResourceItem::Wood:
+        return EnvironmentModel::WoodDrop;
+    case ResourceItem::Stone:
+        return EnvironmentModel::Rock;
+    case ResourceItem::Axe:
+        return EnvironmentModel::Axe;
+    case ResourceItem::Pickaxe:
+        return EnvironmentModel::Pickaxe;
+    case ResourceItem::Torch:
+        return EnvironmentModel::Torch;
+    case ResourceItem::PlantFiber:
+    case ResourceItem::ClimateHerb:
+        return EnvironmentModel::FiberPlant;
+    case ResourceItem::Twig:
+        return EnvironmentModel::TwigDrop;
+    case ResourceItem::Clay:
+        return EnvironmentModel::ClayDeposit;
+    case ResourceItem::Resin:
+        return EnvironmentModel::ResinDrop;
+    case ResourceItem::Rope:
+        return EnvironmentModel::RopeDrop;
+    case ResourceItem::FiberBag:
+        return EnvironmentModel::BagDrop;
+    case ResourceItem::RainCover:
+        return EnvironmentModel::CoverDrop;
+    case ResourceItem::WinterCoat:
+        return EnvironmentModel::CoatDrop;
+    case ResourceItem::Umbrella:
+        return EnvironmentModel::UmbrellaDrop;
+    case ResourceItem::IceBag:
+        return EnvironmentModel::IceBagDrop;
+    case ResourceItem::WinterFur:
+        return EnvironmentModel::FurDrop;
+    case ResourceItem::StorageKit:
+        return EnvironmentModel::Chest;
+    case ResourceItem::CookingKit:
+        return EnvironmentModel::Cooking;
+    case ResourceItem::GardenKit:
+        return EnvironmentModel::Garden;
+    case ResourceItem::CampfireKit:
+        return EnvironmentModel::Campfire;
+    case ResourceItem::DryingRackKit:
+        return EnvironmentModel::DryingRack;
+    case ResourceItem::HerbalPoultice:
+        return EnvironmentModel::HeldParcel;
+    default:
+        return EnvironmentModelForHeldItem(item);
     }
 }
 

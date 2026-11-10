@@ -1459,25 +1459,44 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             for (const auto& bag : level.loot)
             {
                 const std::string id = "loot/" + std::to_string(bag.instance);
-                if (bag.harvestDrop)
+                const auto* actor = world.scene.Find(id);
+                if (!actor || !world.scene.IsVisible(actor->Id()))
                 {
-                    const auto* actor = world.scene.Find(id);
-                    if (actor && world.scene.IsVisible(actor->Id()))
-                    {
-                        const bool resin = bag.contents.Count(ResourceItem::Resin) > 0;
-                        const bool wood = bag.contents.Count(ResourceItem::Wood) > 0;
-                        environment.Queue(wood    ? EnvironmentModel::WoodDrop
-                                          : resin ? EnvironmentModel::ResinDrop
-                                                  : EnvironmentModel::TwigDrop,
-                                          world.scene.WorldMatrix(actor->Id()),
-                                          world.scene.WorldPosition(actor->Id()),
-                                          1.15f);
-                        Profiler::Add(PerfCounter::InstancesVisible);
-                    }
+                    Profiler::Add(PerfCounter::InstancesCulled);
+                    continue;
                 }
-                else
+                const auto matrix = world.scene.WorldMatrix(actor->Id());
+                const auto origin = world.scene.WorldPosition(actor->Id());
+                int visibleItems = 0;
+                for (int slot = 0; slot < Inventory::Capacity; ++slot)
                 {
-                    sprite(id, 14, 1.1f);
+                    const auto& item = bag.contents.At(slot);
+                    if (item.count <= 0)
+                        continue;
+                    const auto model = EnvironmentModelForDrop(item.item);
+                    if (!environment.HasModel(model))
+                        continue;
+                    Vec3 position = origin;
+                    // Mixed recovery containers show each stack; a single dropped stack stays centered.
+                    if (visibleItems > 0)
+                    {
+                        position.x += ((visibleItems - 1) % 5 - 2) * .38f;
+                        position.z += (.45f + (visibleItems - 1) / 5 * .38f);
+                    }
+                    const float size = item.item == ResourceItem::Stone ? .6f : 1.1f;
+                    const Color tint = item.item == ResourceItem::RoastedBanana    ? Color{.73f, .55f, .30f}
+                                       : item.item == ResourceItem::RoastedCoconut ? Color{.8f, .65f, .45f}
+                                       : item.item == ResourceItem::HerbalPoultice ? Color{.94f, .89f, .74f}
+                                                                                   : Color{1, 1, 1};
+                    environment.Queue(model, matrix, position, size, tint);
+                    ++visibleItems;
+                    Profiler::Add(PerfCounter::InstancesVisible);
+                }
+                // Currency-only enemy rewards have no inventory stack: display a shared chest.
+                if (visibleItems == 0)
+                {
+                    environment.Queue(EnvironmentModel::Chest, matrix, origin, .7f);
+                    Profiler::Add(PerfCounter::InstancesVisible);
                 }
             }
             if (level.errandActive)
