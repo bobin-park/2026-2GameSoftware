@@ -1907,10 +1907,14 @@ void FirstLevel::HandleInventoryDrag(World& world, Input& input)
     }
     if (dragSlot < 0 && input.moveClicked && input.pointerValid && (input.leftHeld || input.leftReleased))
     {
-        int cell = InventoryBarLayout::Hit(input.clickUIX, input.clickUIY);
+        int cell =
+            InventoryBarLayout::Hit(input.clickUIX, input.clickUIY, false, inventory.OrdinaryCapacity() > 7);
         if (cell < 0 && world.journal)
         {
-            cell = InventoryBarLayout::Hit(input.clickUIX, input.clickUIY, true);
+            cell = InventoryBarLayout::Hit(input.clickUIX,
+                                           input.clickUIY,
+                                           true,
+                                           inventory.OrdinaryCapacity() > 7);
         }
         const int index = cell >= 0 ? InventoryBarLayout::ItemIndex(cell) : -1;
         if (inventory.At(index).count > 0)
@@ -1960,9 +1964,9 @@ void FirstLevel::HandleInventoryDrag(World& world, Input& input)
         return InventoryUILayout::Contains(dragUIX, dragUIY, x, y, w, h);
     };
     const bool overUI = inside(InventoryBarLayout::Left,
-                               InventoryBarLayout::Top,
+                               InventoryBarLayout::Top - (inventory.OrdinaryCapacity() > 7 ? 110 : 0),
                                InventoryBarLayout::Width,
-                               InventoryBarLayout::Height) ||
+                               InventoryBarLayout::Height + (inventory.OrdinaryCapacity() > 7 ? 110 : 0)) ||
                         inside(0, 0, 650, 160) || inside(650, 0, 630, 280) ||
                         inside(InventoryUILayout::CraftLeft,
                                InventoryUILayout::CraftListTop,
@@ -2049,12 +2053,14 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         }
         else
         {
-            if (input.moveClicked && InventoryUILayout::Contains(input.clickUIX,
-                                                                 input.clickUIY,
-                                                                 InventoryBarLayout::Left,
-                                                                 InventoryBarLayout::Top,
-                                                                 InventoryBarLayout::Width,
-                                                                 InventoryBarLayout::Height))
+            if (input.moveClicked &&
+                InventoryUILayout::Contains(
+                    input.clickUIX,
+                    input.clickUIY,
+                    InventoryBarLayout::Left,
+                    InventoryBarLayout::Top - (inventory.OrdinaryCapacity() > 7 ? 110 : 0),
+                    InventoryBarLayout::Width,
+                    InventoryBarLayout::Height + (inventory.OrdinaryCapacity() > 7 ? 110 : 0)))
             {
                 input.moveClicked = false;
             }
@@ -2162,6 +2168,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
     }
     int craftRequest = -1;
     int equipmentRequest = -1;
+    int ordinaryRequest = -1;
     inventoryPage = 0;
 
     if (input.moveClicked && input.pointerValid)
@@ -2272,18 +2279,28 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             }
             input.moveClicked = false;
         }
-        else if (world.journal || InventoryUILayout::Contains(input.clickUIX,
-                                                              input.clickUIY,
-                                                              InventoryBarLayout::Left,
-                                                              InventoryBarLayout::Top,
-                                                              InventoryBarLayout::Width,
-                                                              InventoryBarLayout::Height))
+        else if (world.journal ||
+                 InventoryUILayout::Contains(
+                     input.clickUIX,
+                     input.clickUIY,
+                     InventoryBarLayout::Left,
+                     InventoryBarLayout::Top - (inventory.OrdinaryCapacity() > 7 ? 110 : 0),
+                     InventoryBarLayout::Width,
+                     InventoryBarLayout::Height + (inventory.OrdinaryCapacity() > 7 ? 110 : 0)))
         {
-            int index = InventoryBarLayout::Hit(input.clickUIX, input.clickUIY);
+            int index = InventoryBarLayout::Hit(input.clickUIX,
+                                                input.clickUIY,
+                                                false,
+                                                inventory.OrdinaryCapacity() > 7);
             if (index < 0 && world.journal)
-                index = InventoryBarLayout::Hit(input.clickUIX, input.clickUIY, true);
+                index = InventoryBarLayout::Hit(input.clickUIX,
+                                                input.clickUIY,
+                                                true,
+                                                inventory.OrdinaryCapacity() > 7);
             if (index >= 0 && index < Inventory::PlayerSlots)
-                input.pressed['1' + index] = true;
+                ordinaryRequest = index;
+            else if (index >= 11)
+                ordinaryRequest = InventoryBarLayout::ItemIndex(index);
             else if (index >= Inventory::PlayerSlots)
                 equipmentRequest = index - Inventory::PlayerSlots;
             input.moveClicked = false;
@@ -2323,17 +2340,20 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         }
     }
 
-    for (int slot = 0; slot < Inventory::PlayerSlots + Inventory::EquipmentSlots; ++slot)
+    for (int slot = 0; slot < (inventory.OrdinaryCapacity() > 7 ? 17 : 11); ++slot)
     {
-        const bool equipment = slot >= Inventory::PlayerSlots;
-        if (equipment ? equipmentRequest != slot - Inventory::PlayerSlots : !input.pressed['1' + slot])
+        const bool equipment = InventoryBarLayout::IsEquipment(slot);
+        const int ordinary = InventoryBarLayout::ItemIndex(slot);
+        if (equipment ? equipmentRequest != slot - Inventory::PlayerSlots
+                      : !(ordinaryRequest == ordinary || (slot < 7 && input.pressed['1' + slot])))
             continue;
-        const bool chosen =
-            equipment ? inventory.SelectEquipment(slot - Inventory::PlayerSlots) : inventory.Select(0, slot);
+        const bool chosen = equipment ? inventory.SelectEquipment(slot - Inventory::PlayerSlots)
+                                      : inventory.Select(0, ordinary);
         if (!chosen)
         {
             if (equipment)
-                Notify("가방에서 해당 장비를 선택해 착용하세요. 해제하려면 일반 칸의 여유가 필요합니다.");
+                Notify(
+                    "가방에서 해당 장비를 선택해 착용하세요. 해제하려면 기본 7칸의 여유가 필요하며 가방 추가 칸을 먼저 비워야 합니다.");
             else
             {
                 inventory.Deselect();

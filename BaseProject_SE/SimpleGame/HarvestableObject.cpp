@@ -207,6 +207,21 @@ ResourceItem Inventory::Tool() const
     return playerLayout ? At(EquipmentIndex(0)).item : Selected();
 }
 
+bool Inventory::BagCanBeRemoved() const
+{
+    if (playerLayout)
+    {
+        for (int i = PlayerSlots; i < BagSlots; ++i)
+        {
+            if (At(i).count > 0)
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool Inventory::SelectEquipment(int category)
 {
     if (!playerLayout || category < 0 || category >= EquipmentSlots)
@@ -219,7 +234,11 @@ bool Inventory::SelectEquipment(int category)
         selected = index;
         return true;
     }
-    for (int i = 0; i < PlayerSlots; ++i)
+    if (category == 2 && !BagCanBeRemoved())
+    {
+        return false;
+    }
+    for (int i = 0; i < (category == 2 ? PlayerSlots : OrdinaryCapacity()); ++i)
     {
         if (items[i].count == 0)
         {
@@ -273,7 +292,7 @@ Inventory Inventory::UsePlayerLayout(bool legacy)
             continue;
         // Moving a complete existing stack preserves its original freshness and over-limit amounts.
         int empty = -1;
-        for (int j = 0; j < PlayerSlots; ++j)
+        for (int j = 0; j < next.OrdinaryCapacity(); ++j)
             if (next.items[j].count == 0)
             {
                 empty = j;
@@ -297,7 +316,7 @@ bool Inventory::ValidPlayerLayout() const
 {
     if (!playerLayout)
         return false;
-    for (int i = PlayerSlots; i < EquipmentFirst; ++i)
+    for (int i = OrdinaryCapacity(); i < EquipmentFirst; ++i)
         if (items[i].count != 0)
             return false;
     for (int category = 0; category < EquipmentSlots; ++category)
@@ -337,7 +356,8 @@ void Inventory::ClearSlot(int index)
 bool Inventory::Remove(ResourceItem item, int count)
 {
     CpuScope scope(CpuMetric::InventoryMutation);
-    if (count <= 0 || Count(item) < count)
+    if (count <= 0 || Count(item) < count ||
+        (item == ResourceItem::FiberBag && !BagCanBeRemoved() && count > Count(item) - 1))
         return false;
     std::array<int, Capacity> order;
     for (int i = 0; i < Capacity; ++i)
@@ -372,7 +392,7 @@ bool Inventory::Remove(ResourceItem item, int count)
 
 bool Inventory::RemoveSelected()
 {
-    if (At(selected).count == 0)
+    if (At(selected).count == 0 || (playerLayout && selected == EquipmentIndex(2) && !BagCanBeRemoved()))
         return false;
     if (--items[selected].count == 0)
         ClearSlot(selected);
@@ -443,7 +463,7 @@ ResourceItem Inventory::Slot(int page, int slot) const
 {
     if (playerLayout)
     {
-        return page == 0 && slot >= 0 && slot < PlayerSlots ? At(slot).item : ResourceItem::Count;
+        return page == 0 && slot >= 0 && slot < OrdinaryCapacity() ? At(slot).item : ResourceItem::Count;
     }
     if (page < 0 || page >= PageCount || slot < 0 || slot >= 8)
         return ResourceItem::Count;
@@ -629,8 +649,9 @@ Inventory Inventory::TakeAll()
 bool Inventory::ExtractSlot(int index, Inventory& contents)
 {
     CpuScope scope(CpuMetric::InventoryMutation);
-    if (this == &contents || !contents.Empty() || index < 0 || index >= Capacity || At(index).count <= 0 ||
-        (playerLayout && index >= PlayerSlots && index < EquipmentFirst))
+    if ((playerLayout && index == EquipmentIndex(2) && !BagCanBeRemoved()) || this == &contents ||
+        !contents.Empty() || index < 0 || index >= Capacity || At(index).count <= 0 ||
+        (playerLayout && index >= OrdinaryCapacity() && index < EquipmentFirst))
     {
         return false;
     }

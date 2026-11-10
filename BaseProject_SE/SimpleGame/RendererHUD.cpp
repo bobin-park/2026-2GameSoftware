@@ -810,11 +810,11 @@ void Renderer::FirstLevelHUD(const World& world)
     }
     const auto drawPlayerSlot = [&](int uiIndex, bool panel)
     {
-        const auto rect = InventoryBarLayout::Cell(uiIndex, panel);
+        const auto rect = InventoryBarLayout::Cell(uiIndex, panel, level.inventory.OrdinaryCapacity() > 7);
         const int itemIndex = InventoryBarLayout::ItemIndex(uiIndex);
         const auto& slot = level.inventory.At(itemIndex);
-        const bool equipment = uiIndex >= Inventory::PlayerSlots;
-        if (panel)
+        const bool equipment = InventoryBarLayout::IsEquipment(uiIndex);
+        if (panel || uiIndex >= 11)
         {
             Art(inventoryBarUI,
                 rect.x,
@@ -926,7 +926,7 @@ void Renderer::FirstLevelHUD(const World& world)
               16,
               profileInk);
         DialoguePanel(505, 125, 660, 440, "");
-        for (int i = 0; i < Inventory::PlayerSlots + Inventory::EquipmentSlots; ++i)
+        for (int i = 0; i < (level.inventory.OrdinaryCapacity() > 7 ? 17 : 11); ++i)
         {
             drawPlayerSlot(i, true);
         }
@@ -942,8 +942,8 @@ void Renderer::FirstLevelHUD(const World& world)
         }
         else
         {
-            Card(24, 520, 1232, 40, {.12f, .2f, .18f});
-            Label(44, 546, level.notice, 17);
+            Card(24, level.inventory.OrdinaryCapacity() > 7 ? 490 : 520, 1232, 40, {.12f, .2f, .18f});
+            Label(44, level.inventory.OrdinaryCapacity() > 7 ? 516 : 546, level.notice, 17);
         }
     }
     Art(inventoryBarUI,
@@ -955,7 +955,7 @@ void Renderer::FirstLevelHUD(const World& world)
         180 / 724.f,
         1,
         520 / 724.f);
-    for (int i = 0; i < Inventory::PlayerSlots + Inventory::EquipmentSlots; ++i)
+    for (int i = 0; i < (level.inventory.OrdinaryCapacity() > 7 ? 17 : 11); ++i)
     {
         drawPlayerSlot(i, false);
     }
@@ -1333,7 +1333,7 @@ void Renderer::FirstLevelHUD(const World& world)
                     }
                 }
             };
-            for (int i = 0; i < Inventory::PlayerSlots; ++i)
+            for (int i = 0; i < level.inventory.OrdinaryCapacity(); ++i)
             {
                 drawStorageSlot(level.inventory.At(i),
                                 StorageUILayout::BagLeft + i % 6 * 48.f,

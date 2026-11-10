@@ -87,11 +87,11 @@ public:
 #endif
     static constexpr int Capacity = 24;
     // Containers/loot retain their physical 24 records; the player uses seven plus four equipment records.
-    static constexpr int PlayerSlots = 7, EquipmentSlots = 4, EquipmentFirst = 20;
+    static constexpr int PlayerSlots = 7, BagSlots = 13, EquipmentSlots = 4, EquipmentFirst = 20;
 
     int OrdinaryCapacity() const
     {
-        return playerLayout ? PlayerSlots : Capacity;
+        return playerLayout ? (Equipped(ResourceItem::FiberBag) ? BagSlots : PlayerSlots) : Capacity;
     }
 
     bool PlayerLayout() const
@@ -107,6 +107,7 @@ public:
     }
 
     bool SelectEquipment(int category);
+    bool BagCanBeRemoved() const;
     Inventory UsePlayerLayout(bool legacy = false);
     bool ValidPlayerLayout() const;
     ResourceItem Tool() const;

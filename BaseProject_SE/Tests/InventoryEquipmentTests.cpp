@@ -221,6 +221,49 @@ void TestDragDrop()
     assert(level.inventory.Count(ResourceItem::Wood) == 5);
 }
 
+void TestBagExpansion()
+{
+    World world;
+    world.StartFirstLevel(42);
+    auto& inventory = world.firstLevel->inventory;
+    inventory = Inventory{};
+    inventory.UsePlayerLayout();
+    assert(inventory.Add(ResourceItem::FiberBag, 1));
+    assert(inventory.OrdinaryCapacity() == 7);
+    assert(inventory.Select(0, 0));
+    assert(inventory.OrdinaryCapacity() == 13);
+    assert(inventory.Add(ResourceItem::Axe, 13));
+    assert(!inventory.Add(ResourceItem::Stone, 1));
+    assert(!inventory.SelectEquipment(2));
+    assert(!inventory.Remove(ResourceItem::FiberBag, 1));
+    Inventory dropped;
+    assert(!inventory.ExtractSlot(22, dropped));
+    assert(inventory.ValidPlayerLayout());
+
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double seconds;
+    auto restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored && restored->firstLevel->inventory.OrdinaryCapacity() == 13);
+    assert(restored->firstLevel->inventory.At(12).item == ResourceItem::Axe);
+    for (bool panel : {false, true})
+    {
+        for (int i = 0; i < 17; ++i)
+        {
+            const auto rect = InventoryBarLayout::Cell(i, panel, true);
+            assert(InventoryBarLayout::Hit(rect.x + rect.width / 2, rect.y + rect.height / 2, panel, true) ==
+                   i);
+        }
+    }
+    assert(inventory.Select(0, 12));
+    assert(inventory.Equipped(ResourceItem::Axe));
+    assert(inventory.Remove(ResourceItem::Axe, 13));
+    assert(inventory.SelectEquipment(2));
+    assert(inventory.SelectEquipment(2));
+    assert(inventory.OrdinaryCapacity() == 7 && inventory.ValidPlayerLayout());
+}
+
 int main()
 {
     TestCapacityAndEquipment();
@@ -229,6 +272,7 @@ int main()
     TestLayout();
     TestSaveMigration();
     TestDragDrop();
+    TestBagExpansion();
     std::puts(
         "PASS: seven-slot capacity, equipment, migration, drag/drop, cancellation, save and E recovery");
 }
