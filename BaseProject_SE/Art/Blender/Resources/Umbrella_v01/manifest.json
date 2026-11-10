@@ -1,0 +1,9 @@
+{
+  "resource": "Umbrella_v01",
+  "label": "생존용 우산",
+  "objects": 150,
+  "triangles": 23354,
+  "source_reopened": true,
+  "game_applied": false,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+}
