@@ -7,7 +7,7 @@
 #include "UIRenderQueue.h"
 #include "DrawCallCounter.h"
 #include "GpuProfiler.h"
-#include "Dependencies/freeglut.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <sstream>
@@ -88,12 +88,11 @@ void Text(float x,
           float y,
           const std::string& value,
           Color color = {.95f, .93f, .83f},
-          void* font = GLUT_BITMAP_HELVETICA_18)
+          int size = 19)
 {
     ActorUIScope actor;
     if (!actor.Visible())
         return;
-    int size = font == GLUT_BITMAP_TIMES_ROMAN_24 ? 26 : (font == GLUT_BITMAP_HELVETICA_18 ? 19 : 15);
     text::Draw(x, y, value, color, size);
 }
 
@@ -443,15 +442,15 @@ void Renderer::HUD(const World& w)
     glLoadIdentity();
     Panel(24, 24, 472, 116, {.13f, .21f, .19f}, .94f);
     Panel(24, 24, 5, 116, {.9f, .71f, .35f});
-    Text(46, 53, "가시울 마을", {.97f, .8f, .46f}, GLUT_BITMAP_TIMES_ROMAN_24);
+    Text(46, 53, "가시울 마을", {.97f, .8f, .46f}, 26);
     Text(46, 80, "첫 불빛 / 작은 친절", {.8f, .84f, .73f});
-    Text(46, 116, w.Objective(), {.99f, .96f, .83f}, GLUT_BITMAP_HELVETICA_12);
+    Text(46, 116, w.Objective(), {.99f, .96f, .83f}, 15);
     Panel(1010, 24, 246, 78, {.13f, .21f, .19f}, .9f);
-    Text(1028, 52, w.Region(), {.94f, .8f, .48f}, GLUT_BITMAP_HELVETICA_12);
+    Text(1028, 52, w.Region(), {.94f, .8f, .48f}, 15);
     int seconds = static_cast<int>(w.complete ? w.finishedTime : w.elapsed);
     char timer[80];
     std::snprintf(timer, sizeof(timer), "늦은 오후 / %02d:%02d", seconds / 60, seconds % 60);
-    Text(1028, 80, timer, {.91f, .91f, .81f}, GLUT_BITMAP_HELVETICA_12);
+    Text(1028, 80, timer, {.91f, .91f, .81f}, 15);
     Panel(24, 708, 600, 40, {.13f, .21f, .19f}, .93f);
     Text(44, 735, w.Prompt(), {.99f, .85f, .47f});
     // Compact north-up map with player and current objective: always available.
@@ -459,7 +458,7 @@ void Renderer::HUD(const World& w)
     Panel(1080, 138, 166, 136, {.41f, .53f, .35f});
     Panel(1086, 143, 55, 62, {.23f, .39f, .27f});
     Panel(1182, 190, 20, 29, {.25f, .57f, .61f});
-    Text(1080, 131, "숲 / 마을 / 호수", {.87f, .89f, .74f}, GLUT_BITMAP_HELVETICA_10);
+    Text(1080, 131, "숲 / 마을 / 호수", {.87f, .89f, .74f}, 15);
     auto dot = [](Vec3 p, Color c, float size)
     {
         float x = 1080 + (p.x + 92) / 180 * 166, y = 138 + (p.z + 86) / 150 * 136;
@@ -472,7 +471,7 @@ void Renderer::HUD(const World& w)
         dot(monster.position, {.95f, .25f, .15f}, 5);
     }
 
-    Text(1078, 305, "빨간 점: 인간형 몬스터", {.95f, .65f, .5f}, GLUT_BITMAP_HELVETICA_12);
+    Text(1078, 305, "빨간 점: 인간형 몬스터", {.95f, .65f, .5f}, 15);
 
     if (!w.complete)
         dot(w.Goal(), {1, .77f, .25f}, 7);
@@ -485,25 +484,25 @@ void Renderer::HUD(const World& w)
         Text(46, 250, std::string(w.hasResin ? "[x]" : "[ ]") + " 속삭임 숲의 호박 수지");
         Text(46, 277, std::string(w.hasStone ? "[x]" : "[ ]") + " 햇거울 호수의 햇돌");
         Text(46, 304, std::string(w.complete ? "[x]" : "[ ]") + " 브루노를 도와 마을 등불 밝히기");
-        Text(46, 329, "재료는 순서에 상관없이 모을 수 있어요.", {.78f, .84f, .73f}, GLUT_BITMAP_HELVETICA_12);
+        Text(46, 329, "재료는 순서에 상관없이 모을 수 있어요.", {.78f, .84f, .73f}, 15);
     }
     if (w.complete && w.dialogue.empty())
     {
         Panel(360, 164, 560, 96, {.18f, .29f, .22f}, .96f);
-        Text(391, 199, "새로운 이웃", {1, .83f, .43f}, GLUT_BITMAP_TIMES_ROMAN_24);
+        Text(391, 199, "새로운 이웃", {1, .83f, .43f}, 26);
         Text(391, 229, "등불 복원 / 두 이웃과의 인연 / 자유롭게 탐험하세요");
     }
     if (!w.dialogue.empty())
     {
         DialoguePanel(170, 510, 940, 200, w.speaker);
         Wrapped(246, 617, w.dialogue, 800, {.22f, .15f, .10f});
-        Text(946, 680, "[E] 계속", {.35f, .23f, .12f}, GLUT_BITMAP_HELVETICA_12);
+        Text(946, 680, "[E] 계속", {.35f, .23f, .12f}, 15);
     }
     if (w.paused)
     {
         Panel(0, 0, 1280, 800, {.04f, .09f, .08f}, .7f);
         Panel(250, 180, 780, 420, {.13f, .22f, .19f}, .98f);
-        Text(286, 224, "휴식 · 조작 안내", {.97f, .81f, .46f}, GLUT_BITMAP_TIMES_ROMAN_24);
+        Text(286, 224, "휴식 · 조작 안내", {.97f, .81f, .46f}, 26);
         Text(286, 270, "WASD / 땅 클릭   이동 · 지정 위치 도착 후 정지");
         Text(286, 308, "Shift   달리기 / 대상 클릭   채집");
         Text(286, 346, "E   대화·상호작용 / Tab   의뢰 수첩");

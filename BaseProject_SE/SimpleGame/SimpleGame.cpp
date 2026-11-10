@@ -11,7 +11,9 @@ but WITHOUT ANY WARRANTY.
 #include "stdafx.h"
 #include <iostream>
 #include "Dependencies\glew.h"
-#include "Dependencies\freeglut.h"
+#include <Windows.h>
+#define GLFW_INCLUDE_NONE
+#include "../ThirdParty/GLFW/glfw-3.4/include/GLFW/glfw3.h"
 
 #include "TutorialWorld.h"
 #include "GameManager.h"
@@ -23,12 +25,10 @@ but WITHOUT ANY WARRANTY.
 #include <algorithm>
 #include <memory>
 #include <exception>
-#ifdef _WIN32
-#include <Windows.h>
-#endif
 
 namespace
 {
+GLFWwindow* window = nullptr;
 tutorial::World* world = nullptr; // Non-owning; GameManager owns the gameplay world.
 std::unique_ptr<tutorial::Renderer> view;
 tutorial::Input input;
@@ -59,52 +59,66 @@ void Resize(int w, int h)
         view->Resize(w, h);
 }
 
-void KeyDown(unsigned char key, int, int)
+void Key(GLFWwindow*, int key, int, int action, int)
 {
-    input.Key(key, true);
+    if (action == GLFW_REPEAT)
+        return;
+    int code = key >= GLFW_KEY_A && key <= GLFW_KEY_Z              ? key - GLFW_KEY_A + 'a'
+               : key >= GLFW_KEY_0 && key <= GLFW_KEY_9            ? key - GLFW_KEY_0 + '0'
+               : key == GLFW_KEY_ESCAPE                            ? 27
+               : key == GLFW_KEY_TAB                               ? '\t'
+               : key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER ? '\r'
+               : key == GLFW_KEY_SPACE                             ? ' '
+                                                                   : -1;
+    if (code >= 0)
+        input.Key(static_cast<unsigned char>(code), action == GLFW_PRESS);
 }
 
-void KeyUp(unsigned char key, int, int)
+void Focus(GLFWwindow*, int focused)
 {
-    input.Key(key, false);
-}
-
-void Entry(int state)
-{
-    if (state == GLUT_LEFT)
+    input.Clear();
+    pointerKnown = false;
+    accumulator = 0;
+    previous = Clock::now();
+    if (!focused && world)
     {
-        pointerKnown = false;
-        input.Clear();
+        world->giraffe.Cancel();
+        world->neckAction.Reset();
+        world->paused = true;
     }
 }
 
-void Pointer(int x, int y)
+void Pointer(GLFWwindow* handle, double x, double y)
 {
-    pointerX = x;
-    pointerY = y;
+    int width, height;
+    glfwGetWindowSize(handle, &width, &height);
+    pointerX = static_cast<int>(x * viewportWidth / std::max(1, width));
+    pointerY = static_cast<int>(y * viewportHeight / std::max(1, height));
     pointerKnown = true;
 }
 
-void Mouse(int button, int state, int x, int y)
+void Mouse(GLFWwindow* handle, int button, int action, int)
 {
-    Pointer(x, y);
-    if (button == GLUT_LEFT_BUTTON)
+    double x, y;
+    glfwGetCursorPos(handle, &x, &y);
+    Pointer(handle, x, y);
+    if (button == GLFW_MOUSE_BUTTON_LEFT)
     {
-        input.leftHeld = state == GLUT_DOWN;
-        input.leftReleased = state == GLUT_UP;
-    }
-    if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN)
-    {
-        clickX = x;
-        clickY = y;
-        input.moveClicked = true;
+        input.leftHeld = action == GLFW_PRESS;
+        input.leftReleased = action == GLFW_RELEASE;
+        if (action == GLFW_PRESS)
+        {
+            clickX = pointerX;
+            clickY = pointerY;
+            input.moveClicked = true;
+        }
     }
 }
 
-void Wheel(int, int direction, int, int)
+void Wheel(GLFWwindow*, double, double direction)
 {
     if (world)
-        world->zoom = std::max(8.f, std::min(30.f, world->zoom - direction * 1.5f));
+        world->zoom = std::max(8.f, std::min(30.f, world->zoom - static_cast<float>(direction) * 1.5f));
 }
 } // namespace
 
@@ -120,7 +134,7 @@ void RenderScene(void)
         }
         {
             tutorial::CpuScope scope(tutorial::CpuMetric::Present);
-            glutSwapBuffers();
+            glfwSwapBuffers(window);
         }
         tutorial::DrawCallCounter::EndFrame();
     }
@@ -135,27 +149,9 @@ void Idle(void)
     double dt = std::chrono::duration<double>(now - previous).count();
     previous = now;
 
-#ifdef _WIN32
-    DWORD foregroundProcess = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &foregroundProcess);
-    if (foregroundProcess != GetCurrentProcessId())
-    {
-        input.Clear();
-        world->giraffe.Cancel();
-        world->neckAction.Reset();
-        world->paused = true;
-        accumulator = 0;
-        monitor.Update(*world);
-        glutPostRedisplay();
-        return;
-    }
-#endif
-
     accumulator += std::min(dt, .1);
-    // Poll both Shift keys every tick, including Shift pressed after WASD.
-#ifdef _WIN32
-    input.sprintHeld = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-#endif
+    input.sprintHeld = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ||
+                       glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
 
     constexpr double step = 1.0 / 60.0;
 
@@ -193,36 +189,50 @@ void Idle(void)
 
     if (world->QuitRequested())
     {
-        Close();
-        glutLeaveMainLoop();
+        glfwSetWindowShouldClose(window, GLFW_TRUE);
         return;
     }
 
     monitor.Update(*world);
-    glutPostRedisplay();
 }
 
-void Tick(int)
+int main()
 {
-    Idle();
-    if (!closing)
-        glutTimerFunc(16, Tick, 0);
-}
+    glfwSetErrorCallback(
+        [](int code, const char* message)
+        {
+            std::cerr << "GLFW " << code << ": " << message << '\n';
+        });
+    if (!glfwInit())
+        return 1;
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    // Existing HUD needs compatibility arrays; core-profile conversion is separate.
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
+    glfwWindowHint(GLFW_DEPTH_BITS, 24);
+    glfwWindowHint(GLFW_SAMPLES, 0);
+    window = glfwCreateWindow(1280, 800, u8"가시울 — 생활 RPG 프로토타입", nullptr, nullptr);
+    if (!window)
+    {
+        glfwTerminate();
+        return 1;
+    }
 
-int main(int argc, char** argv)
-{
-    // Initialize GL things
-    glutInit(&argc, argv);
-    glutInitContextVersion(3, 3);
-    // World rendering uses shaders; the batched HUD still uses compatibility client arrays.
-    glutInitContextProfile(GLUT_COMPATIBILITY_PROFILE);
-    glutInitDisplayMode(GLUT_DEPTH | GLUT_DOUBLE | GLUT_RGBA);
-    glutInitWindowPosition(0, 0);
-    glutInitWindowSize(1280, 800);
-    glutCreateWindow("SimpleGame");
-    SetWindowTextW(WindowFromDC(wglGetCurrentDC()), L"가시울 — 생활 RPG 프로토타입");
+    struct WindowLifetime
+    {
+        ~WindowLifetime()
+        {
+            Close();
+            view.reset();
+            tutorial::GameManager::Instance().Shutdown();
+            glfwDestroyWindow(window);
+            glfwTerminate();
+        }
+    } lifetime;
+
+    glfwMakeContextCurrent(window);
+    glfwSwapInterval(0); // Explicit CPU 60 Hz pacing; uncapped profiling remains unrestricted.
     SetConsoleOutputCP(CP_UTF8);
-    glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
 
     const GLenum glewResult = glewInit();
     if (glewResult != GLEW_OK)
@@ -266,30 +276,62 @@ int main(int argc, char** argv)
     }
     monitor.Update(*world);
     previous = Clock::now();
-    glutIgnoreKeyRepeat(1);
-
-    glutDisplayFunc(RenderScene);
-    if (tutorial::Profiler::Uncapped())
-        glutIdleFunc(Idle);
-    else
-        glutTimerFunc(16, Tick, 0);
-    glutKeyboardFunc(KeyDown);
-    glutKeyboardUpFunc(KeyUp);
-    glutEntryFunc(Entry);
-    glutMouseWheelFunc(Wheel);
-    glutMouseFunc(Mouse);
-    glutMotionFunc(Pointer);
-    glutPassiveMotionFunc(Pointer);
-    glutReshapeFunc(Resize);
-    glutCloseFunc(Close);
-
-    glutMainLoop();
-
-    monitor.Stop();
-    view.reset();
-    world = nullptr;
-    tutorial::GameManager::Instance().Shutdown();
-    tutorial::Profiler::Shutdown();
-
+    glfwSetKeyCallback(window, Key);
+    glfwSetWindowFocusCallback(window, Focus);
+    glfwSetCursorEnterCallback(window,
+                               [](GLFWwindow*, int entered)
+                               {
+                                   if (!entered)
+                                   {
+                                       pointerKnown = false;
+                                       input.Clear();
+                                   }
+                               });
+    glfwSetMouseButtonCallback(window, Mouse);
+    glfwSetScrollCallback(window, Wheel);
+    glfwSetCursorPosCallback(window, Pointer);
+    glfwSetFramebufferSizeCallback(window,
+                                   [](GLFWwindow*, int w, int h)
+                                   {
+                                       Resize(w, h);
+                                   });
+    int width, height;
+    glfwGetFramebufferSize(window, &width, &height);
+    Resize(width, height);
+    const bool uncapped = tutorial::Profiler::Uncapped();
+    auto deadline = Clock::now();
+    while (!glfwWindowShouldClose(window))
+    {
+        glfwPollEvents();
+        if (glfwWindowShouldClose(window))
+            break;
+        if (!glfwGetWindowAttrib(window, GLFW_FOCUSED) || glfwGetWindowAttrib(window, GLFW_ICONIFIED))
+        {
+            Focus(window, GLFW_FALSE);
+            glfwWaitEventsTimeout(.1);
+            deadline = Clock::now();
+            continue;
+        }
+        if (!uncapped)
+        {
+            const double wait = std::chrono::duration<double>(deadline - Clock::now()).count();
+            if (wait > 0)
+            {
+                glfwWaitEventsTimeout(wait);
+                continue;
+            }
+        }
+        if (pointerKnown)
+        {
+            double x, y;
+            glfwGetCursorPos(window, &x, &y);
+            Pointer(window, x, y);
+        }
+        Idle();
+        RenderScene();
+        deadline += std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / 60.0));
+        if (deadline < Clock::now())
+            deadline = Clock::now();
+    }
     return 0;
 }

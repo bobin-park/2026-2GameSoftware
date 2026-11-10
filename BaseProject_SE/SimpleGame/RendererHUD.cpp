@@ -8,7 +8,7 @@
 #include "TimeWeatherManager.h"
 #include "GpuProfiler.h"
 #include "HomeSpriteLayout.h"
-#include "Dependencies/freeglut.h"
+
 #include <algorithm>
 #include <cmath>
 
