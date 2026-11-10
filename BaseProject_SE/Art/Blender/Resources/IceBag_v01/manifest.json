@@ -1,0 +1,9 @@
+{
+  "resource": "IceBag_v01",
+  "label": "얼음 주머니",
+  "objects": 41,
+  "triangles": 37816,
+  "source_reopened": true,
+  "game_applied": false,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+}
