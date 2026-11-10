@@ -1,0 +1,62 @@
+[
+  {
+    "file": "banana.sgmesh",
+    "vertices": 15618,
+    "triangles": 5206,
+    "source": "Art\\Blender\\Resources\\Banana_v01\\Banana_v01.blend",
+    "source_sha256": "45338771f908df882194af6e2388c212d335fbd8840ddd9b65ab83fb3330aed2",
+    "sha256": "3340d7d3a3c8defabf5844acb5e94f1f4e8d93bdbc7ab318ff964175027449c8",
+    "scale": 0.7622587685065303,
+    "pivot_blender": [
+      -0.05992531776428223,
+      -0.03377281129360199,
+      2.930406481027603e-06
+    ],
+    "degenerate_triangles_skipped": 0
+  },
+  {
+    "file": "seaweed.sgmesh",
+    "vertices": 15684,
+    "triangles": 5228,
+    "source": "Art\\Blender\\Resources\\Seaweed_v01\\Seaweed_v01.blend",
+    "source_sha256": "b3557dabec1c5607910a35770ec04f29b59d9c7f28f6849cca107049bf9d6fa0",
+    "sha256": "40986d1378b00c8b6d6cb2ac64a22a10bd647ffc8c23eafe969bc2280468c495",
+    "scale": 0.7985621591982209,
+    "pivot_blender": [
+      0.03679896891117096,
+      0.006838910281658173,
+      -0.0010939543135464191
+    ],
+    "degenerate_triangles_skipped": 0
+  },
+  {
+    "file": "mushroom-soup.sgmesh",
+    "vertices": 23310,
+    "triangles": 7770,
+    "source": "Art\\Blender\\Resources\\MushroomSoup_v01\\MushroomSoup_v01.blend",
+    "source_sha256": "174d744c53a1266e94408831ca85a303cf537892a0c1a492b35784077318fd2b",
+    "sha256": "ef6d65bf79cd2140b1e5f5339ee8e785b9fb472986a15dd1df5fb0f564064b9b",
+    "scale": 0.76,
+    "pivot_blender": [
+      0.0,
+      0.003831908106803894,
+      -1.1064112186431885e-05
+    ],
+    "degenerate_triangles_skipped": 0
+  },
+  {
+    "file": "banana-skewer.sgmesh",
+    "vertices": 21558,
+    "triangles": 7186,
+    "source": "Art\\Blender\\Resources\\BananaSkewer_v01\\BananaSkewer_v01.blend",
+    "source_sha256": "99d5179daed29f3195328d1d51ec769946e1fe15c9e5517ca138936929275397",
+    "sha256": "93eb43d27bcba6bbb77eeceda67afdfd7e77435c088ddbd922eda360376b59fe",
+    "scale": 0.5586344639429783,
+    "pivot_blender": [
+      0.01974549889564514,
+      0.00110587477684021,
+      1.3288110494613647e-05
+    ],
+    "degenerate_triangles_skipped": 0
+  }
+]

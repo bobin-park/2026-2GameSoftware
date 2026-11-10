@@ -9,6 +9,8 @@
 #include "HomeSpriteLayout.h"
 #include "FirstLevel.h"
 #include "CraftingPropAnchors.h"
+#include "WinterPropAnchors.h"
+#include "WeatherPropAnchors.h"
 #include "DayNightShadowController.h"
 #include "DrawCallCounter.h"
 #include "GpuProfiler.h"
@@ -1833,7 +1835,24 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     queueWearable(EnvironmentModel::CoverBody, "chest", crafting_props::CoverBodyFloor);
                     queueWearable(EnvironmentModel::CoverHood, "head", crafting_props::CoverHoodFloor);
                 }
-                else if (inventory.Equipped(ResourceItem::FiberBag))
+                if (inventory.Equipped(ResourceItem::Umbrella))
+                {
+                    queueWearable(EnvironmentModel::UmbrellaWorn, "chest", weather_props::UmbrellaWornFloor);
+                }
+                if (inventory.Equipped(ResourceItem::IceBag))
+                {
+                    queueWearable(EnvironmentModel::IceBagWorn, "pelvis", weather_props::IceBagWornFloor);
+                }
+                if (inventory.Equipped(ResourceItem::WinterCoat))
+                {
+                    queueWearable(EnvironmentModel::CoatBody, "chest", winter_props::CoatBodyFloor);
+                    queueWearable(EnvironmentModel::CoatUpperL, "upper_arm_L", winter_props::CoatUpperLFloor);
+                    queueWearable(EnvironmentModel::CoatUpperR, "upper_arm_R", winter_props::CoatUpperRFloor);
+                    queueWearable(EnvironmentModel::CoatForeL, "forearm_L", winter_props::CoatForeLFloor);
+                    queueWearable(EnvironmentModel::CoatForeR, "forearm_R", winter_props::CoatForeRFloor);
+                }
+                if (!inventory.Equipped(ResourceItem::RainCover) &&
+                    inventory.Equipped(ResourceItem::FiberBag))
                 {
                     queueWearable(EnvironmentModel::BagWorn, "spine", crafting_props::BagWornFloor);
                 }

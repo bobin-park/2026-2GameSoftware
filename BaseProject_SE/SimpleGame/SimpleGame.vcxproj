@@ -192,6 +192,8 @@
     <ClInclude Include="HomeBase.h" />
     <ClInclude Include="Environment3D.h" />
     <ClInclude Include="CraftingPropAnchors.h" />
+    <ClInclude Include="WinterPropAnchors.h" />
+    <ClInclude Include="WeatherPropAnchors.h" />
     <ClInclude Include="EnvironmentMesh.h" />
     <ClInclude Include="EnvironmentMaterials.h" />
     <ClInclude Include="SkeletalAnimation.h" />
@@ -374,7 +376,7 @@
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Models\Crafting_v1;$(TargetDir)Assets\UI\Items" />
     <Copy SourceFiles="@(CraftingPropMeshes)" DestinationFolder="$(TargetDir)Assets\Models\Crafting_v1" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(ProjectDir)Assets\UI\Items\crafting-props-v1.png" DestinationFolder="$(TargetDir)Assets\UI\Items" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)Assets\UI\Items\crafting-props-v3.png" DestinationFolder="$(TargetDir)Assets\UI\Items" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="CopyFoodPropAssets" AfterTargets="Build">
     <ItemGroup>
@@ -388,8 +390,23 @@
     <MakeDir Directories="$(TargetDir)Assets\UI\Inventory" />
     <Copy SourceFiles="$(ProjectDir)Assets\UI\Inventory\inventory-seven-equipment-v1.png" DestinationFolder="$(TargetDir)Assets\UI\Inventory" SkipUnchangedFiles="true" />
   </Target>
+  <Target Name="CopyWinterResourceAssets" AfterTargets="Build">
+    <ItemGroup>
+      <WinterResourceMeshes Include="$(ProjectDir)Assets\Models\Winter_v1\*.sgmesh;$(ProjectDir)Assets\Models\Winter_v1\manifest.json" />
+    </ItemGroup>
+    <MakeDir Directories="$(TargetDir)Assets\Models\Winter_v1" />
+    <Copy SourceFiles="@(WinterResourceMeshes)" DestinationFolder="$(TargetDir)Assets\Models\Winter_v1" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyWeatherResourceAssets" AfterTargets="Build">
+    <ItemGroup>
+      <WeatherResourceMeshes Include="$(ProjectDir)Assets\Models\Weather_v1\*.sgmesh;$(ProjectDir)Assets\Models\Weather_v1\manifest.json" />
+    </ItemGroup>
+    <MakeDir Directories="$(TargetDir)Assets\Models\Weather_v1" />
+    <Copy SourceFiles="@(WeatherResourceMeshes)" DestinationFolder="$(TargetDir)Assets\Models\Weather_v1" SkipUnchangedFiles="true" />
+  </Target>
   <Target Name="CopyGlewRuntime" AfterTargets="Build">
     <PropertyGroup><GlewArch Condition="'$(Platform)'=='x64'">x64\</GlewArch></PropertyGroup>
     <Copy SourceFiles="$(ProjectDir)..\ThirdParty\GLEW\runtime\$(Platform)\glew32.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
   </Target>
 </Project>
+

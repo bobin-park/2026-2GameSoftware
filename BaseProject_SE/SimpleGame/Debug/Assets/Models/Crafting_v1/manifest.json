@@ -1,0 +1,177 @@
+{
+  "meshes": [
+    {
+      "file": "rope.sgmesh",
+      "vertices": 15372,
+      "triangles": 5124,
+      "sha256": "94101025f5a5b9e8b93cbfdd3bf875396b0af0ec469ff96eda22b7731ae7fbb7",
+      "pivot_blender": [
+        -0.032654210925102234,
+        -0.01352989673614502,
+        -0.0014340009074658155
+      ],
+      "scale": 0.8894170435918478,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\Rope_v01\\Rope_v01.blend",
+      "source_sha256": "1edf9e0c6a09ccada80669da2e8f929e3e740d9b55cbca8faa895986260f56c3"
+    },
+    {
+      "file": "fiber-bag.sgmesh",
+      "vertices": 15588,
+      "triangles": 5196,
+      "sha256": "fbf158df9019a783910b51f0596e5c8efec1768876f706f199fb6fcb15a7093c",
+      "pivot_blender": [
+        0.0020802319049835205,
+        0.049508243799209595,
+        -4.1797757148742676e-05
+      ],
+      "scale": 0.8961673030261081,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\FiberBag_v01\\FiberBag_v01.blend",
+      "source_sha256": "76310d9a10a6b2a611a3c801a20144cab394b18a69f4358870ce42a9e44687b2"
+    },
+    {
+      "file": "bag-worn.sgmesh",
+      "vertices": 15588,
+      "triangles": 5196,
+      "sha256": "1aa6dfd1b271ca8fe64cbd32b0cf83b199e3b2f395f32444fc851cb2ef46650a",
+      "pivot_blender": [
+        0.0,
+        0.0,
+        0.6599770188331604
+      ],
+      "scale": 1,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\FiberBag_v01\\FiberBag_v01.blend",
+      "source_sha256": "76310d9a10a6b2a611a3c801a20144cab394b18a69f4358870ce42a9e44687b2"
+    },
+    {
+      "file": "clay-pot.sgmesh",
+      "vertices": 13950,
+      "triangles": 4650,
+      "sha256": "0b3cf243f8c788da4ccc87bf95520dd8cb68776c0e5680545c6ad2204a7f626b",
+      "pivot_blender": [
+        0.0,
+        0.0039599984884262085,
+        -2.518296241760254e-06
+      ],
+      "scale": 0.76,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\ClayPot_v01\\ClayPot_v01.blend",
+      "source_sha256": "f3a95327eb8dffc80720559a42ccd2d336b0835cfba8691c5ff08c36f7c343df"
+    },
+    {
+      "file": "drying-rack.sgmesh",
+      "vertices": 23946,
+      "triangles": 7982,
+      "sha256": "5d8e182ab37bd630d80d7297ced2effe508aaae78753eb6373027b52275329f9",
+      "pivot_blender": [
+        -0.000386655330657959,
+        0.0,
+        0.00026332587003707886
+      ],
+      "scale": 0.48035819974993477,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\DryingRack_v01\\DryingRack_v01.blend",
+      "source_sha256": "95e039c03f53113ebf13ecca17dfd47983cfdb54f2c0267914102e3792f54fbd"
+    },
+    {
+      "file": "rack-banana.sgmesh",
+      "vertices": 3294,
+      "triangles": 1098,
+      "sha256": "41460f5dc4db1a986935cf167e1e8a36f4d84ec3d20b1d843318e1cf58b45f64",
+      "pivot_blender": [
+        -0.000386655330657959,
+        0.0,
+        0.8439754247665405
+      ],
+      "scale": 0.48035819974993477,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\DryingRack_v01\\DryingRack_v01.blend",
+      "source_sha256": "95e039c03f53113ebf13ecca17dfd47983cfdb54f2c0267914102e3792f54fbd"
+    },
+    {
+      "file": "rack-mushroom.sgmesh",
+      "vertices": 2322,
+      "triangles": 774,
+      "sha256": "89ff0fd86fd72931b1092bd7f45667f976e9d0d150a7e47c05fc3f7a0fc17fc6",
+      "pivot_blender": [
+        -0.000386655330657959,
+        0.0,
+        0.8488345742225647
+      ],
+      "scale": 0.48035819974993477,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\DryingRack_v01\\DryingRack_v01.blend",
+      "source_sha256": "95e039c03f53113ebf13ecca17dfd47983cfdb54f2c0267914102e3792f54fbd"
+    },
+    {
+      "file": "rack-seaweed.sgmesh",
+      "vertices": 198,
+      "triangles": 66,
+      "sha256": "776bbe465710df0e75e6af1088b19ad4b0bc912cfe44580f7d65d290057054e6",
+      "pivot_blender": [
+        -0.000386655330657959,
+        0.0,
+        0.8368095755577087
+      ],
+      "scale": 0.48035819974993477,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\DryingRack_v01\\DryingRack_v01.blend",
+      "source_sha256": "95e039c03f53113ebf13ecca17dfd47983cfdb54f2c0267914102e3792f54fbd"
+    },
+    {
+      "file": "rain-cover.sgmesh",
+      "vertices": 17886,
+      "triangles": 5962,
+      "sha256": "d025e4f0d853d4bd920e52d1abe392997002e6646a5811b8d54ca51242e041ff",
+      "pivot_blender": [
+        0.008603572845458984,
+        -0.005576282739639282,
+        -0.004231046885251999
+      ],
+      "scale": 0.6096160368971273,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\RainCover_v01\\RainCover_v01.blend",
+      "source_sha256": "6e26a42312066bf07d9cce628aaef1d28e8d198d5a419e192e469d4444100bba"
+    },
+    {
+      "file": "cover-body.sgmesh",
+      "vertices": 2388,
+      "triangles": 796,
+      "sha256": "48f5f2cadd9aa799ed86e29787d6ef0d94b15ad3c29fa8c43c5d8ca315e6806a",
+      "pivot_blender": [
+        0.0,
+        0.0,
+        0.31597283482551575
+      ],
+      "scale": 1,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\RainCover_v01\\RainCover_v01.blend",
+      "source_sha256": "6e26a42312066bf07d9cce628aaef1d28e8d198d5a419e192e469d4444100bba"
+    },
+    {
+      "file": "cover-hood.sgmesh",
+      "vertices": 15498,
+      "triangles": 5166,
+      "sha256": "52dd09ff5b075202ec0495e518a70e40c5ac31a7687d98abb176dc9145b039b1",
+      "pivot_blender": [
+        0.0,
+        0.0,
+        1.2579675912857056
+      ],
+      "scale": 1,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\RainCover_v01\\RainCover_v01.blend",
+      "source_sha256": "6e26a42312066bf07d9cce628aaef1d28e8d198d5a419e192e469d4444100bba"
+    }
+  ],
+  "wearable_floor_offsets": {
+    "bag-worn": 0.6599770188331604,
+    "rack-banana": 0.4054105156740419,
+    "rack-mushroom": 0.4077446479590536,
+    "rack-seaweed": 0.40196834124840797,
+    "cover-body": 0.31597283482551575,
+    "cover-hood": 1.2579675912857056
+  }
+}

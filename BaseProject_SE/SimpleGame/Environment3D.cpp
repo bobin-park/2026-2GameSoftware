@@ -99,6 +99,48 @@ void Environment3D::Crown(Vec3 p, Vec3 s, Color color)
 
 bool Environment3D::Import(EnvironmentModel kind)
 {
+    const wchar_t* weatherFile = kind == EnvironmentModel::UmbrellaDrop   ? L"umbrella.sgmesh"
+                                 : kind == EnvironmentModel::IceBagDrop   ? L"ice-bag.sgmesh"
+                                 : kind == EnvironmentModel::UmbrellaWorn ? L"umbrella-worn.sgmesh"
+                                 : kind == EnvironmentModel::IceBagWorn   ? L"ice-bag-worn.sgmesh"
+                                                                          : nullptr;
+    if (weatherFile)
+    {
+        EnvironmentMeshData data;
+        std::string error;
+        if (!EnvironmentMesh::Load(AssetDirectory(L"Weather_v1") + weatherFile, data, error))
+        {
+            std::cerr << "weather_mesh_fallback model=" << int(kind) << " reason=" << error << '\n';
+            return false;
+        }
+        vertices.insert(vertices.end(), data.vertices.begin(), data.vertices.end());
+        ++importedModels;
+        importedVertices += data.vertices.size();
+        return true;
+    }
+
+    const wchar_t* winterFile = kind == EnvironmentModel::FurDrop      ? L"winter-fur.sgmesh"
+                                : kind == EnvironmentModel::CoatDrop   ? L"winter-coat.sgmesh"
+                                : kind == EnvironmentModel::CoatBody   ? L"coat-body.sgmesh"
+                                : kind == EnvironmentModel::CoatUpperL ? L"coat-upper-l.sgmesh"
+                                : kind == EnvironmentModel::CoatUpperR ? L"coat-upper-r.sgmesh"
+                                : kind == EnvironmentModel::CoatForeL  ? L"coat-fore-l.sgmesh"
+                                : kind == EnvironmentModel::CoatForeR  ? L"coat-fore-r.sgmesh"
+                                                                       : nullptr;
+    if (winterFile)
+    {
+        EnvironmentMeshData data;
+        std::string error;
+        if (!EnvironmentMesh::Load(AssetDirectory(L"Winter_v1") + winterFile, data, error))
+        {
+            std::cerr << "winter_mesh_fallback model=" << int(kind) << " reason=" << error << '\n';
+            return false;
+        }
+        vertices.insert(vertices.end(), data.vertices.begin(), data.vertices.end());
+        ++importedModels;
+        importedVertices += data.vertices.size();
+        return true;
+    }
     if (kind == EnvironmentModel::BananaFruit || kind == EnvironmentModel::Seaweed ||
         kind == EnvironmentModel::FoodSoup || kind == EnvironmentModel::FoodSkewer ||
         kind == EnvironmentModel::ClayPot)

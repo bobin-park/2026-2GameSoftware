@@ -1,0 +1,68 @@
+{
+  "meshes": [
+    {
+      "file": "umbrella.sgmesh",
+      "vertices": 20508,
+      "triangles": 6836,
+      "sha256": "28b3c7b9641183840469548c33d7cda8e1c64b6970f833202e219e3e6bb64e47",
+      "pivot_blender": [
+        0.0,
+        0.0,
+        -0.0028474032878875732
+      ],
+      "scale": 0.6262327607125928,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\Umbrella_v01\\Umbrella_v01.blend",
+      "source_sha256": "ed9b43739eadddbec856c3799535d0c1181f8f3e084e3e409a981e6f70e7523a"
+    },
+    {
+      "file": "umbrella-worn.sgmesh",
+      "vertices": 20442,
+      "triangles": 6814,
+      "sha256": "4982dfffc758d31f813d7673a5510ed2b3fbd5fecc1f4b405e9d60f954bd2c74",
+      "pivot_blender": [
+        0.0,
+        0.0,
+        1.2971526384353638
+      ],
+      "scale": 1,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\Umbrella_v01\\Umbrella_v01.blend",
+      "source_sha256": "ed9b43739eadddbec856c3799535d0c1181f8f3e084e3e409a981e6f70e7523a"
+    },
+    {
+      "file": "ice-bag.sgmesh",
+      "vertices": 33900,
+      "triangles": 11300,
+      "sha256": "71898a2bddb8cf074ea6d5dfd9b65b082be1323627d49f425a4e3bc51cbead48",
+      "pivot_blender": [
+        0.12714025378227234,
+        -0.017327696084976196,
+        0.007060743868350983
+      ],
+      "scale": 0.9846361267410598,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\IceBag_v01\\IceBag_v01.blend",
+      "source_sha256": "4d24b68a587a8fbdb869d67d55c957a7a5819feab94fec681d17306f2360e878"
+    },
+    {
+      "file": "ice-bag-worn.sgmesh",
+      "vertices": 33570,
+      "triangles": 11190,
+      "sha256": "9a3cb34200459e8694cf6f20c65410de0a158021dbfa0ca840964daebef93733",
+      "pivot_blender": [
+        0.0,
+        0.0,
+        0.4136057496070862
+      ],
+      "scale": 1,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\IceBag_v01\\IceBag_v01.blend",
+      "source_sha256": "4d24b68a587a8fbdb869d67d55c957a7a5819feab94fec681d17306f2360e878"
+    }
+  ],
+  "anchors": {
+    "umbrella-worn": 1.2971526384353638,
+    "ice-bag-worn": 0.4136057496070862
+  }
+}

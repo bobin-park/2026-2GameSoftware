@@ -1,0 +1,36 @@
+{
+  "source": "Art\\Blender\\Torch_v01\\Woodland_Handheld_Torch_v01.blend",
+  "sha256": "73ecdc27d82dfc23b50f793e7ae2f556025fc18ea35fd19d176c39adcb7d2d6f",
+  "objects": [
+    "Torch_Grip_Cord_0.20",
+    "Torch_Grip_Cord_0.23",
+    "Torch_Grip_Cord_0.26",
+    "Torch_Grip_Cord_0.29",
+    "Torch_Grip_Cord_0.32",
+    "Torch_Grip_Cord_0.35",
+    "Torch_Handle_Bottom",
+    "Torch_Head_Core",
+    "Torch_Linen_Band_00",
+    "Torch_Linen_Band_01",
+    "Torch_Linen_Band_02",
+    "Torch_Linen_Band_03",
+    "Torch_Linen_Band_04",
+    "Torch_Linen_Band_05",
+    "Torch_Linen_Band_06",
+    "Torch_Wood_Handle"
+  ],
+  "vertices": 12540,
+  "degenerate_removed": 16,
+  "grip": [
+    0.0,
+    0.2810341294389218,
+    0.0
+  ],
+  "flame": [
+    0.0,
+    1.0310340996365994,
+    0.0
+  ],
+  "source_unchanged": true,
+  "materials": "original authored palette as vertex colors; procedural microtextures not exported"
+}

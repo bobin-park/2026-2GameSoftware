@@ -197,9 +197,15 @@ void ItemIcon(float x,
                  1);
         return;
     }
-    if (craftIcon && item >= ResourceItem::Rope && item <= ResourceItem::RainCover)
+    if (craftIcon &&
+        ((item >= ResourceItem::Rope && item <= ResourceItem::RainCover) || item == ResourceItem::WinterFur ||
+         item == ResourceItem::WinterCoat || item == ResourceItem::Umbrella || item == ResourceItem::IceBag))
     {
-        const int cell = int(item) - int(ResourceItem::Rope);
+        const int cell = item == ResourceItem::WinterFur    ? 5
+                         : item == ResourceItem::Umbrella   ? 7
+                         : item == ResourceItem::IceBag     ? 8
+                         : item == ResourceItem::WinterCoat ? 6
+                                                            : int(item) - int(ResourceItem::Rope);
         ui::Quad(x,
                  y,
                  34 * iconScale,
@@ -207,9 +213,9 @@ void ItemIcon(float x,
                  {1, 1, 1},
                  alpha,
                  craftIcon,
-                 cell / 5.f,
+                 cell / 9.f,
                  0,
-                 (cell + 1) / 5.f,
+                 (cell + 1) / 9.f,
                  1);
         return;
     }

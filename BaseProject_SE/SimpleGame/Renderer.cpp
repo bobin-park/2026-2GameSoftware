@@ -310,7 +310,7 @@ bool Renderer::Initialize(World&)
     roastedBananaUI = ui::LoadTexture(L"Assets\\Sprites\\Food\\roasted-banana-v1.png", true);
     roastedCoconutUI = ui::LoadTexture(L"Assets\\Sprites\\Food\\roasted-coconut-v1.png", true);
     gatherItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\gatherables-v1.png", true);
-    craftItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\crafting-props-v1.png", true);
+    craftItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\crafting-props-v3.png", true);
     foodItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\food-props-v1.png", true);
     resinItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\resin-bowl-v2.png", true);
     dialogueUI = ui::LoadTexture(L"Assets\\UI\\Dialogue\\speech-bubble-v1.png", true);
@@ -521,3 +521,4 @@ void Renderer::HUD(const World& w)
     glDisable(GL_BLEND);
 }
 } // namespace tutorial
+

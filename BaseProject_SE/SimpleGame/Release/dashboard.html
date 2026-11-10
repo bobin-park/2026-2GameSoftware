@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>로컬 월드 모니터</title>
+<style>
+    :root { color-scheme: light; font-family: "Segoe UI", "Malgun Gothic", sans-serif; background: #eef3f8; color: #22354b; }
+    * { box-sizing: border-box; }
+    body { max-width: 1920px; margin: auto; padding: 20px 26px; }
+    h1 { margin-bottom: 6px; }
+    p, small { color: #63758a; line-height: 1.6; }
+    .controls, .cards { display: flex; flex-wrap: wrap; gap: 14px; margin: 22px 0; }
+    label { display: grid; gap: 6px; }
+    input, button { background: #fff; color: inherit; border: 1px solid #cad6e2; border-radius: 7px; padding: 10px; min-width: 0; }
+    button { cursor: pointer; align-self: end; }
+    button:focus-visible, input:focus-visible { outline: 2px solid #7fe0bf; }
+    .card { flex: 1; min-width: 150px; border: 1px solid #dce5ee; background: #fff; padding: 16px 20px; border-radius: 12px; box-shadow: 0 3px 12px #21354d06; }
+    .card strong { display: block; font-size: 26px; margin-top: 8px; overflow-wrap: anywhere; }
+    #status { padding: 10px 16px; background: #fff8e8; border: 1px solid #f0dfb4; border-left: 4px solid #d99a25; border-radius: 8px; font-size: 13px; }
+    #status[data-ok="true"] { border-color: #b8dfd2; background: #eefaf5; color: #267458; }
+    .table-wrap { overflow: auto; max-height: 450px; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 11px 14px; border-bottom: 1px solid #e6edf4; overflow-wrap: anywhere; max-width: 350px; font-size: 13px; }
+    th { position: sticky; top: 0; background: #f2f6fb; color: #536880; font-weight: 600; }
+    tbody tr:hover { background: #f6f9fd; }
+    #data.stale { opacity: .6; }
+    .flow { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+    .step { padding: 7px 10px; border: 1px solid #d6e0eb; border-radius: 6px; background: #f7f9fc; font-size: 12px; }
+    .step.current { border: 1px solid #32a483; background: #e8f8f1; color: #167758; font-weight: 600; }
+    .quest { padding: 14px; border: 1px solid #dce5ee; border-radius: 10px; margin: 12px 0; background: #fff; }
+    #data { display: grid; grid-template-columns: 260px minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+    #data > * { grid-column: 1 / -1; min-width: 0; }
+    #data > .cards { grid-row: 1; margin: 0; }
+    #updated { grid-row: 2; font-size: 12px; }
+    .panels { display: contents; }
+    .panel { background: #fff; padding: 20px; border: 1px solid #dce5ee; border-radius: 12px; min-width: 0; }
+    .map-panel { grid-column: 2; grid-row: 3; }
+    .player-panel { grid-column: 1; grid-row: 3; }
+    #data > .quest-panel { grid-column: 3; grid-row: 3; max-height: 710px; overflow: auto; }
+    h2 { font-size: 17px; margin: 0 0 16px; }
+    h3 { font-size: 14px; }
+    .panel p, .quest p { font-size: 13px; }
+    canvas { display: block; width: 100%; height: clamp(360px, 51vh, 630px); background: #f5f8fc; border: 1px solid #e3ebf3; border-radius: 8px; }
+    meter { width: 100%; height: 24px; }
+    .thermal { height: 12px; background: #edf1f6; border-radius: 8px; overflow: hidden; }
+    #temperatureBar { height: 100%; width: 0; background: #f4d35e; }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 14px; }
+    .topbar h1 { font-size: 23px; margin: 0; letter-spacing: -.6px; }
+    .topbar p { margin: 4px 0 0; font-size: 12px; }
+    .topbar .controls { margin: 0; gap: 8px; align-items: end; }
+    .topbar label { font-size: 11px; }
+    #port { width: 90px; }
+    #connect { background: #2376d2; color: #fff; border-color: #2376d2; }
+    #disconnect { color: #60758c; }
+    .legend { font-size: 12px; }
+    .map-panel .controls { margin: 16px 0; font-size: 12px; }
+    .player-panel label { margin: 20px 0 12px; font-size: 13px; }
+    .player-panel #playerStats { padding: 12px; background: #f1f6fc; border-radius: 8px; }
+    .detail-block { background: #fff; border: 1px solid #dce5ee; border-radius: 12px; padding: 18px; }
+    #summaryContent h2 { margin-top: 28px; padding-bottom: 10px; border-bottom: 2px solid #e5edf5; }
+    #summaryContent li { margin: 8px 0; line-height: 1.7; }
+    .status-tag { display: inline-block; padding: 2px 7px; border-radius: 5px; background: #eaf1fa; color: #31587c; font-size: 12px; white-space: nowrap; }
+    .status-tag.done { background: #e6f6ed; color: #236c49; }
+    .status-tag.pending { background: #fff3d9; color: #885e12; }
+    #summaryContent .table-wrap { max-height: 540px; margin-bottom: 18px; }
+    summary { cursor: pointer; font-size: 16px; font-weight: 600; color: #334e6c; }
+    details[open] > summary { margin-bottom: 16px; }
+    #storyboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+    #storyboard .quest { margin: 0; }
+    @media (max-width: 1250px) {
+        #data { grid-template-columns: 230px minmax(0, 1fr); }
+        #data > .quest-panel { grid-column: 1 / -1; grid-row: 4; max-height: none; }
+        #quests { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+        .topbar { flex-wrap: wrap; }
+    }
+    @media (max-width: 750px) {
+        body { padding: 14px; }
+        #data { display: flex; flex-direction: column; }
+        #data > *, .panels > * { width: 100%; }
+        .panels { display: flex; flex-direction: column; width: 100%; gap: 16px; }
+        .topbar .controls { flex-wrap: wrap; }
+        .map-panel { order: 0; }
+        .player-panel { order: 1; }
+    }
+</style>
+</head>
+<body>
+<header class="topbar"><div>
+<h1>로컬 월드 모니터</h1>
+<p>읽기 전용 · 0.5초 주기 · 현재 로드된 생존 개체 기준</p>
+</div>
+<div class="controls">
+    <label>서버 포트<input id="port" type="number" min="1" max="65535" value="8765"></label>
+    <label>접근 토큰<input id="token" type="password" autocomplete="off" placeholder="C++ 송신기의 토큰"></label>
+    <button id="connect">연결</button>
+    <button id="disconnect">중지</button>
+</div>
+</header>
+<p id="status" role="status" aria-live="polite">서버 실행 후 토큰을 입력하세요. 표시된 숫자는 연결 전까지 미확인입니다.</p>
+<div id="data" class="stale">
+    <div class="cards">
+        <div class="card">World ID<strong id="world">—</strong></div>
+        <div class="card">Channel ID<strong id="channel">—</strong></div>
+        <div class="card">NPC 수<strong id="npcs">—</strong></div>
+        <div class="card">몬스터 수<strong id="monsters">—</strong></div>
+    </div>
+    <small id="updated">수신 기록 없음</small>
+    <div class="panels">
+        <section class="panel map-panel">
+            <h2>실시간 위치 지도</h2>
+            <div class="legend"><span style="color:#2376d2">▲ 플레이어</span>
+                <span style="color:#16865f">● NPC</span><span style="color:#d84056">◆ 적</span></div>
+            <div class="controls">
+                <label>표시 범위 (플레이어 중심)<input id="range" type="range" min="30" max="400" value="120"></label>
+            </div>
+            <canvas id="map" aria-label="플레이어 중심 XZ 평면 위치 지도"></canvas>
+            <p id="mapInfo">위치 수신 대기</p>
+            <small>위쪽 −Z · 오른쪽 +X · 배경은 좌표 격자이며 지형/장애물 지도는 아닙니다.</small>
+        </section>
+        <section class="panel player-panel">
+            <h2>플레이어 상태</h2>
+            <p id="playerStats">상태 수신 대기</p>
+            <label>HP <span id="hpText">—</span><meter id="hp" min="0" max="1" value="0"></meter></label>
+            <label>경험치 <span id="xpText">—</span><meter id="xp" min="0" max="1" value="0"></meter></label>
+            <p>체온 · <span id="temperatureText">—</span></p>
+            <div class="thermal" id="thermal" role="img" aria-label="체온 미확인"><div id="temperatureBar"></div></div>
+            <p id="playerPosition">좌표 미확인</p>
+        </section>
+    </div>
+    <details class="detail-block" open><summary>전체 게임 데이터 요약 · 기획/개발 현황</summary>
+    <p id="summaryStatus" role="status">서버 연결 후 요약 문서를 불러옵니다.</p>
+    <nav id="summaryNav" class="controls" aria-label="요약 분야 이동"></nav>
+    <div id="summaryContent"></div>
+    </details>
+    <details class="detail-block"><summary>게임 정보 빠른 보기</summary>
+    <label>정보 검색<input id="infoFilter" type="search" placeholder="세계관, 지역, 생존, 스토리 등"></label>
+    <p>현재 구현과 기획을 함께 확인합니다. 출처는 프로젝트 문서/코드 기준이며 웹 페이지에서 파일을 실행하지 않습니다.</p>
+    <div class="table-wrap"><table><thead><tr><th>항목</th><th>설명</th><th>구현 상태</th><th>출처</th></tr></thead>
+        <tbody id="gameInfo"></tbody></table></div>
+    </details>
+    <details class="detail-block"><summary>시작 튜토리얼 스토리보드 · 가시울의 첫 하루</summary>
+    <p>박박사의 안내로 채집·제작·생존·관계·탐험을 배우는 8단계입니다. 현재 단계와 박박사 설명 대기 여부를 표시합니다. 목표 4분40초는 플레이 테스트 전 기획값입니다.</p>
+    <div id="storyboard"></div>
+    </details>
+    <section class="panel quest-panel">
+    <h2>현재 모드 퀘스트 흐름</h2>
+    <p>초록 테두리가 현재 단계입니다. 단계 사이의 실제 발생 시각은 게임 이벤트 데이터가 제공될 때 확인할 수 있습니다.</p>
+    <div id="quests"></div>
+    <details><summary>수신 이후 관측한 퀘스트 상태 변화</summary>
+        <p>브라우저가 관측한 변화이며 게임 이벤트 이력은 아닙니다. 조회 사이에 건너뛴 단계와 개발자 키 사용 여부는 알 수 없습니다. 연결/월드 전환 시 초기화, 최대 100건.</p>
+        <div class="table-wrap"><table><thead><tr><th>관측 시각</th><th>퀘스트 ID</th><th>변화</th></tr></thead><tbody id="questHistory"></tbody></table></div>
+    </details>
+    </section>
+    <details class="detail-block"><summary>퀘스트 · 스토리 상세</summary>
+    <p>현재 게임 상태 기준입니다. 과거 이벤트 기록이나 미구현 스토리는 포함하지 않습니다.</p>
+    <div class="table-wrap"><table>
+        <thead><tr><th>항목</th><th>진행 내용</th></tr></thead><tbody id="story"></tbody>
+    </table></div>
+    </details>
+    <details class="detail-block" open><summary>동물 주민 호감도 · 패시브</summary>
+    <p id="relationshipInfo">수신 대기</p>
+    <div class="table-wrap"><table>
+        <thead><tr><th>ID</th><th>주민</th><th>종</th><th>거주지</th><th>호감도</th>
+        <th>선물 시간</th><th>보상 특성</th><th>해금 여부</th></tr></thead>
+        <tbody id="relationships"></tbody>
+    </table></div>
+    </details>
+    <details class="detail-block"><summary>마을 요약</summary>
+    <div class="table-wrap"><table>
+        <thead><tr><th>ID</th><th>마을</th><th>현재 상태</th><th>NPC</th><th>몬스터</th></tr></thead>
+        <tbody id="villages"></tbody>
+    </table></div>
+    </details>
+    <details class="detail-block"><summary>NPC · 몬스터 상태</summary>
+    <label>이름 / ID / 상태 검색<input id="filter" type="search" placeholder="예: chasing, 곰, resident-01"></label>
+    <p id="shown"></p>
+    <div class="table-wrap"><table>
+        <thead><tr><th>ID</th><th>이름</th><th>종류</th><th>현재 상태</th><th>마을 ID</th></tr></thead>
+        <tbody id="entities"></tbody>
+    </table></div>
+</details>
+</div>
+<p>파일 직접 열기가 브라우저 정책으로 차단되면 같은 C++ 서버의
+    <code>http://127.0.0.1:포트/</code>에서 여세요. 브라우저 보안 기능은 끄지 마세요.</p>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let generation = 0;
+let timer;
+let pending;
+let snapshot = null;
+let lastSequence = null;
+let lastProgress = 0;
+let observedQuests = new Map();
+let questHistory = [];
+let observedWorld = "";
+let summaryController;
+
+function inlineSummary(element, value)
+{
+    // Restricted Markdown: text, bold and status tags only. No HTML interpretation.
+    const pattern = /(\*\*[^*]+\*\*|\[(?:구현 완료|부분 구현|기획 완료|검토 중|미구현)\])/g;
+    for (const part of value.split(pattern))
+    {
+        if (part.startsWith("**") && part.endsWith("**"))
+        {
+            const strong = document.createElement("strong");
+            strong.textContent = part.slice(2, -2);
+            element.appendChild(strong);
+        }
+        else if (/^\[.*\]$/.test(part))
+        {
+            const tag = document.createElement("span");
+            tag.className = `status-tag${part === "[구현 완료]" ? " done" : ["[미구현]", "[부분 구현]"].includes(part) ? " pending" : ""}`;
+            tag.textContent = part.slice(1, -1);
+            element.appendChild(tag);
+        }
+        else
+        {
+            element.appendChild(document.createTextNode(part));
+        }
+    }
+}
+
+function renderSummary(markdown)
+{
+    const fragment = document.createDocumentFragment();
+    const navigation = document.createDocumentFragment();
+    const lines = markdown.replace(/\r/g, "").split("\n");
+    let table;
+    let list;
+    let section = 0;
+    for (const line of lines)
+    {
+        if (/^\|[\s:|\-]+\|$/.test(line))
+        {
+            continue;
+        }
+        if (line.startsWith("|"))
+        {
+            const cells = line.split("|").slice(1, -1);
+            if (!table)
+            {
+                const wrap = document.createElement("div");
+                wrap.className = "table-wrap";
+                table = document.createElement("table");
+                const head = document.createElement("thead");
+                const row = document.createElement("tr");
+                for (const value of cells)
+                {
+                    const cell = document.createElement("th");
+                    inlineSummary(cell, value.trim());
+                    row.appendChild(cell);
+                }
+                head.appendChild(row);
+                table.appendChild(head);
+                table.appendChild(document.createElement("tbody"));
+                wrap.appendChild(table);
+                fragment.appendChild(wrap);
+            }
+            else
+            {
+                const row = document.createElement("tr");
+                for (const value of cells)
+                {
+                    const cell = document.createElement("td");
+                    inlineSummary(cell, value.trim());
+                    row.appendChild(cell);
+                }
+                table.tBodies[0].appendChild(row);
+            }
+            continue;
+        }
+        table = null;
+        if (!line.trim())
+        {
+            list = null;
+            continue;
+        }
+        const heading = /^(#{1,3}) (.*)$/.exec(line);
+        let element;
+        if (heading)
+        {
+            element = document.createElement(`h${Math.min(3, heading[1].length + 1)}`);
+            inlineSummary(element, heading[2]);
+            if (heading[1].length === 2)
+            {
+                element.id = `summary-section-${section++}`;
+                const button = document.createElement("button");
+                button.textContent = heading[2];
+                button.addEventListener("click", () => element.scrollIntoView({behavior: "smooth"}));
+                navigation.appendChild(button);
+            }
+        }
+        else if (line.startsWith("- "))
+        {
+            if (!list)
+            {
+                list = document.createElement("ul");
+                fragment.appendChild(list);
+            }
+            element = document.createElement("li");
+            inlineSummary(element, line.slice(2));
+            list.appendChild(element);
+            continue;
+        }
+        else
+        {
+            element = document.createElement("p");
+            inlineSummary(element, line);
+        }
+        list = null;
+        fragment.appendChild(element);
+    }
+    $("summaryContent").replaceChildren(fragment);
+    $("summaryNav").replaceChildren(navigation);
+}
+
+async function loadSummary(session, endpoint, token)
+{
+    const controller = new AbortController();
+    summaryController = controller;
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try
+    {
+        const response = await fetch(endpoint.replace(/\/state$/, "/summary"), {
+            headers: {"X-Monitor-Token": token}, credentials: "omit", cache: "no-store", signal: controller.signal
+        });
+        if (!response.ok)
+        {
+            throw new Error(`HTTP ${response.status}`);
+        }
+        const markdown = await response.text();
+        if (session !== generation)
+        {
+            return;
+        }
+        renderSummary(markdown);
+        $("summaryStatus").textContent = "관리 요약 · 코드와 기획의 정적 대조 결과입니다. 실시간 상태는 지도/퀘스트/관계 패널을 참조하세요.";
+    }
+    catch (error)
+    {
+        if (session === generation)
+        {
+            $("summaryStatus").textContent = `요약 로드 실패 (${error.message}). Game_Summary.md 복사·게임 재시작 후 다시 연결하세요.`;
+        }
+    }
+    finally
+    {
+        clearTimeout(timeout);
+    }
+}
+if (location.protocol === "http:" && location.hostname === "127.0.0.1")
+{
+    $("port").value = location.port || "80";
+}
+
+function status(message, ok = false)
+{
+    $("status").textContent = message;
+    $("status").dataset.ok = String(ok);
+    $("data").classList.toggle("stale", !ok);
+}
+
+function rows(id, values)
+{
+    const fragment = document.createDocumentFragment();
+    for (const valuesInRow of values)
+    {
+        const row = document.createElement("tr");
+        for (const value of valuesInRow)
+        {
+            const cell = document.createElement("td");
+            cell.textContent = String(value); // Never interpret names or states as HTML.
+            row.appendChild(cell);
+        }
+        fragment.appendChild(row);
+    }
+    $(id).replaceChildren(fragment);
+}
+
+function renderEntities()
+{
+    if (!snapshot)
+    {
+        return;
+    }
+    const query = $("filter").value.toLocaleLowerCase();
+    const matches = snapshot.entities.filter(entity =>
+        [entity.id, entity.name, entity.state, entity.village_id].join(" ").toLocaleLowerCase().includes(query));
+    rows("entities", matches.slice(0, 500).map(entity =>
+        [entity.id, entity.name, entity.kind === "monster" ? "몬스터" : "NPC", entity.state,
+         entity.village_id || "탐험지 / 미소속"]));
+    $("shown").textContent = `${matches.length}개 검색 결과 중 최대 500개 표시 · 상단 합계는 전체 수신 개체`;
+}
+
+function validate(data)
+{
+    const text = value => typeof value === "string" && value.length <= 1024;
+    const count = value => Number.isSafeInteger(value) && value >= 0;
+    const position = p => p && [p.x, p.y, p.z].every(Number.isFinite);
+    const stats = data.player?.stats;
+    const summaryRows = (value, columns) => Array.isArray(value) && value.length <= 10000 &&
+        value.every(row => Array.isArray(row) && row.length === columns &&
+            row.every(cell => typeof cell === "string" && cell.length <= 4096));
+    if (data.schema_version !== 5 || !summaryRows(data.storyboard, 6) ||
+        !summaryRows(data.game_info, 4) || !summaryRows(data.quests, 9) ||
+        !data.quests.every(q => /^\d+$/.test(q[3]) && Number(q[3]) < q[4].split("|").length) ||
+        !summaryRows(data.relationships, 8) || !summaryRows(data.story, 2) ||
+        !position(data.player?.position) ||
+        !(stats === null || (stats && [stats.hp, stats.max_hp, stats.level, stats.exp,
+            stats.required_exp, stats.attack, stats.defense].every(count) && stats.max_hp > 0 &&
+            stats.hp <= stats.max_hp && stats.level > 0 && stats.required_exp >= 0 &&
+            Number.isFinite(stats.temperature_celsius))) || data.count_scope !== "loaded_alive" ||
+        !text(data.world_id) || !text(data.channel_id) || !count(data.sequence) ||
+        !count(data.timestamp_ms) || !data.counts || !count(data.counts.npc) ||
+        !count(data.counts.monster) || !Array.isArray(data.entities) || data.entities.length > 10000 ||
+        !Array.isArray(data.villages) || data.villages.length > 1000 ||
+        !data.entities.every(e => e && [e.id, e.name, e.state, e.village_id].every(text) &&
+            ["npc", "monster"].includes(e.kind) && position(e.position)) ||
+        !data.villages.every(v => v && [v.id, v.name, v.state].every(text) &&
+            count(v.npc_count) && count(v.monster_count)))
+    {
+        throw new Error("지원하지 않는 JSON 스키마 또는 잘못된 데이터");
+    }
+}
+
+function renderInfo()
+{
+    if (snapshot)
+    {
+        const query = $("infoFilter").value.toLocaleLowerCase();
+        rows("gameInfo", snapshot.game_info.filter(row => row.join(" ").toLocaleLowerCase().includes(query)));
+    }
+}
+
+function renderStoryboard(data)
+{
+    const fragment = document.createDocumentFragment();
+    for (const [order, title, description, duration, state, source] of data.storyboard)
+    {
+        const card = document.createElement("article");
+        card.className = "quest";
+        const heading = document.createElement("h3");
+        heading.textContent = `${order}. ${title}`;
+        card.appendChild(heading);
+        for (const text of [description, `기획 목표 ${duration} · ${state}`, `출처: ${source}`])
+        {
+            const paragraph = document.createElement("p");
+            paragraph.textContent = text;
+            card.appendChild(paragraph);
+        }
+        fragment.appendChild(card);
+    }
+    $("storyboard").replaceChildren(fragment);
+}
+
+function renderQuests(data)
+{
+    const worldKey = `${data.world_id}/${data.channel_id}`;
+    if (observedWorld !== worldKey)
+    {
+        observedQuests.clear();
+        questHistory = [];
+        observedWorld = worldKey;
+    }
+    const fragment = document.createDocumentFragment();
+    for (const quest of data.quests)
+    {
+        const [id, name, state, index, steps, condition, reward, source, repeat] = quest;
+        const signature = `${state} · ${steps.split("|")[Number(index)]} · ${condition}`;
+        const previous = observedQuests.get(id);
+        if (previous && previous !== signature)
+        {
+            questHistory.unshift([new Date(data.timestamp_ms).toLocaleString(), id, `${previous} → ${signature}`]);
+            questHistory.length = Math.min(100, questHistory.length);
+        }
+        observedQuests.set(id, signature);
+        const card = document.createElement("article");
+        card.className = "quest";
+        const title = document.createElement("h3");
+        title.textContent = `${name} · ${state}`;
+        card.appendChild(title);
+        const flow = document.createElement("div");
+        flow.className = "flow";
+        steps.split("|").forEach((step, i) =>
+        {
+            const box = document.createElement("span");
+            box.className = `step${i === Number(index) ? " current" : ""}`;
+            box.textContent = `${i + 1}. ${step}${i === Number(index) ? " ← 현재" : ""}`;
+            flow.appendChild(box);
+        });
+        card.appendChild(flow);
+        for (const text of [`조건/진행: ${condition}`, `보상: ${reward}`, `${repeat} · ID: ${id} · 출처: ${source}`])
+        {
+            const paragraph = document.createElement("p");
+            paragraph.textContent = text;
+            card.appendChild(paragraph);
+        }
+        fragment.appendChild(card);
+    }
+    $("quests").replaceChildren(fragment);
+    rows("questHistory", questHistory);
+}
+
+function renderPlayer()
+{
+    const player = snapshot.player;
+    const stats = player.stats;
+    $("playerPosition").textContent = `X ${player.position.x.toFixed(1)} / Y ${player.position.y.toFixed(1)} / Z ${player.position.z.toFixed(1)}`;
+    $("playerStats").textContent = stats ? `레벨 ${stats.level} · 공격력 ${stats.attack} · 방어력 ${stats.defense}` :
+        "이 모드에서는 RPG 스탯을 제공하지 않습니다.";
+    $("hpText").textContent = stats ? `${stats.hp} / ${stats.max_hp}` : "—";
+    $("hp").max = stats?.max_hp || 1;
+    $("hp").value = stats?.hp || 0;
+    $("xpText").textContent = stats ? (stats.required_exp === 0 ? "최대 레벨" : `${stats.exp} / ${stats.required_exp}`) : "—";
+    $("xp").max = stats?.required_exp || 1;
+    $("xp").value = stats?.exp || 0;
+    const temperature = stats?.temperature_celsius;
+    const label = !stats ? "미제공" : temperature <= 10 ? "저온 위험" : temperature >= 40 ? "고온 위험" : "적정";
+    $("temperatureText").textContent = label;
+    $("thermal").setAttribute("aria-label", `체온 ${label}`);
+    $("temperatureBar").style.width = stats ? `${Math.max(0, Math.min(100, temperature / 45 * 100))}%` : "0%";
+    $("temperatureBar").style.background = temperature <= 10 ? "#68baff" : temperature >= 40 ? "#ff6d7c" : "#f4d35e";
+}
+
+function renderMap()
+{
+    if (!snapshot)
+    {
+        return;
+    }
+    const canvas = $("map");
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const radius = Number($("range").value);
+    const scale = Math.min(width, height) / (radius * 2);
+    const center = snapshot.player.position;
+    ctx.strokeStyle = "#dce6f0";
+    ctx.lineWidth = 1;
+    // Bound loop count independently of world position, including negative coordinates.
+    const step = radius / 4;
+    for (let i = -8; i <= 8; ++i)
+    {
+        const x = width / 2 + (i * step - ((center.x % step) + step) % step) * scale;
+        const y = height / 2 + (i * step - ((center.z % step) + step) % step) * scale;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+    }
+    let shown = 0;
+    for (const entity of snapshot.entities)
+    {
+        const x = width / 2 + (entity.position.x - center.x) * scale;
+        const y = height / 2 + (entity.position.z - center.z) * scale;
+        if (x < 6 || x > width - 6 || y < 6 || y > height - 6)
+        {
+            continue;
+        }
+        ++shown;
+        ctx.fillStyle = entity.kind === "monster" ? "#d84056" : "#16865f";
+        ctx.beginPath();
+        if (entity.kind === "monster")
+        {
+            ctx.moveTo(x, y - 6);
+            ctx.lineTo(x + 6, y);
+            ctx.lineTo(x, y + 6);
+            ctx.lineTo(x - 6, y);
+            ctx.closePath();
+        }
+        else
+        {
+            ctx.arc(x, y, 4, 0, Math.PI * 2);
+        }
+        ctx.fill();
+    }
+    ctx.fillStyle = "#2376d2";
+    ctx.strokeStyle = "#174b85";
+    ctx.beginPath();
+    ctx.moveTo(width / 2, height / 2 - 10);
+    ctx.lineTo(width / 2 + 8, height / 2 + 7);
+    ctx.lineTo(width / 2 - 8, height / 2 + 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    $("mapInfo").textContent = `세로/가로 중 짧은 축 ±${radius} 월드 단위 · 표시 ${shown} / ${snapshot.entities.length}개 · ▲는 방향이 아닌 위치 표식`;
+}
+
+function stop()
+{
+    ++generation;
+    clearTimeout(timer);
+    pending?.abort();
+    summaryController?.abort();
+    status("연결 중지 · 기존 표는 마지막 수신 기록입니다.");
+}
+
+async function poll(session, endpoint, token)
+{
+    if (session !== generation)
+    {
+        return;
+    }
+    const controller = new AbortController();
+    pending = controller;
+    const timeout = setTimeout(() => controller.abort(), 2500);
+    try
+    {
+        const response = await fetch(endpoint, {
+            headers: {"X-Monitor-Token": token},
+            credentials: "omit",
+            cache: "no-store",
+            signal: controller.signal
+        });
+        if (!response.ok)
+        {
+            throw new Error(response.status === 403 ? "토큰 또는 접근 설정 확인 (403)" :
+                response.status === 503 ? "게임 스냅샷 미발행 또는 3초 이상 갱신 중단 (503)" :
+                `HTTP ${response.status}`);
+        }
+        const data = await response.json();
+        validate(data);
+        if (session !== generation)
+        {
+            return;
+        }
+        if (lastSequence !== data.sequence)
+        {
+            lastProgress = performance.now();
+            lastSequence = data.sequence;
+        }
+        snapshot = data;
+        $("world").textContent = data.world_id;
+        $("channel").textContent = data.channel_id;
+        $("npcs").textContent = data.counts.npc;
+        $("monsters").textContent = data.counts.monster;
+        $("updated").textContent = `발행: ${new Date(data.timestamp_ms).toLocaleString()} · 순번 ${data.sequence}`;
+        rows("villages", data.villages.map(v => [v.id, v.name, v.state, v.npc_count, v.monster_count]));
+        renderEntities();
+        renderPlayer();
+        rows("story", data.story);
+        renderInfo();
+        renderStoryboard(data);
+        renderQuests(data);
+        rows("relationships", data.relationships);
+        $("relationshipInfo").textContent = data.relationships.length ?
+            `${data.relationships.length}명 · 개인 호감도와 종족 공유 패시브를 구분합니다. 선물에는 거리·아이템 조건도 필요합니다.` :
+            "이 모드는 동물 호감도 데이터를 제공하지 않습니다.";
+        renderMap();
+        const fresh = performance.now() - lastProgress < 3000;
+        status(fresh ? "연결됨 · 실시간 스냅샷 수신 중" : "갱신 중단 · 마지막 수신 기록", fresh);
+    }
+    catch (error)
+    {
+        if (session === generation)
+        {
+            status(`연결 실패 / 데이터 오래됨: ${error.message} · 자동 재시도합니다.`);
+        }
+    }
+    finally
+    {
+        clearTimeout(timeout);
+        if (session === generation)
+        {
+            timer = setTimeout(() => poll(session, endpoint, token), 500);
+        }
+    }
+}
+
+$("connect").addEventListener("click", () =>
+{
+    stop();
+    const port = Number($("port").value);
+    const token = $("token").value.trim();
+    if (!Number.isInteger(port) || port < 1 || port > 65535 || !/^[0-9a-f]{32}$/.test(token))
+    {
+        status("포트(1~65535)와 서버가 출력한 32자리 토큰을 확인하세요.");
+        return;
+    }
+    lastSequence = null;
+    observedWorld = "";
+    observedQuests.clear();
+    questHistory = [];
+    status("연결 중…");
+    $("summaryContent").replaceChildren();
+    $("summaryNav").replaceChildren();
+    $("summaryStatus").textContent = "게임 데이터 요약을 불러오는 중…";
+    loadSummary(generation, `http://127.0.0.1:${port}/state`, token);
+    poll(generation, `http://127.0.0.1:${port}/state`, token);
+});
+$("disconnect").addEventListener("click", stop);
+$("filter").addEventListener("input", renderEntities);
+$("infoFilter").addEventListener("input", renderInfo);
+$("range").addEventListener("input", renderMap);
+window.addEventListener("resize", renderMap);
+window.addEventListener("beforeunload", stop);
+</script>
+</body>
+</html>

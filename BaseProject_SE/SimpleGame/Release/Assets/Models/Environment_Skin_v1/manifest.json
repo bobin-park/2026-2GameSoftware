@@ -1,0 +1,39 @@
+{
+  "format": "SGSKIN1",
+  "version": 1,
+  "source": "Art/Blender/MaterialPilot_v03/Forest_Materials_Emphasized_v03.blend",
+  "source_sha256": "27756504be79189737eb3ba12247e1468a54491b9ee6db92fc13846a37583f74",
+  "mesh_checksum": "0xd234130edb36dc09",
+  "bones": {
+    "root": 0,
+    "crown": 1,
+    "spray_00": 2,
+    "spray_01": 3,
+    "spray_02": 4,
+    "spray_03": 5,
+    "spray_04": 6,
+    "spray_05": 7,
+    "spray_06": 8,
+    "spray_07": 9,
+    "spray_08": 10
+  },
+  "vertices": 17931,
+  "frames": 121,
+  "fps": 30,
+  "duration_seconds": 4,
+  "file_bytes": 412760,
+  "max_influences": 4,
+  "rigid_bones_only": true,
+  "checks": {
+    "approved_mesh_matches": true,
+    "source_unchanged": true,
+    "normalized_weights": true,
+    "root_ground": true,
+    "closed_loop": true,
+    "root_fixed": true,
+    "bone_motion_present": true
+  },
+  "gameplay_verified": false,
+  "performance_verified": false,
+  "scope": "shared wind-rig pilot; no character replacement, blend tree, events or root motion"
+}

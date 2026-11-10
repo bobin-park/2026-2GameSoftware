@@ -1,0 +1,146 @@
+{
+  "format": "SGMESH1",
+  "version": 2,
+  "stride_bytes": 68,
+  "attributes": [
+    "position3",
+    "normal3",
+    "display_rgb3",
+    "sway1",
+    "uv2",
+    "tangent_xyz_sign4",
+    "material_layer1"
+  ],
+  "source": "Art/Blender/StylePilot_v02/Forest_Tone_Pilots_v02.blend",
+  "art_source": "Art/Blender/MaterialPilot_v03/Forest_Materials_Emphasized_v03.blend",
+  "blender": "5.2.2 LTS",
+  "material_option": 2,
+  "layers": [
+    {
+      "index": 0,
+      "name": "Bark",
+      "settings": [
+        1.0,
+        0.01,
+        1.25,
+        0.12
+      ]
+    },
+    {
+      "index": 1,
+      "name": "Leaf",
+      "settings": [
+        0.26,
+        0.0015,
+        0.55,
+        0.08
+      ]
+    },
+    {
+      "index": 2,
+      "name": "Stone",
+      "settings": [
+        1.15,
+        0.014,
+        1.35,
+        0.12
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Moss",
+      "settings": [
+        0.45,
+        0.004,
+        0.75,
+        0.04
+      ]
+    }
+  ],
+  "textures": {
+    "size": 1024,
+    "color_rough": "sRGB RGB neutral .5; linear roughness alpha",
+    "normal_height": "Non-Color tangent +Y normal RGB; linear height alpha",
+    "alpha": "channel packed, never premultiplied",
+    "repeat": true,
+    "gpu_arrays": 2,
+    "mipmaps": true,
+    "normal_origin": "height derivatives, not high-poly bake"
+  },
+  "target": {
+    "width": 1920,
+    "height": 1080,
+    "fps_goal": 60,
+    "performance_verified": false
+  },
+  "geometry_changed_from_v1": false,
+  "runtime_skinning": false,
+  "assets": [
+    {
+      "collection": "Pilot_v02_Broadleaf",
+      "file": "broadleaf.sgmesh",
+      "source_triangles": 16532,
+      "triangle_budget": 6000,
+      "triangles": 5977,
+      "vertices": 17931,
+      "bytes": 1219340,
+      "reduction_ratio": 0.36293249455601256,
+      "degenerate_triangles_skipped": 0,
+      "scale_from_source": 0.3396727694423056,
+      "pivot_blender": [
+        0.0,
+        0.0,
+        0.006327434908598661
+      ],
+      "minimum": [
+        -0.5353243947029114,
+        0.0,
+        -0.4348333775997162
+      ],
+      "maximum": [
+        0.5326799154281616,
+        1.0199999809265137,
+        0.43154117465019226
+      ],
+      "sway_min": 0.0,
+      "sway_max": 1.0,
+      "material_layers": [
+        0,
+        1
+      ]
+    },
+    {
+      "collection": "Pilot_v02_MossRock",
+      "file": "moss_rock.sgmesh",
+      "source_triangles": 7067,
+      "triangle_budget": 3000,
+      "triangles": 2985,
+      "vertices": 8955,
+      "bytes": 608972,
+      "reduction_ratio": 0.42450827791141926,
+      "degenerate_triangles_skipped": 0,
+      "scale_from_source": 0.4431869957184942,
+      "pivot_blender": [
+        0.09767165780067444,
+        -0.01919296383857727,
+        0.011845782399177551
+      ],
+      "minimum": [
+        -0.4000000059604645,
+        0.0,
+        -0.2954171895980835
+      ],
+      "maximum": [
+        0.4000000059604645,
+        0.49267542362213135,
+        0.2954171895980835
+      ],
+      "sway_min": 0.0,
+      "sway_max": 0.0,
+      "material_layers": [
+        2,
+        3
+      ]
+    }
+  ]
+}

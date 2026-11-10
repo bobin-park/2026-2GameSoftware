@@ -57,6 +57,13 @@ enum class EnvironmentModel
     UmbrellaDrop,
     IceBagDrop,
     FurDrop,
+    CoatBody,
+    CoatUpperL,
+    CoatUpperR,
+    CoatForeL,
+    CoatForeR,
+    UmbrellaWorn,
+    IceBagWorn,
     Count
 };
 

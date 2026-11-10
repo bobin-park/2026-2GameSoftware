@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "source": "Art\\Blender\\Monkey3D_Animation_v08\\Woodland_Monkey_Animation_v08.blend",
+  "source_sha256": "c8d1a678f96ec485a5f804f7299e7b37b2dac5f1389a05acdebe95a80e05e6cf",
+  "source_unchanged": true,
+  "material": 2,
+  "maps": [
+    {
+      "state": "blink",
+      "file": "face-blink.png",
+      "width": 1024,
+      "height": 1024,
+      "source_image": "Face_Blink_v02",
+      "sha256": "a90e99018288729a31436a8a96919dd4a14487dfddab155f391b33697082c040"
+    },
+    {
+      "state": "happy",
+      "file": "face-happy.png",
+      "width": 1024,
+      "height": 1024,
+      "source_image": "Face_Happy_v02",
+      "sha256": "1a94f76dcf9eb71949e5bf16c85c310d356ea81f73e4347028233c08c812ce28"
+    },
+    {
+      "state": "happy-blink",
+      "file": "face-happy-blink.png",
+      "width": 1024,
+      "height": 1024,
+      "source_image": "Face_HappyBlink_v02",
+      "sha256": "a063b044b1a8d72969e62190e096823637e8f40ae2d4d9c1b1793216c521eb1f"
+    },
+    {
+      "state": "hit",
+      "file": "face-hit.png",
+      "width": 1024,
+      "height": 1024,
+      "source_image": "Face_Hit_v02",
+      "sha256": "e95d762b6aade67edfe32828fa45d69ca0f95cfaa529a51640c0b4b0e88dd0cd"
+    },
+    {
+      "state": "death",
+      "file": "face-death.png",
+      "width": 1024,
+      "height": 1024,
+      "source_image": "Face_Death_v02",
+      "sha256": "5f4af3d1b0c681c94a446a51aefb8ae5b646e844abc3d2beb7ed597610f420e8"
+    }
+  ],
+  "game_runtime_verified": false
+}
