@@ -1,0 +1,9 @@
+{
+  "resource": "WinterCoat_v01",
+  "label": "방한 외투",
+  "objects": 209,
+  "triangles": 61568,
+  "source_reopened": true,
+  "game_applied": false,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+}

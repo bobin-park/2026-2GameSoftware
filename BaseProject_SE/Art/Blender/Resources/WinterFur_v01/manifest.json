@@ -1,0 +1,9 @@
+{
+  "resource": "WinterFur_v01",
+  "label": "겨울털",
+  "objects": 1465,
+  "triangles": 58436,
+  "source_reopened": true,
+  "game_applied": false,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+}

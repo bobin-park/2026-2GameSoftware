@@ -1,0 +1,116 @@
+{
+  "meshes": [
+    {
+      "file": "winter-fur.sgmesh",
+      "vertices": 42072,
+      "triangles": 14024,
+      "sha256": "e4fe5036ebbbdf1edc63e8afe17103cf9ae83c3c6f567562e52a0c6bd401ddf1",
+      "pivot_blender": [
+        0.0033858120441436768,
+        0.004146769642829895,
+        0.0
+      ],
+      "scale": 0.7423144455512519,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\WinterFur_v01\\WinterFur_v01.blend",
+      "source_sha256": "06c594fa215acb2992a0d8b915e077ea065c2df4c043bc2950b20bb79cfa01be"
+    },
+    {
+      "file": "winter-coat.sgmesh",
+      "vertices": 58542,
+      "triangles": 19514,
+      "sha256": "23cdde64efa3b55c7c120eeabfdac54cfd0f204111021adcf74333bd1aba53cd",
+      "pivot_blender": [
+        0.0,
+        -0.016371622681617737,
+        -7.751584053039551e-05
+      ],
+      "scale": 0.5221830184153051,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\WinterCoat_v01\\WinterCoat_v01.blend",
+      "source_sha256": "5e317551211e0a723b2fe1fec82e5e5276f7c24631bc7a10fd79661b5a3b6f36"
+    },
+    {
+      "file": "coat-body.sgmesh",
+      "vertices": 39168,
+      "triangles": 13056,
+      "sha256": "a8f11995f2a0e89864fd10cc34e61f60903a05f7cea29b6d487a11790d579dc2",
+      "pivot_blender": [
+        0.0,
+        0.0,
+        0.3199999928474426
+      ],
+      "scale": 1,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\WinterCoat_v01\\WinterCoat_v01.blend",
+      "source_sha256": "5e317551211e0a723b2fe1fec82e5e5276f7c24631bc7a10fd79661b5a3b6f36"
+    },
+    {
+      "file": "coat-upper-r.sgmesh",
+      "vertices": 4212,
+      "triangles": 1404,
+      "sha256": "062fb4c9f8235bc9ab998d2b2b9a27d5c356969c8761ac8d0e1ea3b6b1cb0b27",
+      "pivot_blender": [
+        0.0,
+        0.0,
+        0.8153508305549622
+      ],
+      "scale": 1,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\WinterCoat_v01\\WinterCoat_v01.blend",
+      "source_sha256": "5e317551211e0a723b2fe1fec82e5e5276f7c24631bc7a10fd79661b5a3b6f36"
+    },
+    {
+      "file": "coat-fore-r.sgmesh",
+      "vertices": 5754,
+      "triangles": 1918,
+      "sha256": "c124f6aa3e893d1d79c58862ce981512633d0ab35ece81252f81aaa054a3dc45",
+      "pivot_blender": [
+        0.0,
+        0.0,
+        0.47684285044670105
+      ],
+      "scale": 1,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\WinterCoat_v01\\WinterCoat_v01.blend",
+      "source_sha256": "5e317551211e0a723b2fe1fec82e5e5276f7c24631bc7a10fd79661b5a3b6f36"
+    },
+    {
+      "file": "coat-upper-l.sgmesh",
+      "vertices": 4212,
+      "triangles": 1404,
+      "sha256": "afb9ca9ab13f15444e693548354085ebd39be5884c13bdb1b6f8cb1418ea1259",
+      "pivot_blender": [
+        0.0,
+        0.0,
+        0.8153508305549622
+      ],
+      "scale": 1,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\WinterCoat_v01\\WinterCoat_v01.blend",
+      "source_sha256": "5e317551211e0a723b2fe1fec82e5e5276f7c24631bc7a10fd79661b5a3b6f36"
+    },
+    {
+      "file": "coat-fore-l.sgmesh",
+      "vertices": 5754,
+      "triangles": 1918,
+      "sha256": "acdb9d644f5a7cc2f18631b7f72ed04645734f7d6e27ab09e0b3eae53cee701e",
+      "pivot_blender": [
+        0.0,
+        0.0,
+        0.47684285044670105
+      ],
+      "scale": 1,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\WinterCoat_v01\\WinterCoat_v01.blend",
+      "source_sha256": "5e317551211e0a723b2fe1fec82e5e5276f7c24631bc7a10fd79661b5a3b6f36"
+    }
+  ],
+  "anchors": {
+    "coat-body": 0.3199999928474426,
+    "coat-upper-r": 0.8153508305549622,
+    "coat-fore-r": 0.47684285044670105,
+    "coat-upper-l": 0.8153508305549622,
+    "coat-fore-l": 0.47684285044670105
+  }
+}
