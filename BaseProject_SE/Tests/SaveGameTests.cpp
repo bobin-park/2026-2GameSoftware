@@ -208,7 +208,7 @@ void TestRejectedData()
     assert(!SaveSystem::Decode(corrupt, settings, seconds, error));
     assert(!SaveSystem::Decode(bytes.substr(0, bytes.size() / 2), settings, seconds, error));
     auto future = bytes;
-    future.replace(std::string("ANIMAL_VILLAGE_SAVE ").size(), 2, "16");
+    future.replace(std::string("ANIMAL_VILLAGE_SAVE ").size(), 2, "99");
     assert(!SaveSystem::Decode(future, settings, seconds, error));
     assert(!SaveSystem::Decode("", settings, seconds, error));
     assert(settings.secondsPerDay == 333 && settings.daysPerSeason == 7 && seconds == 123);
@@ -250,6 +250,48 @@ std::string Envelope(const std::string& payload, unsigned version)
     }
     return "ANIMAL_VILLAGE_SAVE " + std::to_string(version) + " " + std::to_string(payload.size()) + " " +
            std::to_string(checksum) + "\n" + payload;
+}
+
+void TestUmbrellaSlotMigration()
+{
+    for (bool full : {false, true})
+    {
+        World world;
+        world.StartFirstLevel(42);
+        auto& inventory = world.firstLevel->inventory;
+        assert(inventory.Add(ResourceItem::Umbrella, 1));
+        assert(inventory.Select(0, 2));
+        assert(inventory.Equipped(ResourceItem::Umbrella) && inventory.WornIndex() == -1);
+        const int light = Inventory::EquipmentIndex(1);
+        const int durability = inventory.At(light).durability;
+        inventory.UpdateProtection(10, 20, false, true);
+        assert(inventory.At(light).durability == durability - 1);
+        if (full)
+            assert(inventory.Add(ResourceItem::Axe, 5));
+        std::string bytes, error;
+        assert(SaveSystem::Encode(world, bytes, error));
+        std::string payload = bytes.substr(bytes.find('\n') + 1);
+        const auto replaceLine = [&](const std::string& prefix, const std::string& line)
+        {
+            const auto start = payload.find(prefix);
+            assert(start != std::string::npos);
+            payload.replace(start, payload.find('\n', start) - start, line);
+        };
+        replaceLine("inventory ", "inventory 23 23 0 0");
+        replaceLine("slot 21 ", "slot 21 torch 1 73 0 0");
+        replaceLine("slot 23 ", "slot 23 umbrella 1 119 0 0");
+        TimeWeatherSettings settings;
+        double seconds = 0;
+        auto restored = SaveSystem::Decode(Envelope(payload, 15), settings, seconds, error);
+        assert(restored);
+        auto& level = *restored->firstLevel;
+        assert(level.inventory.Equipped(ResourceItem::Umbrella));
+        assert(level.inventory.At(light).durability == 119);
+        assert(level.inventory.WornIndex() == -1);
+        assert(level.inventory.Count(ResourceItem::Torch) == (full ? 0 : 1));
+        if (full)
+            assert(level.loot.back().contents.At(0).durability == 73);
+    }
 }
 
 std::string VersionSevenPayload(const std::string& bytes)
@@ -501,12 +543,13 @@ int main(int argc, char** argv)
     TestRejectedData();
     TestFractionalSurvivalDamage();
     TestVersionOneMigration();
+    TestUmbrellaSlotMigration();
     TestCookingErrand();
     TestVersionFiveFreshnessMigration();
     TestFreshnessAcrossMapRegeneration();
     if (argc > 1 && std::string(argv[1]) == "--memory-only")
     {
-        std::puts("PASS: 9 in-memory save/restore/migration cases; disk transaction test not run.");
+        std::puts("PASS: in-memory save/restore/migration cases; disk transaction test not run.");
         return 0;
     }
     TestFileTransactions();

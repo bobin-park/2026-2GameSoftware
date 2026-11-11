@@ -17,7 +17,7 @@ namespace
 {
 constexpr size_t MaximumBytes = 16 * 1024 * 1024;
 constexpr int MaximumRecords = 10000;
-constexpr unsigned SaveVersion = 15;
+constexpr unsigned SaveVersion = 16;
 
 void Require(bool condition)
 {
@@ -785,6 +785,43 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             Require(level.StoreOverflow(std::move(overflow), next->player));
             level.notice = "7칸과 장비 4칸으로 전환했습니다. 초과 물품은 발밑 보관 가방에 유지됩니다.";
             level.noticeTimer = 8;
+        }
+        if (version == 15)
+        {
+            const int clothing = Inventory::EquipmentIndex(3);
+            const int light = Inventory::EquipmentIndex(1);
+            if (inventory.worn == clothing && inventory.At(clothing).item == ResourceItem::Umbrella)
+            {
+                const ItemSlot torch = inventory.At(light);
+                Require(torch.count == 0 || (torch.item == ResourceItem::Torch && torch.count == 1));
+                inventory.items[light] = inventory.At(clothing);
+                inventory.items[clothing] = {};
+                inventory.worn = -1;
+                inventory.torchSeconds = 0;
+                if (inventory.selected == clothing)
+                    inventory.selected = light;
+                else if (inventory.selected == light)
+                    inventory.selected = -1;
+                if (torch.count > 0)
+                {
+                    int empty = 0;
+                    while (empty < inventory.OrdinaryCapacity() && inventory.At(empty).count > 0)
+                        ++empty;
+                    if (empty < inventory.OrdinaryCapacity())
+                    {
+                        inventory.items[empty] = torch;
+                    }
+                    else
+                    {
+                        Inventory overflow;
+                        overflow.items[0] = torch;
+                        Require(level.StoreOverflow(std::move(overflow), next->player));
+                        level.notice =
+                            "우산을 횃불 칸으로 옮겼습니다. 기존 횃불은 발밑 보관 가방에 있습니다.";
+                        level.noticeTimer = 8;
+                    }
+                }
+            }
         }
         Require(inventory.ValidPlayerLayout());
         level.inventoryPage = 0;

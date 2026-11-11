@@ -192,12 +192,11 @@ int Inventory::EquipmentCategory(ResourceItem item)
     if (item == ResourceItem::Axe || item == ResourceItem::Pickaxe || item == ResourceItem::ClayPot ||
         item == ResourceItem::FieldNotebook)
         return 0;
-    if (item == ResourceItem::Torch)
+    if (item == ResourceItem::Torch || item == ResourceItem::Umbrella)
         return 1;
     if (item == ResourceItem::FiberBag)
         return 2;
-    if (item == ResourceItem::WinterCoat || item == ResourceItem::Umbrella || item == ResourceItem::IceBag ||
-        item == ResourceItem::RainCover)
+    if (item == ResourceItem::WinterCoat || item == ResourceItem::IceBag || item == ResourceItem::RainCover)
         return 3;
     return -1;
 }
@@ -271,9 +270,11 @@ Inventory Inventory::UsePlayerLayout(bool legacy)
         if (slot.count <= 0)
             continue;
         const int category = EquipmentCategory(slot.item);
-        const bool equipped = category == 3   ? i == worn
+        const bool equipped = category == 3 || slot.item == ResourceItem::Umbrella ? i == worn
                               : category == 2 ? next.At(EquipmentIndex(2)).count == 0
-                                              : i == selected;
+                              : slot.item == ResourceItem::Torch
+                                  ? i == selected && At(worn).item != ResourceItem::Umbrella
+                                  : i == selected;
         if (category >= 0 && equipped)
         {
             const int destination = EquipmentIndex(category);
@@ -569,19 +570,27 @@ void Inventory::UpdateProtection(float seconds, float temperature, bool sunlight
     if (!std::isfinite(seconds) || seconds <= 0)
         return;
     climateProtectionSeconds = std::max(0.f, climateProtectionSeconds - seconds);
-    bool clothingActive =
-        (raining && ProtectsFromRain()) || (temperature < 8 && Equipped(ResourceItem::WinterCoat)) ||
-        (temperature >= 30 &&
-         (Equipped(ResourceItem::IceBag) || (sunlight && Equipped(ResourceItem::Umbrella))));
-    if (!clothingActive)
+    const bool umbrellaActive =
+        Equipped(ResourceItem::Umbrella) && (raining || (temperature >= 30 && sunlight));
+    const bool clothingActive = (raining && Equipped(ResourceItem::RainCover)) ||
+                                (temperature < 8 && Equipped(ResourceItem::WinterCoat)) ||
+                                (temperature >= 30 && Equipped(ResourceItem::IceBag));
+    if (!clothingActive && !umbrellaActive)
         return;
     protectionSeconds += seconds;
     // Ten seconds of effective environmental protection consumes one durability point.
-    if (protectionSeconds >= 10 && worn >= 0)
+    if (protectionSeconds >= 10)
     {
-        int amount = int(std::min(float(At(worn).durability), std::floor(protectionSeconds / 10)));
+        const float elapsed = std::floor(protectionSeconds / 10);
         protectionSeconds = std::fmod(protectionSeconds, 10.f);
-        DamageSlot(worn, amount);
+        const auto wear = [&](int index)
+        {
+            DamageSlot(index, int(std::min(float(At(index).durability), elapsed)));
+        };
+        if (clothingActive || (umbrellaActive && !playerLayout))
+            wear(worn);
+        if (umbrellaActive && playerLayout)
+            wear(EquipmentIndex(1));
     }
 }
 
