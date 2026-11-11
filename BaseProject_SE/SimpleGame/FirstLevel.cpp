@@ -22,11 +22,11 @@ int PlayerStats::Defense() const
     return 2 + level - 1;
 }
 
-FirstLevel::FirstLevel(std::uint32_t initialSeed) : seed(initialSeed)
+FirstLevel::FirstLevel(std::uint32_t initialSeed, bool legacyStart) : seed(initialSeed)
 {
     inventory.UsePlayerLayout();
     inventory.GiveStarterMaterials();
-    Generate(seed);
+    Generate(seed, legacyStart);
 }
 
 Vec3 FirstLevel::CellCenter(int index) const
@@ -112,14 +112,15 @@ bool FirstLevel::ClearSegment(Vec3 from, Vec3 to) const
     return true;
 }
 
-void FirstLevel::Generate(std::uint32_t newSeed)
+void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart)
 {
+    GeneratedWorld generated = worldManager.Generate(newSeed, legacyStart);
+    legacyStartLayout = legacyStart;
     cookingConfirmation = 0;
     home = HomeBase{};
     openStorage = 0;
     pendingPlacement = ResourceItem::Count;
     collisionScene = nullptr;
-    GeneratedWorld generated = worldManager.Generate(newSeed);
     seed = generated.seed;
     cells = generated.cells;
     layers = generated.layers;
@@ -190,7 +191,8 @@ void FirstLevel::Generate(std::uint32_t newSeed)
         std::vector<int> teachingSites;
         for (int i = 0; i < CellCount; ++i)
         {
-            if (cells[i] == 0 && Distance(CellCenter(i), {}) >= 4 && Distance(CellCenter(i), {}) <= 18)
+            if (cells[i] == 0 && Distance(CellCenter(i), {}) >= (legacyStart ? 4.f : 8.f) &&
+                Distance(CellCenter(i), {}) <= 18)
             {
                 teachingSites.push_back(i);
             }
@@ -311,6 +313,16 @@ void FirstLevel::Generate(std::uint32_t newSeed)
     for (size_t i = 0; i < herbSites.size(); ++i)
         herbSites[i] = CellCenter(candidates[i]);
 
+    if (!legacyStart)
+    {
+        HomeFacility fire;
+        fire.id = home.nextId++;
+        fire.kind = FacilityKind::Campfire;
+        fire.position = WorldManager::StarterFirePosition();
+        fire.fuelSeconds = 60;
+        home.facilities.push_back(fire);
+    }
+
     enemies.clear();
     loot.clear();
     herbsCollected.fill(false);
@@ -344,12 +356,14 @@ void FirstLevel::Enter(World& world)
     for (int i = 0; i < CellCount; ++i)
     {
         Vec3 p = CellCenter(i);
-        if (CanWalk(p) && Distance(p, {}) >= 8 && Distance(p, {}) <= 20)
+        if (CanWalk(p) && Distance(p, {}) >= 8 && Distance(p, {}) <= (legacyStartLayout ? 20.f : 32.f))
             homes.push_back(p);
     }
     for (size_t i = 0; i < residents.size(); ++i)
     {
-        residents[i].home = i == 0 ? Vec3{0, 0, 4} : homes[(i - 1) % homes.size()];
+        residents[i].home = legacyStartLayout && i == 0 ? Vec3{0, 0, 4} : homes[i % homes.size()];
+        if (legacyStartLayout && i > 0)
+            residents[i].home = homes[(i - 1) % homes.size()];
         residents[i].position = residents[i].home;
         residents[i].wander = i > 1;
         auto& animal = animals[i];
@@ -370,7 +384,7 @@ void FirstLevel::Enter(World& world)
                                                           return Distance(a, houses[house].position) <
                                                                  Distance(b, houses[house].position);
                                                       });
-                if (i != 0 && closest != homes.end())
+                if ((!legacyStartLayout || i != 0) && closest != homes.end())
                 {
                     residents[i].home = *closest;
                     residents[i].position = *closest;
@@ -1907,8 +1921,7 @@ void FirstLevel::HandleInventoryDrag(World& world, Input& input)
     }
     if (dragSlot < 0 && input.moveClicked && input.pointerValid && (input.leftHeld || input.leftReleased))
     {
-        int cell =
-            InventoryBarLayout::Hit(input.clickUIX, input.clickUIY, false, inventory.OrdinaryCapacity() > 7);
+        int cell = InventoryBarLayout::Hit(input.clickUIX, input.clickUIY);
         if (cell < 0 && world.journal)
         {
             cell = InventoryBarLayout::Hit(input.clickUIX,
@@ -1964,13 +1977,8 @@ void FirstLevel::HandleInventoryDrag(World& world, Input& input)
         return InventoryUILayout::Contains(dragUIX, dragUIY, x, y, w, h);
     };
     const bool overUI =
-        inside(InventoryBarLayout::Left,
-               InventoryBarLayout::Top -
-                   (inventory.OrdinaryCapacity() > 7 ? InventoryBarLayout::ExtraRowStep : 0),
-               InventoryBarLayout::Width,
-               InventoryBarLayout::Height +
-                   (inventory.OrdinaryCapacity() > 7 ? InventoryBarLayout::ExtraRowStep : 0)) ||
-        inside(0, 0, 650, 160) || inside(650, 0, 630, 280) ||
+        InventoryBarLayout::BarBounds().Contains(dragUIX, dragUIY) || inside(0, 0, 650, 160) ||
+        inside(650, 0, 630, 280) ||
         inside(InventoryUILayout::CraftLeft,
                InventoryUILayout::CraftListTop,
                InventoryUILayout::CraftWidth,
@@ -2057,16 +2065,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         }
         else
         {
-            if (input.moveClicked &&
-                InventoryUILayout::Contains(
-                    input.clickUIX,
-                    input.clickUIY,
-                    InventoryBarLayout::Left,
-                    InventoryBarLayout::Top -
-                        (inventory.OrdinaryCapacity() > 7 ? InventoryBarLayout::ExtraRowStep : 0),
-                    InventoryBarLayout::Width,
-                    InventoryBarLayout::Height +
-                        (inventory.OrdinaryCapacity() > 7 ? InventoryBarLayout::ExtraRowStep : 0)))
+            if (input.moveClicked && InventoryBarLayout::BarBounds().Contains(input.clickUIX, input.clickUIY))
             {
                 input.moveClicked = false;
             }
@@ -2285,21 +2284,9 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             }
             input.moveClicked = false;
         }
-        else if (world.journal ||
-                 InventoryUILayout::Contains(
-                     input.clickUIX,
-                     input.clickUIY,
-                     InventoryBarLayout::Left,
-                     InventoryBarLayout::Top -
-                         (inventory.OrdinaryCapacity() > 7 ? InventoryBarLayout::ExtraRowStep : 0),
-                     InventoryBarLayout::Width,
-                     InventoryBarLayout::Height +
-                         (inventory.OrdinaryCapacity() > 7 ? InventoryBarLayout::ExtraRowStep : 0)))
+        else if (world.journal || InventoryBarLayout::BarBounds().Contains(input.clickUIX, input.clickUIY))
         {
-            int index = InventoryBarLayout::Hit(input.clickUIX,
-                                                input.clickUIY,
-                                                false,
-                                                inventory.OrdinaryCapacity() > 7);
+            int index = InventoryBarLayout::Hit(input.clickUIX, input.clickUIY);
             if (index < 0 && world.journal)
                 index = InventoryBarLayout::Hit(input.clickUIX,
                                                 input.clickUIY,

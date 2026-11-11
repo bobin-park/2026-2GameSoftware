@@ -64,6 +64,8 @@ enum class EnvironmentModel
     CoatForeR,
     UmbrellaWorn,
     IceBagWorn,
+    UmbrellaGrip,
+    UmbrellaShaft,
     Count
 };
 

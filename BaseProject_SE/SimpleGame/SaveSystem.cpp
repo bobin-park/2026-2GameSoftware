@@ -17,7 +17,8 @@ namespace
 {
 constexpr size_t MaximumBytes = 16 * 1024 * 1024;
 constexpr int MaximumRecords = 10000;
-constexpr unsigned SaveVersion = 16;
+constexpr unsigned SaveVersion = 17;
+constexpr unsigned CampsiteVersion = 17;
 
 void Require(bool condition)
 {
@@ -309,7 +310,8 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         Require(payload.size() < MaximumBytes - 128);
         std::ostringstream header;
         header.imbue(std::locale::classic());
-        header << "ANIMAL_VILLAGE_SAVE " << SaveVersion << ' ' << payload.size() << ' ' << Checksum(payload)
+        const unsigned version = level.UsesLegacyStart() ? CampsiteVersion - 1 : SaveVersion;
+        header << "ANIMAL_VILLAGE_SAVE " << version << ' ' << payload.size() << ' ' << Checksum(payload)
                << '\n';
         bytes = header.str() + payload;
         return true;
@@ -352,7 +354,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         std::uint32_t seed = 0;
         reader.Number(seed, 1, 4294967295.0);
         auto next = std::make_unique<World>();
-        next->StartFirstLevel(seed);
+        next->StartFirstLevel(seed, version < CampsiteVersion);
         auto& level = *next->firstLevel;
         reader.Position(next->player);
         Require(next->player.y == 0);
@@ -661,6 +663,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         }
         if (version >= 2)
         {
+            level.home = HomeBase{};
             reader.Tag("home");
             reader.Number(level.home.nextId, 1, 1000000000);
             reader.Number(count, 0, HomeBase::MaximumFacilities);

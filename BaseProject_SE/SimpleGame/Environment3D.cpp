@@ -103,6 +103,7 @@ bool Environment3D::Import(EnvironmentModel kind)
                                  : kind == EnvironmentModel::IceBagDrop   ? L"ice-bag.sgmesh"
                                  : kind == EnvironmentModel::UmbrellaWorn ? L"umbrella-worn.sgmesh"
                                  : kind == EnvironmentModel::IceBagWorn   ? L"ice-bag-worn.sgmesh"
+                                 : kind == EnvironmentModel::UmbrellaGrip ? L"umbrella-grip.sgmesh"
                                                                           : nullptr;
     if (weatherFile)
     {
@@ -584,6 +585,9 @@ bool Environment3D::Initialize()
         case EnvironmentModel::UmbrellaDrop:
             Box({0, .3f, 0}, {.04f, .6f, .04f}, wood);
             Crown({0, .58f, 0}, {.36f, .15f, .36f}, {.3f, .64f, .72f});
+            break;
+        case EnvironmentModel::UmbrellaShaft:
+            Box({0, .5f, 0}, {.055f, 1.f, .055f}, wood);
             break;
         case EnvironmentModel::IceBagDrop:
             Box({0, .20f, 0}, {.36f, .4f, .22f}, {.25f, .63f, .78f});

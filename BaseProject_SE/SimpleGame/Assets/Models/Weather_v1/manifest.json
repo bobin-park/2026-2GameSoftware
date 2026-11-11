@@ -16,21 +16,6 @@
       "source_sha256": "ed9b43739eadddbec856c3799535d0c1181f8f3e084e3e409a981e6f70e7523a"
     },
     {
-      "file": "umbrella-worn.sgmesh",
-      "vertices": 20442,
-      "triangles": 6814,
-      "sha256": "4982dfffc758d31f813d7673a5510ed2b3fbd5fecc1f4b405e9d60f954bd2c74",
-      "pivot_blender": [
-        0.0,
-        0.0,
-        1.2971526384353638
-      ],
-      "scale": 1,
-      "degenerate_triangles_skipped": 0,
-      "source": "Art\\Blender\\Resources\\Umbrella_v01\\Umbrella_v01.blend",
-      "source_sha256": "ed9b43739eadddbec856c3799535d0c1181f8f3e084e3e409a981e6f70e7523a"
-    },
-    {
       "file": "ice-bag.sgmesh",
       "vertices": 33900,
       "triangles": 11300,
@@ -59,10 +44,43 @@
       "degenerate_triangles_skipped": 0,
       "source": "Art\\Blender\\Resources\\IceBag_v01\\IceBag_v01.blend",
       "source_sha256": "4d24b68a587a8fbdb869d67d55c957a7a5819feab94fec681d17306f2360e878"
+    },
+    {
+      "file": "umbrella-worn.sgmesh",
+      "vertices": 18858,
+      "triangles": 6286,
+      "sha256": "8418e43dbc4bb8eba3e490dec3e1c518ebdd239c744dae3b7aaaa61448f8cb23",
+      "pivot_blender": [
+        0.0,
+        0.0,
+        2.353588342666626
+      ],
+      "scale": 1,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\Umbrella_v01\\Umbrella_v01.blend",
+      "source_sha256": "ed9b43739eadddbec856c3799535d0c1181f8f3e084e3e409a981e6f70e7523a"
+    },
+    {
+      "file": "umbrella-grip.sgmesh",
+      "vertices": 462,
+      "triangles": 154,
+      "sha256": "f051412f37cd0fc67fdf16915f36d57480f16f7b11ff9c394202ed24091cac0d",
+      "pivot_blender": [
+        0.0,
+        0.0,
+        -0.08001448214054108
+      ],
+      "scale": 1,
+      "degenerate_triangles_skipped": 0,
+      "source": "Art\\Blender\\Resources\\Umbrella_v01\\Umbrella_v01.blend",
+      "source_sha256": "ed9b43739eadddbec856c3799535d0c1181f8f3e084e3e409a981e6f70e7523a"
     }
   ],
   "anchors": {
-    "umbrella-worn": 1.2971526384353638,
-    "ice-bag-worn": 0.4136057496070862
+    "umbrella-worn": 2.353588342666626,
+    "ice-bag-worn": 0.4136057496070862,
+    "umbrella-grip": -0.08001448214054108,
+    "umbrella-grip-join": 0.2555789120197296,
+    "umbrella-crown-join": 2.738578948974609
   }
 }

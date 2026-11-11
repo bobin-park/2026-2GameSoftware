@@ -124,7 +124,7 @@ void TestLayout()
 void TestSaveMigration()
 {
     World world;
-    world.StartFirstLevel(42);
+    world.StartFirstLevel(42, true);
     auto& inventory = world.firstLevel->inventory;
     inventory = Inventory{}; // Construct the former 24-slot payload.
     assert(inventory.Add(ResourceItem::Axe, 24));
@@ -268,13 +268,14 @@ void TestBagExpansion()
     assert(restored->firstLevel->inventory.At(12).item == ResourceItem::Axe);
     for (bool panel : {false, true})
     {
-        for (int i = 0; i < 17; ++i)
+        for (int i = 0; i < (panel ? 17 : 11); ++i)
         {
             const auto rect = InventoryBarLayout::Cell(i, panel, true);
             assert(InventoryBarLayout::Hit(rect.x + rect.width / 2, rect.y + rect.height / 2, panel, true) ==
                    i);
         }
     }
+    assert(InventoryBarLayout::Cell(11, false, true).width == 0);
     assert(inventory.Select(0, 12));
     assert(inventory.Equipped(ResourceItem::Axe));
     assert(inventory.Remove(ResourceItem::Axe, 13));

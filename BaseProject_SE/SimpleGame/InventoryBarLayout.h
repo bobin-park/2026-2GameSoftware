@@ -15,10 +15,22 @@ struct InventoryCellRect
 
 struct InventoryBarLayout
 {
-    static constexpr int Width = 1000, Height = 156;
+    static constexpr int Width = 920, Height = 100;
     static constexpr int Left = (1280 - Width) / 2, Top = 795 - Height;
-    static constexpr int ExtraRowStep = 88;
+    static constexpr int AtlasWidth = 2172, AtlasHeight = 724;
+    static constexpr int CropLeft = 95, CropRight = 2080, CropTop = 254, CropBottom = 470;
+    static constexpr int SlotTop = 278, SlotBottom = 446;
     static constexpr float PanelRowStep = 92.f;
+
+    static InventoryCellRect BarBounds()
+    {
+        return {float(Left), float(Top), float(Width), float(Height)};
+    }
+
+    static int VisibleSlots(bool panel, bool expanded)
+    {
+        return (panel && expanded ? Inventory::BagSlots : Inventory::PlayerSlots) + Inventory::EquipmentSlots;
+    }
 
     static InventoryCellRect PanelBounds(bool expanded)
     {
@@ -29,7 +41,7 @@ struct InventoryBarLayout
     {
         if (index >= 11)
             index -= 11;
-        const int positions[] = {149, 332, 511, 684, 857, 1026, 1194, 1400, 1560, 1720, 1885};
+        const int positions[] = {126, 314, 493, 670, 849, 1025, 1201, 1393, 1570, 1739, 1907};
         return positions[index];
     }
 
@@ -37,7 +49,7 @@ struct InventoryBarLayout
     {
         if (index >= 11)
             index -= 11;
-        const int widths[] = {157, 152, 146, 147, 145, 142, 142, 146, 145, 145, 145};
+        const int widths[] = {166, 157, 155, 157, 155, 154, 156, 156, 148, 146, 148};
         return widths[index];
     }
 
@@ -56,6 +68,10 @@ struct InventoryBarLayout
 
     static InventoryCellRect Cell(int index, bool panel = false, bool expanded = false)
     {
+        if (index < 0 || index >= VisibleSlots(panel, expanded))
+        {
+            return {};
+        }
         if (panel)
         {
             if (IsEquipment(index))
@@ -66,15 +82,17 @@ struct InventoryBarLayout
             const int slot = ItemIndex(index);
             return {425.f + slot % 7 * 96.f, 190.f + slot / 7 * PanelRowStep, 82.f, 82.f};
         }
-        return {Left + SourceLeft(index) * (Width / 2172.f),
-                Top + 100 * (Height / 340.f) - (index >= 11 ? ExtraRowStep : 0),
-                SourceWidth(index) * (Width / 2172.f),
-                170 * (Height / 340.f)};
+        const float sx = float(Width) / (CropRight - CropLeft);
+        const float sy = float(Height) / (CropBottom - CropTop);
+        return {Left + (SourceLeft(index) - CropLeft) * sx,
+                Top + (SlotTop - CropTop) * sy,
+                SourceWidth(index) * sx,
+                (SlotBottom - SlotTop) * sy};
     }
 
     static int Hit(float x, float y, bool panel = false, bool expanded = false)
     {
-        for (int i = 0; i < (expanded ? 17 : 11); ++i)
+        for (int i = 0; i < VisibleSlots(panel, expanded); ++i)
             if (Cell(i, panel, expanded).Contains(x, y))
                 return i;
         return -1;

@@ -58,7 +58,7 @@ void TestStorageTransaction()
 void TestPlacementAndSave()
 {
     World world;
-    world.StartFirstLevel(42);
+    world.StartFirstLevel(42, true);
     auto& level = *world.firstLevel;
     level.intro.stage = 8;
     level.intro.speaking = false;
@@ -145,7 +145,7 @@ void TestPlacementAndSave()
 void TestCookingStation()
 {
     World world;
-    world.StartFirstLevel(42);
+    world.StartFirstLevel(42, true);
     auto& level = *world.firstLevel;
     level.intro.stage = 8;
     level.intro.speaking = false;
@@ -236,7 +236,7 @@ int main()
     assert(seeds.Count(ResourceItem::Coconut) == 4);
 
     World gardenWorld;
-    gardenWorld.StartFirstLevel(42);
+    gardenWorld.StartFirstLevel(42, true);
     auto& gardenLevel = *gardenWorld.firstLevel;
     gardenLevel.intro.stage = 8;
     gardenLevel.intro.speaking = false;

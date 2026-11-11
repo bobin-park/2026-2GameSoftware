@@ -3,6 +3,7 @@
 #include "../SimpleGame/WorldManager.h"
 #include "../SimpleGame/TutorialWorld.h"
 #include "../SimpleGame/FirstLevel.h"
+#include "../SimpleGame/SaveSystem.h"
 #include <cassert>
 #include <cmath>
 #include <limits>
@@ -95,7 +96,18 @@ void TestGeneration()
         assert(layers[0] && layers[1] && layers[2]);
         assert(map.houseCells.size() == 6);
         for (int house : map.houseCells)
+        {
             assert(map.cells[house] == 3 && map.layers[house] == WorldLayer::Village);
+            const Vec3 position = WorldManager::CellCenter(house);
+            assert(Distance(position, {}) >= 12.f && Distance(position, {}) <= 26.f);
+            for (int other : map.houseCells)
+                assert(other == house || Distance(position, WorldManager::CellCenter(other)) >= 8.f);
+        }
+        auto withFire = map.cells;
+        const int fire = WorldManager::CellIndex(WorldManager::StarterFirePosition());
+        assert(withFire[fire] == 0);
+        withFire[fire] = 1;
+        assert(WorldManager::Connected(withFire));
     }
     assert(manager.Generate(1).cells != manager.Generate(2).cells);
 }
@@ -137,11 +149,38 @@ void TestGameLifecycle()
     game.Shutdown();
 }
 
+void TestCampsiteSave()
+{
+    World world;
+    world.StartFirstLevel(42);
+    world.SynchronizeScene(false);
+    const auto& level = *world.firstLevel;
+    assert(level.home.facilities.size() == 1);
+    const auto& fire = level.home.facilities.front();
+    assert(fire.kind == FacilityKind::Campfire && fire.fuelSeconds == 60);
+    assert(Distance(fire.position, WorldManager::StarterFirePosition()) == 0);
+    assert(world.ActorActive(fire.ActorName(level.seed)));
+    assert(!world.ActorActive("lantern"));
+    for (const auto& resident : level.residents)
+        assert(Distance(resident.home, world.player) >= 8);
+
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    auto restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored && !restored->firstLevel->UsesLegacyStart());
+    assert(restored->firstLevel->cells == level.cells);
+    assert(restored->firstLevel->home.facilities.size() == 1);
+    assert(restored->firstLevel->home.facilities.front().fuelSeconds == fire.fuelSeconds);
+}
+
 int main()
 {
     TestWeather();
     TestForecast();
     TestGeneration();
+    TestCampsiteSave();
     TestRepair();
     TestGameLifecycle();
 }

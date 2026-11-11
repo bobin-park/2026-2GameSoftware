@@ -56,7 +56,7 @@ int main()
     assert(camp.Refuel(inventory));
 
     World world;
-    world.StartFirstLevel(42);
+    world.StartFirstLevel(42, true);
     auto& level = *world.firstLevel;
     level.intro.stage = 8;
     level.intro.speaking = false;

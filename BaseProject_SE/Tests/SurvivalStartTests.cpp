@@ -256,7 +256,7 @@ void TestLegacyCalendarAndMode()
     auto& clock = TimeWeatherManager::Instance();
     assert(clock.Configure({120, 3}));
     World world;
-    world.StartFirstLevel(42);
+    world.StartFirstLevel(42, true);
     auto& intro = world.firstLevel->intro;
     intro.survivalMode = false;
     intro.stage = 5;

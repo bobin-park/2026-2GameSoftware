@@ -820,7 +820,7 @@ void Renderer::FirstLevelHUD(const World& world)
         const int itemIndex = InventoryBarLayout::ItemIndex(uiIndex);
         const auto& slot = level.inventory.At(itemIndex);
         const bool equipment = InventoryBarLayout::IsEquipment(uiIndex);
-        if (panel || uiIndex >= 11)
+        if (panel)
         {
             // Standalone slot artwork includes all four corners and transparent padding.
             Art(inventoryUI, rect.x, rect.y, rect.width, rect.height, .098f, .595f, .239f, .871f);
@@ -834,10 +834,10 @@ void Renderer::FirstLevelHUD(const World& world)
                     rect.y + inset,
                     rect.width - 2 * inset,
                     rect.height - 2 * inset,
-                    (sourceLeft + 7) / 2172.f,
-                    287 / 724.f,
-                    (sourceRight - 7) / 2172.f,
-                    443 / 724.f);
+                    (sourceLeft + 7) / InventoryBarLayout::AtlasWidth,
+                    (InventoryBarLayout::SlotTop + 9.f) / InventoryBarLayout::AtlasHeight,
+                    (sourceRight - 7) / InventoryBarLayout::AtlasWidth,
+                    (InventoryBarLayout::SlotBottom - 5.f) / InventoryBarLayout::AtlasHeight);
             }
         }
         if (!panel && equipment && slot.count > 0)
@@ -847,10 +847,10 @@ void Renderer::FirstLevelHUD(const World& world)
                 rect.y + 5,
                 rect.width - 10,
                 rect.height - 10,
-                153 / 2172.f,
-                300 / 724.f,
-                300 / 2172.f,
-                440 / 724.f);
+                137.f / InventoryBarLayout::AtlasWidth,
+                290.f / InventoryBarLayout::AtlasHeight,
+                281.f / InventoryBarLayout::AtlasWidth,
+                435.f / InventoryBarLayout::AtlasHeight);
         }
         if (level.inventory.SelectedIndex() == itemIndex)
         {
@@ -965,7 +965,7 @@ void Renderer::FirstLevelHUD(const World& world)
               "공격력 " + std::to_string(stats.Attack()) + " / 방어 " + std::to_string(stats.Defense()),
               16,
               profileInk);
-        for (int i = 0; i < (level.inventory.OrdinaryCapacity() > 7 ? 17 : 11); ++i)
+        for (int i = 0; i < InventoryBarLayout::VisibleSlots(true, expanded); ++i)
         {
             drawPlayerSlot(i, true);
         }
@@ -981,8 +981,8 @@ void Renderer::FirstLevelHUD(const World& world)
         }
         else
         {
-            Card(24, level.inventory.OrdinaryCapacity() > 7 ? 490 : 520, 1232, 40, {.12f, .2f, .18f});
-            Label(44, level.inventory.OrdinaryCapacity() > 7 ? 516 : 546, level.notice, 17);
+            Card(24, 520, 1232, 40, {.12f, .2f, .18f});
+            Label(44, 546, level.notice, 17);
         }
     }
     Art(inventoryBarUI,
@@ -990,11 +990,11 @@ void Renderer::FirstLevelHUD(const World& world)
         InventoryBarLayout::Top,
         InventoryBarLayout::Width,
         InventoryBarLayout::Height,
-        0,
-        180 / 724.f,
-        1,
-        520 / 724.f);
-    for (int i = 0; i < (level.inventory.OrdinaryCapacity() > 7 ? 17 : 11); ++i)
+        float(InventoryBarLayout::CropLeft) / InventoryBarLayout::AtlasWidth,
+        float(InventoryBarLayout::CropTop) / InventoryBarLayout::AtlasHeight,
+        float(InventoryBarLayout::CropRight) / InventoryBarLayout::AtlasWidth,
+        float(InventoryBarLayout::CropBottom) / InventoryBarLayout::AtlasHeight);
+    for (int i = 0; i < InventoryBarLayout::VisibleSlots(false, false); ++i)
     {
         drawPlayerSlot(i, false);
     }

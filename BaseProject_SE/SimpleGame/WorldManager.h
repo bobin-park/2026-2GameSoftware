@@ -31,7 +31,13 @@ struct GeneratedWorld
 class WorldManager
 {
 public:
-    GeneratedWorld Generate(std::uint32_t seed) const;
+    GeneratedWorld Generate(std::uint32_t seed, bool legacyStart = false) const;
+
+    static Vec3 StarterFirePosition()
+    {
+        return {-GeneratedWorld::CellSize, 0, 0};
+    }
+
     static bool Connected(const std::array<unsigned char, GeneratedWorld::CellCount>& cells);
     static bool RepairConnectivity(GeneratedWorld& map);
     static Vec3 CellCenter(int index);

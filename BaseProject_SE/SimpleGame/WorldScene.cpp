@@ -121,6 +121,8 @@ void World::SynchronizeScene(bool readBack)
         bind("resin", resin, actors);
         bind("stone", stone, actors);
         bind("lantern", lantern, scenery);
+        if (auto* actor = scene.Find("lantern"))
+            actor->SetActive(firstLevel->UsesLegacyStart() || firstLevel->welcomeActive);
         if (auto* actor = scene.Find("resin"))
             actor->SetActive(firstLevel->welcomeActive && !firstLevel->welcomeResin);
         if (auto* actor = scene.Find("stone"))

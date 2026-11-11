@@ -1835,9 +1835,51 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     queueWearable(EnvironmentModel::CoverBody, "chest", crafting_props::CoverBodyFloor);
                     queueWearable(EnvironmentModel::CoverHood, "head", crafting_props::CoverHoodFloor);
                 }
-                if (inventory.Equipped(ResourceItem::Umbrella))
+                if (inventory.Equipped(ResourceItem::Umbrella) && world.firstLevel->stats.health > 0 &&
+                    environment.HasModel(EnvironmentModel::UmbrellaWorn) &&
+                    environment.HasModel(EnvironmentModel::UmbrellaGrip))
                 {
                     queueWearable(EnvironmentModel::UmbrellaWorn, "chest", weather_props::UmbrellaWornFloor);
+                    const auto chest = playerModel.AttachmentMatrix("chest", 0);
+                    const Vec3 origin = chest.Point({});
+                    const Vec3 grip = playerModel.Socket();
+                    environment.Queue(EnvironmentModel::UmbrellaGrip,
+                                      chest,
+                                      grip + (chest.Point({0, weather_props::UmbrellaGripFloor, 0}) - origin),
+                                      1);
+                    const Vec3 shaftStart =
+                        grip + (chest.Point({.13f, weather_props::UmbrellaGripJoinFloor, 0}) - origin);
+                    const Vec3 bend = chest.Point({0, 2.42f, -.61f});
+                    const Vec3 crown = chest.Point({0, weather_props::UmbrellaCrownJoinFloor, -.10f});
+                    const auto queueShaft = [&](Vec3 from, Vec3 to)
+                    {
+                        const Vec3 delta = to - from;
+                        const float length = Distance(from, to);
+                        if (length < .001f)
+                            return;
+                        const Vec3 direction = delta * (1.f / length);
+                        const float horizontal =
+                            std::sqrt(direction.x * direction.x + direction.z * direction.z);
+                        const Vec3 right = horizontal > .001f
+                                               ? Vec3{direction.z / horizontal, 0, -direction.x / horizontal}
+                                               : Vec3{1, 0, 0};
+                        const Vec3 back{right.y * direction.z - right.z * direction.y,
+                                        right.z * direction.x - right.x * direction.z,
+                                        right.x * direction.y - right.y * direction.x};
+                        auto shaft = SceneMatrix::Identity();
+                        shaft.m[0] = right.x;
+                        shaft.m[1] = right.y;
+                        shaft.m[2] = right.z;
+                        shaft.m[4] = delta.x;
+                        shaft.m[5] = delta.y;
+                        shaft.m[6] = delta.z;
+                        shaft.m[8] = back.x;
+                        shaft.m[9] = back.y;
+                        shaft.m[10] = back.z;
+                        environment.Queue(EnvironmentModel::UmbrellaShaft, shaft, from, 1);
+                    };
+                    queueShaft(shaftStart, bend);
+                    queueShaft(bend, crown);
                 }
                 if (inventory.Equipped(ResourceItem::IceBag))
                 {

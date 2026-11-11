@@ -257,7 +257,7 @@ void TestUmbrellaSlotMigration()
     for (bool full : {false, true})
     {
         World world;
-        world.StartFirstLevel(42);
+        world.StartFirstLevel(42, true);
         auto& inventory = world.firstLevel->inventory;
         assert(inventory.Add(ResourceItem::Umbrella, 1));
         assert(inventory.Select(0, 2));
@@ -337,7 +337,7 @@ std::string LegacyPayload(const std::string& bytes)
 void TestVersionOneMigration()
 {
     World original;
-    original.StartFirstLevel(42);
+    original.StartFirstLevel(42, true);
     std::string bytes, error;
     assert(SaveSystem::Encode(original, bytes, error));
     std::string payload = LegacyPayload(bytes);
@@ -362,7 +362,7 @@ void TestVersionOneMigration()
 void TestCookingErrand()
 {
     World original;
-    original.StartFirstLevel(42);
+    original.StartFirstLevel(42, true);
     auto& level = *original.firstLevel;
     const int cook = level.CookingResidentIndex();
     assert(cook >= 0);
@@ -428,7 +428,7 @@ void TestCookingErrand()
 void TestVersionFiveFreshnessMigration()
 {
     World world;
-    world.StartFirstLevel(42);
+    world.StartFirstLevel(42, true);
     world.elapsed = 300;
     auto& bag = world.firstLevel->inventory;
     assert(bag.Add(ResourceItem::Banana, 1));

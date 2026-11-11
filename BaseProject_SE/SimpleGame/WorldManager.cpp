@@ -135,7 +135,7 @@ bool WorldManager::RepairConnectivity(GeneratedWorld& map)
     return Connected(map.cells);
 }
 
-GeneratedWorld WorldManager::Generate(std::uint32_t seed) const
+GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart) const
 {
     CpuScope scope(CpuMetric::WorldGenerate);
     // Retries are deterministic and bounded; failed candidates never enter the live scene.
@@ -175,15 +175,52 @@ GeneratedWorld WorldManager::Generate(std::uint32_t seed) const
                                    {8, 0, 16},
                                    {-16, 0, -16},
                                    {16, 0, -16}};
-        std::shuffle(slots.begin(), slots.end(), random);
-        for (size_t i = 0; i < 6; ++i)
+        if (!legacyStart)
         {
-            int index = CellIndex(slots[i]);
+            slots.clear();
+            for (int z = -5; z <= 5; ++z)
+            {
+                for (int x = -5; x <= 5; ++x)
+                {
+                    const int distanceSquared = x * x + z * z;
+                    if (std::abs(x) >= 2 && std::abs(z) >= 2 && distanceSquared >= 9 && distanceSquared <= 42)
+                    {
+                        slots.push_back({x * GeneratedWorld::CellSize, 0, z * GeneratedWorld::CellSize});
+                    }
+                }
+            }
+        }
+        std::shuffle(slots.begin(), slots.end(), random);
+        for (Vec3 position : slots)
+        {
+            const int index = CellIndex(position);
+            if (!legacyStart && (map.cells[index] != 0 || std::any_of(map.houseCells.begin(),
+                                                                      map.houseCells.end(),
+                                                                      [&](int house)
+                                                                      {
+                                                                          return Distance(CellCenter(house),
+                                                                                          position) < 8;
+                                                                      })))
+            {
+                continue;
+            }
             map.cells[index] = 3;
             map.houseCells.push_back(index);
+            if (map.houseCells.size() == 6)
+                break;
         }
-        if (RepairConnectivity(map) && Connected(map.cells))
-            return map;
+        if (map.houseCells.size() != 6 || !RepairConnectivity(map) || !Connected(map.cells))
+        {
+            continue;
+        }
+        if (!legacyStart)
+        {
+            auto campsite = map.cells;
+            campsite[CellIndex(StarterFirePosition())] = 1;
+            if (!Connected(campsite))
+                continue;
+        }
+        return map;
     }
     throw std::runtime_error("Unable to generate a connected world after 8 attempts");
 }
@@ -193,7 +230,7 @@ const char* WorldManager::LayerName(WorldLayer value)
     switch (value)
     {
     case WorldLayer::Village:
-        return "안전 구역 · 마을";
+        return "안전 구역 · 시작 숲";
     case WorldLayer::Riverside:
         return "강가 영역";
     case WorldLayer::Wilderness:
