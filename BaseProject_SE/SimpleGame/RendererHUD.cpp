@@ -72,11 +72,12 @@ void Art(GLuint texture,
          float u0 = 0,
          float v0 = 0,
          float u1 = 1,
-         float v1 = 1)
+         float v1 = 1,
+         float opacity = 1)
 {
     ActorUIScope actor;
     if (actor.Visible())
-        ui::Quad(x, y, width, height, {1, 1, 1}, 1, texture, u0, v0, u1, v1);
+        ui::Quad(x, y, width, height, {1, 1, 1}, opacity, texture, u0, v0, u1, v1);
 }
 
 void ParchmentFrame(GLuint texture, float x, float y, float width, float height)
@@ -820,20 +821,23 @@ void Renderer::FirstLevelHUD(const World& world)
         const int itemIndex = InventoryBarLayout::ItemIndex(uiIndex);
         const auto& slot = level.inventory.At(itemIndex);
         const bool equipment = InventoryBarLayout::IsEquipment(uiIndex);
+        const bool tailSlot = itemIndex == Inventory::EquipmentIndex(1);
         if (panel || uiIndex >= 11)
         {
+            const int sourceIndex = tailSlot ? 0 : uiIndex;
             Art(inventoryBarUI,
                 rect.x,
                 rect.y,
                 rect.width,
                 rect.height,
-                (InventoryBarLayout::SourceLeft(uiIndex) - 9) / 2172.f,
+                (InventoryBarLayout::SourceLeft(sourceIndex) - 9) / 2172.f,
                 270 / 724.f,
-                (InventoryBarLayout::SourceLeft(uiIndex) + InventoryBarLayout::SourceWidth(uiIndex) + 9) /
+                (InventoryBarLayout::SourceLeft(sourceIndex) + InventoryBarLayout::SourceWidth(sourceIndex) +
+                 9) /
                     2172.f,
                 460 / 724.f);
         }
-        if (equipment && slot.count > 0)
+        if (equipment && slot.count > 0 && !tailSlot)
         {
             Art(inventoryBarUI,
                 rect.x + 5,
@@ -844,6 +848,22 @@ void Renderer::FirstLevelHUD(const World& world)
                 300 / 724.f,
                 300 / 2172.f,
                 440 / 724.f);
+        }
+        if (tailSlot && slot.count == 0)
+        {
+            const auto& uv = spriteWorld.TailIconUV();
+            const float width = std::min(rect.width, rect.height) * .60f;
+            const float height = width * spriteWorld.TailIconAspect();
+            Art(spriteWorld.TailTexture(),
+                rect.x + (rect.width - width) * .5f,
+                rect.y + (rect.height - height) * .5f,
+                width,
+                height,
+                uv[0],
+                uv[1],
+                uv[2],
+                uv[3],
+                .53f);
         }
         if (level.inventory.SelectedIndex() == itemIndex)
         {
@@ -952,15 +972,27 @@ void Renderer::FirstLevelHUD(const World& world)
             Label(44, level.inventory.OrdinaryCapacity() > 7 ? 516 : 546, level.notice, 17);
         }
     }
-    Art(inventoryBarUI,
-        InventoryBarLayout::Left,
-        InventoryBarLayout::Top,
-        InventoryBarLayout::Width,
-        InventoryBarLayout::Height,
-        0,
-        180 / 724.f,
-        1,
-        520 / 724.f);
+    // Replace the entire framed tail cell within the continuous wooden bar.
+    constexpr float atlasWidth = 2172.f;
+    const int tailCell = Inventory::PlayerSlots + 1;
+    const int tailLeft = InventoryBarLayout::SourceLeft(tailCell) - 4;
+    const int tailRight =
+        InventoryBarLayout::SourceLeft(tailCell) + InventoryBarLayout::SourceWidth(tailCell) + 9;
+    const auto drawBarSlice = [&](float left, float right, float sourceLeft, float sourceRight)
+    {
+        Art(inventoryBarUI,
+            InventoryBarLayout::Left + left * InventoryBarLayout::Width / atlasWidth,
+            InventoryBarLayout::Top,
+            (right - left) * InventoryBarLayout::Width / atlasWidth,
+            InventoryBarLayout::Height,
+            sourceLeft / atlasWidth,
+            180 / 724.f,
+            sourceRight / atlasWidth,
+            520 / 724.f);
+    };
+    drawBarSlice(0, tailLeft, 0, tailLeft);
+    drawBarSlice(tailLeft, tailRight, 139, 317);
+    drawBarSlice(tailRight, atlasWidth, tailRight, atlasWidth);
     for (int i = 0; i < (level.inventory.OrdinaryCapacity() > 7 ? 17 : 11); ++i)
     {
         drawPlayerSlot(i, false);

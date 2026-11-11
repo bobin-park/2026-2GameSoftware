@@ -596,6 +596,12 @@ bool SpriteWorldRenderer::Initialize()
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     Profiler::Add(PerfCounter::UploadBytes, tailPixels.size());
+    const auto& curledTail = tailRegions.back();
+    tailIconAspect = float(curledTail.bottom - curledTail.top) / (curledTail.right - curledTail.left);
+    tailIconUV = {(curledTail.left + .5f) / tailWidth,
+                  (curledTail.top + .5f) / tailHeight,
+                  (curledTail.right - .5f) / tailWidth,
+                  (curledTail.bottom - .5f) / tailHeight};
     float tailRects[24]{};
     for (int i = 0; i < 6; ++i)
     {
