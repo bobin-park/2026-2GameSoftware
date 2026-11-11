@@ -30,9 +30,13 @@ private:
     bool CreateTargets();
     void DeleteTargets();
     void Postprocess();
+    void UpdateInventoryPortrait(const World& world);
 
     SpriteWorldRenderer spriteWorld;
-    GLuint environmentUI = 0, inventoryUI = 0, playerPortrait = 0;
+    GLuint environmentUI = 0, inventoryUI = 0;
+    GLuint portraitFbo = 0, portraitColor = 0, portraitDepth = 0;
+    bool portraitTargetAttempted = false, portraitVisible = false;
+    double portraitTime = -1;
     GLuint minimapFrame = 0, minimapMarkers = 0;
     GLuint woodItemUI = 0;
     GLuint roastedBananaUI = 0, roastedCoconutUI = 0;

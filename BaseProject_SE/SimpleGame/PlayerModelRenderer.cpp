@@ -198,6 +198,30 @@ bool PlayerModelRenderer::Initialize()
         std::cerr << "player_3d_fallback: " << error << '\n';
         return false;
     }
+    // Fit the shared model once in a front three-quarter view.
+    constexpr float rightX = .94f, rightZ = -.342f;
+    const auto first = model.vertices.front().position;
+    float minX = rightX * first.x + rightZ * first.z, maxX = minX;
+    float minY = first.y, maxY = minY;
+    for (const auto& vertex : model.vertices)
+    {
+        const auto& p = vertex.position;
+        const float x = rightX * p.x + rightZ * p.z;
+        minX = std::min(minX, x);
+        maxX = std::max(maxX, x);
+        minY = std::min(minY, p.y);
+        maxY = std::max(maxY, p.y);
+    }
+    constexpr float aspect = 256.f / 168.f;
+    const float span = std::max(.1f, std::max((maxX - minX) / aspect, maxY - minY) * .63f);
+    portraitProjection = SceneMatrix::Identity();
+    portraitProjection.m[0] = rightX / (span * aspect);
+    portraitProjection.m[8] = rightZ / (span * aspect);
+    portraitProjection.m[5] = 1 / span;
+    portraitProjection.m[2] = -.0342f;
+    portraitProjection.m[10] = -.094f;
+    portraitProjection.m[12] = -(minX + maxX) / (2 * span * aspect);
+    portraitProjection.m[13] = -(minY + maxY) / (2 * span);
     CpuScope scope(CpuMetric::ShaderCompile);
     const GLuint vertex = Compile(GL_VERTEX_SHADER, VertexSource);
     const GLuint fragment = Compile(GL_FRAGMENT_SHADER, FragmentSource);
@@ -451,7 +475,8 @@ void PlayerModelRenderer::Render(const float* viewProjection,
                                  Vec3 light,
                                  float daylight,
                                  const std::array<std::array<float, 4>, 17>& fires,
-                                 int fireCount)
+                                 int fireCount,
+                                 const SceneMatrix* modelPlacement)
 {
     glUseProgram(program);
     glBindVertexArray(vao);
@@ -469,7 +494,7 @@ void PlayerModelRenderer::Render(const float* viewProjection,
     Profiler::Set(PerfCounter::PlayerModelVertices, model.vertices.size());
     Profiler::Set(PerfCounter::PlayerModelTextureBytes, textureBytes);
     glUniformMatrix4fv(matrixLocation, 1, GL_FALSE, viewProjection);
-    glUniformMatrix4fv(actorLocation, 1, GL_FALSE, placement.m);
+    glUniformMatrix4fv(actorLocation, 1, GL_FALSE, modelPlacement ? modelPlacement->m : placement.m);
     glUniform3f(lightLocation, light.x, light.y, light.z);
     glUniform1f(daylightLocation, daylight);
     glUniform1i(fireCountLocation, fireCount);
@@ -513,5 +538,12 @@ void PlayerModelRenderer::Render(const float* viewProjection,
     }
     glBindVertexArray(0);
     glActiveTexture(GL_TEXTURE0);
+}
+
+void PlayerModelRenderer::RenderPortrait()
+{
+    const auto identity = SceneMatrix::Identity();
+    const std::array<std::array<float, 4>, 17> noFires{};
+    Render(portraitProjection.m, {.4f, .8f, .5f}, 1.f, noFires, 0, &identity);
 }
 } // namespace tutorial

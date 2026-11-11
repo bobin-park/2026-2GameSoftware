@@ -3,7 +3,6 @@
 #include "Dependencies/glew.h"
 #include "TutorialWorld.h"
 #include "Environment3D.h"
-#include <array>
 #include <vector>
 #include <map>
 
@@ -17,24 +16,19 @@ public:
     void Shutdown();
     void Render(World& world, const float* matrix);
 
+    bool PlayerPortraitReady() const
+    {
+        return playerModel.Ready();
+    }
+
+    void RenderPlayerPortrait()
+    {
+        playerModel.RenderPortrait();
+    }
+
     GLuint HomeTexture() const
     {
         return homeAtlas;
-    }
-
-    GLuint TailTexture() const
-    {
-        return tailAtlas;
-    }
-
-    const std::array<float, 4>& TailIconUV() const
-    {
-        return tailIconUV;
-    }
-
-    float TailIconAspect() const
-    {
-        return tailIconAspect;
     }
 
 private:
@@ -73,8 +67,6 @@ private:
     GLuint program = 0, vao = 0, quad = 0, buffer = 0, atlas = 0;
     GLuint walkAtlas = 0;
     GLuint tailAtlas = 0;
-    std::array<float, 4> tailIconUV{};
-    float tailIconAspect = 1.f;
     GLuint biomeAtlas = 0;
     GLuint riverWater = 0, riverBanks = 0;
     GLuint homeAtlas = 0;

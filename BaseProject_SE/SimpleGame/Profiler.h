@@ -189,6 +189,7 @@ enum class RenderPass
     Bloom,
     Composite,
     UI,
+    InventoryPortrait,
     Count
 };
 

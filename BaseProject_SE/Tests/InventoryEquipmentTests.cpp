@@ -100,6 +100,25 @@ void TestLayout()
         }
         assert(InventoryBarLayout::Hit(0, 0, panel) == -1);
     }
+    for (int i = 0; i < Inventory::PlayerSlots; ++i)
+    {
+        const auto compact = InventoryBarLayout::Cell(i, true, false);
+        const auto expanded = InventoryBarLayout::Cell(i, true, true);
+        assert(compact.x == expanded.x && compact.y == expanded.y && compact.width == expanded.width);
+    }
+    for (int i = 0; i < 6; ++i)
+    {
+        const auto first = InventoryBarLayout::Cell(i, true, true);
+        const auto second = InventoryBarLayout::Cell(11 + i, true, true);
+        assert(first.x == second.x && first.width == second.width && first.height == second.height);
+        assert(second.y - first.y == InventoryBarLayout::PanelRowStep);
+    }
+    for (int i = 7; i < 11; ++i)
+    {
+        const auto compact = InventoryBarLayout::Cell(i, true, false);
+        const auto expanded = InventoryBarLayout::Cell(i, true, true);
+        assert(compact.x == expanded.x && expanded.y - compact.y == InventoryBarLayout::PanelRowStep);
+    }
 }
 
 void TestSaveMigration()

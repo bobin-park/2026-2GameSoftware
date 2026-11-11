@@ -189,7 +189,8 @@ const char* counterNames[] = {"draw_calls",
                               "grizzly_boss_impact_requests",
                               "player_model_vertices",
                               "player_model_texture_bytes"};
-const char* passNames[] = {"none", "shadow", "world", "particles", "bloom", "composite", "ui"};
+const char* passNames[] =
+    {"none", "shadow", "world", "particles", "bloom", "composite", "ui", "inventory_portrait"};
 static_assert(sizeof(cpuNames) / sizeof(*cpuNames) == CPUCount, "CPU schema mismatch");
 static_assert(sizeof(counterNames) / sizeof(*counterNames) == CounterCount, "Counter schema mismatch");
 static_assert(sizeof(passNames) / sizeof(*passNames) == PassCount, "Render pass schema mismatch");

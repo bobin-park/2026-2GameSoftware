@@ -15,7 +15,15 @@ struct InventoryCellRect
 
 struct InventoryBarLayout
 {
-    static constexpr int Left = 16, Top = 600, Width = 1248, Height = 195;
+    static constexpr int Width = 1000, Height = 156;
+    static constexpr int Left = (1280 - Width) / 2, Top = 795 - Height;
+    static constexpr int ExtraRowStep = 88;
+    static constexpr float PanelRowStep = 92.f;
+
+    static InventoryCellRect PanelBounds(bool expanded)
+    {
+        return {124.f, 115.f, 1032.f, 332.f + (expanded ? PanelRowStep : 0.f)};
+    }
 
     static int SourceLeft(int index)
     {
@@ -50,17 +58,16 @@ struct InventoryBarLayout
     {
         if (panel)
         {
-            const bool equipment = IsEquipment(index);
-            if (expanded && !equipment)
+            if (IsEquipment(index))
             {
-                const int slot = ItemIndex(index);
-                return {530.f + slot % 7 * 88.f, 165.f + slot / 7 * 110.f, 80, 90};
+                const int column = index - Inventory::PlayerSlots;
+                return {526.f + column * 128.f, 322.f + (expanded ? PanelRowStep : 0.f), 82.f, 82.f};
             }
-            const int column = equipment ? index - Inventory::PlayerSlots : index % 4;
-            return {530.f + column * 130.f, equipment ? 405.f : 165.f + index / 4 * 110.f, 100, 100};
+            const int slot = ItemIndex(index);
+            return {425.f + slot % 7 * 96.f, 190.f + slot / 7 * PanelRowStep, 82.f, 82.f};
         }
         return {Left + SourceLeft(index) * (Width / 2172.f),
-                Top + 100 * (Height / 340.f) - (index >= 11 ? 110.f : 0.f),
+                Top + 100 * (Height / 340.f) - (index >= 11 ? ExtraRowStep : 0),
                 SourceWidth(index) * (Width / 2172.f),
                 170 * (Height / 340.f)};
     }

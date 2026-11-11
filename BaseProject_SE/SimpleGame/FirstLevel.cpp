@@ -1963,24 +1963,28 @@ void FirstLevel::HandleInventoryDrag(World& world, Input& input)
     {
         return InventoryUILayout::Contains(dragUIX, dragUIY, x, y, w, h);
     };
-    const bool overUI = inside(InventoryBarLayout::Left,
-                               InventoryBarLayout::Top - (inventory.OrdinaryCapacity() > 7 ? 110 : 0),
-                               InventoryBarLayout::Width,
-                               InventoryBarLayout::Height + (inventory.OrdinaryCapacity() > 7 ? 110 : 0)) ||
-                        inside(0, 0, 650, 160) || inside(650, 0, 630, 280) ||
-                        inside(InventoryUILayout::CraftLeft,
-                               InventoryUILayout::CraftListTop,
-                               InventoryUILayout::CraftWidth,
-                               452) ||
-                        (world.journal && inside(170, 115, 995, 460)) ||
-                        (craftingOpen && (craftingCatalog ? inside(InventoryUILayout::CatalogLeft,
-                                                                   InventoryUILayout::CatalogTop,
-                                                                   InventoryUILayout::CatalogWidth,
-                                                                   InventoryUILayout::CatalogHeight)
-                                                          : inside(InventoryUILayout::DetailLeft,
-                                                                   InventoryUILayout::DetailTop,
-                                                                   InventoryUILayout::DetailWidth,
-                                                                   InventoryUILayout::DetailHeight)));
+    const bool overUI =
+        inside(InventoryBarLayout::Left,
+               InventoryBarLayout::Top -
+                   (inventory.OrdinaryCapacity() > 7 ? InventoryBarLayout::ExtraRowStep : 0),
+               InventoryBarLayout::Width,
+               InventoryBarLayout::Height +
+                   (inventory.OrdinaryCapacity() > 7 ? InventoryBarLayout::ExtraRowStep : 0)) ||
+        inside(0, 0, 650, 160) || inside(650, 0, 630, 280) ||
+        inside(InventoryUILayout::CraftLeft,
+               InventoryUILayout::CraftListTop,
+               InventoryUILayout::CraftWidth,
+               452) ||
+        (world.journal &&
+         InventoryBarLayout::PanelBounds(inventory.OrdinaryCapacity() > 7).Contains(dragUIX, dragUIY)) ||
+        (craftingOpen && (craftingCatalog ? inside(InventoryUILayout::CatalogLeft,
+                                                   InventoryUILayout::CatalogTop,
+                                                   InventoryUILayout::CatalogWidth,
+                                                   InventoryUILayout::CatalogHeight)
+                                          : inside(InventoryUILayout::DetailLeft,
+                                                   InventoryUILayout::DetailTop,
+                                                   InventoryUILayout::DetailWidth,
+                                                   InventoryUILayout::DetailHeight)));
     if (!overUI)
     {
         Notify(DropInventorySlot(world, source, input.cursorWorld)
@@ -2058,9 +2062,11 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
                     input.clickUIX,
                     input.clickUIY,
                     InventoryBarLayout::Left,
-                    InventoryBarLayout::Top - (inventory.OrdinaryCapacity() > 7 ? 110 : 0),
+                    InventoryBarLayout::Top -
+                        (inventory.OrdinaryCapacity() > 7 ? InventoryBarLayout::ExtraRowStep : 0),
                     InventoryBarLayout::Width,
-                    InventoryBarLayout::Height + (inventory.OrdinaryCapacity() > 7 ? 110 : 0)))
+                    InventoryBarLayout::Height +
+                        (inventory.OrdinaryCapacity() > 7 ? InventoryBarLayout::ExtraRowStep : 0)))
             {
                 input.moveClicked = false;
             }
@@ -2284,9 +2290,11 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
                      input.clickUIX,
                      input.clickUIY,
                      InventoryBarLayout::Left,
-                     InventoryBarLayout::Top - (inventory.OrdinaryCapacity() > 7 ? 110 : 0),
+                     InventoryBarLayout::Top -
+                         (inventory.OrdinaryCapacity() > 7 ? InventoryBarLayout::ExtraRowStep : 0),
                      InventoryBarLayout::Width,
-                     InventoryBarLayout::Height + (inventory.OrdinaryCapacity() > 7 ? 110 : 0)))
+                     InventoryBarLayout::Height +
+                         (inventory.OrdinaryCapacity() > 7 ? InventoryBarLayout::ExtraRowStep : 0)))
         {
             int index = InventoryBarLayout::Hit(input.clickUIX,
                                                 input.clickUIY,

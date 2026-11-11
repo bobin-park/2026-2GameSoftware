@@ -45,7 +45,9 @@ public:
                 Vec3 light,
                 float daylight,
                 const std::array<std::array<float, 4>, 17>& fires,
-                int fireCount);
+                int fireCount,
+                const SceneMatrix* modelPlacement = nullptr);
+    void RenderPortrait();
 
 private:
     CharacterModel model;
@@ -53,6 +55,7 @@ private:
     CharacterPoseCorrection correction;
     CharacterExpression expression;
     SceneMatrix placement;
+    SceneMatrix portraitProjection;
     GLuint program = 0, vao = 0, vertexBuffer = 0, boneBuffer = 0;
     std::vector<GLuint> textures;
     std::array<GLuint, 5> faces{};

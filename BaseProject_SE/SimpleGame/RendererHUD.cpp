@@ -72,12 +72,11 @@ void Art(GLuint texture,
          float u0 = 0,
          float v0 = 0,
          float u1 = 1,
-         float v1 = 1,
-         float opacity = 1)
+         float v1 = 1)
 {
     ActorUIScope actor;
     if (actor.Visible())
-        ui::Quad(x, y, width, height, {1, 1, 1}, opacity, texture, u0, v0, u1, v1);
+        ui::Quad(x, y, width, height, {1, 1, 1}, 1, texture, u0, v0, u1, v1);
 }
 
 void ParchmentFrame(GLuint texture, float x, float y, float width, float height)
@@ -821,23 +820,27 @@ void Renderer::FirstLevelHUD(const World& world)
         const int itemIndex = InventoryBarLayout::ItemIndex(uiIndex);
         const auto& slot = level.inventory.At(itemIndex);
         const bool equipment = InventoryBarLayout::IsEquipment(uiIndex);
-        const bool tailSlot = itemIndex == Inventory::EquipmentIndex(1);
         if (panel || uiIndex >= 11)
         {
-            const int sourceIndex = tailSlot ? 0 : uiIndex;
-            Art(inventoryBarUI,
-                rect.x,
-                rect.y,
-                rect.width,
-                rect.height,
-                (InventoryBarLayout::SourceLeft(sourceIndex) - 9) / 2172.f,
-                270 / 724.f,
-                (InventoryBarLayout::SourceLeft(sourceIndex) + InventoryBarLayout::SourceWidth(sourceIndex) +
-                 9) /
-                    2172.f,
-                460 / 724.f);
+            // Standalone slot artwork includes all four corners and transparent padding.
+            Art(inventoryUI, rect.x, rect.y, rect.width, rect.height, .098f, .595f, .239f, .871f);
+            if (equipment && slot.count == 0)
+            {
+                const float sourceLeft = float(InventoryBarLayout::SourceLeft(uiIndex));
+                const float sourceRight = sourceLeft + InventoryBarLayout::SourceWidth(uiIndex);
+                const float inset = rect.width * .14f;
+                Art(inventoryBarUI,
+                    rect.x + inset,
+                    rect.y + inset,
+                    rect.width - 2 * inset,
+                    rect.height - 2 * inset,
+                    (sourceLeft + 7) / 2172.f,
+                    287 / 724.f,
+                    (sourceRight - 7) / 2172.f,
+                    443 / 724.f);
+            }
         }
-        if (equipment && slot.count > 0 && !tailSlot)
+        if (!panel && equipment && slot.count > 0)
         {
             Art(inventoryBarUI,
                 rect.x + 5,
@@ -848,22 +851,6 @@ void Renderer::FirstLevelHUD(const World& world)
                 300 / 724.f,
                 300 / 2172.f,
                 440 / 724.f);
-        }
-        if (tailSlot && slot.count == 0)
-        {
-            const auto& uv = spriteWorld.TailIconUV();
-            const float width = std::min(rect.width, rect.height) * .60f;
-            const float height = width * spriteWorld.TailIconAspect();
-            Art(spriteWorld.TailTexture(),
-                rect.x + (rect.width - width) * .5f,
-                rect.y + (rect.height - height) * .5f,
-                width,
-                height,
-                uv[0],
-                uv[1],
-                uv[2],
-                uv[3],
-                .53f);
         }
         if (level.inventory.SelectedIndex() == itemIndex)
         {
@@ -916,42 +903,68 @@ void Renderer::FirstLevelHUD(const World& world)
     };
     if (world.journal)
     {
-        Art(inventoryProfileUI, 170, 115, 320, 460, 0, 0, .31f, 1);
-        const Color profileInk{.22f, .15f, .10f};
-        Art(playerPortrait, 280, 175, 140, 220, .035f, .06f, .225f, .495f);
-        Label(245,
-              442,
+        const bool expanded = level.inventory.OrdinaryCapacity() > Inventory::PlayerSlots;
+        const auto panel = InventoryBarLayout::PanelBounds(expanded);
+        const float xs[] = {panel.x, panel.x + 84, panel.x + panel.width - 84, panel.x + panel.width};
+        const float ys[] = {panel.y, panel.y + 70, panel.y + panel.height - 75, panel.y + panel.height};
+        const float us[] = {0, .095f, .905f, 1};
+        const float vs[] = {0, .20f, .78f, 1};
+        for (int row = 0; row < 3; ++row)
+        {
+            for (int column = 0; column < 3; ++column)
+            {
+                Art(inventoryProfileUI,
+                    xs[column],
+                    ys[row],
+                    xs[column + 1] - xs[column],
+                    ys[row + 1] - ys[row],
+                    us[column],
+                    vs[row],
+                    us[column + 1],
+                    vs[row + 1]);
+            }
+        }
+        Card(169, 165, 213, 142, {.25f, .14f, .08f}, 1);
+        Card(173, 169, 205, 134, {.56f, .39f, .25f}, 1);
+        Card(399, panel.y + 50, 3, panel.height - 94, {.27f, .15f, .08f});
+        Card(425, expanded ? 394.f : 302.f, 658, 4, {.27f, .15f, .08f});
+        const Color profileInk{.98f, .91f, .77f};
+        if (portraitVisible)
+        {
+            Art(portraitColor, 173, 169, 205, 134, 0, 1, 1, 0);
+        }
+        Label(174,
+              325,
               "레벨 " + std::to_string(stats.level) + " / HP " + std::to_string(stats.health) + "/" +
                   std::to_string(stats.MaxHealth()),
               17,
               profileInk);
-        Card(245, 452, 205, 8, {.18f, .13f, .08f}, 1);
-        Card(245, 452, 205.f * stats.health / stats.MaxHealth(), 8, {.66f, .3f, .22f}, 1);
+        Card(174, 332, 205, 8, {.18f, .13f, .08f}, 1);
+        Card(174, 332, 205.f * stats.health / stats.MaxHealth(), 8, {.66f, .3f, .22f}, 1);
         int requiredExperience = stats.RequiredExperience();
         float xp = requiredExperience > 0
                        ? std::max(0.f, std::min(1.f, float(stats.experience) / requiredExperience))
                        : 1.f;
-        Card(245, 480, 205, 8, {.18f, .13f, .08f}, 1);
-        Card(245, 480, 205 * xp, 8, {.44f, .55f, .22f}, 1);
-        Label(245,
-              474,
+        Card(174, 359, 205, 8, {.18f, .13f, .08f}, 1);
+        Card(174, 359, 205 * xp, 8, {.44f, .55f, .22f}, 1);
+        Label(174,
+              354,
               requiredExperience > 0
                   ? "EXP " + std::to_string(stats.experience) + "/" + std::to_string(requiredExperience)
                   : "최대 레벨 달성",
               16,
               profileInk);
-        Label(245,
-              508,
+        Label(174,
+              382,
               "포만 " + std::to_string(int(stats.survival.Fullness())) + " · 체온 " +
                   std::to_string(int(stats.Temperature())) + "°C",
               14,
               profileInk);
-        Label(245,
-              532,
+        Label(174,
+              405,
               "공격력 " + std::to_string(stats.Attack()) + " / 방어 " + std::to_string(stats.Defense()),
               16,
               profileInk);
-        DialoguePanel(505, 125, 660, 440, "");
         for (int i = 0; i < (level.inventory.OrdinaryCapacity() > 7 ? 17 : 11); ++i)
         {
             drawPlayerSlot(i, true);
@@ -972,27 +985,15 @@ void Renderer::FirstLevelHUD(const World& world)
             Label(44, level.inventory.OrdinaryCapacity() > 7 ? 516 : 546, level.notice, 17);
         }
     }
-    // Replace the entire framed tail cell within the continuous wooden bar.
-    constexpr float atlasWidth = 2172.f;
-    const int tailCell = Inventory::PlayerSlots + 1;
-    const int tailLeft = InventoryBarLayout::SourceLeft(tailCell) - 4;
-    const int tailRight =
-        InventoryBarLayout::SourceLeft(tailCell) + InventoryBarLayout::SourceWidth(tailCell) + 9;
-    const auto drawBarSlice = [&](float left, float right, float sourceLeft, float sourceRight)
-    {
-        Art(inventoryBarUI,
-            InventoryBarLayout::Left + left * InventoryBarLayout::Width / atlasWidth,
-            InventoryBarLayout::Top,
-            (right - left) * InventoryBarLayout::Width / atlasWidth,
-            InventoryBarLayout::Height,
-            sourceLeft / atlasWidth,
-            180 / 724.f,
-            sourceRight / atlasWidth,
-            520 / 724.f);
-    };
-    drawBarSlice(0, tailLeft, 0, tailLeft);
-    drawBarSlice(tailLeft, tailRight, 139, 317);
-    drawBarSlice(tailRight, atlasWidth, tailRight, atlasWidth);
+    Art(inventoryBarUI,
+        InventoryBarLayout::Left,
+        InventoryBarLayout::Top,
+        InventoryBarLayout::Width,
+        InventoryBarLayout::Height,
+        0,
+        180 / 724.f,
+        1,
+        520 / 724.f);
     for (int i = 0; i < (level.inventory.OrdinaryCapacity() > 7 ? 17 : 11); ++i)
     {
         drawPlayerSlot(i, false);

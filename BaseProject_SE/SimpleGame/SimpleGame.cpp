@@ -5,7 +5,7 @@ This program is free software: you can redistribute it and/or modify
 it under the terms of the What The Hell License. Do it plz.
 
 This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY.
+but WITHOUT ANY WARRANTY.zz
 */
 
 #include "stdafx.h"

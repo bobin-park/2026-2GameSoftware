@@ -84,11 +84,7 @@ void Panel(float x, float y, float w, float h, Color c, float alpha = 1)
         ui::Quad(x, y, w, h, c, alpha);
 }
 
-void Text(float x,
-          float y,
-          const std::string& value,
-          Color color = {.95f, .93f, .83f},
-          int size = 19)
+void Text(float x, float y, const std::string& value, Color color = {.95f, .93f, .83f}, int size = 19)
 {
     ActorUIScope actor;
     if (!actor.Visible())
@@ -183,9 +179,14 @@ void Renderer::Shutdown()
         return;
     ready = false;
     spriteWorld.Shutdown();
+    glDeleteFramebuffers(1, &portraitFbo);
+    glDeleteRenderbuffers(1, &portraitDepth);
+    glDeleteTextures(1, &portraitColor);
+    portraitFbo = portraitDepth = portraitColor = 0;
+    portraitTargetAttempted = portraitVisible = false;
+    portraitTime = -1;
     GLuint uiTextures[] = {environmentUI,
                            inventoryUI,
-                           playerPortrait,
                            minimapFrame,
                            minimapMarkers,
                            woodItemUI,
@@ -202,7 +203,7 @@ void Renderer::Shutdown()
                            craftingUI,
                            craftingCatalogIcon};
     glDeleteTextures(static_cast<GLsizei>(sizeof(uiTextures) / sizeof(*uiTextures)), uiTextures);
-    environmentUI = inventoryUI = playerPortrait = 0;
+    environmentUI = inventoryUI = 0;
     minimapFrame = minimapMarkers = 0;
     woodItemUI = 0;
     roastedBananaUI = roastedCoconutUI = resinItemUI = gatherItemUI = 0;
@@ -303,7 +304,6 @@ bool Renderer::Initialize(World&)
     environmentUI = ui::LoadTexture(L"Assets\\UI\\environment-runtime.png");
     inventoryUI = ui::LoadTexture(L"Assets\\UI\\inventory-ui-v1.png");
     inventoryBarUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-seven-equipment-v1.png", true);
-    playerPortrait = ui::LoadTexture(L"Assets\\Sprites\\Walk\\monkey.png");
     minimapFrame = ui::LoadTexture(L"Assets\\UI\\Minimap\\frame-v1.png", true);
     minimapMarkers = ui::LoadTexture(L"Assets\\UI\\Minimap\\markers-small-v4.png", true, true);
     woodItemUI = ui::LoadTexture(L"Assets\\UI\\wood-item-v1.png", true);
@@ -314,14 +314,13 @@ bool Renderer::Initialize(World&)
     foodItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\food-props-v1.png", true);
     resinItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\resin-bowl-v2.png", true);
     dialogueUI = ui::LoadTexture(L"Assets\\UI\\Dialogue\\speech-bubble-v1.png", true);
-    inventoryProfileUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-profile-v1.png", true);
+    inventoryProfileUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-tab-frame-v1.png", true);
     missionUI = ui::LoadTexture(L"Assets\\UI\\Mission\\mission-panel-v1.png", true);
     craftingUI = ui::LoadTexture(L"Assets\\UI\\Crafting\\crafting-ui-v1.png", true);
     craftingCatalogIcon = ui::LoadTexture(L"Assets\\UI\\Crafting\\catalog-book-v1.png", true);
-    if (!environmentUI || !inventoryUI || !playerPortrait || !minimapFrame || !minimapMarkers ||
-        !woodItemUI || !dialogueUI || !inventoryProfileUI || !missionUI || !craftingUI ||
-        !craftingCatalogIcon || !roastedBananaUI || !roastedCoconutUI || !resinItemUI || !gatherItemUI ||
-        !craftItemUI || !foodItemUI || !inventoryBarUI)
+    if (!environmentUI || !inventoryUI || !minimapFrame || !minimapMarkers || !woodItemUI || !dialogueUI ||
+        !inventoryProfileUI || !missionUI || !craftingUI || !craftingCatalogIcon || !roastedBananaUI ||
+        !roastedCoconutUI || !resinItemUI || !gatherItemUI || !craftItemUI || !foodItemUI || !inventoryBarUI)
     {
         Shutdown();
         return false;
@@ -345,9 +344,6 @@ void Renderer::Render(World& world)
 {
     if (!ready)
         return;
-    Profiler::Set(PerfCounter::RenderTargetBytes,
-                  std::uint64_t(width) * height * 12 +
-                      std::uint64_t(std::max(1, width / 2)) * std::max(1, height / 2) * 16);
     Profiler::Set(PerfCounter::Residents, world.residents.size());
     Profiler::Set(PerfCounter::Enemies, world.monsters.size());
     Profiler::Set(PerfCounter::FrameWidth, width);
@@ -370,6 +366,11 @@ void Renderer::Render(World& world)
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     spriteWorld.Render(world, matrix);
     Postprocess();
+    UpdateInventoryPortrait(world);
+    Profiler::Set(PerfCounter::RenderTargetBytes,
+                  std::uint64_t(width) * height * 12 +
+                      std::uint64_t(std::max(1, width / 2)) * std::max(1, height / 2) * 16 +
+                      (portraitColor ? 256u * 168u * 8u : 0u));
     glBindVertexArray(0);
     glUseProgram(0);
     glActiveTexture(GL_TEXTURE0);
@@ -380,6 +381,73 @@ void Renderer::Render(World& world)
     const Actor* uiRoot = world.scene.Find("ui");
     if (uiRoot && world.scene.IsVisible(uiRoot->Id()))
         HUD(world);
+}
+
+void Renderer::UpdateInventoryPortrait(const World& world)
+{
+    if (!world.journal || !world.firstLevel || !spriteWorld.PlayerPortraitReady())
+    {
+        portraitVisible = false;
+        return;
+    }
+    if (portraitVisible && world.elapsed >= portraitTime && world.elapsed - portraitTime < 1.0 / 15.0)
+    {
+        return;
+    }
+    constexpr int portraitWidth = 256, portraitHeight = 168;
+    if (!portraitTargetAttempted)
+    {
+        portraitTargetAttempted = true;
+        glGenFramebuffers(1, &portraitFbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, portraitFbo);
+        glActiveTexture(GL_TEXTURE0);
+        glGenTextures(1, &portraitColor);
+        glBindTexture(GL_TEXTURE_2D, portraitColor);
+        glTexImage2D(GL_TEXTURE_2D,
+                     0,
+                     GL_RGBA8,
+                     portraitWidth,
+                     portraitHeight,
+                     0,
+                     GL_RGBA,
+                     GL_UNSIGNED_BYTE,
+                     nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, portraitColor, 0);
+        glGenRenderbuffers(1, &portraitDepth);
+        glBindRenderbuffer(GL_RENDERBUFFER, portraitDepth);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, portraitWidth, portraitHeight);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, portraitDepth);
+        glBindRenderbuffer(GL_RENDERBUFFER, 0);
+        const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        if (!complete)
+        {
+            glDeleteFramebuffers(1, &portraitFbo);
+            glDeleteRenderbuffers(1, &portraitDepth);
+            glDeleteTextures(1, &portraitColor);
+            portraitFbo = portraitDepth = portraitColor = 0;
+        }
+    }
+    if (!portraitFbo)
+    {
+        return;
+    }
+    GpuScope gpu(RenderPass::InventoryPortrait);
+    glBindFramebuffer(GL_FRAMEBUFFER, portraitFbo);
+    glViewport(0, 0, portraitWidth, portraitHeight);
+    glClearColor(0, 0, 0, 0);
+    glDepthMask(GL_TRUE);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    spriteWorld.RenderPlayerPortrait();
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, width, height);
+    glDisable(GL_DEPTH_TEST);
+    portraitTime = world.elapsed;
+    portraitVisible = true;
 }
 
 void Renderer::Postprocess()
@@ -521,4 +589,3 @@ void Renderer::HUD(const World& w)
     glDisable(GL_BLEND);
 }
 } // namespace tutorial
-
