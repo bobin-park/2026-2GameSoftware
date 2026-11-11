@@ -19,6 +19,51 @@ bool Interior(int index)
            index % GeneratedWorld::Side < GeneratedWorld::Side - 1 && index / GeneratedWorld::Side > 0 &&
            index / GeneratedWorld::Side < GeneratedWorld::Side - 1;
 }
+
+void TryAddLake(GeneratedWorld& map)
+{
+    constexpr int side = GeneratedWorld::Side;
+    constexpr int lakeChancePercent = 65;
+    std::mt19937 random(map.seed ^ 0x42a58ef1u);
+    if (random() % 100 >= lakeChancePercent)
+    {
+        return;
+    }
+
+    // Keep the shoreline separate from the river, main trails, and settlement.
+    constexpr int nearEdge = 2;
+    constexpr int farEdge = side - 1 - nearEdge;
+    std::array<int, 4> centers = {
+        nearEdge * side + nearEdge, nearEdge * side + farEdge, farEdge * side + nearEdge, farEdge * side + farEdge};
+    std::shuffle(centers.begin(), centers.end(), random);
+    std::array<int, 4> corners = {-side - 1, -side + 1, side - 1, side + 1};
+    std::shuffle(corners.begin(), corners.end(), random);
+    const size_t cornerCount = random() % (corners.size() + 1);
+    for (int center : centers)
+    {
+        auto cells = map.cells;
+        for (int offset : {0, -1, 1, -side, side})
+        {
+            cells[center + offset] = 2;
+        }
+        for (size_t i = 0; i < cornerCount; ++i)
+        {
+            const int cell = center + corners[i];
+            // Preserve the northwest encounter clearing at grid coordinate (3, 3).
+            if (cell != 3 * side + 3)
+            {
+                cells[cell] = 2;
+            }
+        }
+        auto campsite = cells;
+        campsite[WorldManager::CellIndex(WorldManager::StarterFirePosition())] = 1;
+        if (WorldManager::Connected(cells) && WorldManager::Connected(campsite))
+        {
+            map.cells = cells;
+            return;
+        }
+    }
+}
 } // namespace
 
 Vec3 WorldManager::CellCenter(int index)
@@ -135,7 +180,7 @@ bool WorldManager::RepairConnectivity(GeneratedWorld& map)
     return Connected(map.cells);
 }
 
-GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart) const
+GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart, bool randomLakes) const
 {
     CpuScope scope(CpuMetric::WorldGenerate);
     // Retries are deterministic and bounded; failed candidates never enter the live scene.
@@ -219,6 +264,10 @@ GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart) cons
             campsite[CellIndex(StarterFirePosition())] = 1;
             if (!Connected(campsite))
                 continue;
+            if (randomLakes)
+            {
+                TryAddLake(map);
+            }
         }
         return map;
     }

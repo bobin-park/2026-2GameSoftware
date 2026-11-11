@@ -31,7 +31,7 @@ struct GeneratedWorld
 class WorldManager
 {
 public:
-    GeneratedWorld Generate(std::uint32_t seed, bool legacyStart = false) const;
+GeneratedWorld Generate(std::uint32_t seed, bool legacyStart = false, bool randomLakes = true) const;
 
     static Vec3 StarterFirePosition()
     {

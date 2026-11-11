@@ -17,7 +17,8 @@ namespace
 {
 constexpr size_t MaximumBytes = 16 * 1024 * 1024;
 constexpr int MaximumRecords = 10000;
-constexpr unsigned SaveVersion = 17;
+constexpr unsigned RandomLakesVersion = 18;
+constexpr unsigned SaveVersion = RandomLakesVersion;
 constexpr unsigned CampsiteVersion = 17;
 
 void Require(bool condition)
@@ -310,7 +311,11 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         Require(payload.size() < MaximumBytes - 128);
         std::ostringstream header;
         header.imbue(std::locale::classic());
-        const unsigned version = level.UsesLegacyStart() ? CampsiteVersion - 1 : SaveVersion;
+        unsigned version = CampsiteVersion - 1;
+        if (!level.UsesLegacyStart())
+        {
+            version = level.UsesRandomLakes() ? RandomLakesVersion : CampsiteVersion;
+        }
         header << "ANIMAL_VILLAGE_SAVE " << version << ' ' << payload.size() << ' ' << Checksum(payload)
                << '\n';
         bytes = header.str() + payload;
@@ -354,7 +359,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         std::uint32_t seed = 0;
         reader.Number(seed, 1, 4294967295.0);
         auto next = std::make_unique<World>();
-        next->StartFirstLevel(seed, version < CampsiteVersion);
+next->StartFirstLevel(seed, version < CampsiteVersion, version >= RandomLakesVersion);
         auto& level = *next->firstLevel;
         reader.Position(next->player);
         Require(next->player.y == 0);

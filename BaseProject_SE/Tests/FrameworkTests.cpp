@@ -78,6 +78,9 @@ void TestForecast()
 void TestGeneration()
 {
     WorldManager manager;
+    int mapsWithLake = 0;
+    int smallestLake = 9;
+    int largestLake = 0;
     for (std::uint32_t seed = 0; seed < 128; ++seed)
     {
         auto map = manager.Generate(seed);
@@ -108,7 +111,27 @@ void TestGeneration()
         assert(withFire[fire] == 0);
         withFire[fire] = 1;
         assert(WorldManager::Connected(withFire));
+
+        const auto oldMap = manager.Generate(seed, false, false);
+        assert(oldMap.layers == map.layers && oldMap.houseCells == map.houseCells);
+        int addedWater = 0;
+        for (int i = 0; i < GeneratedWorld::CellCount; ++i)
+        {
+            if (map.cells[i] != oldMap.cells[i])
+            {
+                assert(map.cells[i] == 2 && oldMap.cells[i] <= 1);
+                ++addedWater;
+            }
+        }
+        if (addedWater > 0)
+        {
+            assert(addedWater >= 5 && addedWater <= 9);
+            ++mapsWithLake;
+            smallestLake = std::min(smallestLake, addedWater);
+            largestLake = std::max(largestLake, addedWater);
+        }
     }
+    assert(mapsWithLake > 0 && mapsWithLake < 128 && smallestLake < largestLake);
     assert(manager.Generate(1).cells != manager.Generate(2).cells);
 }
 

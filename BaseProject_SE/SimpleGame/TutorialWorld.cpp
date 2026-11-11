@@ -284,12 +284,12 @@ World::World()
 
 World::~World() = default;
 
-void World::StartFirstLevel(std::uint32_t seed, bool legacyStart)
+void World::StartFirstLevel(std::uint32_t seed, bool legacyStart, bool randomLakes)
 {
     if (seed == 0)
         seed = static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count());
 
-    firstLevel.reset(new FirstLevel(seed, legacyStart));
+firstLevel.reset(new FirstLevel(seed, legacyStart, randomLakes));
     firstLevel->Enter(*this);
 }
 

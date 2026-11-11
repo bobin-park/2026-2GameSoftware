@@ -87,7 +87,7 @@ class World
 public:
     World();
     ~World();
-    void StartFirstLevel(std::uint32_t seed = 0, bool legacyStart = false);
+void StartFirstLevel(std::uint32_t seed = 0, bool legacyStart = false, bool randomLakes = true);
     void Reset();
     void Update(float dt, Input& input);
     void SynchronizeScene(bool readBack);
