@@ -959,7 +959,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                           Vec3 offset = Vec3{},
                           int biomeProp = -1,
                           Color environmentTint = {1, 1, 1},
-                          EnvironmentModel treeModel = EnvironmentModel::Tree)
+                          EnvironmentModel mesh = EnvironmentModel::Count)
         {
             const Actor* actor = world.scene.Find(name);
             if (!actor || !world.scene.IsVisible(actor->Id()))
@@ -967,12 +967,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             Vec3 p = world.scene.WorldPosition(actor->Id()) + offset;
             p.y += verticalOffset;
             // Route approved resource meshes through the existing bounded environment batches.
-            auto model = EnvironmentModelForSprite(name, cell, size, biomeProp);
-            if (model == EnvironmentModel::Tree || treeModel == EnvironmentModel::Seaweed ||
-                treeModel == EnvironmentModel::BananaFruit)
-            {
-                model = treeModel;
-            }
+            const auto model = mesh == EnvironmentModel::Count
+                                   ? EnvironmentModelForSprite(name, cell, size, biomeProp)
+                                   : mesh;
             if (model != EnvironmentModel::Count)
             {
                 if (!visible(p, size))
@@ -1259,30 +1256,29 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 const auto& resource = level.resources[i];
                 if (resource.Depleted() && !resource.KeepsTree())
                     continue;
-                int cell = resource.Aquatic() ? 15 : resource.Item() == ResourceItem::Stone ? 11 : 10;
+                const auto item = resource.Item();
                 sprite("resource/" + std::to_string(i),
-                       cell,
-                       resource.Item() >= ResourceItem::PlantFiber ? 2.2f
-                       : cell == 10                                ? 6.f
-                                                                   : 2.2f,
+                       0,
+                       resource.Aquatic() || item == ResourceItem::Stone || item >= ResourceItem::PlantFiber
+                           ? 2.2f
+                           : 6.f,
                        0,
                        -resource.position.y,
                        {},
                        -1,
                        {1, 1, 1},
-                       EnvironmentModelForHarvest(resource.Item()));
+                       EnvironmentModelForHarvest(item));
                 for (unsigned fruit = 0; resource.KeepsTree() && fruit < resource.FruitCount(); ++fruit)
                     if (resource.FruitAvailable(fruit))
                         sprite("resource/" + std::to_string(i),
-                               14,
+                               0,
                                1.1f,
                                0,
                                0,
                                resource.FruitPosition(fruit) - resource.position,
                                -1,
                                {1, 1, 1},
-                               resource.Item() == ResourceItem::Banana ? EnvironmentModel::BananaFruit
-                                                                       : EnvironmentModel::Tree);
+                               EnvironmentModelForHeldItem(item));
             }
             for (const auto& entry : level.infiniteWorld.Chunks())
             {
@@ -1340,16 +1336,14 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                          ++fruit)
                         if (resource.harvest.FruitAvailable(fruit))
                             sprite(resource.id,
-                                   14,
+                                   0,
                                    1.1f,
                                    0,
                                    0,
                                    resource.harvest.FruitPosition(fruit) - resource.harvest.position,
                                    -1,
                                    {1, 1, 1},
-                                   resource.harvest.Item() == ResourceItem::Banana
-                                       ? EnvironmentModel::BananaFruit
-                                       : EnvironmentModel::Tree);
+                                   EnvironmentModelForHeldItem(resource.harvest.Item()));
                 }
                 for (const auto& human : chunk.humans)
                     if (human.health > 0)
@@ -1504,7 +1498,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             if (level.errandActive)
                 for (size_t i = 0; i < level.herbSites.size(); ++i)
                     if (!level.herbsCollected[i])
-                        sprite("herb/" + std::to_string(i), 15, 1.6f);
+                        sprite("herb/" + std::to_string(i), 0, 1.6f, 0, 0, {}, -1, {1, 1, 1},
+                               EnvironmentModelForDrop(ResourceItem::ClimateHerb));
         }
         else
         {
@@ -1932,7 +1927,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             }
         }
         if (!world.hasResin)
-            sprite("resin", 14, 1.8f);
+            sprite("resin", 0, 1.8f, 0, 0, {}, -1, {1, 1, 1}, EnvironmentModelForDrop(ResourceItem::Resin));
         if (!world.hasStone)
             sprite("stone", 11, 1.8f);
         sprite("lantern", 13, 5.f);

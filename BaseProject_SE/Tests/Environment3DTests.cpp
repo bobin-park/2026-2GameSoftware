@@ -22,7 +22,12 @@ int main()
     assert(EnvironmentModelForHarvest(ResourceItem::Coconut) == EnvironmentModel::PalmTree);
     assert(EnvironmentModelForHarvest(ResourceItem::Wood) == EnvironmentModel::Tree);
     assert(EnvironmentModelForHarvest(ResourceItem::Seaweed) == EnvironmentModel::Seaweed);
+    assert(EnvironmentModelForHarvest(ResourceItem::Snail) == EnvironmentModel::HeldSnail);
+    assert(EnvironmentModelForHarvest(ResourceItem::Stone) == EnvironmentModel::Rock);
+    assert(EnvironmentModelForDrop(ResourceItem::Banana) == EnvironmentModel::BananaFruit);
+    assert(EnvironmentModelForDrop(ResourceItem::Seaweed) == EnvironmentModel::Seaweed);
     assert(EnvironmentModelForHeldItem(ResourceItem::Banana) == EnvironmentModel::BananaFruit);
+    assert(EnvironmentModelForHeldItem(ResourceItem::Coconut) == EnvironmentModel::HeldCoconut);
     assert(EnvironmentModelForHeldItem(ResourceItem::MushroomSoup) == EnvironmentModel::FoodSoup);
     assert(EnvironmentModelForHeldItem(ResourceItem::ClayPot) == EnvironmentModel::ClayPot);
     assert(HeldItemUsesLeftHand(ResourceItem::Banana));

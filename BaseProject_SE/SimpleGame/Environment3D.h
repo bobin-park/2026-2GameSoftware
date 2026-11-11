@@ -167,9 +167,17 @@ inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
 
 inline EnvironmentModel EnvironmentModelForHarvest(ResourceItem item)
 {
+    if (item == ResourceItem::Snail)
+    {
+        return EnvironmentModel::HeldSnail;
+    }
     if (item == ResourceItem::Seaweed)
     {
         return EnvironmentModel::Seaweed;
+    }
+    if (item == ResourceItem::Stone)
+    {
+        return EnvironmentModel::Rock;
     }
     if (item >= ResourceItem::PlantFiber && item <= ResourceItem::Resin)
     {

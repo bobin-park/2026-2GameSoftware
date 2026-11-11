@@ -538,6 +538,22 @@ bool Environment3D::Initialize()
         case EnvironmentModel::Campfire:
             Box({0, .07f, 0}, {.75f, .14f, .65f}, wood);
             break;
+        case EnvironmentModel::BananaFruit:
+            for (float z : {-.12f, 0.f, .12f})
+            {
+                const Color yellow{.94f, .74f, .10f};
+                Crown({0, .10f, z}, {.22f, .09f, .07f}, yellow);
+                Crown({-.17f, .16f, z}, {.11f, .11f, .065f}, yellow);
+                Crown({.17f, .16f, z}, {.11f, .11f, .065f}, yellow);
+            }
+            break;
+        case EnvironmentModel::Seaweed:
+            for (float x : {-.14f, 0.f, .14f})
+            {
+                Crown({x * .5f, .17f, 0}, {.065f, .17f, .04f}, {.13f, .42f, .20f});
+                Crown({x, .38f, x * .3f}, {.08f, .18f, .05f}, {.23f, .55f, .28f});
+            }
+            break;
         // Temporary shared carry models for foods whose final Blender assets are not authored yet.
         case EnvironmentModel::HeldCoconut:
             Crown({0, .25f, 0}, {.25f, .25f, .23f}, {.38f, .23f, .10f});
