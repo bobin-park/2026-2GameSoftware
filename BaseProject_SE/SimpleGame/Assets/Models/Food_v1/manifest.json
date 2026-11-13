@@ -148,5 +148,20 @@
     "degenerate_triangles_skipped": 0,
     "source": "Art/Blender/Resources/Coconut_v01/Coconut_v01.blend",
     "source_sha256": "a61d7908d8ecc87f5be2296cd4a147023447106b4d9fdb8ad08c694fdc15d65e"
+  },
+  {
+    "file": "freshwater-snail.sgmesh",
+    "vertices": 10230,
+    "triangles": 3410,
+    "sha256": "4cce8240a7406dae0f5d23ed9bc4c91fddaa549b357a8d5883495014ec8e9137",
+    "pivot_blender": [
+      0.20302405953407288,
+      -0.0001439899206161499,
+      4.1857361793518066e-05
+    ],
+    "scale": 0.3,
+    "degenerate_triangles_skipped": 0,
+    "source": "Art/Blender/Resources/FreshwaterSnail_v01/FreshwaterSnail_v01.blend",
+    "source_sha256": "f8283059ac813bd0cd4ba58db1f79b720bb9ac8fc03770eeee3266be6bb3519c"
   }
 ]

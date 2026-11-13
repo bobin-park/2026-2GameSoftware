@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2] / "SimpleGame/Assets"
 SIZE = 128
 SIDE = 8
 MESHES = {
+    "Snail": "Food_v1/freshwater-snail",
     "Banana": "Food_v1/banana", "Seaweed": "Food_v1/seaweed", "Coconut": "Food_v1/coconut",
     "Stone": "Environment_v1/moss_rock", "Pickaxe": "Tools_v1/pickaxe", "Axe": "Tools_v1/axe",
     "WinterCoat": "Winter_v1/winter-coat", "Umbrella": "Weather_v1/umbrella",
@@ -58,10 +59,9 @@ def imported_mesh(name):
     return [obj]
 
 
-def basic_resource(name):
+def wood_resource():
     objects = []
-    if name == "Wood":
-        for y, z in [(-.13, .12), (.13, .12), (0, .34)]:
+    for y, z in [(-.13, .12), (.13, .12), (0, .34)]:
             bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=.12, depth=.72,
                                                 location=(0, y, z), rotation=(0, 1.5708, 0))
             obj = bpy.context.object
@@ -74,21 +74,6 @@ def basic_resource(name):
             obj.data.materials.append(end)
             for face in obj.data.polygons:
                 face.material_index = int(len(face.vertices) > 4)
-            objects.append(obj)
-    else:
-        parts = [((0, 0, 0), (.45, .41, .42), (.24, .10, .035))]
-        if name == "Snail":
-            parts = [((.02, 0, .09), (.56, .18, .10), (.44, .29, .12)),
-                     ((-.12, 0, .28), (.27, .23, .24), (.42, .19, .055))]
-        for center, scale, rgb in parts:
-            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, location=center)
-            obj = bpy.context.object
-            obj.scale = scale
-            mat = bpy.data.materials.new(name)
-            mat.diffuse_color = (*rgb, 1)
-            obj.data.materials.append(mat)
-            for polygon in obj.data.polygons:
-                polygon.use_smooth = True
             objects.append(obj)
     return objects
 
@@ -118,10 +103,10 @@ items = [item.strip() for item in items.split(",")]
 assert len(items) <= SIDE * SIDE
 atlas = np.zeros((SIZE * SIDE, SIZE * SIDE, 4), dtype=np.float32)
 with TemporaryDirectory(dir=ROOT / "UI/Items") as folder:
-    for name in (*MESHES, "Wood", "Snail"):
+    for name in (*MESHES, "Wood"):
         index = items.index(name)
         shading.color_type = "VERTEX" if name in MESHES else "MATERIAL"
-        objects = imported_mesh(name) if name in MESHES else basic_resource(name)
+        objects = imported_mesh(name) if name in MESHES else wood_resource()
         bpy.context.view_layer.update()
         points = [orientation.inverted() @ (obj.matrix_world @ Vector(corner))
                   for obj in objects for corner in obj.bound_box]

@@ -146,7 +146,7 @@ bool Environment3D::Import(EnvironmentModel kind)
     const wchar_t* mealFiles[] = {L"trail-ration.sgmesh", L"fruit-meal.sgmesh", L"warm-meal.sgmesh",
                                  L"picnic-wrap.sgmesh", L"coconut-treat.sgmesh"};
     const bool newMeal = kind >= EnvironmentModel::TrailRation && kind <= EnvironmentModel::CoconutTreat;
-    if (newMeal || kind == EnvironmentModel::HeldCoconut ||
+    if (newMeal || kind == EnvironmentModel::HeldCoconut || kind == EnvironmentModel::HeldSnail ||
         kind == EnvironmentModel::BananaFruit || kind == EnvironmentModel::Seaweed ||
         kind == EnvironmentModel::FoodSoup || kind == EnvironmentModel::FoodSkewer ||
         kind == EnvironmentModel::ClayPot)
@@ -155,6 +155,7 @@ bool Environment3D::Import(EnvironmentModel kind)
         std::string error;
         const wchar_t* file = newMeal ? mealFiles[int(kind) - int(EnvironmentModel::TrailRation)]
                               : kind == EnvironmentModel::HeldCoconut ? L"coconut.sgmesh"
+                              : kind == EnvironmentModel::HeldSnail ? L"freshwater-snail.sgmesh"
                               : kind == EnvironmentModel::BananaFruit  ? L"banana.sgmesh"
                               : kind == EnvironmentModel::Seaweed    ? L"seaweed.sgmesh"
                               : kind == EnvironmentModel::FoodSoup   ? L"mushroom-soup.sgmesh"
