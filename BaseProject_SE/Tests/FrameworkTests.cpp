@@ -81,6 +81,7 @@ void TestGeneration()
     int mapsWithLake = 0;
     int smallestLake = 9;
     int largestLake = 0;
+    bool hasNearStartObstacle = false;
     for (std::uint32_t seed = 0; seed < 128; ++seed)
     {
         auto map = manager.Generate(seed);
@@ -112,14 +113,31 @@ void TestGeneration()
         withFire[fire] = 1;
         assert(WorldManager::Connected(withFire));
 
-        const auto oldMap = manager.Generate(seed, false, false);
-        assert(oldMap.layers == map.layers && oldMap.houseCells == map.houseCells);
+        int nearbyWater = 0;
+        for (int i = 0; i < GeneratedWorld::CellCount; ++i)
+        {
+            const Vec3 position = WorldManager::CellCenter(i);
+            if (map.cells[i] == 2)
+            {
+                assert(Distance(position, {}) >= 14.f && Distance(position, {}) <= 34.f);
+                ++nearbyWater;
+            }
+            if (map.cells[i] == 1 && Distance(position, {}) <= 8.f)
+            {
+                hasNearStartObstacle = true;
+            }
+        }
+        assert(nearbyWater >= 5 && nearbyWater <= 9);
+
+        const auto oldMap = manager.Generate(seed, false, WorldTerrain::Ring);
+        const auto optionalLakeMap = manager.Generate(seed, false, WorldTerrain::RingWithLakes);
+        assert(oldMap.layers == optionalLakeMap.layers && oldMap.houseCells == optionalLakeMap.houseCells);
         int addedWater = 0;
         for (int i = 0; i < GeneratedWorld::CellCount; ++i)
         {
-            if (map.cells[i] != oldMap.cells[i])
+            if (optionalLakeMap.cells[i] != oldMap.cells[i])
             {
-                assert(map.cells[i] == 2 && oldMap.cells[i] <= 1);
+                assert(optionalLakeMap.cells[i] == 2 && oldMap.cells[i] <= 1);
                 ++addedWater;
             }
         }
@@ -132,6 +150,7 @@ void TestGeneration()
         }
     }
     assert(mapsWithLake > 0 && mapsWithLake < 128 && smallestLake < largestLake);
+    assert(hasNearStartObstacle);
     assert(manager.Generate(1).cells != manager.Generate(2).cells);
 }
 

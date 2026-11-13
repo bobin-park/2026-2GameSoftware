@@ -156,9 +156,11 @@ void main(){
   c.rgb+=vec3(.04,.055,.045)*smoothstep(.92,1.,ripple);
  }else if(kind>11.5){
   // Continuous world-space patches: no per-tile border or detailed painted grass repeat.
-  float broad=terrainNoise(worldPoint.xz*.12);
-  float detail=terrainNoise(worldPoint.xz*.65);
+  vec2 shift=tile>=3. ? vec2(tile*.71,tile*.39) : vec2(0.);
+  float broad=terrainNoise(worldPoint.xz*.12+shift);
+  float detail=terrainNoise(worldPoint.xz*.65+shift);
   c.rgb*=.94+.08*broad+.025*(detail-.5);
+  if(tile>=3.) c.rgb=mix(c.rgb,vec3(.56,.53,.34),smoothstep(.47,.82,broad)*.70);
  }else if(kind>10.5){
   vec2 q=abs(uv-vec2(.5));
   float edge=max(q.x,q.y);
@@ -968,7 +970,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             p.y += verticalOffset;
             // Route approved resource meshes through the existing bounded environment batches.
             const auto model = mesh == EnvironmentModel::Count
-                                   ? EnvironmentModelForSprite(name, cell, size, biomeProp)
+                                   ? EnvironmentModelForSprite(name, cell)
                                    : mesh;
             if (model != EnvironmentModel::Count)
             {
@@ -1233,18 +1235,24 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     fruitTreeCells[cell] = true;
                 }
             }
+            const bool natural = level.Terrain() == WorldTerrain::Natural;
+            const int terrainVariant = natural ? 3 + int(level.seed % 4093) : -1;
             for (int i = 0; i < FirstLevel::CellCount; ++i)
             {
                 Vec3 p = level.CellCenter(i);
-                Color color = level.layers[i] == WorldLayer::Village ? Color{.48f, .53f, .31f}
-                                                                     : Color{.38f, .46f, .28f};
-                if (std::abs(p.x) < 3 || std::abs(p.z) < 3)
-                    color = {.62f, .53f, .35f};
-                if (level.layers[i] == WorldLayer::Riverside)
-                    color = {.56f, .54f, .35f};
+                Color color{.43f, .51f, .30f};
+                if (!natural)
+                {
+                    color = level.layers[i] == WorldLayer::Village ? Color{.48f, .53f, .31f}
+                                                                   : Color{.38f, .46f, .28f};
+                    if (std::abs(p.x) < 3 || std::abs(p.z) < 3)
+                        color = {.62f, .53f, .35f};
+                    if (level.layers[i] == WorldLayer::Riverside)
+                        color = {.56f, .54f, .35f};
+                }
                 if (world.scene.IsVisible(terrain.Id()))
                 {
-                    tile(p, color, false, &terrainMatrix);
+                    tile(p, color, false, &terrainMatrix, terrainVariant);
                 }
                 if (level.cells[i] == 1 && !fruitTreeCells[i])
                     sprite("cell/" + std::to_string(i),
@@ -1289,25 +1297,6 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 const SceneMatrix chunkMatrix = world.scene.WorldMatrix(owner->Id());
                 for (Vec3 p : chunk.tiles)
                     tile(p, chunk.groundColor, false, &chunkMatrix, static_cast<int>(chunk.biome));
-                // Visual-only plants belong to the chunk Actor and disappear with it.
-                // No collider or harvest reward is added, preserving the navigation network.
-                for (size_t index = 0; index < chunk.tiles.size(); ++index)
-                {
-                    if (index % 16 != 7)
-                        continue;
-                    const int biome = static_cast<int>(chunk.biome);
-                    const int variant =
-                        (index / 16 + unsigned(chunk.coordinate.x) + unsigned(chunk.coordinate.z)) % 2;
-                    const int prop = biome * 4 + (biome == 0 && variant == 0 ? 0 : 2 + variant);
-                    const Vec3 position = chunkMatrix.Point(chunk.tiles[index]);
-                    sprite(chunk.id,
-                           10,
-                           biome == 0 && variant == 0 ? 3.f : 2.f,
-                           0,
-                           0,
-                           position - world.scene.WorldPosition(owner->Id()),
-                           prop);
-                }
                 for (const auto& resource : chunk.resources)
                 {
                     if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())

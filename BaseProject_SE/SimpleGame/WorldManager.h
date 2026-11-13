@@ -13,6 +13,13 @@ enum class WorldLayer : unsigned char
     Wilderness
 };
 
+enum class WorldTerrain
+{
+    Ring,
+    RingWithLakes,
+    Natural
+};
+
 struct GeneratedWorld
 {
     static constexpr int Side = 25;
@@ -31,7 +38,9 @@ struct GeneratedWorld
 class WorldManager
 {
 public:
-GeneratedWorld Generate(std::uint32_t seed, bool legacyStart = false, bool randomLakes = true) const;
+    GeneratedWorld Generate(std::uint32_t seed,
+                            bool legacyStart = false,
+                            WorldTerrain terrain = WorldTerrain::Natural) const;
 
     static Vec3 StarterFirePosition()
     {

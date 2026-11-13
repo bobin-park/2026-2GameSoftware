@@ -505,9 +505,6 @@ bool Environment3D::Initialize()
                 Crown({x, .43f, 0}, {.10f, .12f, .05f}, {.62f, .37f, .14f});
             }
             break;
-        case EnvironmentModel::Bush:
-            Crown({0, .2f, 0}, {.34f, .2f, .3f}, leaf);
-            break;
         case EnvironmentModel::Chest:
             Box({0, .28f, 0}, {.8f, .56f, .5f}, wood);
             Box({0, .49f, 0}, {.84f, .16f, .54f}, {.6f, .36f, .14f});

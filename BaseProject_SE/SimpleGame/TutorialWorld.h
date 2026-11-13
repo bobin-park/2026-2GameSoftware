@@ -1,6 +1,7 @@
 #pragma once
 #include <set>
 #include "SceneGraph.h"
+#include "WorldManager.h"
 #include "GiraffeController.h"
 #include "NeckActionComponent.h"
 #include <cmath>
@@ -87,7 +88,9 @@ class World
 public:
     World();
     ~World();
-void StartFirstLevel(std::uint32_t seed = 0, bool legacyStart = false, bool randomLakes = true);
+    void StartFirstLevel(std::uint32_t seed = 0,
+                         bool legacyStart = false,
+                         WorldTerrain terrain = WorldTerrain::Natural);
     void Reset();
     void Update(float dt, Input& input);
     void SynchronizeScene(bool readBack);

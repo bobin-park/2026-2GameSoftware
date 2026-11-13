@@ -64,6 +64,70 @@ void TryAddLake(GeneratedWorld& map)
         }
     }
 }
+
+bool TryAddNearbyLake(GeneratedWorld& map, std::mt19937& random)
+{
+    constexpr int side = GeneratedWorld::Side;
+    constexpr int middle = side / 2;
+    std::vector<int> centers;
+    for (int z = -7; z <= 7; ++z)
+    {
+        for (int x = -7; x <= 7; ++x)
+        {
+            const int distanceSquared = x * x + z * z;
+            if (distanceSquared >= 25 && distanceSquared <= 49)
+            {
+                centers.push_back((middle + z) * side + middle + x);
+            }
+        }
+    }
+    std::shuffle(centers.begin(), centers.end(), random);
+    std::array<int, 4> corners = {-side - 1, -side + 1, side - 1, side + 1};
+    std::shuffle(corners.begin(), corners.end(), random);
+    std::vector<int> offsets = {0, -1, 1, -side, side};
+    const auto cornerCount = random() % (corners.size() + 1);
+    offsets.insert(offsets.end(), corners.begin(), corners.begin() + cornerCount);
+    const int fire = WorldManager::CellIndex(WorldManager::StarterFirePosition());
+    for (int center : centers)
+    {
+        auto cells = map.cells;
+        bool valid = true;
+        for (int offset : offsets)
+        {
+            const int cell = center + offset;
+            const int x = cell % side - middle;
+            const int z = cell / side - middle;
+            if (cells[cell] == 3 || (x <= -6 && z <= -5))
+            {
+                valid = false;
+                break;
+            }
+            cells[cell] = 2;
+        }
+        if (!valid)
+        {
+            continue;
+        }
+        int accessibleWater = 0;
+        for (int offset : offsets)
+        {
+            const int cell = center + offset;
+            if (cells[cell - 1] == 0 || cells[cell + 1] == 0 ||
+                cells[cell - side] == 0 || cells[cell + side] == 0)
+            {
+                ++accessibleWater;
+            }
+        }
+        auto campsite = cells;
+        campsite[fire] = 1;
+        if (accessibleWater >= 2 && WorldManager::Connected(cells) && WorldManager::Connected(campsite))
+        {
+            map.cells = cells;
+            return true;
+        }
+    }
+    return false;
+}
 } // namespace
 
 Vec3 WorldManager::CellCenter(int index)
@@ -180,9 +244,10 @@ bool WorldManager::RepairConnectivity(GeneratedWorld& map)
     return Connected(map.cells);
 }
 
-GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart, bool randomLakes) const
+GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart, WorldTerrain terrain) const
 {
     CpuScope scope(CpuMetric::WorldGenerate);
+    const bool natural = !legacyStart && terrain == WorldTerrain::Natural;
     // Retries are deterministic and bounded; failed candidates never enter the live scene.
     for (unsigned int attempt = 0; attempt < 8; ++attempt)
     {
@@ -199,17 +264,26 @@ GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart, bool
             map.layers[i] = radius <= 5   ? WorldLayer::Village
                             : radius <= 8 ? WorldLayer::Riverside
                                           : WorldLayer::Wilderness;
+            const bool mission = x <= -6 && x >= -9 && z <= -5 && z >= -9;
             if (!Interior(i))
                 map.cells[i] = 1;
+            else if (natural)
+            {
+                const bool start = z == 0 && std::abs(x) <= 1;
+                const bool exitApproach = radius >= 10 && (std::abs(x) <= 1 || std::abs(z) <= 1);
+                if (!start && !exitApproach && !mission && random() % 100 < (radius <= 5 ? 19 : 27))
+                {
+                    map.cells[i] = 1;
+                }
+            }
             else if (radius == riverRadius)
                 map.cells[i] = 2;
             else if (radius > 5 && random() % 100 < 28)
                 map.cells[i] = 1;
             // Preserve wide radial approaches and the legacy optional encounter clearing.
-            bool mission = x <= -6 && x >= -9 && z <= -5 && z >= -9;
             if (mission)
                 map.layers[i] = WorldLayer::Wilderness;
-            if (Interior(i) && (std::abs(x) <= 1 || std::abs(z) <= 1 || mission))
+            if (!natural && Interior(i) && (std::abs(x) <= 1 || std::abs(z) <= 1 || mission))
                 map.cells[i] = 0;
         }
         std::vector<Vec3> slots = {{-12, 0, -8},
@@ -264,7 +338,11 @@ GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart, bool
             campsite[CellIndex(StarterFirePosition())] = 1;
             if (!Connected(campsite))
                 continue;
-            if (randomLakes)
+            if (natural && !TryAddNearbyLake(map, random))
+            {
+                continue;
+            }
+            if (terrain == WorldTerrain::RingWithLakes)
             {
                 TryAddLake(map);
             }

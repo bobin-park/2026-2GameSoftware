@@ -15,7 +15,6 @@ enum class EnvironmentModel
     House,
     Tree,
     Rock,
-    Bush,
     Chest,
     Cooking,
     Garden,
@@ -189,17 +188,14 @@ inline EnvironmentModel EnvironmentModelForHarvest(ResourceItem item)
                                            : EnvironmentModel::Tree;
 }
 
-inline EnvironmentModel EnvironmentModelForSprite(const std::string& name,
-                                                  int cell,
-                                                  float size,
-                                                  int biomeProp = -1)
+inline EnvironmentModel EnvironmentModelForSprite(const std::string& name, int cell)
 {
     if (cell == 12)
         return EnvironmentModel::House;
     if (cell == 13)
         return EnvironmentModel::Lantern;
     if (cell == 10)
-        return biomeProp >= 0 && size <= 3 ? EnvironmentModel::Bush : EnvironmentModel::Tree;
+        return EnvironmentModel::Tree;
     if (cell == 11 && (name.find("cell/") == 0 || name.find("resource/") == 0 || name.find("stream/") == 0 ||
                        name == "stone"))
         return EnvironmentModel::Rock;

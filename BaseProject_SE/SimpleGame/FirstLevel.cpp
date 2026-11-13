@@ -22,11 +22,11 @@ int PlayerStats::Defense() const
     return 2 + level - 1;
 }
 
-FirstLevel::FirstLevel(std::uint32_t initialSeed, bool legacyStart, bool randomLakes) : seed(initialSeed)
+FirstLevel::FirstLevel(std::uint32_t initialSeed, bool legacyStart, WorldTerrain terrain) : seed(initialSeed)
 {
     inventory.UsePlayerLayout();
     inventory.GiveStarterMaterials();
-    Generate(seed, legacyStart, randomLakes);
+    Generate(seed, legacyStart, terrain);
 }
 
 Vec3 FirstLevel::CellCenter(int index) const
@@ -112,10 +112,10 @@ bool FirstLevel::ClearSegment(Vec3 from, Vec3 to) const
     return true;
 }
 
-void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, bool randomLakes)
+void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain terrain)
 {
-    GeneratedWorld generated = worldManager.Generate(newSeed, legacyStart, randomLakes);
-    randomLakesEnabled = randomLakes && !legacyStart;
+    GeneratedWorld generated = worldManager.Generate(newSeed, legacyStart, terrain);
+    terrainGeneration = legacyStart ? WorldTerrain::Ring : terrain;
     legacyStartLayout = legacyStart;
     cookingConfirmation = 0;
     home = HomeBase{};

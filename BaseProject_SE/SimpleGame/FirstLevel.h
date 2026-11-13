@@ -90,10 +90,10 @@ public:
     static constexpr float CellSize = GeneratedWorld::CellSize;
     static constexpr float HalfSize = GeneratedWorld::HalfSize;
 
-explicit FirstLevel(std::uint32_t seed, bool legacyStart = false, bool randomLakes = true);
-    bool UsesRandomLakes() const
+    explicit FirstLevel(std::uint32_t seed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::Natural);
+    WorldTerrain Terrain() const
     {
-        return randomLakesEnabled;
+        return terrainGeneration;
     }
 
     bool UsesLegacyStart() const
@@ -242,8 +242,8 @@ private:
     std::uint64_t nextLootInstance = 1;
     float invulnerability = 0;
 
-void Generate(std::uint32_t newSeed, bool legacyStart = false, bool randomLakes = true);
-    bool randomLakesEnabled = true;
+    void Generate(std::uint32_t newSeed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::Natural);
+    WorldTerrain terrainGeneration = WorldTerrain::Natural;
     bool legacyStartLayout = false;
     void MovePlayer(World& world, const Input& input, float dt);
     void Attack(World& world, Vec3 head);
