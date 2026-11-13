@@ -90,7 +90,7 @@ public:
     static constexpr float CellSize = GeneratedWorld::CellSize;
     static constexpr float HalfSize = GeneratedWorld::HalfSize;
 
-    explicit FirstLevel(std::uint32_t seed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::VariedLakes);
+    explicit FirstLevel(std::uint32_t seed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::LakeSeaweed);
     WorldTerrain Terrain() const
     {
         return terrainGeneration;
@@ -98,7 +98,7 @@ public:
     bool SharesBiome() const
     {
         return Terrain() == WorldTerrain::SharedBiome || Terrain() == WorldTerrain::StreamLakes ||
-               Terrain() == WorldTerrain::VariedLakes;
+               Terrain() == WorldTerrain::VariedLakes || Terrain() >= WorldTerrain::BiomeResources;
     }
 
     bool UsesLegacyStart() const
@@ -248,8 +248,8 @@ private:
     std::uint64_t nextLootInstance = 1;
     float invulnerability = 0;
 
-    void Generate(std::uint32_t newSeed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::VariedLakes);
-    WorldTerrain terrainGeneration = WorldTerrain::VariedLakes;
+    void Generate(std::uint32_t newSeed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::LakeSeaweed);
+    WorldTerrain terrainGeneration = WorldTerrain::LakeSeaweed;
     bool legacyStartLayout = false;
     void MovePlayer(World& world, const Input& input, float dt);
     void Attack(World& world, Vec3 head);

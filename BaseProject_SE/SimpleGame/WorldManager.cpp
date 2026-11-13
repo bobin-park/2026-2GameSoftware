@@ -250,7 +250,7 @@ GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart, Worl
     CpuScope scope(CpuMetric::WorldGenerate);
     const bool sharedBiome = !legacyStart &&
                              (terrain == WorldTerrain::SharedBiome || terrain == WorldTerrain::StreamLakes ||
-                              terrain == WorldTerrain::VariedLakes);
+                              terrain >= WorldTerrain::VariedLakes);
     const bool natural = !legacyStart && (terrain == WorldTerrain::Natural || sharedBiome);
     // Retries are deterministic and bounded; failed candidates never enter the live scene.
     for (unsigned int attempt = 0; attempt < 8; ++attempt)

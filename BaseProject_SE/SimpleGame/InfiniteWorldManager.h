@@ -63,7 +63,8 @@ public:
     static constexpr int TilesPerChunk = 8;
     static constexpr float TileSize = 4;
     static constexpr float ChunkSize = 32;
-    void Reset(std::uint32_t seed, bool lakes = false, bool variedLakes = true);
+    void Reset(std::uint32_t seed, bool lakes = false, bool variedLakes = true,
+               bool biomeResources = false, bool exclusiveResources = false, bool lakeSeaweed = false);
     static const std::vector<Vec3>& LakeOffsets(int shape);
 
     void SetTutorialGuidance(bool enabled)
@@ -108,6 +109,9 @@ public:
     static Vec3 NextStep(Vec3 from, Vec3 to, const std::function<bool(Vec3)>& canWalk);
 
 private:
+    bool biomeResourcesEnabled = false;
+    bool exclusiveResourcesEnabled = false;
+    bool lakeSeaweedEnabled = false;
     bool lakesEnabled = false;
     bool variedLakesEnabled = false;
     bool tutorialGuidance = false;

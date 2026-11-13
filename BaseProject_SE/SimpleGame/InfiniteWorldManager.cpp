@@ -30,6 +30,21 @@ int ChunkDistance(ChunkCoordinate a, ChunkCoordinate b)
     return std::max(std::abs(a.x - b.x), std::abs(a.z - b.z));
 }
 
+ResourceItem BiomeResource(Biome biome, unsigned roll, bool exclusive)
+{
+    using Item = ResourceItem;
+    // Six of ten entries are the biome's primary resources.
+    static const Item desert[] = {Item::Clay, Item::Clay, Item::Clay, Item::Clay, Item::Stone,
+                                  Item::Stone, Item::PlantFiber, Item::Wood, Item::Banana, Item::Mushroom};
+    static const Item grassland[] = {Item::PlantFiber, Item::PlantFiber, Item::PlantFiber, Item::Mushroom,
+                                     Item::Mushroom, Item::Mushroom, Item::Wood, Item::Stone, Item::Clay,
+                                     Item::Banana};
+    static const Item forest[] = {Item::Wood, Item::Wood, Item::Wood, Item::Wood, Item::Banana,
+                                  Item::Banana, Item::Mushroom, Item::PlantFiber, Item::Stone, Item::Clay};
+    const auto* items = biome == Biome::Desert ? desert : biome == Biome::Forest ? forest : grassland;
+    return items[roll % (exclusive ? 6 : 10)];
+}
+
 bool ClearHumanPath(Vec3 from, Vec3 to, const SceneGraph& scene)
 {
     int steps = std::max(1, int(std::ceil(Distance(from, to) / .35f)));
@@ -56,11 +71,15 @@ bool InfiniteWorldManager::OutsideVillageMap(Vec3 p)
     return p.x < -50 || p.x >= 50 || p.z < -50 || p.z >= 50;
 }
 
-void InfiniteWorldManager::Reset(std::uint32_t value, bool lakes, bool variedLakes)
+void InfiniteWorldManager::Reset(std::uint32_t value, bool lakes, bool variedLakes,
+                                 bool biomeResources, bool exclusiveResources, bool lakeSeaweed)
 {
     seed = value;
     lakesEnabled = lakes;
     variedLakesEnabled = variedLakes;
+    biomeResourcesEnabled = biomeResources;
+    exclusiveResourcesEnabled = exclusiveResources;
+    lakeSeaweedEnabled = lakeSeaweed;
     active.clear();
     changed.clear();
     changedHumans.clear();
@@ -239,6 +258,49 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             break;
         }
     }
+    if (biomeResourcesEnabled)
+    {
+        for (auto& resource : chunk.resources)
+        {
+            const int slot = std::stoi(resource.id.substr(resource.id.find_last_of('/') + 1));
+            const int x = coordinate.x * TilesPerChunk + slot % TilesPerChunk;
+            const int z = coordinate.z * TilesPerChunk + slot / TilesPerChunk;
+            Vec3 position{-48.f + x * TileSize, 0, -48.f + z * TileSize};
+            const auto roll = TileHash(seed ^ 0x19ea7u, x, z);
+            auto item = BiomeResource(chunk.biome, roll, exclusiveResourcesEnabled);
+            if (chunk.lakeShape >= 0)
+            {
+                const auto& offsets = LakeOffsets(chunk.lakeShape);
+                const auto water = std::find_if(offsets.begin(), offsets.end(), [&](Vec3 offset)
+                    {
+                        return Distance(position, chunk.lakeCenter + offset) <= TileSize;
+                    });
+                if (water != offsets.end())
+                {
+                    const ResourceItem shore[] = {ResourceItem::Seaweed, ResourceItem::Seaweed,
+                                                  ResourceItem::Clay, ResourceItem::Clay,
+                                                  ResourceItem::Snail, ResourceItem::Mushroom};
+                    item = shore[roll % 6];
+                    if (lakeSeaweedEnabled && item == ResourceItem::Seaweed)
+                    {
+                        const Vec3 center = chunk.lakeCenter + *water;
+                        position = center + (position - center) * .325f;
+                    }
+                }
+            }
+            resource.kind = item == ResourceItem::Stone    ? BasicResourceKind::Rock
+                            : item == ResourceItem::Banana ? BasicResourceKind::FruitTree
+                                                           : BasicResourceKind::Tree;
+            position.y = item == ResourceItem::Banana ? 2.4f
+                         : lakeSeaweedEnabled && item == ResourceItem::Seaweed ? -.05f
+                                                                             : .5f;
+            if (!changed.count(resource.id))
+            {
+                resource.harvest = HarvestableObject(item, position);
+                resource.harvest.SetFruitCount(1u + ((roll / 16) & 1u));
+            }
+        }
+    }
     std::vector<Vec3> humanSites;
     for (Vec3 tile : chunk.tiles)
         if ((std::abs(tile.x) >= 58 || std::abs(tile.z) >= 58) &&
@@ -333,7 +395,10 @@ void InfiniteWorldManager::Attach(WorldChunk& chunk, SceneGraph& scene, ActorId 
             scene.SetWorldPosition(actor->Id(), resource.harvest.position);
             if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())
                 actor->SetActive(false);
-            scene.SetCollider(actor->Id(), {.65f, .65f, true});
+            if (!lakeSeaweedEnabled || resource.harvest.Item() != ResourceItem::Seaweed)
+            {
+                scene.SetCollider(actor->Id(), {.65f, .65f, true});
+            }
         }
         resource.harvest.position = scene.WorldPosition(actor->Id());
     }

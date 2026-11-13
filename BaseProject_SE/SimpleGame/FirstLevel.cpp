@@ -146,8 +146,11 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
         }
     }
     infiniteWorld.SetTutorialGuidance(!intro.survivalMode && intro.Active());
-    infiniteWorld.Reset(seed, Terrain() == WorldTerrain::StreamLakes || Terrain() == WorldTerrain::VariedLakes,
-                        Terrain() == WorldTerrain::VariedLakes);
+    const bool biomeResources = Terrain() >= WorldTerrain::BiomeResources;
+    const bool variedLakes = biomeResources || Terrain() == WorldTerrain::VariedLakes;
+    infiniteWorld.Reset(seed, variedLakes || Terrain() == WorldTerrain::StreamLakes, variedLakes, biomeResources,
+                        Terrain() >= WorldTerrain::ExclusiveBiomeResources,
+                        Terrain() == WorldTerrain::LakeSeaweed);
     grizzly = GrizzlyBoss{};
     grizzly.Reset(seed);
     // Three-tile-wide exits join the core map to the open streamed wilderness.
@@ -231,7 +234,35 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
             const float height = item == ResourceItem::Banana    ? 2.4f
                                  : item == ResourceItem::Seaweed ? -.25f
                                                                  : .8f;
-            resources.emplace_back(item, CellCenter(teachingSites[i]) + Vec3{0, height, 0});
+            Vec3 position = CellCenter(teachingSites[i]);
+            if (Terrain() == WorldTerrain::LakeSeaweed && item == ResourceItem::Seaweed)
+            {
+                bool found = false;
+                for (int cell = 0; cell < CellCount; ++cell)
+                {
+                    if (cells[cell] != 2)
+                    {
+                        continue;
+                    }
+                    const Vec3 water = CellCenter(cell);
+                    for (Vec3 direction : {Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}})
+                    {
+                        const int neighbor = CellIndex(water + direction * CellSize);
+                        if (neighbor >= 0 && cells[neighbor] == 0)
+                        {
+                            const Vec3 tangent{-direction.z, 0, direction.x};
+                            position = water + direction * 1.3f + tangent * (i == 1 ? -.55f : .55f);
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (found)
+                    {
+                        break;
+                    }
+                }
+            }
+            resources.emplace_back(item, position + Vec3{0, height, 0});
             // The first lesson needs exactly two bananas; both require their own interaction.
             if (item == ResourceItem::Banana)
                 resources.back().SetFruitCount(2);

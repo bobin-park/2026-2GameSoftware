@@ -1324,11 +1324,14 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                                                      : 0);
                     sprite(resource.id,
                            rock ? 11 : 10,
-                           resource.harvest.Item() >= ResourceItem::PlantFiber ? 2.2f
+                           resource.harvest.Aquatic() || resource.harvest.Item() >= ResourceItem::PlantFiber ? 2.2f
                            : rock                                              ? 2.4f
                                                                                : 6.f,
                            0,
-                           -resource.harvest.position.y,
+                           level.Terrain() == WorldTerrain::LakeSeaweed &&
+                                   resource.harvest.Item() == ResourceItem::Seaweed
+                               ? 0.f
+                               : -resource.harvest.position.y,
                            {},
                            resource.harvest.Item() >= ResourceItem::PlantFiber ? -1 : prop,
                            {1, 1, 1},

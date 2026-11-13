@@ -20,7 +20,10 @@ enum class WorldTerrain
     Natural,
     SharedBiome,
     StreamLakes,
-    VariedLakes
+    VariedLakes,
+    BiomeResources,
+    ExclusiveBiomeResources,
+    LakeSeaweed
 };
 
 struct GeneratedWorld
@@ -43,7 +46,7 @@ class WorldManager
 public:
     GeneratedWorld Generate(std::uint32_t seed,
                             bool legacyStart = false,
-                            WorldTerrain terrain = WorldTerrain::VariedLakes) const;
+                            WorldTerrain terrain = WorldTerrain::LakeSeaweed) const;
 
     static Vec3 StarterFirePosition()
     {
