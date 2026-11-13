@@ -1,0 +1,32 @@
+[
+  {
+    "file": "herbal-poultice.sgmesh",
+    "vertices": 13848,
+    "triangles": 4616,
+    "sha256": "0e1f864d958dfbde79539b2d1991d94779790a993ab43ddcd5ef9e88e910ba3f",
+    "pivot_blender": [
+      0.008441179990768433,
+      -0.020993858575820923,
+      0.005254776682704687
+    ],
+    "scale": 0.9179710630729632,
+    "degenerate_triangles_skipped": 0,
+    "source": "Art/Blender/HighPolySurvivalItems_v01/HighPolySurvivalItems_v01.blend",
+    "source_sha256": "8f75da2fd8ae7e5006f74ce5ee32bdf3686d227dd5c4bdd85dac44cb28682f2d"
+  },
+  {
+    "file": "field-notebook.sgmesh",
+    "vertices": 11241,
+    "triangles": 3747,
+    "sha256": "eb38adea80b5fcdd83bd4b5b97aa7051f6b98c2b9844d6a80b91c230a6d1e560",
+    "pivot_blender": [
+      -0.022592782974243164,
+      -0.05332750082015991,
+      0.004125650972127914
+    ],
+    "scale": 0.618820434487836,
+    "degenerate_triangles_skipped": 0,
+    "source": "Art/Blender/HighPolySurvivalItems_v01/HighPolySurvivalItems_v01.blend",
+    "source_sha256": "8f75da2fd8ae7e5006f74ce5ee32bdf3686d227dd5c4bdd85dac44cb28682f2d"
+  }
+]

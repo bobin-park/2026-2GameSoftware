@@ -178,6 +178,11 @@ void ItemIcon(float x,
         return;
     float alpha = owned ? 1.f : .3f;
     const bool hasModelIcon = item <= ResourceItem::ClimateHerb || item == ResourceItem::Torch ||
+                              item == ResourceItem::TrailRation || item == ResourceItem::FruitMeal ||
+                              item == ResourceItem::StorageKit || item == ResourceItem::CookingKit ||
+                              item == ResourceItem::GardenKit ||
+                              item == ResourceItem::HerbalPoultice || item == ResourceItem::FieldNotebook ||
+                              (item >= ResourceItem::WarmMeal && item <= ResourceItem::CoconutTreat) ||
                               item == ResourceItem::CampfireKit || item == ResourceItem::RoastedBanana ||
                               (item >= ResourceItem::WinterFur && item <= ResourceItem::BananaSkewer);
     if (itemModelIcon && hasModelIcon)

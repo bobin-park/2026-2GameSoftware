@@ -58,11 +58,15 @@ def export(collection, name, ratio, predicate=lambda obj: True, fitted=None, sca
         normal_matrix = matrix.to_3x3().inverted().transposed()
         for triangle in mesh.loop_triangles:
             base = mesh.materials[triangle.material_index].diffuse_color[:3]
+            a, b, c = (matrix @ mesh.vertices[index].co for index in triangle.vertices)
+            face_normal = (b - a).cross(c - a).normalized()
             row = []
             for index, loop in zip(triangle.vertices, triangle.loops):
                 source = matrix @ mesh.vertices[index].co
                 p = source
                 n = (normal_matrix @ mesh.corner_normals[loop].vector).normalized()
+                if n.length_squared < .99:
+                    n = face_normal
                 pigment = .94+.06*math.sin(source.x*31+source.y*43+source.z*37)
                 rgb = [srgb(max(0,min(1,c*pigment))) for c in base]
                 row.append((p,n,rgb))

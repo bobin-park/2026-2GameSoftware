@@ -71,6 +71,11 @@ enum class EnvironmentModel
     StreamLakeBent,
     StreamLakeRound,
     StreamLakeLarge,
+    TrailRation,
+    FruitMeal,
+    WarmMeal,
+    PicnicWrap,
+    CoconutTreat,
     Count
 };
 
@@ -92,22 +97,26 @@ inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
     case ResourceItem::Mushroom:
         return EnvironmentModel::MushroomPatch;
     case ResourceItem::MushroomSoup:
-    case ResourceItem::WarmMeal:
         return EnvironmentModel::FoodSoup;
+    case ResourceItem::WarmMeal:
+        return EnvironmentModel::WarmMeal;
     case ResourceItem::BananaSkewer:
         return EnvironmentModel::FoodSkewer;
     case ResourceItem::ClayPot:
         return EnvironmentModel::ClayPot;
     case ResourceItem::Coconut:
     case ResourceItem::RoastedCoconut:
-    case ResourceItem::CoconutTreat:
         return EnvironmentModel::HeldCoconut;
+    case ResourceItem::CoconutTreat:
+        return EnvironmentModel::CoconutTreat;
     case ResourceItem::Snail:
         return EnvironmentModel::HeldSnail;
     case ResourceItem::TrailRation:
+        return EnvironmentModel::TrailRation;
     case ResourceItem::FruitMeal:
+        return EnvironmentModel::FruitMeal;
     case ResourceItem::PicnicWrap:
-        return EnvironmentModel::HeldParcel;
+        return EnvironmentModel::PicnicWrap;
     case ResourceItem::FieldNotebook:
         return EnvironmentModel::HeldNotebook;
     default:

@@ -1200,7 +1200,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                            10,
                            ready ? 1.7f : .85f,
                            0,
-                           0,
+                           .29f,
                            {},
                            -1,
                            ready ? Color{1, .95f, .7f} : Color{.6f, .8f, .45f},

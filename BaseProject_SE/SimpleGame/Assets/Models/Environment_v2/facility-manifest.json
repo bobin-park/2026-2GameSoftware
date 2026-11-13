@@ -1,0 +1,47 @@
+[
+  {
+    "file": "cooking-station.sgmesh",
+    "vertices": 10266,
+    "triangles": 3422,
+    "sha256": "a902f87885dca81c10d8eacb3e1d9dfe65f801e883f742f3b6e1d5ca2d3efdaa",
+    "pivot_blender": [
+      0.0,
+      0.0,
+      0.002455770969390869
+    ],
+    "scale": 0.45781179913672027,
+    "degenerate_triangles_skipped": 0,
+    "source": "Art/Blender/HighPolyFacilities_v01/HighPolyFacilities_v01.blend",
+    "source_sha256": "83a5f4da3d005bf04a937ebf5ea0389804bd2f58fcc3304e55e42e54ff84b13e"
+  },
+  {
+    "file": "storage-chest.sgmesh",
+    "vertices": 11220,
+    "triangles": 3740,
+    "sha256": "3b5bd0f314ba9e55b7e424faadc4eadb7fa0acfd0bd3e60b8aafde6ce87059a4",
+    "pivot_blender": [
+      0.0,
+      -0.01548871397972107,
+      0.0024558529257774353
+    ],
+    "scale": 0.48035793915907105,
+    "degenerate_triangles_skipped": 0,
+    "source": "Art/Blender/HighPolyFacilities_v01/HighPolyFacilities_v01.blend",
+    "source_sha256": "83a5f4da3d005bf04a937ebf5ea0389804bd2f58fcc3304e55e42e54ff84b13e"
+  },
+  {
+    "file": "garden-bed.sgmesh",
+    "vertices": 8922,
+    "triangles": 2974,
+    "sha256": "3a651e15d08ef67e2742fe83a3bdb2c471660fee7467018775b76470ecf867ac",
+    "pivot_blender": [
+      0.0,
+      0.0,
+      0.0024558305740356445
+    ],
+    "scale": 0.42693922736704637,
+    "degenerate_triangles_skipped": 0,
+    "source": "Art/Blender/HighPolyFacilities_v01/HighPolyFacilities_v01.blend",
+    "source_sha256": "83a5f4da3d005bf04a937ebf5ea0389804bd2f58fcc3304e55e42e54ff84b13e"
+  }
+]

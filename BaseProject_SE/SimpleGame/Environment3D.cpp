@@ -143,13 +143,17 @@ bool Environment3D::Import(EnvironmentModel kind)
         importedVertices += data.vertices.size();
         return true;
     }
-    if (kind == EnvironmentModel::BananaFruit || kind == EnvironmentModel::Seaweed ||
+    const wchar_t* mealFiles[] = {L"trail-ration.sgmesh", L"fruit-meal.sgmesh", L"warm-meal.sgmesh",
+                                 L"picnic-wrap.sgmesh", L"coconut-treat.sgmesh"};
+    const bool newMeal = kind >= EnvironmentModel::TrailRation && kind <= EnvironmentModel::CoconutTreat;
+    if (newMeal || kind == EnvironmentModel::BananaFruit || kind == EnvironmentModel::Seaweed ||
         kind == EnvironmentModel::FoodSoup || kind == EnvironmentModel::FoodSkewer ||
         kind == EnvironmentModel::ClayPot)
     {
         EnvironmentMeshData data;
         std::string error;
-        const wchar_t* file = kind == EnvironmentModel::BananaFruit  ? L"banana.sgmesh"
+        const wchar_t* file = newMeal ? mealFiles[int(kind) - int(EnvironmentModel::TrailRation)]
+                              : kind == EnvironmentModel::BananaFruit  ? L"banana.sgmesh"
                               : kind == EnvironmentModel::Seaweed    ? L"seaweed.sgmesh"
                               : kind == EnvironmentModel::FoodSoup   ? L"mushroom-soup.sgmesh"
                               : kind == EnvironmentModel::FoodSkewer ? L"banana-skewer.sgmesh"
@@ -271,6 +275,11 @@ bool Environment3D::Import(EnvironmentModel kind)
         return true;
     }
     const wchar_t* asset = kind == EnvironmentModel::Campfire     ? L"campfire.sgmesh"
+                           : kind == EnvironmentModel::Chest      ? L"storage-chest.sgmesh"
+                           : kind == EnvironmentModel::Cooking    ? L"cooking-station.sgmesh"
+                           : kind == EnvironmentModel::Garden     ? L"garden-bed.sgmesh"
+                           : kind == EnvironmentModel::HeldParcel ? L"herbal-poultice.sgmesh"
+                           : kind == EnvironmentModel::HeldNotebook ? L"field-notebook.sgmesh"
                            : kind == EnvironmentModel::BananaTree ? L"banana.sgmesh"
                            : kind == EnvironmentModel::PalmTree   ? L"palm.sgmesh"
                            : kind == EnvironmentModel::Tree       ? L"broadleaf.sgmesh"
@@ -597,6 +606,7 @@ bool Environment3D::Initialize()
             break;
         // Temporary shared carry models for foods whose final Blender assets are not authored yet.
         case EnvironmentModel::HeldCoconut:
+        case EnvironmentModel::CoconutTreat:
             Crown({0, .25f, 0}, {.25f, .25f, .23f}, {.38f, .23f, .10f});
             for (float x : {-.055f, .055f})
             {
@@ -609,6 +619,10 @@ bool Environment3D::Initialize()
             Crown({-.06f, .23f, .15f}, {.10f, .10f, .025f}, {.66f, .40f, .14f});
             break;
         case EnvironmentModel::HeldParcel:
+        case EnvironmentModel::TrailRation:
+        case EnvironmentModel::FruitMeal:
+        case EnvironmentModel::WarmMeal:
+        case EnvironmentModel::PicnicWrap:
             Box({0, .11f, 0}, {.48f, .22f, .34f}, {.53f, .59f, .25f});
             Crown({0, .24f, 0}, {.25f, .10f, .18f}, {.38f, .46f, .18f});
             Box({0, .18f, .18f}, {.03f, .30f, .02f}, cream);

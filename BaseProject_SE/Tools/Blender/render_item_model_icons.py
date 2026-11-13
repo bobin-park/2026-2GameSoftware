@@ -24,6 +24,14 @@ MESHES = {
     "FiberBag": "Crafting_v1/fiber-bag", "ClayPot": "Crafting_v1/clay-pot",
     "DryingRackKit": "Crafting_v1/drying-rack", "RainCover": "Crafting_v1/rain-cover",
     "MushroomSoup": "Food_v1/mushroom-soup", "BananaSkewer": "Food_v1/banana-skewer",
+    "TrailRation": "Food_v1/trail-ration", "FruitMeal": "Food_v1/fruit-meal",
+    "WarmMeal": "Food_v1/warm-meal", "PicnicWrap": "Food_v1/picnic-wrap",
+    "CoconutTreat": "Food_v1/coconut-treat",
+    "StorageKit": "Environment_v2/storage-chest",
+    "CookingKit": "Environment_v2/cooking-station",
+    "GardenKit": "Environment_v2/garden-bed",
+    "HerbalPoultice": "Environment_v2/herbal-poultice",
+    "FieldNotebook": "Environment_v2/field-notebook",
 }
 
 

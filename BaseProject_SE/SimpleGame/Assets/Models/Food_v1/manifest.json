@@ -58,5 +58,80 @@
       1.3288110494613647e-05
     ],
     "degenerate_triangles_skipped": 0
+  },
+  {
+    "file": "trail-ration.sgmesh",
+    "vertices": 1506,
+    "triangles": 502,
+    "sha256": "23610dfb4c14e3f2b0e95ee3f65ceb9cc84f98819ad3208ba06594fb0affa449",
+    "pivot_blender": [
+      0.0005706548690795898,
+      -0.00021503865718841553,
+      0.005000010132789612
+    ],
+    "scale": 0.6906413210099345,
+    "degenerate_triangles_skipped": 0,
+    "source": "Art/Blender/LowPolyMeals_v02/LowPolyMeals_v02.blend",
+    "source_sha256": "8281063a16d405bf17a4b3bcad3e4226642614aa90951e073ede4617107eb347"
+  },
+  {
+    "file": "fruit-meal.sgmesh",
+    "vertices": 4722,
+    "triangles": 1574,
+    "sha256": "d776141ee24e0a295aa706d73d6ec92bedeb85b3cf5e9678ce092eff93755b07",
+    "pivot_blender": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "scale": 0.6737588242346214,
+    "degenerate_triangles_skipped": 0,
+    "source": "Art/Blender/LowPolyMeals_v02/LowPolyMeals_v02.blend",
+    "source_sha256": "8281063a16d405bf17a4b3bcad3e4226642614aa90951e073ede4617107eb347"
+  },
+  {
+    "file": "warm-meal.sgmesh",
+    "vertices": 5100,
+    "triangles": 1700,
+    "sha256": "57c8e8b930232cd5d3807941817ac2fc443e3e5c9d0dfab841160c035c9857ad",
+    "pivot_blender": [
+      0.0,
+      0.0041589438915252686,
+      0.02500000037252903
+    ],
+    "scale": 0.6506849145057125,
+    "degenerate_triangles_skipped": 0,
+    "source": "Art/Blender/LowPolyMeals_v02/LowPolyMeals_v02.blend",
+    "source_sha256": "8281063a16d405bf17a4b3bcad3e4226642614aa90951e073ede4617107eb347"
+  },
+  {
+    "file": "picnic-wrap.sgmesh",
+    "vertices": 2490,
+    "triangles": 830,
+    "sha256": "f845e8a530482f2d009262960a5faec18fdab009fcba0df73cdc46f68b438a1b",
+    "pivot_blender": [
+      -0.0888509452342987,
+      -0.0060657113790512085,
+      0.004999995231628418
+    ],
+    "scale": 0.8066557077033953,
+    "degenerate_triangles_skipped": 0,
+    "source": "Art/Blender/LowPolyMeals_v02/LowPolyMeals_v02.blend",
+    "source_sha256": "8281063a16d405bf17a4b3bcad3e4226642614aa90951e073ede4617107eb347"
+  },
+  {
+    "file": "coconut-treat.sgmesh",
+    "vertices": 4500,
+    "triangles": 1500,
+    "sha256": "7f2e69d46e7aa515ffbefe11d2d994802fb44e50c320fbf2c53724d8e9a4cd8f",
+    "pivot_blender": [
+      -0.0004100203514099121,
+      0.07446949183940887,
+      0.004999995231628418
+    ],
+    "scale": 0.7794357183300045,
+    "degenerate_triangles_skipped": 72,
+    "source": "Art/Blender/LowPolyMeals_v02/LowPolyMeals_v02.blend",
+    "source_sha256": "8281063a16d405bf17a4b3bcad3e4226642614aa90951e073ede4617107eb347"
   }
 ]
