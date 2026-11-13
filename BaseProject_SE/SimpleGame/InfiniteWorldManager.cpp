@@ -73,7 +73,7 @@ bool InfiniteWorldManager::OutsideVillageMap(Vec3 p)
 
 void InfiniteWorldManager::Reset(std::uint32_t value, bool lakes, bool variedLakes,
                                  bool biomeResources, bool exclusiveResources, bool lakeSeaweed,
-                                 float maximumResourceOffset, bool desertOases)
+                                 float maximumResourceOffset, bool desertOases, bool lakeSnails)
 {
     seed = value;
     lakesEnabled = lakes;
@@ -83,6 +83,7 @@ void InfiniteWorldManager::Reset(std::uint32_t value, bool lakes, bool variedLak
     lakeSeaweedEnabled = lakeSeaweed;
     resourceScatter = maximumResourceOffset;
     desertOasesEnabled = desertOases;
+    lakeSnailsEnabled = lakeSnails;
     active.clear();
     changed.clear();
     changedHumans.clear();
@@ -297,7 +298,8 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                                                   ResourceItem::Clay, ResourceItem::Clay,
                                                   ResourceItem::Snail, ResourceItem::Mushroom};
                     item = shore[roll % 6];
-                    if (lakeSeaweedEnabled && item == ResourceItem::Seaweed)
+                    if ((lakeSeaweedEnabled && item == ResourceItem::Seaweed) ||
+                        (lakeSnailsEnabled && item == ResourceItem::Snail))
                     {
                         const Vec3 center = chunk.lakeCenter + *water;
                         position = center + (position - center) * .325f;
@@ -305,16 +307,18 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                 }
             }
             const bool fruitTree = item == ResourceItem::Banana || item == ResourceItem::Coconut;
+            const bool inWater = (lakeSeaweedEnabled && item == ResourceItem::Seaweed) ||
+                                 (lakeSnailsEnabled && item == ResourceItem::Snail);
             resource.kind = item == ResourceItem::Stone ? BasicResourceKind::Rock
                             : fruitTree                ? BasicResourceKind::FruitTree
                                                        : BasicResourceKind::Tree;
             position.y = item == ResourceItem::Coconut ? 3.4f
                          : fruitTree ? 2.4f
-                         : lakeSeaweedEnabled && item == ResourceItem::Seaweed ? -.05f
+                         : inWater ? -.05f
                                                                              : .5f;
             if (!changed.count(resource.id))
             {
-                if (resourceScatter > 0 && item != ResourceItem::Seaweed)
+                if (resourceScatter > 0 && item != ResourceItem::Seaweed && !inWater)
                 {
                     position = position + ResourceOffset(seed, x, z, resourceScatter);
                 }

@@ -1262,7 +1262,7 @@ HarvestResult HarvestableObject::ApplyHit(HitSource source,
         return HarvestResult::Damaged;
     }
     // Reserve the whole reward before consuming the resource or awarding experience.
-    const int reward = item == ResourceItem::Wood ? woodReward : 2;
+    const int reward = item == ResourceItem::Wood ? woodReward : item == ResourceItem::Snail ? 1 : 2;
     if (!(item == ResourceItem::Wood && dropWood) && !inventory.Add(item, reward))
         return HarvestResult::InventoryFull;
     collectedReward = reward;

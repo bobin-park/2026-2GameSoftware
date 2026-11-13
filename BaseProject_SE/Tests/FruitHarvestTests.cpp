@@ -12,7 +12,7 @@ int main()
         StatComponent stats;
         Inventory inventory;
         assert(resource.ApplyHit(HitSource::Neck, 1, {}, 1, stats, inventory) == HarvestResult::Collected);
-        assert(resource.Depleted() && inventory.Count(item) == 2);
+        assert(resource.Depleted() && inventory.Count(item) == (item == ResourceItem::Snail ? 1 : 2));
         assert(resource.ApplyHit(HitSource::Neck, 2, {}, 1, stats, inventory) == HarvestResult::Miss);
     }
     for (ResourceItem item : {ResourceItem::Banana, ResourceItem::Coconut})
