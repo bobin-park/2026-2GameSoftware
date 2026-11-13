@@ -125,7 +125,7 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
     seed = generated.seed;
     cells = generated.cells;
     layers = generated.layers;
-    if (terrainGeneration == WorldTerrain::SharedBiome)
+    if (SharesBiome())
     {
         constexpr int chunkTiles = InfiniteWorldManager::TilesPerChunk;
         for (int z = 0; z < Side; z += chunkTiles)
@@ -146,7 +146,8 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
         }
     }
     infiniteWorld.SetTutorialGuidance(!intro.survivalMode && intro.Active());
-    infiniteWorld.Reset(seed);
+    infiniteWorld.Reset(seed, Terrain() == WorldTerrain::StreamLakes || Terrain() == WorldTerrain::VariedLakes,
+                        Terrain() == WorldTerrain::VariedLakes);
     grizzly = GrizzlyBoss{};
     grizzly.Reset(seed);
     // Three-tile-wide exits join the core map to the open streamed wilderness.

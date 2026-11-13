@@ -1231,7 +1231,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     fruitTreeCells[cell] = true;
                 }
             }
-            const bool sharedBiome = level.Terrain() == WorldTerrain::SharedBiome;
+            const bool sharedBiome = level.SharesBiome();
             const bool natural = level.Terrain() == WorldTerrain::Natural;
             const int terrainVariant = natural || sharedBiome ? 3 + int(level.seed % 4093) : -1;
             for (int i = 0; i < FirstLevel::CellCount; ++i)
@@ -1300,6 +1300,16 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 const Color chunkColor = sharedBiome ? chunk.groundColor : legacyBiomeColors[int(chunk.biome)];
                 for (Vec3 p : chunk.tiles)
                     tile(p, chunkColor, false, &chunkMatrix, sharedBiome ? terrainVariant : -1);
+                if (chunk.lakeRadius > 0)
+                {
+                    sprite(chunk.id + "/lake", 0, chunk.lakeRadius / .9f, 0, 0, {}, -1, {1, 1, 1},
+                           EnvironmentModel::StreamLake);
+                }
+                if (chunk.lakeShape >= 0)
+                {
+                    const auto model = EnvironmentModel(int(EnvironmentModel::StreamLakeWide) + chunk.lakeShape);
+                    sprite(chunk.id + "/lake", 0, 1.f / .9f, 0, 0, {}, -1, {1, 1, 1}, model);
+                }
                 for (const auto& resource : chunk.resources)
                 {
                     if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())

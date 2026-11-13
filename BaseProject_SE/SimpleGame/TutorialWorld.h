@@ -90,7 +90,7 @@ public:
     ~World();
     void StartFirstLevel(std::uint32_t seed = 0,
                          bool legacyStart = false,
-                         WorldTerrain terrain = WorldTerrain::SharedBiome);
+                         WorldTerrain terrain = WorldTerrain::VariedLakes);
     void Reset();
     void Update(float dt, Input& input);
     void SynchronizeScene(bool readBack);

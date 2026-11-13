@@ -48,6 +48,9 @@ struct WorldChunk
     std::vector<Vec3> tiles;
     Color groundColor;
     Biome biome = Biome::Grassland;
+    Vec3 lakeCenter;
+    float lakeRadius = 0;
+    int lakeShape = -1;
     std::vector<StreamResource> resources;
     std::vector<HumanNPC> humans;
 };
@@ -60,7 +63,8 @@ public:
     static constexpr int TilesPerChunk = 8;
     static constexpr float TileSize = 4;
     static constexpr float ChunkSize = 32;
-    void Reset(std::uint32_t seed);
+    void Reset(std::uint32_t seed, bool lakes = false, bool variedLakes = true);
+    static const std::vector<Vec3>& LakeOffsets(int shape);
 
     void SetTutorialGuidance(bool enabled)
     {
@@ -104,6 +108,8 @@ public:
     static Vec3 NextStep(Vec3 from, Vec3 to, const std::function<bool(Vec3)>& canWalk);
 
 private:
+    bool lakesEnabled = false;
+    bool variedLakesEnabled = false;
     bool tutorialGuidance = false;
     WorldChunk Generate(ChunkCoordinate coordinate, bool countLoad = true) const;
     void Attach(WorldChunk& chunk, SceneGraph& scene, ActorId root);

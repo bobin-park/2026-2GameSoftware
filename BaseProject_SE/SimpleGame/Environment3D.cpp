@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Environment3D.h"
+#include "InfiniteWorldManager.h"
 #include "DrawCallCounter.h"
 #include "EnvironmentMaterials.h"
 #include "EnvironmentShaders.h"
@@ -535,6 +536,49 @@ bool Environment3D::Initialize()
         case EnvironmentModel::Campfire:
             Box({0, .07f, 0}, {.75f, .14f, .65f}, wood);
             break;
+        case EnvironmentModel::StreamLake:
+        {
+            constexpr int sides = 32;
+            const auto edge = [sides](int index, float radius, float height)
+            {
+                const float angle = index * 6.2831853f / sides;
+                const float shape = 1.f - .06f * (1.f + std::sin(angle * 3.f));
+                return Vec3{std::cos(angle) * shape * radius, height, std::sin(angle) * shape * radius};
+            };
+            for (int i = 0; i < sides; ++i)
+            {
+                const Vec3 waterA = edge(i, .86f, .004f);
+                const Vec3 waterB = edge(i + 1, .86f, .004f);
+                const Vec3 bankA = edge(i, 1.f, .018f);
+                const Vec3 bankB = edge(i + 1, 1.f, .018f);
+                Triangle({0, .004f, 0}, waterB, waterA, {.23f, .48f, .51f});
+                Triangle(waterA, waterB, bankA, {.55f, .50f, .32f});
+                Triangle(waterB, bankB, bankA, {.55f, .50f, .32f});
+            }
+            break;
+        }
+        case EnvironmentModel::StreamLakeWide:
+        case EnvironmentModel::StreamLakeLong:
+        case EnvironmentModel::StreamLakeBent:
+        case EnvironmentModel::StreamLakeRound:
+        case EnvironmentModel::StreamLakeLarge:
+        {
+            LakeGeometry::Cells cells{};
+            constexpr int center = GeneratedWorld::CellCount / 2;
+            const int shape = int(model) - int(EnvironmentModel::StreamLakeWide);
+            for (Vec3 offset : InfiniteWorldManager::LakeOffsets(shape))
+            {
+                cells[center + int(offset.z / 4) * GeneratedWorld::Side + int(offset.x / 4)] = 2;
+            }
+            const auto mesh = LakeGeometry::Build(cells, 341u + unsigned(shape));
+            for (size_t i = 0; i < mesh.size(); i += 3)
+            {
+                const Vec3 lift{0, .08f, 0};
+                Triangle(mesh[i].position + lift, mesh[i + 1].position + lift, mesh[i + 2].position + lift,
+                         mesh[i].color);
+            }
+            break;
+        }
         case EnvironmentModel::BananaFruit:
             for (float z : {-.12f, 0.f, .12f})
             {

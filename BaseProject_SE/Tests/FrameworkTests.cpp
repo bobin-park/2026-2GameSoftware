@@ -219,12 +219,54 @@ void TestCampsiteSave()
     assert(restored->firstLevel->home.facilities.front().fuelSeconds == fire.fuelSeconds);
 }
 
+void TestStreamLakes()
+{
+    InfiniteWorldManager manager;
+    SceneGraph graph;
+    const ActorId root = graph.Create("stream-test").Id();
+    manager.Reset(42, true);
+    const Vec3 start{-160, 0, -160};
+    for (int i = 0; i < 32; ++i)
+    {
+        manager.Update(start, graph, root);
+    }
+    std::string lakeId;
+    Vec3 center;
+    for (const auto& entry : manager.Chunks())
+    {
+        const auto& chunk = entry.second;
+        if (chunk.lakeShape >= 0)
+        {
+            lakeId = chunk.id + "/lake";
+            center = chunk.lakeCenter;
+            assert(graph.Find(lakeId) && graph.Blocks(center) && !manager.CanWalk(center));
+            const auto& offsets = InfiniteWorldManager::LakeOffsets(chunk.lakeShape);
+            assert(offsets.size() >= 2 && offsets.size() <= 5);
+            for (Vec3 offset : offsets)
+            {
+                assert(graph.Blocks(center + offset) && !manager.CanWalk(center + offset));
+            }
+            assert(!graph.Blocks(center - Vec3{4, 0, 0}));
+            break;
+        }
+    }
+    assert(!lakeId.empty());
+    manager.Update({480, 0, 480}, graph, root);
+    assert(!graph.Find(lakeId));
+    for (int i = 0; i < 32; ++i)
+    {
+        manager.Update(start, graph, root);
+    }
+    assert(graph.Find(lakeId) && graph.Blocks(center));
+}
+
 int main()
 {
     TestWeather();
     TestForecast();
     TestGeneration();
     TestCampsiteSave();
+    TestStreamLakes();
     TestRepair();
     TestGameLifecycle();
 }

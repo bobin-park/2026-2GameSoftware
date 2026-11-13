@@ -56,13 +56,27 @@ bool InfiniteWorldManager::OutsideVillageMap(Vec3 p)
     return p.x < -50 || p.x >= 50 || p.z < -50 || p.z >= 50;
 }
 
-void InfiniteWorldManager::Reset(std::uint32_t value)
+void InfiniteWorldManager::Reset(std::uint32_t value, bool lakes, bool variedLakes)
 {
     seed = value;
+    lakesEnabled = lakes;
+    variedLakesEnabled = variedLakes;
     active.clear();
     changed.clear();
     changedHumans.clear();
     previousPlayer = direction = {};
+}
+
+const std::vector<Vec3>& InfiniteWorldManager::LakeOffsets(int shape)
+{
+    static const std::vector<Vec3> shapes[] = {
+        {{}, {4, 0, 0}},
+        {{}, {0, 0, 4}},
+        {{}, {4, 0, 0}, {0, 0, 4}},
+        {{}, {4, 0, 0}, {0, 0, 4}, {4, 0, 4}},
+        {{}, {0, 0, 4}, {0, 0, 8}, {4, 0, 4}, {4, 0, 8}}
+    };
+    return shapes[shape];
 }
 
 Biome InfiniteWorldManager::BiomeForChunk(std::uint32_t worldSeed, ChunkCoordinate coordinate)
@@ -172,12 +186,74 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             harvest.SetFruitCount(1u + ((hash / 16) & 1u));
             chunk.resources.push_back({id, kind, saved == changed.end() ? harvest : saved->second});
         }
+    const auto lakeRoll = TileHash(seed ^ 0x9c3d27u, coordinate.x, coordinate.z);
+    if (lakesEnabled && lakeRoll % 100 < 44)
+    {
+        for (int i = 0; i < 9; ++i)
+        {
+            const int slot = (int(lakeRoll / 100 % 9) + i) % 9;
+            const int x = coordinate.x * TilesPerChunk + 1 + 2 * (slot % 3);
+            const int z = coordinate.z * TilesPerChunk + 1 + 2 * (slot / 3);
+            const Vec3 center{-48.f + x * TileSize, 0, -48.f + z * TileSize};
+            if (std::max(std::abs(center.x), std::abs(center.z)) < 56 ||
+                IsResourceTile(seed, x, z) || GrizzlyBoss::Reserved(seed, center))
+            {
+                continue;
+            }
+            if (variedLakesEnabled)
+            {
+                constexpr int shapeCount = 5;
+                for (int variant = 0; variant < shapeCount; ++variant)
+                {
+                    const int shape = (int(lakeRoll / 900 % shapeCount) + variant) % shapeCount;
+                    bool fits = true;
+                    for (Vec3 offset : LakeOffsets(shape))
+                    {
+                        const Vec3 tile = center + offset;
+                        const int tx = x + int(offset.x / TileSize);
+                        const int tz = z + int(offset.z / TileSize);
+                        if (tx >= (coordinate.x + 1) * TilesPerChunk - 1 ||
+                            tz >= (coordinate.z + 1) * TilesPerChunk - 1 ||
+                            !OutsideVillageMap(tile) || IsResourceTile(seed, tx, tz) ||
+                            GrizzlyBoss::Reserved(seed, tile))
+                        {
+                            fits = false;
+                            break;
+                        }
+                    }
+                    if (fits)
+                    {
+                        chunk.lakeCenter = center;
+                        chunk.lakeShape = shape;
+                        break;
+                    }
+                }
+                if (chunk.lakeShape >= 0)
+                {
+                    break;
+                }
+                continue;
+            }
+            chunk.lakeCenter = center;
+            chunk.lakeRadius = 2.1f + .2f * float(lakeRoll / 900 % 4);
+            break;
+        }
+    }
     std::vector<Vec3> humanSites;
     for (Vec3 tile : chunk.tiles)
         if ((std::abs(tile.x) >= 58 || std::abs(tile.z) >= 58) &&
             int(std::round((tile.x + 48) / TileSize)) % 2 == 0 &&
             int(std::round((tile.z + 48) / TileSize)) % 2 == 0)
-            humanSites.push_back(tile);
+        {
+            const auto& offsets = chunk.lakeShape >= 0 ? LakeOffsets(chunk.lakeShape) : LakeOffsets(0);
+            if (chunk.lakeShape < 0 || std::none_of(offsets.begin(), offsets.end(), [&](Vec3 offset)
+                {
+                    return Distance(tile, chunk.lakeCenter + offset) < 1.f;
+                }))
+            {
+                humanSites.push_back(tile);
+            }
+        }
     if (!humanSites.empty())
     {
         HumanNPC npc;
@@ -213,6 +289,25 @@ void InfiniteWorldManager::Attach(WorldChunk& chunk, SceneGraph& scene, ActorId 
     if (scene.WasDestroyed(chunk.id))
         return;
     Actor& parent = scene.Ensure(chunk.id, root);
+    if (chunk.lakeShape >= 0 && !scene.Find(chunk.id + "/lake"))
+    {
+        Actor& lake = scene.Ensure(chunk.id + "/lake", parent.Id());
+        scene.SetWorldPosition(lake.Id(), chunk.lakeCenter);
+        const ActorId lakeId = lake.Id();
+        int index = 0;
+        for (Vec3 offset : LakeOffsets(chunk.lakeShape))
+        {
+            Actor& cell = scene.Ensure(chunk.id + "/lake/" + std::to_string(index++), lakeId);
+            scene.SetWorldPosition(cell.Id(), chunk.lakeCenter + offset);
+            scene.SetCollider(cell.Id(), {2, 2, false});
+        }
+    }
+    if (chunk.lakeRadius > 0 && !scene.Find(chunk.id + "/lake"))
+    {
+        Actor& lake = scene.Ensure(chunk.id + "/lake", parent.Id());
+        scene.SetWorldPosition(lake.Id(), chunk.lakeCenter);
+        scene.SetCollider(lake.Id(), {chunk.lakeRadius, chunk.lakeRadius, true});
+    }
     for (auto& npc : chunk.humans)
     {
         if (scene.WasDestroyed(npc.id))
@@ -306,6 +401,22 @@ bool InfiniteWorldManager::CanWalk(Vec3 p) const
 {
     if (!Loaded(p))
         return false;
+    const auto& chunk = active.at(Coordinate(p));
+    if (chunk.lakeShape >= 0)
+    {
+        for (Vec3 offset : LakeOffsets(chunk.lakeShape))
+        {
+            const Vec3 delta = p - (chunk.lakeCenter + offset);
+            if (std::abs(delta.x) < 2.4f && std::abs(delta.z) < 2.4f)
+            {
+                return false;
+            }
+        }
+    }
+    if (chunk.lakeRadius > 0 && Distance(p, chunk.lakeCenter) < chunk.lakeRadius + .4f)
+    {
+        return false;
+    }
     for (const auto& entry : active)
         for (const auto& resource : entry.second.resources)
             if ((!resource.harvest.Depleted() || resource.harvest.KeepsTree()) &&

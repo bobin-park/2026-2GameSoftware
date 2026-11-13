@@ -65,6 +65,12 @@ enum class EnvironmentModel
     IceBagWorn,
     UmbrellaGrip,
     UmbrellaShaft,
+    StreamLake,
+    StreamLakeWide,
+    StreamLakeLong,
+    StreamLakeBent,
+    StreamLakeRound,
+    StreamLakeLarge,
     Count
 };
 

@@ -628,7 +628,7 @@ void Renderer::FirstLevelHUD(const World& world)
                     if (index >= 0)
                     {
                         const int cell = level.cells[index];
-                        color = level.Terrain() == WorldTerrain::SharedBiome && cell <= 1
+                        color = level.SharesBiome() && cell <= 1
                                     ? level.groundColors[index]
                                     : colors[std::min(3, cell)];
                     }
@@ -637,7 +637,24 @@ void Renderer::FirstLevelHUD(const World& world)
                         const auto& chunks = level.infiniteWorld.Chunks();
                         auto chunk = chunks.find(InfiniteWorldManager::Coordinate(center));
                         if (chunk != chunks.end())
+                        {
                             color = chunk->second.groundColor;
+                            if (chunk->second.lakeRadius > 0 && Distance(center, chunk->second.lakeCenter) < 1.f)
+                            {
+                                color = colors[2];
+                            }
+                            if (chunk->second.lakeShape >= 0)
+                            {
+                                for (Vec3 offset : InfiniteWorldManager::LakeOffsets(chunk->second.lakeShape))
+                                {
+                                    if (Distance(center, chunk->second.lakeCenter + offset) < 1.f)
+                                    {
+                                        color = colors[2];
+                                        break;
+                                    }
+                                }
+                            }
+                        }
                     }
                     mapQuad(mapX + (center.x - FirstLevel::CellSize * .5f - left) * mapScale,
                             mapY + (center.z - FirstLevel::CellSize * .5f - top) * mapScale,

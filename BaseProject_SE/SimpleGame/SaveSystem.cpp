@@ -20,7 +20,9 @@ constexpr int MaximumRecords = 10000;
 constexpr unsigned RandomLakesVersion = 18;
 constexpr unsigned NaturalTerrainVersion = 19;
 constexpr unsigned SharedBiomeVersion = 20;
-constexpr unsigned SaveVersion = SharedBiomeVersion;
+constexpr unsigned StreamLakesVersion = 21;
+constexpr unsigned VariedLakesVersion = 22;
+constexpr unsigned SaveVersion = VariedLakesVersion;
 constexpr unsigned CampsiteVersion = 17;
 
 void Require(bool condition)
@@ -316,7 +318,9 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         unsigned version = CampsiteVersion - 1;
         if (!level.UsesLegacyStart())
         {
-            version = level.Terrain() == WorldTerrain::SharedBiome   ? SharedBiomeVersion
+            version = level.Terrain() == WorldTerrain::VariedLakes    ? VariedLakesVersion
+                      : level.Terrain() == WorldTerrain::StreamLakes    ? StreamLakesVersion
+                      : level.Terrain() == WorldTerrain::SharedBiome   ? SharedBiomeVersion
                       : level.Terrain() == WorldTerrain::Natural       ? NaturalTerrainVersion
                       : level.Terrain() == WorldTerrain::RingWithLakes ? RandomLakesVersion
                                                                        : CampsiteVersion;
@@ -364,7 +368,9 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         std::uint32_t seed = 0;
         reader.Number(seed, 1, 4294967295.0);
         auto next = std::make_unique<World>();
-        const auto terrain = version >= SharedBiomeVersion     ? WorldTerrain::SharedBiome
+        const auto terrain = version >= VariedLakesVersion     ? WorldTerrain::VariedLakes
+                             : version >= StreamLakesVersion     ? WorldTerrain::StreamLakes
+                             : version >= SharedBiomeVersion     ? WorldTerrain::SharedBiome
                              : version >= NaturalTerrainVersion ? WorldTerrain::Natural
                              : version >= RandomLakesVersion  ? WorldTerrain::RingWithLakes
                                                               : WorldTerrain::Ring;
