@@ -1,0 +1,9 @@
+{
+  "resource": "FreshwaterSnail_v01",
+  "label": "다슬기",
+  "objects": 9,
+  "triangles": 12218,
+  "source_reopened": true,
+  "game_applied": false,
+  "material_scope": "Native procedural colour, roughness and bump; baking/export later"
+}
