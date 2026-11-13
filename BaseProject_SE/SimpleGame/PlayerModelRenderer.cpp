@@ -77,8 +77,9 @@ void main()
     vec3 lit=base*(.55+.45*diffuse)*mix(vec3(.48,.52,.65),vec3(1),daylight);
     for(int i=0;i<fireCount;++i)
     {
-        float f=max(0.,1.-distance(worldPoint,fireLights[i].xyz)/fireLights[i].w);
-        lit+=base*vec3(.65,.35,.10)*f*f*(1.-daylight*.7);
+        float radius=fireLights[i].w;
+        float f=max(0.,1.-distance(worldPoint,fireLights[i].xyz)/abs(radius));
+        lit+=base*vec3(.65,.35,.10)*f*f*(1.-daylight*.7)*(radius<0.?3.:1.);
     }
     color=vec4(pow(max(lit,vec3(0)),vec3(2.2)),1);
 }

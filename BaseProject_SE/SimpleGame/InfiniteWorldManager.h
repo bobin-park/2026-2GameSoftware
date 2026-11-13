@@ -64,7 +64,8 @@ public:
     static constexpr float TileSize = 4;
     static constexpr float ChunkSize = 32;
     void Reset(std::uint32_t seed, bool lakes = false, bool variedLakes = true,
-               bool biomeResources = false, bool exclusiveResources = false, bool lakeSeaweed = false);
+               bool biomeResources = false, bool exclusiveResources = false, bool lakeSeaweed = false,
+               float resourceScatter = 0.f);
     static const std::vector<Vec3>& LakeOffsets(int shape);
 
     void SetTutorialGuidance(bool enabled)
@@ -75,6 +76,7 @@ public:
     void Update(Vec3 player, SceneGraph& scene, ActorId root);
     bool Loaded(Vec3 position) const;
     bool CanWalk(Vec3 position) const;
+    bool CanPlaceFacility(Vec3 position, bool restoring) const;
     bool CanHarvest(const StreamResource& resource, Vec3 from, Vec3 head, const SceneGraph& scene) const;
     HarvestResult Harvest(const std::string& id,
                           Vec3 from,
@@ -105,6 +107,7 @@ public:
     static Biome BiomeForChunk(std::uint32_t seed, ChunkCoordinate coordinate);
     static Color GroundColor(std::uint32_t seed, ChunkCoordinate coordinate, Biome biome);
     static bool IsResourceTile(std::uint32_t seed, int tileX, int tileZ);
+    static Vec3 ResourceOffset(std::uint32_t seed, int tileX, int tileZ, float maximumOffset);
     static bool OutsideVillageMap(Vec3 position);
     static Vec3 NextStep(Vec3 from, Vec3 to, const std::function<bool(Vec3)>& canWalk);
 
@@ -112,6 +115,7 @@ private:
     bool biomeResourcesEnabled = false;
     bool exclusiveResourcesEnabled = false;
     bool lakeSeaweedEnabled = false;
+    float resourceScatter = 0.f;
     bool lakesEnabled = false;
     bool variedLakesEnabled = false;
     bool tutorialGuidance = false;

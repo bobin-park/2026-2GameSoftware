@@ -62,7 +62,8 @@ struct InventoryUILayout
     static constexpr int CraftLeft = 16, CraftWidth = 140;
     static constexpr int RecipeTop = 172, RecipeHeight = 62;
     static constexpr int CraftListTop = 140, CraftListHeight = 370;
-    static constexpr int CraftPageTop = 516, CraftPageHeight = 76, RecipesPerPage = 5;
+    static constexpr int CraftPageHeight = 76, RecipesPerPage = 5;
+    static constexpr int CraftPageTop = 800 - CraftPageHeight - 12;
     static constexpr int CatalogButtonLeft = 48, CatalogButtonWidth = 76;
     static constexpr int DetailLeft = 166, DetailTop = 220, DetailWidth = 300, DetailHeight = 370;
     static constexpr int MakeLeft = 216, MakeTop = 516, MakeWidth = 200, MakeHeight = 34;
@@ -90,10 +91,16 @@ public:
     static constexpr float CellSize = GeneratedWorld::CellSize;
     static constexpr float HalfSize = GeneratedWorld::HalfSize;
 
-    explicit FirstLevel(std::uint32_t seed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::LakeSeaweed);
+    explicit FirstLevel(std::uint32_t seed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::WiderResourceScatter);
     WorldTerrain Terrain() const
     {
         return terrainGeneration;
+    }
+    float ResourceScatter() const
+    {
+        return Terrain() == WorldTerrain::WiderResourceScatter ? 1.5f
+               : Terrain() == WorldTerrain::ScatteredResources ? .9f
+                                                               : 0.f;
     }
     bool SharesBiome() const
     {
@@ -129,6 +136,7 @@ public:
     std::array<unsigned char, CellCount> cells{};
     std::array<WorldLayer, CellCount> layers{};
     std::array<Color, CellCount> groundColors{};
+    std::array<Biome, CellCount> groundBiomes{};
     std::vector<LevelEnemy> enemies;
     std::vector<LootBag> loot;
     std::vector<House> houses;
@@ -248,8 +256,8 @@ private:
     std::uint64_t nextLootInstance = 1;
     float invulnerability = 0;
 
-    void Generate(std::uint32_t newSeed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::LakeSeaweed);
-    WorldTerrain terrainGeneration = WorldTerrain::LakeSeaweed;
+    void Generate(std::uint32_t newSeed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::WiderResourceScatter);
+    WorldTerrain terrainGeneration = WorldTerrain::WiderResourceScatter;
     bool legacyStartLayout = false;
     void MovePlayer(World& world, const Input& input, float dt);
     void Attack(World& world, Vec3 head);

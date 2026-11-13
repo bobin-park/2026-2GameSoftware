@@ -42,7 +42,7 @@ public:
     {
         if (survivalMode)
         {
-            return "식량·도구·기후 용품을 준비하고 마을에 거점을 설치하세요";
+            return "식량·도구·기후 용품을 준비하고 빈 땅에 거점을 설치하세요";
         }
         switch (stage)
         {

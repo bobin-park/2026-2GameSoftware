@@ -34,7 +34,9 @@ struct InventoryBarLayout
 
     static InventoryCellRect PanelBounds(bool expanded)
     {
-        return {124.f, 115.f, 1032.f, 332.f + (expanded ? PanelRowStep : 0.f)};
+        constexpr float width = 1032.f;
+        const float height = 332.f + (expanded ? PanelRowStep : 0.f);
+        return {(1280.f - width) * .5f, (800.f - height) * .5f, width, height};
     }
 
     static int SourceLeft(int index)
@@ -74,13 +76,16 @@ struct InventoryBarLayout
         }
         if (panel)
         {
+            const auto bounds = PanelBounds(expanded);
             if (IsEquipment(index))
             {
                 const int column = index - Inventory::PlayerSlots;
-                return {526.f + column * 128.f, 322.f + (expanded ? PanelRowStep : 0.f), 82.f, 82.f};
+                return {bounds.x + 402.f + column * 128.f,
+                        bounds.y + 207.f + (expanded ? PanelRowStep : 0.f), 82.f, 82.f};
             }
             const int slot = ItemIndex(index);
-            return {425.f + slot % 7 * 96.f, 190.f + slot / 7 * PanelRowStep, 82.f, 82.f};
+            return {bounds.x + 301.f + slot % 7 * 96.f,
+                    bounds.y + 75.f + slot / 7 * PanelRowStep, 82.f, 82.f};
         }
         const float sx = float(Width) / (CropRight - CropLeft);
         const float sy = float(Height) / (CropBottom - CropTop);

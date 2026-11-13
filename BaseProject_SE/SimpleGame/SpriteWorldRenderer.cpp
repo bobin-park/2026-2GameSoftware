@@ -207,8 +207,9 @@ void main(){
  if(!fire && (kind<14.5 || kind>15.5)){
   vec3 illumination=mix(vec3(.48,.52,.65),vec3(1.),daylight);
   for(int i=0;i<fireCount;++i){
-   float f=max(0.,1.-distance(worldPoint,fireLights[i].xyz)/fireLights[i].w);
-   illumination+=vec3(.65,.35,.10)*f*f*(1.-daylight*.7);
+   float radius=fireLights[i].w;
+   float f=max(0.,1.-distance(worldPoint,fireLights[i].xyz)/abs(radius));
+   illumination+=vec3(.65,.35,.10)*f*f*(1.-daylight*.7)*(radius<0.?3.:1.);
   }
   c.rgb*=illumination;
  }
@@ -906,6 +907,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     const auto& sun = lighting.State();
     const auto& climate = TimeWeatherManager::Instance().State();
     std::array<std::array<float, 4>, 17> fireLights{};
+    // Negative radius identifies a torch in the shared light uniforms.
+    constexpr float torchLightRadius = -18.f;
     int fireCount = 0;
     bool player3DVisible = false;
     {
@@ -1256,9 +1259,22 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     tile(p, color, false, &terrainMatrix, terrainVariant);
                 }
                 if (level.cells[i] == 1 && !fruitTreeCells[i])
+                {
+                    const bool tree = level.Terrain() >= WorldTerrain::BiomeScenery
+                                          ? level.groundBiomes[i] != Biome::Desert
+                                          : level.layers[i] == WorldLayer::Wilderness && i % 3 != 0;
+                    const Vec3 offset = level.ResourceScatter() > 0
+                                            ? InfiniteWorldManager::ResourceOffset(
+                                                  level.seed, i % FirstLevel::Side, i / FirstLevel::Side,
+                                                  level.ResourceScatter())
+                                            : Vec3{};
                     sprite("cell/" + std::to_string(i),
-                           level.layers[i] == WorldLayer::Wilderness && i % 3 != 0 ? 10 : 11,
-                           level.layers[i] == WorldLayer::Wilderness && i % 3 != 0 ? 5.5f : 3.8f);
+                           tree ? 10 : 11,
+                           tree ? 5.5f : 3.8f,
+                           0,
+                           0,
+                           offset);
+                }
             }
             for (size_t i = 0; i < level.resources.size(); ++i)
             {
@@ -1328,7 +1344,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                            : rock                                              ? 2.4f
                                                                                : 6.f,
                            0,
-                           level.Terrain() == WorldTerrain::LakeSeaweed &&
+                           level.Terrain() >= WorldTerrain::LakeSeaweed &&
                                    resource.harvest.Item() == ResourceItem::Seaweed
                                ? 0.f
                                : -resource.harvest.position.y,
@@ -1714,7 +1730,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                    player.footDepth + .0012f});
                 if (fireCount < 17)
                 {
-                    fireLights[fireCount++] = {{flame.x, flame.y, flame.z, 6.f}};
+                    fireLights[fireCount++] = {{flame.x, flame.y, flame.z, torchLightRadius}};
                 }
             }
             // Hook parts enter along their lower edge, not through their image center.
@@ -1927,7 +1943,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     {flame - up * .08f, 13, right * .85f, 1, up * .85f, 1, {1, 1, 1}, 0, footDepth + .0012f});
                 if (fireCount < 17)
                 {
-                    fireLights[fireCount++] = {{flame.x, flame.y, flame.z, 6.f}};
+                    fireLights[fireCount++] = {{flame.x, flame.y, flame.z, torchLightRadius}};
                 }
             }
         }

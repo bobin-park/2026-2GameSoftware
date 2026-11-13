@@ -5,6 +5,16 @@ using namespace tutorial;
 
 int main()
 {
+    for (ResourceItem item : {ResourceItem::Seaweed, ResourceItem::Snail, ResourceItem::PlantFiber,
+                              ResourceItem::Clay, ResourceItem::Mushroom})
+    {
+        HarvestableObject resource(item, {});
+        StatComponent stats;
+        Inventory inventory;
+        assert(resource.ApplyHit(HitSource::Neck, 1, {}, 1, stats, inventory) == HarvestResult::Collected);
+        assert(resource.Depleted() && inventory.Count(item) == 2);
+        assert(resource.ApplyHit(HitSource::Neck, 2, {}, 1, stats, inventory) == HarvestResult::Miss);
+    }
     for (ResourceItem item : {ResourceItem::Banana, ResourceItem::Coconut})
     {
         HarvestableObject tree(item, {0, 3, 0});

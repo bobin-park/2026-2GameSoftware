@@ -287,5 +287,32 @@ int main()
     assert(gardenLevel.inventory.Count(ResourceItem::GardenKit) == 1);
     TestStorageTransaction();
     TestPlacementAndSave();
+    World expedition;
+    expedition.StartFirstLevel(42);
+    auto& level = *expedition.firstLevel;
+    const ActorId root = expedition.scene.Create("facility-test-stream").Id();
+    for (int i = 0; i < 32; ++i)
+    {
+        level.infiniteWorld.Update({-160, 0, -160}, expedition.scene, root);
+    }
+    bool found = false;
+    for (const auto& entry : level.infiniteWorld.Chunks())
+    {
+        for (Vec3 site : entry.second.tiles)
+        {
+            const Vec3 approach = site + Vec3{4, 0, 0};
+            if (level.CanWalk(approach) && level.CanPlaceFacility(site, approach))
+            {
+                assert(level.CanPlaceFacility(site, {}, true));
+                found = true;
+                break;
+            }
+        }
+        if (found)
+        {
+            break;
+        }
+    }
+    assert(found);
     TestCookingStation();
 }

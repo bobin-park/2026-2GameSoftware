@@ -140,6 +140,7 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
                     for (int column = x; column < std::min(Side, x + chunkTiles); ++column)
                     {
                         groundColors[row * Side + column] = color;
+                        groundBiomes[row * Side + column] = biome;
                     }
                 }
             }
@@ -150,7 +151,8 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
     const bool variedLakes = biomeResources || Terrain() == WorldTerrain::VariedLakes;
     infiniteWorld.Reset(seed, variedLakes || Terrain() == WorldTerrain::StreamLakes, variedLakes, biomeResources,
                         Terrain() >= WorldTerrain::ExclusiveBiomeResources,
-                        Terrain() == WorldTerrain::LakeSeaweed);
+                        Terrain() >= WorldTerrain::LakeSeaweed,
+                        ResourceScatter());
     grizzly = GrizzlyBoss{};
     grizzly.Reset(seed);
     // Three-tile-wide exits join the core map to the open streamed wilderness.
@@ -200,7 +202,6 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
                 continue;
             resources.emplace_back(static_cast<ResourceItem>(kind),
                                    CellCenter(i) + Vec3{0, aquatic ? -.25f : 3.4f, 0});
-            resources.back().SetFruitCount(1u + ((seed ^ (static_cast<unsigned>(i) * 2654435761u)) & 1u));
             break;
         }
     }
@@ -235,7 +236,7 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
                                  : item == ResourceItem::Seaweed ? -.25f
                                                                  : .8f;
             Vec3 position = CellCenter(teachingSites[i]);
-            if (Terrain() == WorldTerrain::LakeSeaweed && item == ResourceItem::Seaweed)
+            if (Terrain() >= WorldTerrain::LakeSeaweed && item == ResourceItem::Seaweed)
             {
                 bool found = false;
                 for (int cell = 0; cell < CellCount; ++cell)
@@ -262,10 +263,24 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
                     }
                 }
             }
+            if (Terrain() >= WorldTerrain::BiomeScenery && item == ResourceItem::Stone)
+            {
+                int desertSite = -1;
+                for (int cell = 0; cell < CellCount; ++cell)
+                {
+                    if (cells[cell] == 0 && groundBiomes[cell] == Biome::Desert)
+                    {
+                        desertSite = cell;
+                        break;
+                    }
+                }
+                if (desertSite < 0)
+                {
+                    continue; // Stone remains available in streamed desert chunks.
+                }
+                position = CellCenter(desertSite);
+            }
             resources.emplace_back(item, position + Vec3{0, height, 0});
-            // The first lesson needs exactly two bananas; both require their own interaction.
-            if (item == ResourceItem::Banana)
-                resources.back().SetFruitCount(2);
         }
     }
     // Append deterministic gather sites without changing tile topology or prior resource IDs.
@@ -350,6 +365,18 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
             resource.position = CellCenter(best) + Vec3{0, 3.4f, 0};
         }
         break;
+    }
+    if (ResourceScatter() > 0)
+    {
+        for (auto& resource : resources)
+        {
+            const int cell = CellIndex(resource.position);
+            if (cell >= 0 && !resource.Aquatic() && Distance(resource.position, {}) >= 6.f)
+            {
+                resource.position = resource.position +
+                    InfiniteWorldManager::ResourceOffset(seed, cell % Side, cell / Side, ResourceScatter());
+            }
+        }
     }
     houses.clear();
     for (int cell : generated.houseCells)
@@ -454,58 +481,62 @@ void FirstLevel::Enter(World& world)
 bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring) const
 {
     CpuScope scope(CpuMetric::HomeBase);
+    if (!std::isfinite(position.x) || !std::isfinite(position.z) ||
+        std::abs(position.x) > 1000000 || std::abs(position.z) > 1000000)
+    {
+        return false;
+    }
     const int cell = CellIndex(position);
-    if (cell < 0 || cells[cell] != 0 || layers[cell] != WorldLayer::Village || Distance(position, {}) < 4 ||
-        position.y != 0 || Distance(position, CellCenter(cell)) > .01f ||
+    const bool outside = InfiniteWorldManager::OutsideVillageMap(position);
+    if ((!outside && (cell < 0 || cells[cell] != 0)) || position.y != 0 ||
         home.facilities.size() >= HomeBase::MaximumFacilities)
     {
         return false;
     }
-    if (!restoring && (intro.Active() || Distance(position, player) < 1.6f || Distance(position, player) > 6))
+    if (!restoring && ((!intro.survivalMode && intro.Active()) ||
+                       Distance(position, player) < 1.5f))
     {
         return false;
-    }
-    for (const auto& resident : residents)
-    {
-        if (Distance(position, resident.home) < 3 ||
-            (!restoring && Distance(position, resident.position) < 2.5f))
-        {
-            return false;
-        }
     }
     for (const auto& resource : resources)
     {
-        if (Distance(position, resource.position) < 3)
+        if ((!resource.Depleted() || resource.KeepsTree()) && Distance(position, resource.position) < 2.f)
         {
             return false;
         }
     }
-    for (const auto& site : herbSites)
+    for (size_t i = 0; errandActive && i < herbSites.size(); ++i)
     {
-        if (Distance(position, site) < 3)
+        if (!herbsCollected[i] && Distance(position, herbSites[i]) < 2.f)
         {
             return false;
         }
     }
-    if (Distance(position, welcomeResinPosition) < 3 || Distance(position, welcomeStonePosition) < 3)
+    if (welcomeActive && ((!welcomeResin && Distance(position, welcomeResinPosition) < 2.f) ||
+                          (!welcomeStone && Distance(position, welcomeStonePosition) < 2.f)))
     {
         return false;
     }
-    auto walkable = cells;
     for (const auto& facility : home.facilities)
     {
-        if (Distance(position, facility.position) < 4)
+        if (Distance(position, facility.position) < 2.2f)
         {
             return false;
         }
-        const int occupied = CellIndex(facility.position);
-        if (occupied >= 0)
+    }
+    // Check the footprint against blocked ground tiles, including along the map edge.
+    for (float z : {-1.1f, 0.f, 1.1f})
+    {
+        for (float x : {-1.1f, 0.f, 1.1f})
         {
-            walkable[occupied] = 1;
+            const int occupied = CellIndex(position + Vec3{x, 0, z});
+            if (occupied >= 0 && cells[occupied] != 0)
+            {
+                return false;
+            }
         }
     }
-    walkable[cell] = 1;
-    return WorldManager::Connected(walkable);
+    return infiniteWorld.CanPlaceFacility(position, restoring);
 }
 
 bool FirstLevel::PlaceFacility(World& world, Vec3 position)
@@ -523,7 +554,7 @@ bool FirstLevel::PlaceFacility(World& world, Vec3 position)
     }
     if (!IsFacilityKit(kit) || inventory.Selected() != kit || !CanPlaceFacility(position, world.player))
     {
-        Notify("설치 불가: 마을의 빈 땅·거리·통로·선택한 꾸러미를 확인하세요.");
+        Notify("설치 불가 · 호수나 채집물, 기존 시설과 겹치지 않는 빈 땅을 선택하세요.");
         return false;
     }
     Inventory next = inventory;
@@ -1039,7 +1070,7 @@ std::string FirstLevel::Objective() const
     }
     if (intro.survivalMode)
     {
-        return "자유 생존 · 식량·도구·기후 용품 준비 / 마을 거점 설치 / 외곽 탐험";
+        return "자유 생존 · 식량·도구·기후 용품 준비 / 거점 설치 / 탐험";
     }
     if (!cookingErrand.Completed())
     {
@@ -2030,12 +2061,13 @@ void FirstLevel::HandleInventoryDrag(World& world, Input& input)
         return InventoryUILayout::Contains(dragUIX, dragUIY, x, y, w, h);
     };
     const bool overUI =
-        InventoryBarLayout::BarBounds().Contains(dragUIX, dragUIY) || inside(0, 0, 650, 160) ||
-        inside(650, 0, 630, 280) ||
-        inside(InventoryUILayout::CraftLeft,
-               InventoryUILayout::CraftListTop,
-               InventoryUILayout::CraftWidth,
-               452) ||
+        InventoryBarLayout::BarBounds().Contains(dragUIX, dragUIY) ||
+        inside(650, 0, 630, 181) || inside(1020, 181, 260, 99) ||
+        (!world.journal && !world.paused && !openStorage &&
+         inside(InventoryUILayout::CatalogButtonLeft,
+                InventoryUILayout::CraftPageTop,
+                InventoryUILayout::CatalogButtonWidth,
+                InventoryUILayout::CraftPageHeight)) ||
         (world.journal &&
          InventoryBarLayout::PanelBounds(inventory.OrdinaryCapacity() > 7).Contains(dragUIX, dragUIY)) ||
         (craftingOpen && (craftingCatalog ? inside(InventoryUILayout::CatalogLeft,
@@ -2085,10 +2117,10 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         if (input.moveClicked &&
             (input.clickUIY >= 450 || InventoryUILayout::Contains(input.clickUIX,
                                                                   input.clickUIY,
-                                                                  InventoryUILayout::CraftLeft,
-                                                                  InventoryUILayout::CraftListTop,
-                                                                  InventoryUILayout::CraftWidth,
-                                                                  InventoryUILayout::CraftListHeight + 38)))
+                                                                  InventoryUILayout::CatalogButtonLeft,
+                                                                  InventoryUILayout::CraftPageTop,
+                                                                  InventoryUILayout::CatalogButtonWidth,
+                                                                  InventoryUILayout::CraftPageHeight)))
         {
             input.moveClicked = false;
         }
@@ -2241,27 +2273,6 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             craftingCatalog = true;
             craftingOpen = true;
             selectedRecipe = -1;
-            input.moveClicked = false;
-        }
-        else if (!world.journal && InventoryUILayout::Contains(input.clickUIX,
-                                                               input.clickUIY,
-                                                               InventoryUILayout::CraftLeft,
-                                                               InventoryUILayout::CraftListTop,
-                                                               InventoryUILayout::CraftWidth,
-                                                               InventoryUILayout::CraftListHeight))
-        {
-            const int row =
-                int((input.clickUIY - InventoryUILayout::RecipeTop) / InventoryUILayout::RecipeHeight);
-            if (input.clickUIY >= InventoryUILayout::RecipeTop && row >= 0 && row < 5)
-            {
-                const int index = craftingPage * InventoryUILayout::RecipesPerPage + row;
-                if (index < int(CraftingSystem::Recipes().size()))
-                {
-                    selectedRecipe = index;
-                    craftingCatalog = false;
-                    craftingOpen = true;
-                }
-            }
             input.moveClicked = false;
         }
         else if (craftingOpen && craftingCatalog &&
@@ -2441,7 +2452,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             craftingOpen = world.journal = false;
             world.giraffe.Cancel();
             world.neckAction.Reset();
-            Notify("설치 미리보기 · 마을 빈 땅 클릭 / ESC 취소 · 최대 16개");
+            Notify("설치 미리보기 · 빈 땅 클릭 / ESC 취소 · 최대 16개");
             continue;
         }
         if (item == ResourceItem::ClimateHerb && inventory.UseClimateHerb())
@@ -2478,39 +2489,27 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         input.moveClicked = false;
     if (pendingPlacement != ResourceItem::Count)
     {
-        if (inventory.Selected() != pendingPlacement || intro.Active())
+        if (inventory.Selected() != pendingPlacement || (!intro.survivalMode && intro.Active()))
         {
             pendingPlacement = ResourceItem::Count;
         }
         else if (input.pointerValid)
         {
-            const int cell = CellIndex(input.cursorWorld);
-            placementValid = false;
-            if (cell >= 0)
+            placementPosition = {input.cursorWorld.x, 0, input.cursorWorld.z};
+            placementValid = CanPlaceFacility(placementPosition, world.player);
+            if (pendingPlacement == ResourceItem::GardenKit)
             {
-                placementPosition = CellCenter(cell);
-                placementValid = CanPlaceFacility(placementPosition, world.player);
-                if (pendingPlacement == ResourceItem::GardenKit)
-                {
-                    placementValid =
-                        placementValid && std::count_if(home.facilities.begin(),
-                                                        home.facilities.end(),
-                                                        [](const HomeFacility& facility)
-                                                        {
-                                                            return facility.kind == FacilityKind::Garden;
-                                                        }) < 2;
-                }
+                placementValid =
+                    placementValid && std::count_if(home.facilities.begin(),
+                                                    home.facilities.end(),
+                                                    [](const HomeFacility& facility)
+                                                    {
+                                                        return facility.kind == FacilityKind::Garden;
+                                                    }) < 2;
             }
             if (input.moveClicked)
             {
-                if (cell >= 0)
-                {
-                    PlaceFacility(world, placementPosition);
-                }
-                else
-                {
-                    Notify("거점은 중앙 마을 안에만 설치할 수 있습니다.");
-                }
+                PlaceFacility(world, placementPosition);
                 input.moveClicked = false;
             }
         }

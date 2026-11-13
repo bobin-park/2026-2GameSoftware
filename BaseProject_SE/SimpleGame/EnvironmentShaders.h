@@ -121,8 +121,9 @@ void main()
     vec3 lit=albedo.rgb*(.55+.45*diffuse)*mix(vec3(.48,.52,.65),vec3(1),daylight);
     for(int i=0;i<fireCount;++i)
     {
-        float falloff=max(0.,1.-distance(fireWorldPoint,fireLights[i].xyz)/fireLights[i].w);
-        lit+=albedo.rgb*vec3(.65,.35,.10)*falloff*falloff*(1.-daylight*.7);
+        float radius=fireLights[i].w;
+        float falloff=max(0.,1.-distance(fireWorldPoint,fireLights[i].xyz)/abs(radius));
+        lit+=albedo.rgb*vec3(.65,.35,.10)*falloff*falloff*(1.-daylight*.7)*(radius<0.?3.:1.);
     }
     // Keep the existing display-to-linear approximation; neutral texture means preserve the palette.
     vec3 linearColor=pow(max(lit,vec3(0)),vec3(2.2))*modulation;

@@ -72,7 +72,8 @@ bool InfiniteWorldManager::OutsideVillageMap(Vec3 p)
 }
 
 void InfiniteWorldManager::Reset(std::uint32_t value, bool lakes, bool variedLakes,
-                                 bool biomeResources, bool exclusiveResources, bool lakeSeaweed)
+                                 bool biomeResources, bool exclusiveResources, bool lakeSeaweed,
+                                 float maximumResourceOffset)
 {
     seed = value;
     lakesEnabled = lakes;
@@ -80,6 +81,7 @@ void InfiniteWorldManager::Reset(std::uint32_t value, bool lakes, bool variedLak
     biomeResourcesEnabled = biomeResources;
     exclusiveResourcesEnabled = exclusiveResources;
     lakeSeaweedEnabled = lakeSeaweed;
+    resourceScatter = maximumResourceOffset;
     active.clear();
     changed.clear();
     changedHumans.clear();
@@ -132,6 +134,14 @@ Biome InfiniteWorldManager::BiomeForChunk(std::uint32_t worldSeed, ChunkCoordina
 bool InfiniteWorldManager::IsResourceTile(std::uint32_t seed, int tileX, int tileZ)
 {
     return tileX % 2 != 0 && tileZ % 2 != 0 && TileHash(seed, tileX, tileZ) % 4 < 2;
+}
+
+Vec3 InfiniteWorldManager::ResourceOffset(std::uint32_t seed, int tileX, int tileZ, float maximumOffset)
+{
+    const auto roll = TileHash(seed ^ 0x761a934bu, tileX, tileZ);
+    return {(float(roll & 255u) / 255.f - .5f) * (2.f * maximumOffset),
+            0,
+            (float((roll >> 8) & 255u) / 255.f - .5f) * (2.f * maximumOffset)};
 }
 
 Color InfiniteWorldManager::GroundColor(std::uint32_t seed, ChunkCoordinate coordinate, Biome biome)
@@ -202,7 +212,6 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             std::string id = chunk.id + "/resource/" + std::to_string(z * TilesPerChunk + x);
             auto saved = changed.find(id);
             HarvestableObject harvest(item, target);
-            harvest.SetFruitCount(1u + ((hash / 16) & 1u));
             chunk.resources.push_back({id, kind, saved == changed.end() ? harvest : saved->second});
         }
     const auto lakeRoll = TileHash(seed ^ 0x9c3d27u, coordinate.x, coordinate.z);
@@ -296,8 +305,11 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                                                                              : .5f;
             if (!changed.count(resource.id))
             {
+                if (resourceScatter > 0 && item != ResourceItem::Seaweed)
+                {
+                    position = position + ResourceOffset(seed, x, z, resourceScatter);
+                }
                 resource.harvest = HarvestableObject(item, position);
-                resource.harvest.SetFruitCount(1u + ((roll / 16) & 1u));
             }
         }
     }
@@ -460,6 +472,54 @@ void InfiniteWorldManager::Update(Vec3 player, SceneGraph& scene, ActorId root)
 bool InfiniteWorldManager::Loaded(Vec3 p) const
 {
     return active.count(Coordinate(p)) != 0;
+}
+
+bool InfiniteWorldManager::CanPlaceFacility(Vec3 position, bool restoring) const
+{
+    const auto center = Coordinate(position);
+    if (OutsideVillageMap(position) && !restoring && active.find(center) == active.end())
+    {
+        return false;
+    }
+    const auto clear = [&](const WorldChunk& chunk)
+    {
+    if (chunk.lakeRadius > 0 && Distance(position, chunk.lakeCenter) < chunk.lakeRadius + 1.5f)
+    {
+        return false;
+    }
+    if (chunk.lakeShape >= 0)
+    {
+        for (Vec3 offset : LakeOffsets(chunk.lakeShape))
+        {
+            const Vec3 delta = position - (chunk.lakeCenter + offset);
+            if (std::abs(delta.x) < 3.1f && std::abs(delta.z) < 3.1f)
+            {
+                return false;
+            }
+        }
+    }
+    return std::none_of(chunk.resources.begin(), chunk.resources.end(), [&](const StreamResource& resource)
+    {
+        return (!resource.harvest.Depleted() || resource.harvest.KeepsTree()) &&
+               Distance(position, resource.harvest.position) < 1.75f;
+    });
+    };
+    constexpr float margin = 3.5f;
+    const auto first = Coordinate(position - Vec3{margin, 0, margin});
+    const auto last = Coordinate(position + Vec3{margin, 0, margin});
+    for (int z = first.z; z <= last.z; ++z)
+    {
+        for (int x = first.x; x <= last.x; ++x)
+        {
+            const ChunkCoordinate coordinate{x, z};
+            const auto loaded = active.find(coordinate);
+            if (loaded != active.end() ? !clear(loaded->second) : !clear(Generate(coordinate, false)))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 bool InfiniteWorldManager::CanWalk(Vec3 p) const

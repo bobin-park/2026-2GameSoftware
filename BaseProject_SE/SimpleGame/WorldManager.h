@@ -23,7 +23,10 @@ enum class WorldTerrain
     VariedLakes,
     BiomeResources,
     ExclusiveBiomeResources,
-    LakeSeaweed
+    LakeSeaweed,
+    BiomeScenery,
+    ScatteredResources,
+    WiderResourceScatter
 };
 
 struct GeneratedWorld
@@ -46,7 +49,7 @@ class WorldManager
 public:
     GeneratedWorld Generate(std::uint32_t seed,
                             bool legacyStart = false,
-                            WorldTerrain terrain = WorldTerrain::LakeSeaweed) const;
+                            WorldTerrain terrain = WorldTerrain::WiderResourceScatter) const;
 
     static Vec3 StarterFirePosition()
     {

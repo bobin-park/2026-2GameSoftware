@@ -43,11 +43,10 @@ private:
     GLuint resinItemUI = 0;
     GLuint gatherItemUI = 0;
     GLuint craftItemUI = 0;
-    GLuint foodItemUI = 0;
+    GLuint itemModelUI = 0;
     GLuint inventoryBarUI = 0;
     GLuint dialogueUI = 0;
     GLuint inventoryProfileUI = 0;
-    GLuint missionUI = 0;
     GLuint craftingUI = 0;
     GLuint craftingCatalogIcon = 0;
     bool ready = false;

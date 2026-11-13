@@ -25,7 +25,10 @@ constexpr unsigned VariedLakesVersion = 22;
 constexpr unsigned BiomeResourcesVersion = 23;
 constexpr unsigned ExclusiveBiomeResourcesVersion = 24;
 constexpr unsigned LakeSeaweedVersion = 25;
-constexpr unsigned SaveVersion = LakeSeaweedVersion;
+constexpr unsigned BiomeSceneryVersion = 26;
+constexpr unsigned ScatteredResourcesVersion = 27;
+constexpr unsigned WiderResourceScatterVersion = 28;
+constexpr unsigned SaveVersion = WiderResourceScatterVersion;
 constexpr unsigned CampsiteVersion = 17;
 
 void Require(bool condition)
@@ -321,7 +324,10 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         unsigned version = CampsiteVersion - 1;
         if (!level.UsesLegacyStart())
         {
-            version = level.Terrain() == WorldTerrain::LakeSeaweed ? LakeSeaweedVersion
+            version = level.Terrain() == WorldTerrain::WiderResourceScatter ? WiderResourceScatterVersion
+                      : level.Terrain() == WorldTerrain::ScatteredResources ? ScatteredResourcesVersion
+                      : level.Terrain() == WorldTerrain::BiomeScenery ? BiomeSceneryVersion
+                      : level.Terrain() == WorldTerrain::LakeSeaweed ? LakeSeaweedVersion
                       : level.Terrain() == WorldTerrain::ExclusiveBiomeResources ? ExclusiveBiomeResourcesVersion
                       : level.Terrain() == WorldTerrain::BiomeResources ? BiomeResourcesVersion
                       : level.Terrain() == WorldTerrain::VariedLakes    ? VariedLakesVersion
@@ -374,7 +380,10 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         std::uint32_t seed = 0;
         reader.Number(seed, 1, 4294967295.0);
         auto next = std::make_unique<World>();
-        const auto terrain = version >= LakeSeaweedVersion ? WorldTerrain::LakeSeaweed
+        const auto terrain = version >= WiderResourceScatterVersion ? WorldTerrain::WiderResourceScatter
+                             : version >= ScatteredResourcesVersion ? WorldTerrain::ScatteredResources
+                             : version >= BiomeSceneryVersion ? WorldTerrain::BiomeScenery
+                             : version >= LakeSeaweedVersion ? WorldTerrain::LakeSeaweed
                              : version >= ExclusiveBiomeResourcesVersion ? WorldTerrain::ExclusiveBiomeResources
                              : version >= BiomeResourcesVersion  ? WorldTerrain::BiomeResources
                              : version >= VariedLakesVersion     ? WorldTerrain::VariedLakes
@@ -542,6 +551,12 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             {
                 const int remaining = int(harvest.fruitMask & 1u) + int((harvest.fruitMask >> 1) & 1u);
                 Require(harvest.durability == remaining);
+                if (harvest.fruitCount == 2)
+                {
+                    harvest.fruitCount = 1;
+                    harvest.fruitMask = remaining > 0 ? 1u : 0u;
+                    harvest.durability = remaining > 0 ? 1 : 0;
+                }
             }
             else
             {

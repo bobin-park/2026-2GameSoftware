@@ -32,13 +32,13 @@
     },
     {
       "file": "coat-body.sgmesh",
-      "vertices": 39168,
-      "triangles": 13056,
-      "sha256": "a8f11995f2a0e89864fd10cc34e61f60903a05f7cea29b6d487a11790d579dc2",
+      "vertices": 39165,
+      "triangles": 13055,
+      "sha256": "ac38101eea8038c5932b1fe98b63d15337907940694bf929f0e788900f7b2334",
       "pivot_blender": [
         0.0,
         0.0,
-        0.3199999928474426
+        0.31995925307273865
       ],
       "scale": 1,
       "degenerate_triangles_skipped": 0,
@@ -49,11 +49,11 @@
       "file": "coat-upper-r.sgmesh",
       "vertices": 4212,
       "triangles": 1404,
-      "sha256": "062fb4c9f8235bc9ab998d2b2b9a27d5c356969c8761ac8d0e1ea3b6b1cb0b27",
+      "sha256": "fca72dd84abe8aaceec81d896084b4ee7d150e6e2b28a20109354f5901768e56",
       "pivot_blender": [
         0.0,
         0.0,
-        0.8153508305549622
+        0.8081352710723877
       ],
       "scale": 1,
       "degenerate_triangles_skipped": 0,
@@ -62,13 +62,13 @@
     },
     {
       "file": "coat-fore-r.sgmesh",
-      "vertices": 5754,
-      "triangles": 1918,
-      "sha256": "c124f6aa3e893d1d79c58862ce981512633d0ab35ece81252f81aaa054a3dc45",
+      "vertices": 5751,
+      "triangles": 1917,
+      "sha256": "970519d23b8df7bfc016b766c3aa63e0b463276130d745885a8da95a3ddc1790",
       "pivot_blender": [
         0.0,
         0.0,
-        0.47684285044670105
+        0.4761992394924164
       ],
       "scale": 1,
       "degenerate_triangles_skipped": 0,
@@ -79,11 +79,11 @@
       "file": "coat-upper-l.sgmesh",
       "vertices": 4212,
       "triangles": 1404,
-      "sha256": "afb9ca9ab13f15444e693548354085ebd39be5884c13bdb1b6f8cb1418ea1259",
+      "sha256": "efda98cefb85555f836dca141e72857fd790c0f3232b6077c5db0b4f9638a26c",
       "pivot_blender": [
         0.0,
         0.0,
-        0.8153508305549622
+        0.8081352114677429
       ],
       "scale": 1,
       "degenerate_triangles_skipped": 0,
@@ -92,13 +92,13 @@
     },
     {
       "file": "coat-fore-l.sgmesh",
-      "vertices": 5754,
-      "triangles": 1918,
-      "sha256": "acdb9d644f5a7cc2f18631b7f72ed04645734f7d6e27ab09e0b3eae53cee701e",
+      "vertices": 5751,
+      "triangles": 1917,
+      "sha256": "f87e7db012fb2018ce41e17f9fb2d1e59b91df9b0a8e80002ae5fedf560bd980",
       "pivot_blender": [
         0.0,
         0.0,
-        0.47684285044670105
+        0.4761992394924164
       ],
       "scale": 1,
       "degenerate_triangles_skipped": 0,
@@ -107,10 +107,10 @@
     }
   ],
   "anchors": {
-    "coat-body": 0.3199999928474426,
-    "coat-upper-r": 0.8153508305549622,
-    "coat-fore-r": 0.47684285044670105,
-    "coat-upper-l": 0.8153508305549622,
-    "coat-fore-l": 0.47684285044670105
+    "coat-body": 0.31995925307273865,
+    "coat-upper-r": 0.8081352710723877,
+    "coat-fore-r": 0.4761992394924164,
+    "coat-upper-l": 0.8081352114677429,
+    "coat-fore-l": 0.4761992394924164
   }
 }

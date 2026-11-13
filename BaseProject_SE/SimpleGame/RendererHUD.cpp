@@ -171,30 +171,32 @@ void ItemIcon(float x,
               GLuint resinIcon = 0,
               GLuint gatherIcon = 0,
               GLuint craftIcon = 0,
-              GLuint foodIcon = 0)
+              GLuint itemModelIcon = 0)
 {
     ActorUIScope actor;
     if (!actor.Visible() || item == ResourceItem::Count)
         return;
     float alpha = owned ? 1.f : .3f;
-    const int foodCell = item == ResourceItem::Banana         ? 0
-                         : item == ResourceItem::Seaweed      ? 1
-                         : item == ResourceItem::MushroomSoup ? 2
-                         : item == ResourceItem::BananaSkewer ? 3
-                                                              : -1;
-    if (foodIcon && foodCell >= 0)
+    const bool hasModelIcon = item <= ResourceItem::ClimateHerb || item == ResourceItem::Torch ||
+                              item == ResourceItem::CampfireKit || item == ResourceItem::RoastedBanana ||
+                              (item >= ResourceItem::WinterFur && item <= ResourceItem::BananaSkewer);
+    if (itemModelIcon && hasModelIcon)
     {
+        constexpr int atlasSide = 8;
+        static_assert(int(ResourceItem::Count) <= atlasSide * atlasSide, "Item icon atlas capacity exceeded");
+        const float column = float(int(item) % atlasSide);
+        const float row = float(int(item) / atlasSide);
         ui::Quad(x,
                  y,
                  34 * iconScale,
                  34 * iconScale,
                  {1, 1, 1},
                  alpha,
-                 foodIcon,
-                 foodCell / 4.f,
-                 0,
-                 (foodCell + 1) / 4.f,
-                 1);
+                 itemModelIcon,
+                 column / atlasSide,
+                 row / atlasSide,
+                 (column + 1) / atlasSide,
+                 (row + 1) / atlasSide);
         return;
     }
     if (craftIcon &&
@@ -473,7 +475,7 @@ void InventorySlotUI(const Inventory& inventory,
                      GLuint resinIcon = 0,
                      GLuint gatherIcon = 0,
                      GLuint craftIcon = 0,
-                     GLuint foodIcon = 0)
+                     GLuint itemModelIcon = 0)
 {
     const auto& slot = inventory.At(index);
     if (!quickbar)
@@ -495,7 +497,7 @@ void InventorySlotUI(const Inventory& inventory,
                      resinIcon,
                      gatherIcon,
                      craftIcon,
-                     foodIcon);
+                     itemModelIcon);
             Label(x + 65, y + 65, std::to_string(slot.count), 12, {.22f, .13f, .07f});
             FreshnessBar(slot, inventory.Freshness(index), x + 20, y + 60, 38);
         }
@@ -516,7 +518,7 @@ void InventorySlotUI(const Inventory& inventory,
              resinIcon,
              gatherIcon,
              craftIcon,
-             foodIcon);
+             itemModelIcon);
     const Color ink{.22f, .13f, .07f};
     if (slot.count == 0)
         return;
@@ -554,43 +556,6 @@ void Renderer::FirstLevelHUD(const World& world)
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
     glLoadIdentity();
-
-    const std::string objective = level.Objective();
-    constexpr float minimumMissionWidth = 520;
-    constexpr float maximumMissionWidth = 630;
-    constexpr float missionTextPadding = 90;
-    int missionFontSize = 17;
-    while (missionFontSize > 8 &&
-           text::Measure(objective, missionFontSize) > maximumMissionWidth - missionTextPadding)
-    {
-        --missionFontSize;
-    }
-    const float missionWidth = std::max(
-        minimumMissionWidth,
-        std::min(maximumMissionWidth, float(text::Measure(objective, missionFontSize)) + missionTextPadding));
-    // Keep the frame corners fixed while fitting the objective on a single line.
-    const float missionX[] = {24, 94, missionWidth, 24 + missionWidth};
-    const float missionY[] = {24, 52, 114, 134};
-    const float missionU[] = {.02f, .13f, .94f, .985f};
-    const float missionV[] = {.1f, .3f, .75f, .85f};
-    for (int row = 0; row < 3; ++row)
-    {
-        for (int column = 0; column < 3; ++column)
-        {
-            Art(missionUI,
-                missionX[column],
-                missionY[row],
-                missionX[column + 1] - missionX[column],
-                missionY[row + 1] - missionY[row],
-                missionU[column],
-                missionV[row],
-                missionU[column + 1],
-                missionV[row + 1]);
-        }
-    }
-    const Color missionInk{.22f, .15f, .10f};
-    Label(66, 68, "현재 미션", 22, {.35f, .19f, .08f});
-    Label(66, 94, objective, missionFontSize, missionInk);
 
     constexpr float mapX = minimap::X, mapY = minimap::Y, mapScale = minimap::Scale;
     const float left = world.player.x - minimap::Width / (2 * mapScale);
@@ -787,36 +752,6 @@ void Renderer::FirstLevelHUD(const World& world)
     Art(minimapFrame, minimap::FrameX, minimap::FrameY, minimap::FrameWidth, minimap::FrameHeight);
     const auto& weather = TimeWeatherManager::Instance().State();
     EnvironmentPanel(environmentUI, weather);
-    if (!level.intro.Active() && !world.paused && !world.journal && !level.craftingOpen &&
-        !level.openStorage && level.humanInteractionTarget.empty())
-    {
-        const auto forecast = TimeWeatherManager::Instance().Forecast();
-        const int hours = std::max(1, int(std::ceil(forecast.daysRemaining * 24)));
-        const std::string remaining =
-            (hours >= 24 ? std::to_string(hours / 24) + "일 " : "") + std::to_string(hours % 24) + "시간";
-        ParchmentFrame(inventoryUI, 665, 181, 343, 78);
-        const Color ink = forecast.imminent ? Color{.6f, .24f, .1f} : Color{.25f, .17f, .1f};
-        Label(682,
-              204,
-              std::string(TimeWeatherManager::SeasonName(forecast.season)) + "·" +
-                  TimeWeatherManager::WeatherName(forecast.weather) + "까지 " + remaining,
-              15,
-              ink);
-        const auto crop = HomeFacility::SeasonalCrop(forecast.season);
-        const std::string forecastDetail =
-            "예상 기온 " + std::to_string(int(forecast.minimumTemperature)) + "~" +
-            std::to_string(int(forecast.maximumTemperature)) + "°C" +
-            (crop != ResourceItem::Count ? std::string(" · 제철 ") + HarvestableObject::Name(crop) + " +1"
-                                         : "");
-        int detailSize = 13;
-        while (detailSize > 10 && text::Measure(forecastDetail, detailSize) > 309)
-        {
-            --detailSize;
-        }
-        Label(682, 223, forecastDetail, detailSize, {.3f, .22f, .14f});
-        Label(682, 243, TimeWeatherManager::PreparationAdvice(forecast.season), 14, ink);
-    }
-
     if (level.notebookOpen && !world.journal && !level.craftingOpen && !world.paused)
     {
         const Color ink{.22f, .15f, .10f};
@@ -902,7 +837,7 @@ void Renderer::FirstLevelHUD(const World& world)
                  resinItemUI,
                  gatherItemUI,
                  craftItemUI,
-                 foodItemUI);
+                 itemModelUI);
         if (!equipment)
         {
             Label(rect.x + rect.width - 18,
@@ -946,44 +881,45 @@ void Renderer::FirstLevelHUD(const World& world)
                     vs[row + 1]);
             }
         }
-        Card(169, 165, 213, 142, {.25f, .14f, .08f}, 1);
-        Card(173, 169, 205, 134, {.56f, .39f, .25f}, 1);
-        Card(399, panel.y + 50, 3, panel.height - 94, {.27f, .15f, .08f});
-        Card(425, expanded ? 394.f : 302.f, 658, 4, {.27f, .15f, .08f});
+        const float statsX = panel.x + 50;
+        Card(panel.x + 45, panel.y + 50, 213, 142, {.25f, .14f, .08f}, 1);
+        Card(panel.x + 49, panel.y + 54, 205, 134, {.56f, .39f, .25f}, 1);
+        Card(panel.x + 275, panel.y + 50, 3, panel.height - 94, {.27f, .15f, .08f});
+        Card(panel.x + 301, panel.y + panel.height - 145, 658, 4, {.27f, .15f, .08f});
         const Color profileInk{.98f, .91f, .77f};
         if (portraitVisible)
         {
-            Art(portraitColor, 173, 169, 205, 134, 0, 1, 1, 0);
+            Art(portraitColor, panel.x + 49, panel.y + 54, 205, 134, 0, 1, 1, 0);
         }
-        Label(174,
-              325,
+        Label(statsX,
+              panel.y + 210,
               "레벨 " + std::to_string(stats.level) + " / HP " + std::to_string(stats.health) + "/" +
                   std::to_string(stats.MaxHealth()),
               17,
               profileInk);
-        Card(174, 332, 205, 8, {.18f, .13f, .08f}, 1);
-        Card(174, 332, 205.f * stats.health / stats.MaxHealth(), 8, {.66f, .3f, .22f}, 1);
+        Card(statsX, panel.y + 217, 205, 8, {.18f, .13f, .08f}, 1);
+        Card(statsX, panel.y + 217, 205.f * stats.health / stats.MaxHealth(), 8, {.66f, .3f, .22f}, 1);
         int requiredExperience = stats.RequiredExperience();
         float xp = requiredExperience > 0
                        ? std::max(0.f, std::min(1.f, float(stats.experience) / requiredExperience))
                        : 1.f;
-        Card(174, 359, 205, 8, {.18f, .13f, .08f}, 1);
-        Card(174, 359, 205 * xp, 8, {.44f, .55f, .22f}, 1);
-        Label(174,
-              354,
+        Card(statsX, panel.y + 244, 205, 8, {.18f, .13f, .08f}, 1);
+        Card(statsX, panel.y + 244, 205 * xp, 8, {.44f, .55f, .22f}, 1);
+        Label(statsX,
+              panel.y + 239,
               requiredExperience > 0
                   ? "EXP " + std::to_string(stats.experience) + "/" + std::to_string(requiredExperience)
                   : "최대 레벨 달성",
               16,
               profileInk);
-        Label(174,
-              382,
+        Label(statsX,
+              panel.y + 267,
               "포만 " + std::to_string(int(stats.survival.Fullness())) + " · 체온 " +
                   std::to_string(int(stats.Temperature())) + "°C",
               14,
               profileInk);
-        Label(174,
-              405,
+        Label(statsX,
+              panel.y + 290,
               "공격력 " + std::to_string(stats.Attack()) + " / 방어 " + std::to_string(stats.Defense()),
               16,
               profileInk);
@@ -1047,49 +983,13 @@ void Renderer::FirstLevelHUD(const World& world)
     if (!world.paused && !world.journal && !level.openStorage)
     {
         const Color ink{.25f, .15f, .08f};
-        Art(craftingUI,
-            InventoryUILayout::CraftLeft,
-            InventoryUILayout::CraftListTop,
-            InventoryUILayout::CraftWidth,
-            InventoryUILayout::CraftListHeight,
-            .06f,
-            0,
-            .28f,
-            1);
         ParchmentFrame(inventoryUI,
-                       48,
+                       InventoryUILayout::CatalogButtonLeft,
                        InventoryUILayout::CraftPageTop,
-                       76,
+                       InventoryUILayout::CatalogButtonWidth,
                        InventoryUILayout::CraftPageHeight);
-        Art(craftingCatalogIcon, 54, InventoryUILayout::CraftPageTop + 4, 64, 64);
-        for (int row = 0; row < InventoryUILayout::RecipesPerPage; ++row)
-        {
-            const int i = level.craftingPage * InventoryUILayout::RecipesPerPage + row;
-            if (i >= int(CraftingSystem::Recipes().size()))
-            {
-                break;
-            }
-            const auto& recipe = CraftingSystem::Recipes()[i];
-            float y = float(InventoryUILayout::RecipeTop + row * InventoryUILayout::RecipeHeight);
-            if (level.craftingOpen && level.selectedRecipe == int(i))
-            {
-                Art(inventoryUI, 54, y - 2, 60, 64, .286f, .609f, .426f, .860f);
-            }
-            ItemIcon(67,
-                     y + 14,
-                     recipe.output,
-                     level.RecipeUnlocked(int(i)),
-                     minimapMarkers,
-                     woodItemUI,
-                     1,
-                     spriteWorld.HomeTexture(),
-                     0,
-                     0,
-                     resinItemUI,
-                     gatherItemUI,
-                     craftItemUI,
-                     foodItemUI);
-        }
+        Art(craftingCatalogIcon, InventoryUILayout::CatalogButtonLeft + 6,
+            InventoryUILayout::CraftPageTop + 4, 64, 64);
         if (level.craftingOpen && level.craftingCatalog)
         {
             // Reuse the existing batched UI path; the world remains visible on the right.
@@ -1135,7 +1035,7 @@ void Renderer::FirstLevelHUD(const World& world)
                          resinItemUI,
                          gatherItemUI,
                          craftItemUI,
-                         foodItemUI);
+                         itemModelUI);
                 Label(x + 40, InventoryUILayout::CategoryTop + 27, categories[category], 17, ink);
             }
 
@@ -1169,7 +1069,7 @@ void Renderer::FirstLevelHUD(const World& world)
                          resinItemUI,
                          gatherItemUI,
                          craftItemUI,
-                         foodItemUI);
+                         itemModelUI);
                 const std::string name = HarvestableObject::Name(recipe.output);
                 int size = 13;
                 while (size > 1 && text::Measure(name, size) > 56)
@@ -1224,7 +1124,7 @@ void Renderer::FirstLevelHUD(const World& world)
                              resinItemUI,
                              gatherItemUI,
                              craftItemUI,
-                             foodItemUI);
+                             itemModelUI);
                     const std::string material = std::string(HarvestableObject::Name(ingredient.item)) + " " +
                                                  std::to_string(owned) + "/" +
                                                  std::to_string(ingredient.count);
@@ -1305,7 +1205,7 @@ void Renderer::FirstLevelHUD(const World& world)
                      resinItemUI,
                      gatherItemUI,
                      craftItemUI,
-                     foodItemUI);
+                     itemModelUI);
             fittedLabel(373, recipe.description, 14);
             int materialRow = 0;
             for (const auto& ingredient : recipe.Ingredients())
@@ -1329,7 +1229,7 @@ void Renderer::FirstLevelHUD(const World& world)
                          resinItemUI,
                          gatherItemUI,
                          craftItemUI,
-                         foodItemUI);
+                         itemModelUI);
                 Label(contentLeft + 37,
                       y + 5,
                       std::string(HarvestableObject::Name(ingredient.item)) + " " + std::to_string(owned) +
@@ -1383,7 +1283,7 @@ void Renderer::FirstLevelHUD(const World& world)
                          resinItemUI,
                          gatherItemUI,
                          craftItemUI,
-                         foodItemUI);
+                         itemModelUI);
                 if (slot.count > 0)
                 {
                     Label(x + 32, y + 39, std::to_string(slot.count), 10, {.25f, .15f, .08f});
@@ -1432,7 +1332,7 @@ void Renderer::FirstLevelHUD(const World& world)
             Label(220,
                   582,
                   level.placementValid ? "설치 가능 · 땅 클릭 확정 / ESC 취소"
-                                       : "설치 불가 · 마을 빈 땅·거리·통로 확인 / ESC 취소",
+                                       : "설치 불가 · 호수·채집물·시설과 겹치지 않는 빈 땅 선택 / ESC 취소",
                   15,
                   {1, .88f, .57f});
         }
@@ -1446,8 +1346,8 @@ void Renderer::FirstLevelHUD(const World& world)
         }
         else if (level.NearFacility(world.player, FacilityKind::Campfire))
         {
-            Label(220,
-                  582,
+            Label(InventoryBarLayout::Left + 16,
+                  InventoryBarLayout::Top - 10,
                   "E 냄비 올리기·회수 / 목재 보충 · 음식 E 섭취 / Shift+E 굽기",
                   15,
                   {1, .88f, .57f});
@@ -1480,19 +1380,6 @@ void Renderer::FirstLevelHUD(const World& world)
                 : boss.stage == GrizzlyStage::Recovery   ? "회복 중 · 반격 기회"
                                                          : "거리 조절 · 전장 이탈 시 초기화";
             Label(355, 246, std::to_string(boss.health) + "/600 · " + action, 15);
-        }
-        else if (boss.progress < 3)
-        {
-            const Vec3 home = GrizzlyBoss::Home(level.seed);
-            const std::string hint = boss.progress == 2  ? "격파 보상 미수령 · 굴 표식에서 E"
-                                     : boss.confirmation ? "E 다시 누르기: 동면 방해/전투 시작"
-                                                         : "겨울잠 굴 · 겨울에 표식 근처 E 두 번으로 도전";
-            Label(350, 190, hint, 15);
-            Label(350,
-                  211,
-                  "위치 X " + std::to_string(int(home.x)) + " / Z " + std::to_string(int(home.z)) +
-                      " · 거리 " + std::to_string(int(Distance(world.player, home))),
-                  13);
         }
     }
     if (level.intro.Active() && level.intro.speaking && !world.paused)
@@ -1584,7 +1471,7 @@ void Renderer::FirstLevelHUD(const World& world)
                  resinItemUI,
                  gatherItemUI,
                  craftItemUI,
-                 foodItemUI);
+                 itemModelUI);
         Label(level.dragUIX + 21, level.dragUIY + 25, std::to_string(slot.count), 13);
     }
 

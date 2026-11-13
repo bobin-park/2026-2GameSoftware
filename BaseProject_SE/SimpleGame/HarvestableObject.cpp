@@ -1254,7 +1254,7 @@ HarvestResult HarvestableObject::ApplyHit(HitSource source,
         Profiler::Add(PerfCounter::HarvestRewards);
         return HarvestResult::Collected;
     }
-    if (damage < durability)
+    if ((item == ResourceItem::Wood || item == ResourceItem::Stone) && damage < durability)
     {
         durability -= damage;
         inventory.WearTool(item);
