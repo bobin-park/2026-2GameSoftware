@@ -67,10 +67,13 @@ void TestPlacementAndSave()
     const int kit = FindItem(level.inventory, ResourceItem::StorageKit);
     assert(level.inventory.Select(kit / 8, kit % 8));
     level.pendingPlacement = ResourceItem::StorageKit;
-    assert(!level.PlaceFacility(world, {})); // Spawn and quest area is protected.
+    assert(!level.PlaceFacility(world, world.player)); // The facility cannot overlap the player.
     assert(level.inventory.Count(ResourceItem::StorageKit) == 1 && level.home.facilities.empty());
-    const Vec3 site = PlacementSite(world);
+    const Vec3 tile = PlacementSite(world);
     const Vec3 approach = world.player;
+    const Vec3 offGrid = tile + Vec3{.15f, 0, .15f};
+    assert(level.CanPlaceFacility(offGrid, approach + Vec3{20, 0, 0}));
+    const Vec3 site = offGrid;
     assert(!world.scene.Blocks(site)); // Warm the collision snapshot before adding the facility.
     assert(level.PlaceFacility(world, site));
     assert(level.home.facilities.size() == 1 && level.inventory.Count(ResourceItem::StorageKit) == 0);

@@ -483,26 +483,26 @@ bool InfiniteWorldManager::CanPlaceFacility(Vec3 position, bool restoring) const
     }
     const auto clear = [&](const WorldChunk& chunk)
     {
-    if (chunk.lakeRadius > 0 && Distance(position, chunk.lakeCenter) < chunk.lakeRadius + 1.5f)
-    {
-        return false;
-    }
-    if (chunk.lakeShape >= 0)
-    {
-        for (Vec3 offset : LakeOffsets(chunk.lakeShape))
+        if (chunk.lakeRadius > 0 && Distance(position, chunk.lakeCenter) < chunk.lakeRadius + 1.5f)
         {
-            const Vec3 delta = position - (chunk.lakeCenter + offset);
-            if (std::abs(delta.x) < 3.1f && std::abs(delta.z) < 3.1f)
+            return false;
+        }
+        if (chunk.lakeShape >= 0)
+        {
+            for (Vec3 offset : LakeOffsets(chunk.lakeShape))
             {
-                return false;
+                const Vec3 delta = position - (chunk.lakeCenter + offset);
+                if (std::abs(delta.x) < 3.1f && std::abs(delta.z) < 3.1f)
+                {
+                    return false;
+                }
             }
         }
-    }
-    return std::none_of(chunk.resources.begin(), chunk.resources.end(), [&](const StreamResource& resource)
-    {
-        return (!resource.harvest.Depleted() || resource.harvest.KeepsTree()) &&
-               Distance(position, resource.harvest.position) < 1.75f;
-    });
+        return std::none_of(chunk.resources.begin(), chunk.resources.end(), [&](const StreamResource& resource)
+        {
+            return (!resource.harvest.Depleted() || resource.harvest.KeepsTree()) &&
+                   Distance(position, resource.harvest.position) < 1.75f;
+        });
     };
     constexpr float margin = 3.5f;
     const auto first = Coordinate(position - Vec3{margin, 0, margin});
@@ -513,7 +513,8 @@ bool InfiniteWorldManager::CanPlaceFacility(Vec3 position, bool restoring) const
         {
             const ChunkCoordinate coordinate{x, z};
             const auto loaded = active.find(coordinate);
-            if (loaded != active.end() ? !clear(loaded->second) : !clear(Generate(coordinate, false)))
+            if (loaded != active.end() ? !clear(loaded->second)
+                                       : restoring && !clear(Generate(coordinate, false)))
             {
                 return false;
             }
