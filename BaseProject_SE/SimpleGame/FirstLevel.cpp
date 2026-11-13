@@ -74,6 +74,13 @@ bool FirstLevel::CanWalk(Vec3 p) const
         return !collisionScene->Blocks(p);
     if (outside)
         return infiniteWorld.CanWalk(p);
+    for (const auto& resource : resources)
+    {
+        if (resource.BlocksMovement() && Distance(p, resource.position) < 1.05f)
+        {
+            return false;
+        }
+    }
     constexpr float radius = .4f;
     int index = CellIndex(p);
     if (index < 0 || cells[index] != 0)

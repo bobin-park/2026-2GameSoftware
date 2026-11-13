@@ -162,7 +162,20 @@ void World::SynchronizeScene(bool readBack)
         }
         sceneLoot = std::move(liveLoot);
         for (size_t i = 0; i < firstLevel->resources.size(); ++i)
-            bind("resource/" + std::to_string(i), firstLevel->resources[i].position, actors);
+        {
+            auto& resource = firstLevel->resources[i];
+            const auto name = "resource/" + std::to_string(i);
+            bind(name, resource.position, actors);
+            auto* actor = scene.Find(name);
+            if (actor && resource.BlocksMovement())
+            {
+                scene.SetCollider(actor->Id(), {.65f, .65f, true});
+            }
+            if (actor && resource.Depleted() && !resource.KeepsTree())
+            {
+                actor->SetActive(false);
+            }
+        }
         for (auto& facility : firstLevel->home.facilities)
         {
             const auto name = facility.ActorName(firstLevel->seed);

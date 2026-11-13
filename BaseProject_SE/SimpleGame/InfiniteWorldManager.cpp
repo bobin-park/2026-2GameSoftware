@@ -416,7 +416,7 @@ void InfiniteWorldManager::Attach(WorldChunk& chunk, SceneGraph& scene, ActorId 
             scene.SetWorldPosition(actor->Id(), resource.harvest.position);
             if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())
                 actor->SetActive(false);
-            if (!lakeSeaweedEnabled || resource.harvest.Item() != ResourceItem::Seaweed)
+            if (resource.harvest.BlocksMovement())
             {
                 scene.SetCollider(actor->Id(), {.65f, .65f, true});
             }
@@ -554,7 +554,7 @@ bool InfiniteWorldManager::CanWalk(Vec3 p) const
     }
     for (const auto& entry : active)
         for (const auto& resource : entry.second.resources)
-            if ((!resource.harvest.Depleted() || resource.harvest.KeepsTree()) &&
+            if (resource.harvest.BlocksMovement() &&
                 Distance(p, resource.harvest.position) < 1.05f)
                 return false;
     return true;

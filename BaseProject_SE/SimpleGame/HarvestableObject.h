@@ -368,6 +368,10 @@ public:
     }
 
     bool Aquatic() const;
+    bool BlocksMovement() const
+    {
+        return KeepsTree() || (!Depleted() && (Item() == ResourceItem::Wood || Item() == ResourceItem::Stone));
+    }
     bool InNeckRange(Vec3 head) const;
     HarvestResult ApplyHit(HitSource source,
                            std::uint64_t strike,
