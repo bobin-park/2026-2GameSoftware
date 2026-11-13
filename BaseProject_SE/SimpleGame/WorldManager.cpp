@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "WorldManager.h"
+#include "InfiniteWorldManager.h"
 #include "Profiler.h"
 #include <algorithm>
 #include <queue>
@@ -247,7 +248,8 @@ bool WorldManager::RepairConnectivity(GeneratedWorld& map)
 GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart, WorldTerrain terrain) const
 {
     CpuScope scope(CpuMetric::WorldGenerate);
-    const bool natural = !legacyStart && terrain == WorldTerrain::Natural;
+    const bool sharedBiome = !legacyStart && terrain == WorldTerrain::SharedBiome;
+    const bool natural = !legacyStart && (terrain == WorldTerrain::Natural || sharedBiome);
     // Retries are deterministic and bounded; failed candidates never enter the live scene.
     for (unsigned int attempt = 0; attempt < 8; ++attempt)
     {
@@ -265,7 +267,15 @@ GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart, Worl
                             : radius <= 8 ? WorldLayer::Riverside
                                           : WorldLayer::Wilderness;
             const bool mission = x <= -6 && x >= -9 && z <= -5 && z >= -9;
-            if (!Interior(i))
+            if (sharedBiome)
+            {
+                if (!mission && InfiniteWorldManager::IsResourceTile(
+                                    seed, i % GeneratedWorld::Side, i / GeneratedWorld::Side))
+                {
+                    map.cells[i] = 1;
+                }
+            }
+            else if (!Interior(i))
                 map.cells[i] = 1;
             else if (natural)
             {

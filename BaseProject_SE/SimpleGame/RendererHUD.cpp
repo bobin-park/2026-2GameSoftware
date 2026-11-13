@@ -626,7 +626,12 @@ void Renderer::FirstLevelHUD(const World& world)
                     Color color{.09f, .13f, .12f}; // Unloaded terrain stays unknown.
                     int index = level.CellIndex(center);
                     if (index >= 0)
-                        color = colors[std::min<int>(3, level.cells[index])];
+                    {
+                        const int cell = level.cells[index];
+                        color = level.Terrain() == WorldTerrain::SharedBiome && cell <= 1
+                                    ? level.groundColors[index]
+                                    : colors[std::min(3, cell)];
+                    }
                     else
                     {
                         const auto& chunks = level.infiniteWorld.Chunks();

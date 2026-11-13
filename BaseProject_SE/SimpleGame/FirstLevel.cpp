@@ -125,6 +125,26 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
     seed = generated.seed;
     cells = generated.cells;
     layers = generated.layers;
+    if (terrainGeneration == WorldTerrain::SharedBiome)
+    {
+        constexpr int chunkTiles = InfiniteWorldManager::TilesPerChunk;
+        for (int z = 0; z < Side; z += chunkTiles)
+        {
+            for (int x = 0; x < Side; x += chunkTiles)
+            {
+                const auto coordinate = InfiniteWorldManager::Coordinate(CellCenter(z * Side + x));
+                const auto biome = InfiniteWorldManager::BiomeForChunk(seed, coordinate);
+                const auto color = InfiniteWorldManager::GroundColor(seed, coordinate, biome);
+                for (int row = z; row < std::min(Side, z + chunkTiles); ++row)
+                {
+                    for (int column = x; column < std::min(Side, x + chunkTiles); ++column)
+                    {
+                        groundColors[row * Side + column] = color;
+                    }
+                }
+            }
+        }
+    }
     infiniteWorld.SetTutorialGuidance(!intro.survivalMode && intro.Active());
     infiniteWorld.Reset(seed);
     grizzly = GrizzlyBoss{};

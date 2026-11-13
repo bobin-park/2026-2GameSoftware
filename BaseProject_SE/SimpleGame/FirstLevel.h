@@ -90,7 +90,7 @@ public:
     static constexpr float CellSize = GeneratedWorld::CellSize;
     static constexpr float HalfSize = GeneratedWorld::HalfSize;
 
-    explicit FirstLevel(std::uint32_t seed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::Natural);
+    explicit FirstLevel(std::uint32_t seed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::SharedBiome);
     WorldTerrain Terrain() const
     {
         return terrainGeneration;
@@ -123,6 +123,7 @@ public:
     // 0: ground, 1: rock, 2: water, 3: house. All ground cells remain connected.
     std::array<unsigned char, CellCount> cells{};
     std::array<WorldLayer, CellCount> layers{};
+    std::array<Color, CellCount> groundColors{};
     std::vector<LevelEnemy> enemies;
     std::vector<LootBag> loot;
     std::vector<House> houses;
@@ -242,8 +243,8 @@ private:
     std::uint64_t nextLootInstance = 1;
     float invulnerability = 0;
 
-    void Generate(std::uint32_t newSeed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::Natural);
-    WorldTerrain terrainGeneration = WorldTerrain::Natural;
+    void Generate(std::uint32_t newSeed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::SharedBiome);
+    WorldTerrain terrainGeneration = WorldTerrain::SharedBiome;
     bool legacyStartLayout = false;
     void MovePlayer(World& world, const Input& input, float dt);
     void Attack(World& world, Vec3 head);

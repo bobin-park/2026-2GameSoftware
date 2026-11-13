@@ -98,6 +98,8 @@ public:
                   SceneGraph& scene);
     static ChunkCoordinate Coordinate(Vec3 position);
     static Biome BiomeForChunk(std::uint32_t seed, ChunkCoordinate coordinate);
+    static Color GroundColor(std::uint32_t seed, ChunkCoordinate coordinate, Biome biome);
+    static bool IsResourceTile(std::uint32_t seed, int tileX, int tileZ);
     static bool OutsideVillageMap(Vec3 position);
     static Vec3 NextStep(Vec3 from, Vec3 to, const std::function<bool(Vec3)>& canWalk);
 

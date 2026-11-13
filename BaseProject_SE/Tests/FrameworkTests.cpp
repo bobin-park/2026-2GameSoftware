@@ -95,7 +95,9 @@ void TestGeneration()
                 layers[static_cast<int>(map.layers[i])] = true;
             int x = i % GeneratedWorld::Side, z = i / GeneratedWorld::Side;
             if (x == 0 || z == 0 || x == 24 || z == 24)
-                assert(map.cells[i] == 1);
+                assert(map.cells[i] == 0);
+            if (map.cells[i] == 1)
+                assert(InfiniteWorldManager::IsResourceTile(seed, x, z));
         }
         assert(layers[0] && layers[1] && layers[2]);
         assert(map.houseCells.size() == 6);

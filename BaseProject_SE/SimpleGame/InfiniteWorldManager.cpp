@@ -96,25 +96,32 @@ Biome InfiniteWorldManager::BiomeForChunk(std::uint32_t worldSeed, ChunkCoordina
     return result;
 }
 
+bool InfiniteWorldManager::IsResourceTile(std::uint32_t seed, int tileX, int tileZ)
+{
+    return tileX % 2 != 0 && tileZ % 2 != 0 && TileHash(seed, tileX, tileZ) % 4 < 2;
+}
+
+Color InfiniteWorldManager::GroundColor(std::uint32_t seed, ChunkCoordinate coordinate, Biome biome)
+{
+    const float shade = float(TileHash(seed, coordinate.x, coordinate.z) % 100) / 100.f;
+    switch (biome)
+    {
+    case Biome::Desert:
+        return {.67f + .05f * shade, .53f + .05f * shade, .30f + .04f * shade};
+    case Biome::Forest:
+        return {.25f + .04f * shade, .35f + .04f * shade, .20f + .03f * shade};
+    default:
+        return {.42f + .05f * shade, .52f + .05f * shade, .29f + .04f * shade};
+    }
+}
+
 WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool countLoad) const
 {
     CpuScope scope(CpuMetric::StreamGenerate);
     WorldChunk chunk;
     chunk.coordinate = coordinate;
     chunk.biome = BiomeForChunk(seed, coordinate);
-    float shade = float(TileHash(seed, coordinate.x, coordinate.z) % 100) / 100.f;
-    switch (chunk.biome)
-    {
-    case Biome::Desert:
-        chunk.groundColor = {.67f + .05f * shade, .53f + .05f * shade, .30f + .04f * shade};
-        break;
-    case Biome::Grassland:
-        chunk.groundColor = {.42f + .05f * shade, .52f + .05f * shade, .29f + .04f * shade};
-        break;
-    case Biome::Forest:
-        chunk.groundColor = {.25f + .04f * shade, .35f + .04f * shade, .20f + .03f * shade};
-        break;
-    }
+    chunk.groundColor = GroundColor(seed, coordinate, chunk.biome);
     chunk.id = "stream/" + std::to_string(seed) + "/" + std::to_string(coordinate.x) + "/" +
                std::to_string(coordinate.z);
     for (int z = 0; z < TilesPerChunk; ++z)
@@ -136,10 +143,14 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                     continue;
                 }
             }
+            if (!IsResourceTile(seed, tileX, tileZ))
+            {
+                continue;
+            }
             std::uint32_t hash = TileHash(seed, tileX, tileZ);
             // Additional resources occupy previously empty odd cells; legacy IDs and corridor cells stay
             // intact.
-            if (x % 2 != 0 && z % 2 != 0 && hash % 4 == 1)
+            if (hash % 4 == 1)
             {
                 const auto item = static_cast<ResourceItem>(int(ResourceItem::PlantFiber) + (hash / 8) % 5);
                 const std::string id = chunk.id + "/resource/" + std::to_string(z * TilesPerChunk + x);
@@ -150,9 +161,6 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                 chunk.resources.push_back({id, BasicResourceKind::Tree, value});
                 continue;
             }
-            // Even rows/columns form an uninterrupted walkable network across every seam.
-            if (x % 2 == 0 || z % 2 == 0 || hash % 4 != 0)
-                continue;
             auto kind = static_cast<BasicResourceKind>((hash / 4) % 3);
             ResourceItem item = kind == BasicResourceKind::Rock   ? ResourceItem::Stone
                                 : kind == BasicResourceKind::Tree ? ResourceItem::Wood

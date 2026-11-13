@@ -946,11 +946,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                               float(std::max(0, biome)),
                               tileUp,
                               1,
-                              water        ? Color{1, 1, 1}
-                              : biome == 0 ? Color{.64f, .57f, .39f}
-                              : biome == 1 ? Color{.48f, .53f, .31f}
-                              : biome == 2 ? Color{.38f, .46f, .28f}
-                                           : color,
+                              water ? Color{1, 1, 1} : color,
                               0});
         };
         auto sprite = [&](const std::string& name,
@@ -1235,13 +1231,18 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     fruitTreeCells[cell] = true;
                 }
             }
+            const bool sharedBiome = level.Terrain() == WorldTerrain::SharedBiome;
             const bool natural = level.Terrain() == WorldTerrain::Natural;
-            const int terrainVariant = natural ? 3 + int(level.seed % 4093) : -1;
+            const int terrainVariant = natural || sharedBiome ? 3 + int(level.seed % 4093) : -1;
             for (int i = 0; i < FirstLevel::CellCount; ++i)
             {
                 Vec3 p = level.CellCenter(i);
                 Color color{.43f, .51f, .30f};
-                if (!natural)
+                if (sharedBiome)
+                {
+                    color = level.groundColors[i];
+                }
+                else if (!natural)
                 {
                     color = level.layers[i] == WorldLayer::Village ? Color{.48f, .53f, .31f}
                                                                    : Color{.38f, .46f, .28f};
@@ -1295,8 +1296,10 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 if (!owner || !world.scene.IsVisible(owner->Id()))
                     continue;
                 const SceneMatrix chunkMatrix = world.scene.WorldMatrix(owner->Id());
+                const Color legacyBiomeColors[] = {{.64f, .57f, .39f}, {.48f, .53f, .31f}, {.38f, .46f, .28f}};
+                const Color chunkColor = sharedBiome ? chunk.groundColor : legacyBiomeColors[int(chunk.biome)];
                 for (Vec3 p : chunk.tiles)
-                    tile(p, chunk.groundColor, false, &chunkMatrix, static_cast<int>(chunk.biome));
+                    tile(p, chunkColor, false, &chunkMatrix, sharedBiome ? terrainVariant : -1);
                 for (const auto& resource : chunk.resources)
                 {
                     if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())

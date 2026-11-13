@@ -17,7 +17,8 @@ enum class WorldTerrain
 {
     Ring,
     RingWithLakes,
-    Natural
+    Natural,
+    SharedBiome
 };
 
 struct GeneratedWorld
@@ -40,7 +41,7 @@ class WorldManager
 public:
     GeneratedWorld Generate(std::uint32_t seed,
                             bool legacyStart = false,
-                            WorldTerrain terrain = WorldTerrain::Natural) const;
+                            WorldTerrain terrain = WorldTerrain::SharedBiome) const;
 
     static Vec3 StarterFirePosition()
     {
