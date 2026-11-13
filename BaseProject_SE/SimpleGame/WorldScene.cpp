@@ -161,11 +161,17 @@ void World::SynchronizeScene(bool readBack)
             }
         }
         sceneLoot = std::move(liveLoot);
+        std::array<bool, FirstLevel::CellCount> fruitTreeCells{};
         for (size_t i = 0; i < firstLevel->resources.size(); ++i)
         {
             auto& resource = firstLevel->resources[i];
             const auto name = "resource/" + std::to_string(i);
             bind(name, resource.position, actors);
+            const int tile = firstLevel->CellIndex(resource.position);
+            if (resource.KeepsTree() && tile >= 0)
+            {
+                fruitTreeCells[tile] = true;
+            }
             auto* actor = scene.Find(name);
             if (actor && resource.BlocksMovement())
             {
@@ -195,10 +201,15 @@ void World::SynchronizeScene(bool readBack)
         {
             if (firstLevel->cells[i] != 1 && firstLevel->cells[i] != 2)
                 continue;
+            if (firstLevel->cells[i] == 1 && fruitTreeCells[i])
+                continue;
             if (scene.WasDestroyed("cell/" + std::to_string(i)))
                 continue;
-            Actor& cell = scene.Ensure("cell/" + std::to_string(i), scenery, firstLevel->CellCenter(i));
-            scene.SetCollider(cell.Id(), {2, 2, false});
+            const bool solid = firstLevel->cells[i] == 1;
+            const Vec3 position = solid ? firstLevel->ObstaclePosition(i) : firstLevel->CellCenter(i);
+            Actor& cell = scene.Ensure("cell/" + std::to_string(i), scenery, position);
+            scene.SetCollider(cell.Id(), solid ? ActorCollider{.65f, .65f, true}
+                                              : ActorCollider{2, 2, false});
         }
         firstLevel->UseScene(&scene);
         firstLevel->SyncBoss(*this);

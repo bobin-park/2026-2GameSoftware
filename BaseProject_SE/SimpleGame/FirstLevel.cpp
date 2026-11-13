@@ -47,6 +47,12 @@ int FirstLevel::CellIndex(Vec3 position) const
     return z * Side + x;
 }
 
+Vec3 FirstLevel::ObstaclePosition(int index) const
+{
+    return CellCenter(index) +
+           InfiniteWorldManager::ResourceOffset(seed, index % Side, index / Side, ResourceScatter());
+}
+
 bool FirstLevel::Connected() const
 {
     return WorldManager::Connected(cells);
@@ -83,7 +89,7 @@ bool FirstLevel::CanWalk(Vec3 p) const
     }
     constexpr float radius = .4f;
     int index = CellIndex(p);
-    if (index < 0 || cells[index] != 0)
+    if (index < 0)
         return false;
 
     // Account for body radius, not just the cell under the actor's center.
@@ -93,10 +99,23 @@ bool FirstLevel::CanWalk(Vec3 p) const
         {
             if (x < 0 || x >= Side || z < 0 || z >= Side)
                 continue;
-            if (cells[z * Side + x] == 0)
+            const int cell = z * Side + x;
+            if (cells[cell] == 0)
                 continue;
 
-            const Vec3 center = CellCenter(z * Side + x);
+            if (cells[cell] == 1)
+            {
+                const bool replaced = std::any_of(resources.begin(), resources.end(), [&](const auto& resource)
+                {
+                    return resource.KeepsTree() && CellIndex(resource.position) == cell;
+                });
+                if (!replaced && Distance(p, ObstaclePosition(cell)) < .65f + radius)
+                {
+                    return false;
+                }
+                continue;
+            }
+            const Vec3 center = CellCenter(cell);
             const float dx = std::max(0.f, std::abs(p.x - center.x) - CellSize * .5f);
             const float dz = std::max(0.f, std::abs(p.z - center.z) - CellSize * .5f);
             if (dx * dx + dz * dz < radius * radius)

@@ -1263,17 +1263,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     const bool tree = level.Terrain() >= WorldTerrain::BiomeScenery
                                           ? level.groundBiomes[i] != Biome::Desert
                                           : level.layers[i] == WorldLayer::Wilderness && i % 3 != 0;
-                    const Vec3 offset = level.ResourceScatter() > 0
-                                            ? InfiniteWorldManager::ResourceOffset(
-                                                  level.seed, i % FirstLevel::Side, i / FirstLevel::Side,
-                                                  level.ResourceScatter())
-                                            : Vec3{};
                     sprite("cell/" + std::to_string(i),
                            tree ? 10 : 11,
-                           tree ? 5.5f : 3.8f,
-                           0,
-                           0,
-                           offset);
+                           tree ? 5.5f : 3.8f);
                 }
             }
             for (size_t i = 0; i < level.resources.size(); ++i)
