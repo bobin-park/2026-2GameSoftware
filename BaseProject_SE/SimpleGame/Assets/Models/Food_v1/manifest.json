@@ -133,5 +133,20 @@
     "degenerate_triangles_skipped": 72,
     "source": "Art/Blender/LowPolyMeals_v02/LowPolyMeals_v02.blend",
     "source_sha256": "8281063a16d405bf17a4b3bcad3e4226642614aa90951e073ede4617107eb347"
+  },
+  {
+    "file": "coconut.sgmesh",
+    "vertices": 7632,
+    "triangles": 2544,
+    "sha256": "daebd44cd91e868d253fdbb02a5928e28c6d5e494795ee7718b2eeab33dc2949",
+    "pivot_blender": [
+      0.01358899474143982,
+      -0.0015388131141662598,
+      0.0
+    ],
+    "scale": 0.66,
+    "degenerate_triangles_skipped": 0,
+    "source": "Art/Blender/Resources/Coconut_v01/Coconut_v01.blend",
+    "source_sha256": "a61d7908d8ecc87f5be2296cd4a147023447106b4d9fdb8ad08c694fdc15d65e"
   }
 ]

@@ -300,16 +300,16 @@
       <MonkeyParts Include="$(ProjectDir)Assets\Sprites\MonkeyParts\body-motion.png;$(ProjectDir)Assets\Sprites\MonkeyParts\tail-parts.png" />
       <BiomeSprites Include="$(ProjectDir)Assets\Biomes\*-v1.png" />
       <RiverSprites Include="$(ProjectDir)Assets\Biomes\River\river-water-v1.png;$(ProjectDir)Assets\Biomes\River\riverbank-parts-v1.png" />
-      <HudSprites Include="$(ProjectDir)Assets\UI\environment-runtime.png;$(ProjectDir)Assets\UI\inventory-ui-v1.png;$(ProjectDir)Assets\UI\wood-item-v1.png" />
+      <HudSprites Include="$(ProjectDir)Assets\UI\environment-runtime.png;$(ProjectDir)Assets\UI\inventory-ui-v1.png" />
       <MinimapSprites Include="$(ProjectDir)Assets\UI\Minimap\frame-v1.png;$(ProjectDir)Assets\UI\Minimap\markers-small-v4.png" />
       <DialogueSprites Include="$(ProjectDir)Assets\UI\Dialogue\speech-bubble-v1.png" />
       <InventoryProfileSprites Include="$(ProjectDir)Assets\UI\Inventory\inventory-tab-frame-v1.png" />
       <CraftingSprites Include="$(ProjectDir)Assets\UI\Crafting\crafting-ui-v1.png" />
       <CraftingSprites Include="$(ProjectDir)Assets\UI\Crafting\catalog-book-v1.png" />
       <HomeSprites Include="$(ProjectDir)Assets\Sprites\Home\home-facilities-v1.png" />
-      <FireSprites Include="$(ProjectDir)Assets\Sprites\Fire\*.png" />
-      <FoodSprites Include="$(ProjectDir)Assets\Sprites\Food\*.png" />
-      <GrizzlySprites Include="$(ProjectDir)Assets\Sprites\Grizzly\*.png" />
+      <FireSprites Include="$(ProjectDir)Assets\Sprites\Fire\fire-loop.png;$(ProjectDir)Assets\Sprites\Fire\torch-body-2d.png" />
+      <FoodSprites Include="$(ProjectDir)Assets\Sprites\Food\roasted-coconut-v1.png" />
+      <GrizzlySprites Include="$(ProjectDir)Assets\Sprites\Grizzly\grizzly-cutout-v2.png" />
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Walk" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Home" />
@@ -358,7 +358,6 @@
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Models\TreeDrops_v1;$(TargetDir)Assets\UI\Items" />
     <Copy SourceFiles="@(TreeDropMeshes)" DestinationFolder="$(TargetDir)Assets\Models\TreeDrops_v1" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(ProjectDir)Assets\UI\Items\resin-bowl-v2.png" DestinationFolder="$(TargetDir)Assets\UI\Items" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="CopyGatherableAssets" AfterTargets="Build">
     <ItemGroup>
@@ -366,7 +365,6 @@
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Models\Gatherables_v1;$(TargetDir)Assets\UI\Items" />
     <Copy SourceFiles="@(GatherableMeshes)" DestinationFolder="$(TargetDir)Assets\Models\Gatherables_v1" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(ProjectDir)Assets\UI\Items\gatherables-v1.png" DestinationFolder="$(TargetDir)Assets\UI\Items" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="CopyCraftingPropAssets" AfterTargets="Build">
     <ItemGroup>
@@ -374,7 +372,6 @@
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Models\Crafting_v1;$(TargetDir)Assets\UI\Items" />
     <Copy SourceFiles="@(CraftingPropMeshes)" DestinationFolder="$(TargetDir)Assets\Models\Crafting_v1" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(ProjectDir)Assets\UI\Items\crafting-props-v3.png" DestinationFolder="$(TargetDir)Assets\UI\Items" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="CopyFoodPropAssets" AfterTargets="Build">
     <ItemGroup>

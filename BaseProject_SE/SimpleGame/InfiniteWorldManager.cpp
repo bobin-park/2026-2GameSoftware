@@ -73,7 +73,7 @@ bool InfiniteWorldManager::OutsideVillageMap(Vec3 p)
 
 void InfiniteWorldManager::Reset(std::uint32_t value, bool lakes, bool variedLakes,
                                  bool biomeResources, bool exclusiveResources, bool lakeSeaweed,
-                                 float maximumResourceOffset)
+                                 float maximumResourceOffset, bool desertOases)
 {
     seed = value;
     lakesEnabled = lakes;
@@ -82,6 +82,7 @@ void InfiniteWorldManager::Reset(std::uint32_t value, bool lakes, bool variedLak
     exclusiveResourcesEnabled = exclusiveResources;
     lakeSeaweedEnabled = lakeSeaweed;
     resourceScatter = maximumResourceOffset;
+    desertOasesEnabled = desertOases;
     active.clear();
     changed.clear();
     changedHumans.clear();
@@ -215,7 +216,8 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             chunk.resources.push_back({id, kind, saved == changed.end() ? harvest : saved->second});
         }
     const auto lakeRoll = TileHash(seed ^ 0x9c3d27u, coordinate.x, coordinate.z);
-    if (lakesEnabled && lakeRoll % 100 < 44)
+    const bool oasis = desertOasesEnabled && chunk.biome == Biome::Desert;
+    if (lakesEnabled && lakeRoll % 100 < (oasis ? 80u : 44u))
     {
         for (int i = 0; i < 9; ++i)
         {
@@ -230,10 +232,11 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             }
             if (variedLakesEnabled)
             {
-                constexpr int shapeCount = 5;
+                const int firstShape = oasis ? 3 : 0;
+                const int shapeCount = 5 - firstShape;
                 for (int variant = 0; variant < shapeCount; ++variant)
                 {
-                    const int shape = (int(lakeRoll / 900 % shapeCount) + variant) % shapeCount;
+                    const int shape = firstShape + (int(lakeRoll / 900 % shapeCount) + variant) % shapeCount;
                     bool fits = true;
                     for (Vec3 offset : LakeOffsets(shape))
                     {
@@ -277,7 +280,11 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             Vec3 position{-48.f + x * TileSize, 0, -48.f + z * TileSize};
             const auto roll = TileHash(seed ^ 0x19ea7u, x, z);
             auto item = BiomeResource(chunk.biome, roll, exclusiveResourcesEnabled);
-            if (chunk.lakeShape >= 0)
+            if (oasis && roll % 5 == 0)
+            {
+                item = ResourceItem::Coconut;
+            }
+            if (chunk.lakeShape >= 0 && item != ResourceItem::Coconut)
             {
                 const auto& offsets = LakeOffsets(chunk.lakeShape);
                 const auto water = std::find_if(offsets.begin(), offsets.end(), [&](Vec3 offset)
@@ -297,10 +304,12 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                     }
                 }
             }
-            resource.kind = item == ResourceItem::Stone    ? BasicResourceKind::Rock
-                            : item == ResourceItem::Banana ? BasicResourceKind::FruitTree
-                                                           : BasicResourceKind::Tree;
-            position.y = item == ResourceItem::Banana ? 2.4f
+            const bool fruitTree = item == ResourceItem::Banana || item == ResourceItem::Coconut;
+            resource.kind = item == ResourceItem::Stone ? BasicResourceKind::Rock
+                            : fruitTree                ? BasicResourceKind::FruitTree
+                                                       : BasicResourceKind::Tree;
+            position.y = item == ResourceItem::Coconut ? 3.4f
+                         : fruitTree ? 2.4f
                          : lakeSeaweedEnabled && item == ResourceItem::Seaweed ? -.05f
                                                                              : .5f;
             if (!changed.count(resource.id))

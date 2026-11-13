@@ -152,7 +152,7 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
     infiniteWorld.Reset(seed, variedLakes || Terrain() == WorldTerrain::StreamLakes, variedLakes, biomeResources,
                         Terrain() >= WorldTerrain::ExclusiveBiomeResources,
                         Terrain() >= WorldTerrain::LakeSeaweed,
-                        ResourceScatter());
+                        ResourceScatter(), Terrain() == WorldTerrain::DesertOases);
     grizzly = GrizzlyBoss{};
     grizzly.Reset(seed);
     // Three-tile-wide exits join the core map to the open streamed wilderness.
@@ -2322,8 +2322,8 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
                                                                         input.clickUIY,
                                                                         InventoryUILayout::CatalogMakeLeft,
                                                                         InventoryUILayout::CatalogMakeTop,
-                                                                        160,
-                                                                        38))
+                                                                        InventoryUILayout::CatalogMakeWidth,
+                                                                        InventoryUILayout::CatalogMakeHeight))
             {
                 craftRequest = selectedRecipe;
             }

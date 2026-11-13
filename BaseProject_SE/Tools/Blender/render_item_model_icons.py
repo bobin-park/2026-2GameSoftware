@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2] / "SimpleGame/Assets"
 SIZE = 128
 SIDE = 8
 MESHES = {
-    "Banana": "Food_v1/banana", "Seaweed": "Food_v1/seaweed",
+    "Banana": "Food_v1/banana", "Seaweed": "Food_v1/seaweed", "Coconut": "Food_v1/coconut",
     "Stone": "Environment_v1/moss_rock", "Pickaxe": "Tools_v1/pickaxe", "Axe": "Tools_v1/axe",
     "WinterCoat": "Winter_v1/winter-coat", "Umbrella": "Weather_v1/umbrella",
     "IceBag": "Weather_v1/ice-bag", "ClimateHerb": "Gatherables_v1/plant-fiber",
@@ -118,7 +118,7 @@ items = [item.strip() for item in items.split(",")]
 assert len(items) <= SIDE * SIDE
 atlas = np.zeros((SIZE * SIDE, SIZE * SIDE, 4), dtype=np.float32)
 with TemporaryDirectory(dir=ROOT / "UI/Items") as folder:
-    for name in (*MESHES, "Wood", "Coconut", "Snail"):
+    for name in (*MESHES, "Wood", "Snail"):
         index = items.index(name)
         shading.color_type = "VERTEX" if name in MESHES else "MATERIAL"
         objects = imported_mesh(name) if name in MESHES else basic_resource(name)

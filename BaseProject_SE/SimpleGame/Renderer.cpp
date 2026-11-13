@@ -189,13 +189,8 @@ void Renderer::Shutdown()
                            inventoryUI,
                            minimapFrame,
                            minimapMarkers,
-                           woodItemUI,
-                           resinItemUI,
-                           gatherItemUI,
-                           craftItemUI,
                            itemModelUI,
                            inventoryBarUI,
-                           roastedBananaUI,
                            roastedCoconutUI,
                            dialogueUI,
                            inventoryProfileUI,
@@ -204,9 +199,7 @@ void Renderer::Shutdown()
     glDeleteTextures(static_cast<GLsizei>(sizeof(uiTextures) / sizeof(*uiTextures)), uiTextures);
     environmentUI = inventoryUI = 0;
     minimapFrame = minimapMarkers = 0;
-    woodItemUI = 0;
-    roastedBananaUI = roastedCoconutUI = resinItemUI = gatherItemUI = 0;
-    craftItemUI = 0;
+    roastedCoconutUI = 0;
     itemModelUI = 0;
     inventoryBarUI = 0;
     dialogueUI = 0;
@@ -304,20 +297,15 @@ bool Renderer::Initialize(World&)
     inventoryBarUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-seven-equipment-v1.png", true);
     minimapFrame = ui::LoadTexture(L"Assets\\UI\\Minimap\\frame-v1.png", true);
     minimapMarkers = ui::LoadTexture(L"Assets\\UI\\Minimap\\markers-small-v4.png", true, true);
-    woodItemUI = ui::LoadTexture(L"Assets\\UI\\wood-item-v1.png", true);
-    roastedBananaUI = ui::LoadTexture(L"Assets\\Sprites\\Food\\roasted-banana-v1.png", true);
     roastedCoconutUI = ui::LoadTexture(L"Assets\\Sprites\\Food\\roasted-coconut-v1.png", true);
-    gatherItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\gatherables-v1.png", true);
-    craftItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\crafting-props-v3.png", true);
     itemModelUI = ui::LoadTexture(L"Assets\\UI\\Items\\item-model-icons-v1.png", true);
-    resinItemUI = ui::LoadTexture(L"Assets\\UI\\Items\\resin-bowl-v2.png", true);
     dialogueUI = ui::LoadTexture(L"Assets\\UI\\Dialogue\\speech-bubble-v1.png", true);
     inventoryProfileUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-tab-frame-v1.png", true);
     craftingUI = ui::LoadTexture(L"Assets\\UI\\Crafting\\crafting-ui-v1.png", true);
     craftingCatalogIcon = ui::LoadTexture(L"Assets\\UI\\Crafting\\catalog-book-v1.png", true);
-    if (!environmentUI || !inventoryUI || !minimapFrame || !minimapMarkers || !woodItemUI || !dialogueUI ||
-        !inventoryProfileUI || !craftingUI || !craftingCatalogIcon || !roastedBananaUI ||
-        !roastedCoconutUI || !resinItemUI || !gatherItemUI || !craftItemUI || !itemModelUI || !inventoryBarUI)
+    if (!environmentUI || !inventoryUI || !minimapFrame || !minimapMarkers || !dialogueUI ||
+        !inventoryProfileUI || !craftingUI || !craftingCatalogIcon ||
+        !roastedCoconutUI || !itemModelUI || !inventoryBarUI)
     {
         Shutdown();
         return false;

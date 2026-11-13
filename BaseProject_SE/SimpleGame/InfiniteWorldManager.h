@@ -65,7 +65,7 @@ public:
     static constexpr float ChunkSize = 32;
     void Reset(std::uint32_t seed, bool lakes = false, bool variedLakes = true,
                bool biomeResources = false, bool exclusiveResources = false, bool lakeSeaweed = false,
-               float resourceScatter = 0.f);
+               float resourceScatter = 0.f, bool desertOases = false);
     static const std::vector<Vec3>& LakeOffsets(int shape);
 
     void SetTutorialGuidance(bool enabled)
@@ -116,6 +116,7 @@ private:
     bool exclusiveResourcesEnabled = false;
     bool lakeSeaweedEnabled = false;
     float resourceScatter = 0.f;
+    bool desertOasesEnabled = false;
     bool lakesEnabled = false;
     bool variedLakesEnabled = false;
     bool tutorialGuidance = false;

@@ -67,10 +67,12 @@ struct InventoryUILayout
     static constexpr int CatalogButtonLeft = 48, CatalogButtonWidth = 76;
     static constexpr int DetailLeft = 166, DetailTop = 220, DetailWidth = 300, DetailHeight = 370;
     static constexpr int MakeLeft = 216, MakeTop = 516, MakeWidth = 200, MakeHeight = 34;
-    static constexpr int CatalogLeft = 166, CatalogTop = 90, CatalogWidth = 510, CatalogHeight = 510;
-    static constexpr int CategoryLeft = 220, CategoryTop = 174, CategoryWidth = 100, CategoryHeight = 40;
-    static constexpr int CatalogGridLeft = 220, CatalogGridTop = 230, CatalogCell = 64;
-    static constexpr int CatalogMakeLeft = 476, CatalogMakeTop = 532;
+    static constexpr int CatalogLeft = CatalogButtonLeft, CatalogTop = 90, CatalogWidth = 510, CatalogHeight = 592;
+    static constexpr int CatalogContentLeft = CatalogLeft + 54;
+    static constexpr int CategoryLeft = CatalogContentLeft, CategoryTop = 174, CategoryWidth = 100, CategoryHeight = 40;
+    static constexpr int CatalogGridLeft = CatalogContentLeft, CatalogGridTop = 230, CatalogCell = 64;
+    static constexpr int CatalogMakeLeft = CatalogContentLeft + 236, CatalogMakeTop = 615;
+    static constexpr int CatalogMakeWidth = 160, CatalogMakeHeight = 38;
 
     static bool Contains(float x, float y, int left, int top, int width, int height)
     {
@@ -91,14 +93,14 @@ public:
     static constexpr float CellSize = GeneratedWorld::CellSize;
     static constexpr float HalfSize = GeneratedWorld::HalfSize;
 
-    explicit FirstLevel(std::uint32_t seed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::WiderResourceScatter);
+    explicit FirstLevel(std::uint32_t seed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::DesertOases);
     WorldTerrain Terrain() const
     {
         return terrainGeneration;
     }
     float ResourceScatter() const
     {
-        return Terrain() == WorldTerrain::WiderResourceScatter ? 1.5f
+        return Terrain() >= WorldTerrain::WiderResourceScatter ? 1.5f
                : Terrain() == WorldTerrain::ScatteredResources ? .9f
                                                                : 0.f;
     }
@@ -256,8 +258,8 @@ private:
     std::uint64_t nextLootInstance = 1;
     float invulnerability = 0;
 
-    void Generate(std::uint32_t newSeed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::WiderResourceScatter);
-    WorldTerrain terrainGeneration = WorldTerrain::WiderResourceScatter;
+    void Generate(std::uint32_t newSeed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::DesertOases);
+    WorldTerrain terrainGeneration = WorldTerrain::DesertOases;
     bool legacyStartLayout = false;
     void MovePlayer(World& world, const Input& input, float dt);
     void Attack(World& world, Vec3 head);

@@ -28,7 +28,8 @@ constexpr unsigned LakeSeaweedVersion = 25;
 constexpr unsigned BiomeSceneryVersion = 26;
 constexpr unsigned ScatteredResourcesVersion = 27;
 constexpr unsigned WiderResourceScatterVersion = 28;
-constexpr unsigned SaveVersion = WiderResourceScatterVersion;
+constexpr unsigned DesertOasesVersion = 29;
+constexpr unsigned SaveVersion = DesertOasesVersion;
 constexpr unsigned CampsiteVersion = 17;
 
 void Require(bool condition)
@@ -324,7 +325,8 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         unsigned version = CampsiteVersion - 1;
         if (!level.UsesLegacyStart())
         {
-            version = level.Terrain() == WorldTerrain::WiderResourceScatter ? WiderResourceScatterVersion
+            version = level.Terrain() == WorldTerrain::DesertOases ? DesertOasesVersion
+                      : level.Terrain() == WorldTerrain::WiderResourceScatter ? WiderResourceScatterVersion
                       : level.Terrain() == WorldTerrain::ScatteredResources ? ScatteredResourcesVersion
                       : level.Terrain() == WorldTerrain::BiomeScenery ? BiomeSceneryVersion
                       : level.Terrain() == WorldTerrain::LakeSeaweed ? LakeSeaweedVersion
@@ -380,7 +382,8 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         std::uint32_t seed = 0;
         reader.Number(seed, 1, 4294967295.0);
         auto next = std::make_unique<World>();
-        const auto terrain = version >= WiderResourceScatterVersion ? WorldTerrain::WiderResourceScatter
+        const auto terrain = version >= DesertOasesVersion ? WorldTerrain::DesertOases
+                             : version >= WiderResourceScatterVersion ? WorldTerrain::WiderResourceScatter
                              : version >= ScatteredResourcesVersion ? WorldTerrain::ScatteredResources
                              : version >= BiomeSceneryVersion ? WorldTerrain::BiomeScenery
                              : version >= LakeSeaweedVersion ? WorldTerrain::LakeSeaweed

@@ -38,11 +38,7 @@ private:
     bool portraitTargetAttempted = false, portraitVisible = false;
     double portraitTime = -1;
     GLuint minimapFrame = 0, minimapMarkers = 0;
-    GLuint woodItemUI = 0;
-    GLuint roastedBananaUI = 0, roastedCoconutUI = 0;
-    GLuint resinItemUI = 0;
-    GLuint gatherItemUI = 0;
-    GLuint craftItemUI = 0;
+    GLuint roastedCoconutUI = 0;
     GLuint itemModelUI = 0;
     GLuint inventoryBarUI = 0;
     GLuint dialogueUI = 0;
