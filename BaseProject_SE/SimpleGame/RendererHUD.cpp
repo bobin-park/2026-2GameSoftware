@@ -175,8 +175,8 @@ void ItemIcon(float x,
     const bool hasModelIcon = item <= ResourceItem::ClimateHerb || item == ResourceItem::Torch ||
                               item == ResourceItem::TrailRation || item == ResourceItem::FruitMeal ||
                               item == ResourceItem::StorageKit || item == ResourceItem::CookingKit ||
-                              item == ResourceItem::GardenKit ||
-                              item == ResourceItem::HerbalPoultice || item == ResourceItem::FieldNotebook ||
+                              item == ResourceItem::GardenKit || item == ResourceItem::HerbalPoultice ||
+                              item == ResourceItem::FieldNotebook ||
                               (item >= ResourceItem::WarmMeal && item <= ResourceItem::CoconutTreat) ||
                               item == ResourceItem::CampfireKit || item == ResourceItem::RoastedBanana ||
                               (item >= ResourceItem::WinterFur && item <= ResourceItem::BananaSkewer);
@@ -460,9 +460,8 @@ void Renderer::FirstLevelHUD(const World& world)
                     if (index >= 0)
                     {
                         const int cell = level.cells[index];
-                        color = level.SharesBiome() && cell <= 1
-                                    ? level.groundColors[index]
-                                    : colors[std::min(3, cell)];
+                        color = level.SharesBiome() && cell <= 1 ? level.groundColors[index]
+                                                                 : colors[std::min(3, cell)];
                     }
                     else
                     {
@@ -471,7 +470,8 @@ void Renderer::FirstLevelHUD(const World& world)
                         if (chunk != chunks.end())
                         {
                             color = chunk->second.groundColor;
-                            if (chunk->second.lakeRadius > 0 && Distance(center, chunk->second.lakeCenter) < 1.f)
+                            if (chunk->second.lakeRadius > 0 &&
+                                Distance(center, chunk->second.lakeCenter) < 1.f)
                             {
                                 color = colors[2];
                             }
@@ -590,9 +590,7 @@ void Renderer::FirstLevelHUD(const World& world)
     for (const auto& chunk : level.infiniteWorld.Chunks())
         for (const auto& npc : chunk.second.humans)
             if (npc.health > 0)
-                marker(npc.position,
-                       npc.role == HumanRole::Hunter ? minimap::Icon::Enemy : minimap::Icon::Human,
-                       13);
+                marker(npc.position, minimap::Icon::Enemy, 13);
     if (!level.intro.survivalMode || level.welcomeActive || level.errandActive || level.guardActive)
     {
         marker(level.intro.Active() || (level.welcomeActive && !level.welcomeComplete)
@@ -850,8 +848,11 @@ void Renderer::FirstLevelHUD(const World& world)
                        InventoryUILayout::CraftPageTop,
                        InventoryUILayout::CatalogButtonWidth,
                        InventoryUILayout::CraftPageHeight);
-        Art(craftingCatalogIcon, InventoryUILayout::CatalogButtonLeft + 6,
-            InventoryUILayout::CraftPageTop + 4, 64, 64);
+        Art(craftingCatalogIcon,
+            InventoryUILayout::CatalogButtonLeft + 6,
+            InventoryUILayout::CraftPageTop + 4,
+            64,
+            64);
         if (level.craftingOpen && level.craftingCatalog)
         {
             // Reuse the existing batched UI path; the world remains visible on the right.
@@ -969,10 +970,14 @@ void Renderer::FirstLevelHUD(const World& world)
                     ++index;
                     const int owned = level.inventory.Count(ingredient.item);
                     ItemIcon(x, y, ingredient.item, true, minimapMarkers, .68f, 0, 0, itemModelUI);
-                    const std::string material = std::string(HarvestableObject::Name(ingredient.item)) +
-                                                 " " + std::to_string(owned) + "/" +
+                    const std::string material = std::string(HarvestableObject::Name(ingredient.item)) + " " +
+                                                 std::to_string(owned) + "/" +
                                                  std::to_string(ingredient.count);
-                    fitted(x + 28, y + 18, material, 14, 164,
+                    fitted(x + 28,
+                           y + 18,
+                           material,
+                           14,
+                           164,
                            owned >= ingredient.count ? ink : Color{.7f, .18f, .12f});
                 }
                 fitted(contentLeft, 639, CraftingSystem::StatusText(availability), 14, 226, ink);
@@ -981,9 +986,13 @@ void Renderer::FirstLevelHUD(const World& world)
                                InventoryUILayout::CatalogMakeTop,
                                InventoryUILayout::CatalogMakeWidth,
                                InventoryUILayout::CatalogMakeHeight);
-                const float buttonX = InventoryUILayout::CatalogMakeLeft +
+                const float buttonX =
+                    InventoryUILayout::CatalogMakeLeft +
                     (InventoryUILayout::CatalogMakeWidth - text::Measure("만들기", 18)) * .5f;
-                Label(buttonX, InventoryUILayout::CatalogMakeTop + 26, "만들기", 18,
+                Label(buttonX,
+                      InventoryUILayout::CatalogMakeTop + 26,
+                      "만들기",
+                      18,
                       availability.Ready() ? ink : Color{.55f, .47f, .36f});
             }
             else
@@ -1039,15 +1048,7 @@ void Renderer::FirstLevelHUD(const World& world)
                 }
                 const float y = 391.f + materialRow++ * 28;
                 const int owned = level.inventory.Count(ingredient.item);
-                ItemIcon(contentLeft,
-                         y - 14,
-                         ingredient.item,
-                         true,
-                         minimapMarkers,
-                         .75f,
-                         0,
-                         0,
-                         itemModelUI);
+                ItemIcon(contentLeft, y - 14, ingredient.item, true, minimapMarkers, .75f, 0, 0, itemModelUI);
                 Label(contentLeft + 37,
                       y + 5,
                       std::string(HarvestableObject::Name(ingredient.item)) + " " + std::to_string(owned) +

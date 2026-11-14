@@ -968,9 +968,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             Vec3 p = world.scene.WorldPosition(actor->Id()) + offset;
             p.y += verticalOffset;
             // Route approved resource meshes through the existing bounded environment batches.
-            const auto model = mesh == EnvironmentModel::Count
-                                   ? EnvironmentModelForSprite(name, cell)
-                                   : mesh;
+            const auto model = mesh == EnvironmentModel::Count ? EnvironmentModelForSprite(name, cell) : mesh;
             if (model != EnvironmentModel::Count)
             {
                 if (!visible(p, size))
@@ -1263,9 +1261,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     const bool tree = level.Terrain() >= WorldTerrain::BiomeScenery
                                           ? level.groundBiomes[i] != Biome::Desert
                                           : level.layers[i] == WorldLayer::Wilderness && i % 3 != 0;
-                    sprite("cell/" + std::to_string(i),
-                           tree ? 10 : 11,
-                           tree ? 5.5f : 3.8f);
+                    sprite("cell/" + std::to_string(i), tree ? 10 : 11, tree ? 5.5f : 3.8f);
                 }
             }
             for (size_t i = 0; i < level.resources.size(); ++i)
@@ -1304,18 +1300,29 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 if (!owner || !world.scene.IsVisible(owner->Id()))
                     continue;
                 const SceneMatrix chunkMatrix = world.scene.WorldMatrix(owner->Id());
-                const Color legacyBiomeColors[] = {{.64f, .57f, .39f}, {.48f, .53f, .31f}, {.38f, .46f, .28f}};
-                const Color chunkColor = sharedBiome ? chunk.groundColor : legacyBiomeColors[int(chunk.biome)];
+                const Color legacyBiomeColors[] = {{.64f, .57f, .39f},
+                                                   {.48f, .53f, .31f},
+                                                   {.38f, .46f, .28f}};
+                const Color chunkColor =
+                    sharedBiome ? chunk.groundColor : legacyBiomeColors[int(chunk.biome)];
                 for (Vec3 p : chunk.tiles)
                     tile(p, chunkColor, false, &chunkMatrix, sharedBiome ? terrainVariant : -1);
                 if (chunk.lakeRadius > 0)
                 {
-                    sprite(chunk.id + "/lake", 0, chunk.lakeRadius / .9f, 0, 0, {}, -1, {1, 1, 1},
+                    sprite(chunk.id + "/lake",
+                           0,
+                           chunk.lakeRadius / .9f,
+                           0,
+                           0,
+                           {},
+                           -1,
+                           {1, 1, 1},
                            EnvironmentModel::StreamLake);
                 }
                 if (chunk.lakeShape >= 0)
                 {
-                    const auto model = EnvironmentModel(int(EnvironmentModel::StreamLakeWide) + chunk.lakeShape);
+                    const auto model =
+                        EnvironmentModel(int(EnvironmentModel::StreamLakeWide) + chunk.lakeShape);
                     sprite(chunk.id + "/lake", 0, 1.f / .9f, 0, 0, {}, -1, {1, 1, 1}, model);
                 }
                 for (const auto& resource : chunk.resources)
@@ -1332,12 +1339,15 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                                                      : 0);
                     sprite(resource.id,
                            rock ? 11 : 10,
-                           resource.harvest.Aquatic() || resource.harvest.Item() >= ResourceItem::PlantFiber ? 2.2f
-                           : rock                                              ? 2.4f
-                                                                               : 6.f,
+                           resource.harvest.Aquatic() || resource.harvest.Item() >= ResourceItem::PlantFiber
+                               ? 2.2f
+                           : rock ? 2.4f
+                                  : 6.f,
                            0,
-                           level.Terrain() >= WorldTerrain::LakeSeaweed &&
-                                   resource.harvest.Item() == ResourceItem::Seaweed
+                           (level.Terrain() >= WorldTerrain::LakeSeaweed &&
+                            resource.harvest.Item() == ResourceItem::Seaweed) ||
+                                   (level.Terrain() >= WorldTerrain::LakeSnails &&
+                                    resource.harvest.Item() == ResourceItem::Snail)
                                ? 0.f
                                : -resource.harvest.position.y,
                            {},
@@ -1359,11 +1369,23 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                    EnvironmentModelForHeldItem(resource.harvest.Item()));
                 }
                 for (const auto& human : chunk.humans)
+                {
                     if (human.health > 0)
+                    {
+                        const auto model = human.attackCooldown > 1.f        ? EnvironmentModel::BeeSting
+                                           : int(world.time * 12.f) % 2 == 0 ? EnvironmentModel::BeeWingUp
+                                                                             : EnvironmentModel::BeeWingDown;
                         sprite(human.id,
-                               human.role == HumanRole::Hunter ? 8 : 9,
-                               3.6f,
-                               std::sin(human.animationPhase) * .07f);
+                               0,
+                               1.65f,
+                               0,
+                               .65f + .08f * std::sin(human.animationPhase),
+                               {},
+                               -1,
+                               {1, 1, 1},
+                               model);
+                    }
+                }
             }
             const auto& boss = level.grizzly;
             const auto bossId = GrizzlyBoss::Id(level.seed);
@@ -1463,8 +1485,30 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 }
             }
             for (size_t i = 0; i < level.enemies.size(); ++i)
-                if (level.enemies[i].health > 0)
-                    sprite("monster/" + std::to_string(i), 8, 3.6f);
+            {
+                const auto& enemy = level.enemies[i];
+                if (enemy.health <= 0)
+                {
+                    continue;
+                }
+                const bool striking = enemy.attackCooldown > 1.f;
+                const auto model = striking                          ? EnvironmentModel::BeeSting
+                                   : int(world.time * 12.f) % 2 == 0 ? EnvironmentModel::BeeWingUp
+                                                                     : EnvironmentModel::BeeWingDown;
+                const std::string id = "monster/" + std::to_string(i);
+                if (environment.HasModel(model))
+                {
+                    sprite(id,
+                           0,
+                           1.65f,
+                           0,
+                           .65f + .08f * std::sin(world.time * 7.f),
+                           {},
+                           -1,
+                           {1, 1, 1},
+                           model);
+                }
+            }
             for (const auto& bag : level.loot)
             {
                 const std::string id = "loot/" + std::to_string(bag.instance);
@@ -1511,7 +1555,14 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             if (level.errandActive)
                 for (size_t i = 0; i < level.herbSites.size(); ++i)
                     if (!level.herbsCollected[i])
-                        sprite("herb/" + std::to_string(i), 0, 1.6f, 0, 0, {}, -1, {1, 1, 1},
+                        sprite("herb/" + std::to_string(i),
+                               0,
+                               1.6f,
+                               0,
+                               0,
+                               {},
+                               -1,
+                               {1, 1, 1},
                                EnvironmentModelForDrop(ResourceItem::ClimateHerb));
         }
         else
@@ -1526,7 +1577,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             for (size_t i = 0; i < world.trees.size(); ++i)
                 sprite("tree/" + std::to_string(i), 10, 6.f);
             for (size_t i = 0; i < world.monsters.size(); ++i)
-                sprite("monster/" + std::to_string(i), 8, 3.6f);
+            {
+                const auto model = int(world.time * 12.f) % 2 == 0 ? EnvironmentModel::BeeWingUp
+                                                                   : EnvironmentModel::BeeWingDown;
+                sprite("monster/" + std::to_string(i), 0, 1.65f, 0, .65f, {}, -1, {1, 1, 1}, model);
+            }
         }
         const auto& houses = world.firstLevel ? world.firstLevel->houses : world.houses;
         for (size_t i = 0; i < houses.size(); ++i)

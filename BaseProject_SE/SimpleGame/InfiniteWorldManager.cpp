@@ -34,13 +34,36 @@ ResourceItem BiomeResource(Biome biome, unsigned roll, bool exclusive)
 {
     using Item = ResourceItem;
     // Six of ten entries are the biome's primary resources.
-    static const Item desert[] = {Item::Clay, Item::Clay, Item::Clay, Item::Clay, Item::Stone,
-                                  Item::Stone, Item::PlantFiber, Item::Wood, Item::Banana, Item::Mushroom};
-    static const Item grassland[] = {Item::PlantFiber, Item::PlantFiber, Item::PlantFiber, Item::Mushroom,
-                                     Item::Mushroom, Item::Mushroom, Item::Wood, Item::Stone, Item::Clay,
+    static const Item desert[] = {Item::Clay,
+                                  Item::Clay,
+                                  Item::Clay,
+                                  Item::Clay,
+                                  Item::Stone,
+                                  Item::Stone,
+                                  Item::PlantFiber,
+                                  Item::Wood,
+                                  Item::Banana,
+                                  Item::Mushroom};
+    static const Item grassland[] = {Item::PlantFiber,
+                                     Item::PlantFiber,
+                                     Item::PlantFiber,
+                                     Item::Mushroom,
+                                     Item::Mushroom,
+                                     Item::Mushroom,
+                                     Item::Wood,
+                                     Item::Stone,
+                                     Item::Clay,
                                      Item::Banana};
-    static const Item forest[] = {Item::Wood, Item::Wood, Item::Wood, Item::Wood, Item::Banana,
-                                  Item::Banana, Item::Mushroom, Item::PlantFiber, Item::Stone, Item::Clay};
+    static const Item forest[] = {Item::Wood,
+                                  Item::Wood,
+                                  Item::Wood,
+                                  Item::Wood,
+                                  Item::Banana,
+                                  Item::Banana,
+                                  Item::Mushroom,
+                                  Item::PlantFiber,
+                                  Item::Stone,
+                                  Item::Clay};
     const auto* items = biome == Biome::Desert ? desert : biome == Biome::Forest ? forest : grassland;
     return items[roll % (exclusive ? 6 : 10)];
 }
@@ -71,9 +94,15 @@ bool InfiniteWorldManager::OutsideVillageMap(Vec3 p)
     return p.x < -50 || p.x >= 50 || p.z < -50 || p.z >= 50;
 }
 
-void InfiniteWorldManager::Reset(std::uint32_t value, bool lakes, bool variedLakes,
-                                 bool biomeResources, bool exclusiveResources, bool lakeSeaweed,
-                                 float maximumResourceOffset, bool desertOases, bool lakeSnails)
+void InfiniteWorldManager::Reset(std::uint32_t value,
+                                 bool lakes,
+                                 bool variedLakes,
+                                 bool biomeResources,
+                                 bool exclusiveResources,
+                                 bool lakeSeaweed,
+                                 float maximumResourceOffset,
+                                 bool desertOases,
+                                 bool lakeSnails)
 {
     seed = value;
     lakesEnabled = lakes;
@@ -92,13 +121,11 @@ void InfiniteWorldManager::Reset(std::uint32_t value, bool lakes, bool variedLak
 
 const std::vector<Vec3>& InfiniteWorldManager::LakeOffsets(int shape)
 {
-    static const std::vector<Vec3> shapes[] = {
-        {{}, {4, 0, 0}},
-        {{}, {0, 0, 4}},
-        {{}, {4, 0, 0}, {0, 0, 4}},
-        {{}, {4, 0, 0}, {0, 0, 4}, {4, 0, 4}},
-        {{}, {0, 0, 4}, {0, 0, 8}, {4, 0, 4}, {4, 0, 8}}
-    };
+    static const std::vector<Vec3> shapes[] = {{{}, {4, 0, 0}},
+                                               {{}, {0, 0, 4}},
+                                               {{}, {4, 0, 0}, {0, 0, 4}},
+                                               {{}, {4, 0, 0}, {0, 0, 4}, {4, 0, 4}},
+                                               {{}, {0, 0, 4}, {0, 0, 8}, {4, 0, 4}, {4, 0, 8}}};
     return shapes[shape];
 }
 
@@ -226,8 +253,8 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             const int x = coordinate.x * TilesPerChunk + 1 + 2 * (slot % 3);
             const int z = coordinate.z * TilesPerChunk + 1 + 2 * (slot / 3);
             const Vec3 center{-48.f + x * TileSize, 0, -48.f + z * TileSize};
-            if (std::max(std::abs(center.x), std::abs(center.z)) < 56 ||
-                IsResourceTile(seed, x, z) || GrizzlyBoss::Reserved(seed, center))
+            if (std::max(std::abs(center.x), std::abs(center.z)) < 56 || IsResourceTile(seed, x, z) ||
+                GrizzlyBoss::Reserved(seed, center))
             {
                 continue;
             }
@@ -245,9 +272,8 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                         const int tx = x + int(offset.x / TileSize);
                         const int tz = z + int(offset.z / TileSize);
                         if (tx >= (coordinate.x + 1) * TilesPerChunk - 1 ||
-                            tz >= (coordinate.z + 1) * TilesPerChunk - 1 ||
-                            !OutsideVillageMap(tile) || IsResourceTile(seed, tx, tz) ||
-                            GrizzlyBoss::Reserved(seed, tile))
+                            tz >= (coordinate.z + 1) * TilesPerChunk - 1 || !OutsideVillageMap(tile) ||
+                            IsResourceTile(seed, tx, tz) || GrizzlyBoss::Reserved(seed, tile))
                         {
                             fits = false;
                             break;
@@ -288,15 +314,21 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             if (chunk.lakeShape >= 0 && item != ResourceItem::Coconut)
             {
                 const auto& offsets = LakeOffsets(chunk.lakeShape);
-                const auto water = std::find_if(offsets.begin(), offsets.end(), [&](Vec3 offset)
-                    {
-                        return Distance(position, chunk.lakeCenter + offset) <= TileSize;
-                    });
+                const auto water =
+                    std::find_if(offsets.begin(),
+                                 offsets.end(),
+                                 [&](Vec3 offset)
+                                 {
+                                     return Distance(position, chunk.lakeCenter + offset) <= TileSize;
+                                 });
                 if (water != offsets.end())
                 {
-                    const ResourceItem shore[] = {ResourceItem::Seaweed, ResourceItem::Seaweed,
-                                                  ResourceItem::Clay, ResourceItem::Clay,
-                                                  ResourceItem::Snail, ResourceItem::Mushroom};
+                    const ResourceItem shore[] = {ResourceItem::Seaweed,
+                                                  ResourceItem::Seaweed,
+                                                  ResourceItem::Clay,
+                                                  ResourceItem::Clay,
+                                                  ResourceItem::Snail,
+                                                  ResourceItem::Mushroom};
                     item = shore[roll % 6];
                     if ((lakeSeaweedEnabled && item == ResourceItem::Seaweed) ||
                         (lakeSnailsEnabled && item == ResourceItem::Snail))
@@ -310,12 +342,9 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             const bool inWater = (lakeSeaweedEnabled && item == ResourceItem::Seaweed) ||
                                  (lakeSnailsEnabled && item == ResourceItem::Snail);
             resource.kind = item == ResourceItem::Stone ? BasicResourceKind::Rock
-                            : fruitTree                ? BasicResourceKind::FruitTree
-                                                       : BasicResourceKind::Tree;
-            position.y = item == ResourceItem::Coconut ? 3.4f
-                         : fruitTree ? 2.4f
-                         : inWater ? -.05f
-                                                                             : .5f;
+                            : fruitTree                 ? BasicResourceKind::FruitTree
+                                                        : BasicResourceKind::Tree;
+            position.y = item == ResourceItem::Coconut ? 3.4f : fruitTree ? 2.4f : inWater ? -.05f : .5f;
             if (!changed.count(resource.id))
             {
                 if (resourceScatter > 0 && item != ResourceItem::Seaweed && !inWater)
@@ -333,10 +362,13 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             int(std::round((tile.z + 48) / TileSize)) % 2 == 0)
         {
             const auto& offsets = chunk.lakeShape >= 0 ? LakeOffsets(chunk.lakeShape) : LakeOffsets(0);
-            if (chunk.lakeShape < 0 || std::none_of(offsets.begin(), offsets.end(), [&](Vec3 offset)
-                {
-                    return Distance(tile, chunk.lakeCenter + offset) < 1.f;
-                }))
+            if (chunk.lakeShape < 0 || std::none_of(
+                                           offsets.begin(),
+                                           offsets.end(),
+                                           [&](Vec3 offset)
+                                           {
+                                               return Distance(tile, chunk.lakeCenter + offset) < 1.f;
+                                           }))
             {
                 humanSites.push_back(tile);
             }
@@ -346,13 +378,8 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
         HumanNPC npc;
         npc.id = chunk.id + "/human/0";
         npc.random = TileHash(seed ^ 0x17a9u, coordinate.x, coordinate.z);
-        npc.role = npc.random % 3 == 0 ? HumanRole::Hunter : HumanRole::Civilian;
+        npc.role = HumanRole::Hunter;
         npc.home = npc.position = npc.goal = npc.waypoint = humanSites[npc.random % humanSites.size()];
-        if (tutorialGuidance && coordinate.x == 3 && coordinate.z == 1)
-        {
-            npc.role = HumanRole::Civilian;
-            npc.home = npc.position = npc.goal = npc.waypoint = {64, 0, 0};
-        }
         auto saved = changedHumans.find(npc.id);
         if (saved != changedHumans.end())
         {
@@ -362,6 +389,12 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             npc.state = npc.fear > 0 ? HumanState::Flee : HumanState::Wander;
             npc.routeTimer = 0;
         }
+        // Legacy IDs and records preserve defeated enemies across old saves.
+        // Every live slot now represents a hostile bee, including former civilians.
+        npc.role = HumanRole::Hunter;
+        npc.fear = 0;
+        npc.socialCooldown = 0;
+        npc.state = HumanState::Wander;
         chunk.humans.push_back(npc);
     }
     if (countLoad)
@@ -511,11 +544,13 @@ bool InfiniteWorldManager::CanPlaceFacility(Vec3 position, bool restoring) const
                 }
             }
         }
-        return std::none_of(chunk.resources.begin(), chunk.resources.end(), [&](const StreamResource& resource)
-        {
-            return (!resource.harvest.Depleted() || resource.harvest.KeepsTree()) &&
-                   Distance(position, resource.harvest.position) < 1.75f;
-        });
+        return std::none_of(chunk.resources.begin(),
+                            chunk.resources.end(),
+                            [&](const StreamResource& resource)
+                            {
+                                return (!resource.harvest.Depleted() || resource.harvest.KeepsTree()) &&
+                                       Distance(position, resource.harvest.position) < 1.75f;
+                            });
     };
     constexpr float margin = 3.5f;
     const auto first = Coordinate(position - Vec3{margin, 0, margin});
@@ -558,8 +593,7 @@ bool InfiniteWorldManager::CanWalk(Vec3 p) const
     }
     for (const auto& entry : active)
         for (const auto& resource : entry.second.resources)
-            if (resource.harvest.BlocksMovement() &&
-                Distance(p, resource.harvest.position) < 1.05f)
+            if (resource.harvest.BlocksMovement() && Distance(p, resource.harvest.position) < 1.05f)
                 return false;
     return true;
 }
@@ -810,10 +844,6 @@ bool InfiniteWorldManager::HitHuman(const std::string& id,
 {
     HumanNPC* npc = FindHuman(id);
     Actor* actor = scene.Find(id);
-    if (tutorialGuidance && id == "stream/" + std::to_string(seed) + "/3/1/human/0")
-    {
-        return false;
-    }
     if (!npc || !actor || !scene.IsActive(actor->Id()) || npc->health <= 0 || strike == 0 ||
         strike == npc->lastStrike || damage <= 0 || !OutsideVillageMap(player) ||
         !NeckActionComponent::Overlaps(head, npc->position + Vec3{0, 1.3f, 0}) ||

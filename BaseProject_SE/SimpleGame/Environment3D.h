@@ -76,6 +76,9 @@ enum class EnvironmentModel
     WarmMeal,
     PicnicWrap,
     CoconutTreat,
+    BeeWingUp,
+    BeeWingDown,
+    BeeSting,
     Count
 };
 

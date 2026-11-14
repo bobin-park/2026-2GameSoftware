@@ -278,6 +278,9 @@ bool Environment3D::Import(EnvironmentModel kind)
         return true;
     }
     const wchar_t* asset = kind == EnvironmentModel::Campfire     ? L"campfire.sgmesh"
+                           : kind == EnvironmentModel::BeeWingUp ? L"bee-wing-up.sgmesh"
+                           : kind == EnvironmentModel::BeeWingDown ? L"bee-wing-down.sgmesh"
+                           : kind == EnvironmentModel::BeeSting ? L"bee-sting.sgmesh"
                            : kind == EnvironmentModel::Chest      ? L"storage-chest.sgmesh"
                            : kind == EnvironmentModel::Cooking    ? L"cooking-station.sgmesh"
                            : kind == EnvironmentModel::Garden     ? L"garden-bed.sgmesh"

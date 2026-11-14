@@ -105,10 +105,13 @@ bool FirstLevel::CanWalk(Vec3 p) const
 
             if (cells[cell] == 1)
             {
-                const bool replaced = std::any_of(resources.begin(), resources.end(), [&](const auto& resource)
-                {
-                    return resource.KeepsTree() && CellIndex(resource.position) == cell;
-                });
+                const bool replaced =
+                    std::any_of(resources.begin(),
+                                resources.end(),
+                                [&](const auto& resource)
+                                {
+                                    return resource.KeepsTree() && CellIndex(resource.position) == cell;
+                                });
                 if (!replaced && Distance(p, ObstaclePosition(cell)) < .65f + radius)
                 {
                     return false;
@@ -175,10 +178,14 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
     infiniteWorld.SetTutorialGuidance(!intro.survivalMode && intro.Active());
     const bool biomeResources = Terrain() >= WorldTerrain::BiomeResources;
     const bool variedLakes = biomeResources || Terrain() == WorldTerrain::VariedLakes;
-    infiniteWorld.Reset(seed, variedLakes || Terrain() == WorldTerrain::StreamLakes, variedLakes, biomeResources,
+    infiniteWorld.Reset(seed,
+                        variedLakes || Terrain() == WorldTerrain::StreamLakes,
+                        variedLakes,
+                        biomeResources,
                         Terrain() >= WorldTerrain::ExclusiveBiomeResources,
                         Terrain() >= WorldTerrain::LakeSeaweed,
-                        ResourceScatter(), Terrain() >= WorldTerrain::DesertOases,
+                        ResourceScatter(),
+                        Terrain() >= WorldTerrain::DesertOases,
                         Terrain() >= WorldTerrain::LakeSnails);
     grizzly = GrizzlyBoss{};
     grizzly.Reset(seed);
@@ -400,7 +407,8 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
             const int cell = CellIndex(resource.position);
             if (cell >= 0 && !resource.Aquatic() && Distance(resource.position, {}) >= 6.f)
             {
-                resource.position = resource.position +
+                resource.position =
+                    resource.position +
                     InfiniteWorldManager::ResourceOffset(seed, cell % Side, cell / Side, ResourceScatter());
             }
         }
@@ -508,8 +516,8 @@ void FirstLevel::Enter(World& world)
 bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring) const
 {
     CpuScope scope(CpuMetric::HomeBase);
-    if (!std::isfinite(position.x) || !std::isfinite(position.z) ||
-        std::abs(position.x) > 1000000 || std::abs(position.z) > 1000000)
+    if (!std::isfinite(position.x) || !std::isfinite(position.z) || std::abs(position.x) > 1000000 ||
+        std::abs(position.z) > 1000000)
     {
         return false;
     }
@@ -520,8 +528,7 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring) co
     {
         return false;
     }
-    if (!restoring && ((!intro.survivalMode && intro.Active()) ||
-                       Distance(position, player) < 1.5f))
+    if (!restoring && ((!intro.survivalMode && intro.Active()) || Distance(position, player) < 1.5f))
     {
         return false;
     }
@@ -1975,6 +1982,8 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
         {
             stats.health = std::max(0, stats.health - std::max(1, 8 + enemy.level * 2 - stats.Defense()));
             enemy.attackCooldown = 1.2f;
+            const Vec3 facing = world.player - enemy.actor.position;
+            enemy.actor.yaw = std::atan2(facing.x, facing.z);
             invulnerability = .55f;
             hurtVisual = .25f;
             if (stats.health == 0)
@@ -2088,8 +2097,8 @@ void FirstLevel::HandleInventoryDrag(World& world, Input& input)
         return InventoryUILayout::Contains(dragUIX, dragUIY, x, y, w, h);
     };
     const bool overUI =
-        InventoryBarLayout::BarBounds().Contains(dragUIX, dragUIY) ||
-        inside(650, 0, 630, 181) || inside(1020, 181, 260, 99) ||
+        InventoryBarLayout::BarBounds().Contains(dragUIX, dragUIY) || inside(650, 0, 630, 181) ||
+        inside(1020, 181, 260, 99) ||
         (!world.journal && !world.paused && !openStorage &&
          inside(InventoryUILayout::CatalogButtonLeft,
                 InventoryUILayout::CraftPageTop,
@@ -2545,6 +2554,12 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
 
 void FirstLevel::Update(World& world, Input& input, float dt)
 {
+    // Legacy tutorial stage six now records exploration instead of human social contact.
+    if (!intro.survivalMode && intro.stage == 6 && InfiniteWorldManager::OutsideVillageMap(world.player))
+    {
+        intro.humanContact = true;
+    }
+
     const auto syncFreshness = [&]()
     {
         const double day = TimeWeatherManager::Instance().Settings().secondsPerDay;

@@ -331,7 +331,7 @@ monitoring::Snapshot Collect(const World& world)
                 }
                 const bool hunter = human.role == HumanRole::Hunter;
                 snapshot.entities.push_back({human.id,
-                                             hunter ? u8"사냥꾼" : u8"탐험지 인간 주민",
+                                             u8"벌 몬스터",
                                              world.paused ? "paused" : HumanStateName(human.state),
                                              "",
                                              hunter,

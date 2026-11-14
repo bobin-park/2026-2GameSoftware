@@ -260,6 +260,43 @@ void TestStreamLakes()
     assert(graph.Find(lakeId) && graph.Blocks(center));
 }
 
+void TestLakeSnailPlacement()
+{
+    InfiniteWorldManager manager;
+    SceneGraph graph;
+    int snails = 0;
+    for (std::uint32_t seed : {42u, 73u, 124u})
+    {
+        manager.Reset(seed, true, true, true, true, true, 1.5f, true, true);
+        graph.Clear();
+        const ActorId stream = graph.Create("snail-stream").Id();
+        for (int i = 0; i < 32; ++i)
+        {
+            manager.Update({-160, 0, -160}, graph, stream);
+        }
+        for (const auto& entry : manager.Chunks())
+        {
+            const auto& chunk = entry.second;
+            for (const auto& resource : chunk.resources)
+            {
+                if (resource.harvest.Item() != ResourceItem::Snail)
+                {
+                    continue;
+                }
+                ++snails;
+                assert(chunk.lakeShape >= 0);
+                bool inside = false;
+                for (Vec3 offset : InfiniteWorldManager::LakeOffsets(chunk.lakeShape))
+                {
+                    inside = inside || Distance(resource.harvest.position, chunk.lakeCenter + offset) < 1.5f;
+                }
+                assert(inside && resource.harvest.position.y < 0);
+            }
+        }
+    }
+    assert(snails > 0);
+}
+
 int main()
 {
     TestWeather();
@@ -267,6 +304,7 @@ int main()
     TestGeneration();
     TestCampsiteSave();
     TestStreamLakes();
+    TestLakeSnailPlacement();
     TestRepair();
     TestGameLifecycle();
 }

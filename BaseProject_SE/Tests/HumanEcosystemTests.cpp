@@ -32,7 +32,7 @@ void TestStates()
     assert(civilian.state == HumanState::Flee && civilian.goal.x < civilian.position.x);
 }
 
-void TestStreamingAndSocialReward()
+void TestStreamingMonsters()
 {
     SceneGraph scene;
     ActorId root = scene.Create("actors").Id();
@@ -49,6 +49,7 @@ void TestStreamingAndSocialReward()
         assert(chunk.second.humans.size() <= 1);
         for (const auto& npc : chunk.second.humans)
         {
+            assert(npc.role == HumanRole::Hunter);
             assert(InfiniteWorldManager::OutsideVillageMap(npc.home));
             assert(ids.insert(npc.id).second && scene.Find(npc.id));
             assert(!scene.Blocks(npc.home));
@@ -61,40 +62,9 @@ void TestStreamingAndSocialReward()
             }
         }
     }
-    assert(ids.size() <= 49 && !civilianId.empty());
-    HumanNPC* civilian = manager.FindHuman(civilianId);
-    Vec3 player = civilian->position;
-    Inventory inventory;
-    assert(inventory.Add(ResourceItem::Axe, Inventory::Capacity));
-    manager.InteractHuman(civilianId, player, inventory, scene);
-    assert(civilian->amity == 10);
-    manager.InteractHuman(civilianId, player, inventory, scene);
-    assert(civilian->amity == 10); // Cooldown prevents key spam.
-    for (int i = 0; i < 2; ++i)
-    {
-        civilian->socialCooldown = 0;
-        manager.InteractHuman(civilianId, player, inventory, scene);
-    }
-    assert(civilian->amity == 30 && !civilian->rewarded && inventory.Count(ResourceItem::ClimateHerb) == 0);
-    assert(inventory.Remove(ResourceItem::Axe, 1));
-    civilian->socialCooldown = 0;
-    manager.InteractHuman(civilianId, player, inventory, scene);
-    assert(civilian->rewarded && inventory.Count(ResourceItem::ClimateHerb) == 2);
-    Settle(manager, {1000, 0, 1000}, scene, root);
-    assert(!scene.Find(civilianId));
-    Settle(manager, origin, scene, root);
-    civilian = manager.FindHuman(civilianId);
-    assert(civilian && civilian->rewarded && civilian->amity == 30);
-    civilian->socialCooldown = 0;
-    manager.InteractHuman(civilianId, civilian->position, inventory, scene);
-    assert(inventory.Count(ResourceItem::ClimateHerb) == 2);
+    assert(ids.size() <= 49 && civilianId.empty());
+    assert(manager.NearestCivilian(origin, scene).empty());
     StatComponent stats;
-    Vec3 head = civilian->position + Vec3{0, 1.3f, 0};
-    assert(manager.HitHuman(civilianId, civilian->position, head, 1, 5, stats, scene));
-    assert(civilian->state == HumanState::Flee && civilian->amity == 20);
-    assert(!manager.HitHuman(civilianId, civilian->position, head, 1, 5, stats, scene));
-    manager.InteractHuman(civilianId, civilian->position, inventory, scene);
-    assert(civilian->amity == 20);
     assert(manager.UpdateHumans(.1f, {0, 0, 0}, true, scene) == 0);
     assert(!hunterId.empty());
     HumanNPC* hunter = manager.FindHuman(hunterId);
@@ -137,6 +107,6 @@ void TestClimateReward()
 int main()
 {
     TestStates();
-    TestStreamingAndSocialReward();
+    TestStreamingMonsters();
     TestClimateReward();
 }

@@ -326,20 +326,21 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         unsigned version = CampsiteVersion - 1;
         if (!level.UsesLegacyStart())
         {
-            version = level.Terrain() == WorldTerrain::LakeSnails ? LakeSnailsVersion
-                      : level.Terrain() == WorldTerrain::DesertOases ? DesertOasesVersion
+            version = level.Terrain() == WorldTerrain::LakeSnails             ? LakeSnailsVersion
+                      : level.Terrain() == WorldTerrain::DesertOases          ? DesertOasesVersion
                       : level.Terrain() == WorldTerrain::WiderResourceScatter ? WiderResourceScatterVersion
-                      : level.Terrain() == WorldTerrain::ScatteredResources ? ScatteredResourcesVersion
-                      : level.Terrain() == WorldTerrain::BiomeScenery ? BiomeSceneryVersion
-                      : level.Terrain() == WorldTerrain::LakeSeaweed ? LakeSeaweedVersion
-                      : level.Terrain() == WorldTerrain::ExclusiveBiomeResources ? ExclusiveBiomeResourcesVersion
+                      : level.Terrain() == WorldTerrain::ScatteredResources   ? ScatteredResourcesVersion
+                      : level.Terrain() == WorldTerrain::BiomeScenery         ? BiomeSceneryVersion
+                      : level.Terrain() == WorldTerrain::LakeSeaweed          ? LakeSeaweedVersion
+                      : level.Terrain() == WorldTerrain::ExclusiveBiomeResources
+                          ? ExclusiveBiomeResourcesVersion
                       : level.Terrain() == WorldTerrain::BiomeResources ? BiomeResourcesVersion
                       : level.Terrain() == WorldTerrain::VariedLakes    ? VariedLakesVersion
                       : level.Terrain() == WorldTerrain::StreamLakes    ? StreamLakesVersion
-                      : level.Terrain() == WorldTerrain::SharedBiome   ? SharedBiomeVersion
-                      : level.Terrain() == WorldTerrain::Natural       ? NaturalTerrainVersion
-                      : level.Terrain() == WorldTerrain::RingWithLakes ? RandomLakesVersion
-                                                                       : CampsiteVersion;
+                      : level.Terrain() == WorldTerrain::SharedBiome    ? SharedBiomeVersion
+                      : level.Terrain() == WorldTerrain::Natural        ? NaturalTerrainVersion
+                      : level.Terrain() == WorldTerrain::RingWithLakes  ? RandomLakesVersion
+                                                                        : CampsiteVersion;
         }
         header << "ANIMAL_VILLAGE_SAVE " << version << ' ' << payload.size() << ' ' << Checksum(payload)
                << '\n';
@@ -384,20 +385,21 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         std::uint32_t seed = 0;
         reader.Number(seed, 1, 4294967295.0);
         auto next = std::make_unique<World>();
-        const auto terrain = version >= LakeSnailsVersion ? WorldTerrain::LakeSnails
-                             : version >= DesertOasesVersion ? WorldTerrain::DesertOases
+        const auto terrain = version >= LakeSnailsVersion             ? WorldTerrain::LakeSnails
+                             : version >= DesertOasesVersion          ? WorldTerrain::DesertOases
                              : version >= WiderResourceScatterVersion ? WorldTerrain::WiderResourceScatter
-                             : version >= ScatteredResourcesVersion ? WorldTerrain::ScatteredResources
-                             : version >= BiomeSceneryVersion ? WorldTerrain::BiomeScenery
-                             : version >= LakeSeaweedVersion ? WorldTerrain::LakeSeaweed
-                             : version >= ExclusiveBiomeResourcesVersion ? WorldTerrain::ExclusiveBiomeResources
-                             : version >= BiomeResourcesVersion  ? WorldTerrain::BiomeResources
-                             : version >= VariedLakesVersion     ? WorldTerrain::VariedLakes
-                             : version >= StreamLakesVersion     ? WorldTerrain::StreamLakes
-                             : version >= SharedBiomeVersion     ? WorldTerrain::SharedBiome
+                             : version >= ScatteredResourcesVersion   ? WorldTerrain::ScatteredResources
+                             : version >= BiomeSceneryVersion         ? WorldTerrain::BiomeScenery
+                             : version >= LakeSeaweedVersion          ? WorldTerrain::LakeSeaweed
+                             : version >= ExclusiveBiomeResourcesVersion
+                                 ? WorldTerrain::ExclusiveBiomeResources
+                             : version >= BiomeResourcesVersion ? WorldTerrain::BiomeResources
+                             : version >= VariedLakesVersion    ? WorldTerrain::VariedLakes
+                             : version >= StreamLakesVersion    ? WorldTerrain::StreamLakes
+                             : version >= SharedBiomeVersion    ? WorldTerrain::SharedBiome
                              : version >= NaturalTerrainVersion ? WorldTerrain::Natural
-                             : version >= RandomLakesVersion  ? WorldTerrain::RingWithLakes
-                                                              : WorldTerrain::Ring;
+                             : version >= RandomLakesVersion    ? WorldTerrain::RingWithLakes
+                                                                : WorldTerrain::Ring;
         next->StartFirstLevel(seed, version < CampsiteVersion, terrain);
         auto& level = *next->firstLevel;
         reader.Position(next->player);
@@ -641,7 +643,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             HumanNPC human = *expected;
             int role = 0;
             reader.Number(role, 0, 1);
-            human.role = static_cast<HumanRole>(role);
+            human.role = HumanRole::Hunter;
             reader.Number(human.health, 0, 40);
             reader.Number(human.amity, 0, 30);
             reader.Flag(human.rewarded);
