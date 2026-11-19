@@ -17,8 +17,10 @@ struct EnvironmentMaterialSettings
 
 struct EnvironmentMaterialData
 {
-    static constexpr std::uint32_t Layers = 4;
+    static constexpr std::uint32_t BaseLayers = 4;
+    static constexpr std::uint32_t Layers = 5;
     std::uint32_t size = 0;
+    std::uint32_t loadedLayers = BaseLayers;
     std::array<EnvironmentMaterialSettings, Layers> settings{};
     // Bottom row first, straight RGBA. RGB color is sRGB; all other channels are linear data.
     std::array<std::vector<unsigned char>, Layers> colorRoughness, normalHeight;
@@ -27,7 +29,8 @@ struct EnvironmentMaterialData
 class EnvironmentMaterials
 {
 public:
-    // Fixed layer order: bark, leaf, stone, moss. No arbitrary paths supplied by the descriptor.
+    // Legacy descriptor: bark, leaf, stone, moss. Optional fifth layer: scorpion atlas.
+    // No arbitrary paths supplied by the descriptor.
     // Both operations are atomic on failure and do not create GL resources.
     static bool ReadSettings(std::istream& input, EnvironmentMaterialData& destination, std::string& error);
     static bool Load(const std::wstring& directory, EnvironmentMaterialData& destination, std::string& error);

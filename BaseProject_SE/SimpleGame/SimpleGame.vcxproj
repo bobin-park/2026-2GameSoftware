@@ -286,6 +286,7 @@
       <EnvironmentMeshes Include="$(ProjectDir)Assets\Models\Environment_v1\manifest.json" Condition="Exists('$(ProjectDir)Assets\Models\Environment_v1\manifest.json')" />
       <EnvironmentMaterials Include="$(ProjectDir)Assets\Models\Environment_v2\*.sgmesh;$(ProjectDir)Assets\Models\Environment_v2\*.sgmat;$(ProjectDir)Assets\Models\Environment_v2\*.png" />
       <EnvironmentMaterials Include="$(ProjectDir)Assets\Models\Environment_v2\manifest.json" Condition="Exists('$(ProjectDir)Assets\Models\Environment_v2\manifest.json')" />
+      <EnvironmentMaterials Include="$(ProjectDir)Assets\Models\Environment_v2\scorpion-manifest.json" />
       <EnvironmentSkin Include="$(ProjectDir)Assets\Models\Environment_Skin_v1\*.sgskin" />
       <EnvironmentSkin Include="$(ProjectDir)Assets\Models\Environment_Skin_v1\manifest.json" Condition="Exists('$(ProjectDir)Assets\Models\Environment_Skin_v1\manifest.json')" />
     </ItemGroup>

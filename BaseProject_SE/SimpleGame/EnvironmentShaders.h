@@ -25,6 +25,7 @@ layout(std140) uniform SkinPalette
 };
 out vec3 n;
 out vec4 albedo;
+out vec3 instanceTint;
 out vec2 texCoord;
 out vec4 worldTangent;
 out vec3 localPosition; // Retained only by the transform-feedback validation program.
@@ -59,6 +60,7 @@ void main()
         t=cross(abs(n.y)<.9?vec3(0,1,0):vec3(1,0,0),n);
     worldTangent=vec4(normalize(t),tangent.w*(determinant(linearModel)<0.?-1.:1.));
     albedo=vec4(color,1)*tint;
+    instanceTint=tint.rgb;
     texCoord=uv;
     materialLayer=int(material);
 }
@@ -67,6 +69,7 @@ void main()
 static const char* Fragment = R"GLSL(#version 330 core
 in vec3 n;
 in vec4 albedo;
+in vec3 instanceTint;
 in vec2 texCoord;
 in vec4 worldTangent;
 flat in int materialLayer;
@@ -80,16 +83,17 @@ uniform int materialsReady;
 uniform sampler2DArray colorRoughness;
 uniform sampler2DArray normalHeight;
 // normal strength, height-gradient scale in UV units, color contrast, dielectric specular.
-uniform vec4 materialParams[4];
+uniform vec4 materialParams[5];
 out vec4 color;
 void main()
 {
     vec3 normal=normalize(n);
     vec3 modulation=vec3(1);
+    vec3 surfaceColor=albedo.rgb;
     float roughness=1.;
     float specular=0.;
     vec2 dx=dFdx(texCoord),dy=dFdy(texCoord);
-    if(materialsReady==1 && materialLayer>=0 && materialLayer<4)
+    if(materialLayer>=0 && materialLayer<materialsReady && materialLayer<5)
     {
         vec3 coord=vec3(texCoord,float(materialLayer));
         vec4 base=textureGrad(colorRoughness,coord,dx,dy);
@@ -98,6 +102,13 @@ void main()
         modulation=clamp(vec3(1)+(base.rgb*2.-1.)*params.z,vec3(.55),vec3(1.45));
         roughness=clamp(base.a,.45,1.);
         specular=params.w;
+        if(materialLayer==4)
+        {
+            // Scorpion uses a UV atlas with absolute albedo, unlike tiled environment modulation.
+            surfaceColor=pow(max(base.rgb,vec3(0)),vec3(1./2.2))*instanceTint;
+            modulation=vec3(1);
+            roughness=clamp(base.a,.05,1.);
+        }
         // A four-texel radius limits 8-bit height quantization bands at close range.
         vec2 stepUV=max(4./vec2(textureSize(normalHeight,0).xy),max(abs(dx),abs(dy)));
         float hx0=textureGrad(normalHeight,coord-vec3(stepUV.x,0,0),dx,dy).a;
@@ -118,12 +129,12 @@ void main()
     }
     vec3 light=normalize(lightDirection);
     float diffuse=max(dot(normal,light),0.);
-    vec3 lit=albedo.rgb*(.55+.45*diffuse)*mix(vec3(.48,.52,.65),vec3(1),daylight);
+    vec3 lit=surfaceColor*(.55+.45*diffuse)*mix(vec3(.48,.52,.65),vec3(1),daylight);
     for(int i=0;i<fireCount;++i)
     {
         float radius=fireLights[i].w;
         float falloff=max(0.,1.-distance(fireWorldPoint,fireLights[i].xyz)/abs(radius));
-        lit+=albedo.rgb*vec3(.65,.35,.10)*falloff*falloff*(1.-daylight*.7)*(radius<0.?3.:1.);
+        lit+=surfaceColor*vec3(.65,.35,.10)*falloff*falloff*(1.-daylight*.7)*(radius<0.?3.:1.);
     }
     // Keep the existing display-to-linear approximation; neutral texture means preserve the palette.
     vec3 linearColor=pow(max(lit,vec3(0)),vec3(2.2))*modulation;

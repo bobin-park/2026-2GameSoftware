@@ -143,8 +143,11 @@ bool Environment3D::Import(EnvironmentModel kind)
         importedVertices += data.vertices.size();
         return true;
     }
-    const wchar_t* mealFiles[] = {L"trail-ration.sgmesh", L"fruit-meal.sgmesh", L"warm-meal.sgmesh",
-                                 L"picnic-wrap.sgmesh", L"coconut-treat.sgmesh"};
+    const wchar_t* mealFiles[] = {L"trail-ration.sgmesh",
+                                  L"fruit-meal.sgmesh",
+                                  L"warm-meal.sgmesh",
+                                  L"picnic-wrap.sgmesh",
+                                  L"coconut-treat.sgmesh"};
     const bool newMeal = kind >= EnvironmentModel::TrailRation && kind <= EnvironmentModel::CoconutTreat;
     if (newMeal || kind == EnvironmentModel::HeldCoconut || kind == EnvironmentModel::HeldSnail ||
         kind == EnvironmentModel::BananaFruit || kind == EnvironmentModel::Seaweed ||
@@ -155,12 +158,12 @@ bool Environment3D::Import(EnvironmentModel kind)
         std::string error;
         const wchar_t* file = newMeal ? mealFiles[int(kind) - int(EnvironmentModel::TrailRation)]
                               : kind == EnvironmentModel::HeldCoconut ? L"coconut.sgmesh"
-                              : kind == EnvironmentModel::HeldSnail ? L"freshwater-snail.sgmesh"
-                              : kind == EnvironmentModel::BananaFruit  ? L"banana.sgmesh"
-                              : kind == EnvironmentModel::Seaweed    ? L"seaweed.sgmesh"
-                              : kind == EnvironmentModel::FoodSoup   ? L"mushroom-soup.sgmesh"
-                              : kind == EnvironmentModel::FoodSkewer ? L"banana-skewer.sgmesh"
-                                                                     : L"clay-pot.sgmesh";
+                              : kind == EnvironmentModel::HeldSnail   ? L"freshwater-snail.sgmesh"
+                              : kind == EnvironmentModel::BananaFruit ? L"banana.sgmesh"
+                              : kind == EnvironmentModel::Seaweed     ? L"seaweed.sgmesh"
+                              : kind == EnvironmentModel::FoodSoup    ? L"mushroom-soup.sgmesh"
+                              : kind == EnvironmentModel::FoodSkewer  ? L"banana-skewer.sgmesh"
+                                                                      : L"clay-pot.sgmesh";
         const auto folder = kind == EnvironmentModel::ClayPot ? L"Crafting_v1" : L"Food_v1";
         if (!EnvironmentMesh::Load(AssetDirectory(folder) + file, data, error))
         {
@@ -277,20 +280,24 @@ bool Environment3D::Import(EnvironmentModel kind)
         importedVertices += data.vertices.size();
         return true;
     }
-    const wchar_t* asset = kind == EnvironmentModel::Campfire     ? L"campfire.sgmesh"
-                           : kind == EnvironmentModel::BeeWingUp ? L"bee-wing-up.sgmesh"
-                           : kind == EnvironmentModel::BeeWingDown ? L"bee-wing-down.sgmesh"
-                           : kind == EnvironmentModel::BeeSting ? L"bee-sting.sgmesh"
-                           : kind == EnvironmentModel::Chest      ? L"storage-chest.sgmesh"
-                           : kind == EnvironmentModel::Cooking    ? L"cooking-station.sgmesh"
-                           : kind == EnvironmentModel::Garden     ? L"garden-bed.sgmesh"
-                           : kind == EnvironmentModel::HeldParcel ? L"herbal-poultice.sgmesh"
-                           : kind == EnvironmentModel::HeldNotebook ? L"field-notebook.sgmesh"
-                           : kind == EnvironmentModel::BananaTree ? L"banana.sgmesh"
-                           : kind == EnvironmentModel::PalmTree   ? L"palm.sgmesh"
-                           : kind == EnvironmentModel::Tree       ? L"broadleaf.sgmesh"
-                           : kind == EnvironmentModel::Rock       ? L"moss_rock.sgmesh"
-                                                                  : nullptr;
+    const wchar_t* asset = kind == EnvironmentModel::Campfire        ? L"campfire.sgmesh"
+                           : kind == EnvironmentModel::BeeWingUp     ? L"bee-wing-up.sgmesh"
+                           : kind == EnvironmentModel::BeeWingDown   ? L"bee-wing-down.sgmesh"
+                           : kind == EnvironmentModel::BeeSting      ? L"bee-sting.sgmesh"
+                           : kind == EnvironmentModel::ScorpionIdle  ? L"scorpion-idle.sgmesh"
+                           : kind == EnvironmentModel::ScorpionWalkA ? L"scorpion-walk-a.sgmesh"
+                           : kind == EnvironmentModel::ScorpionWalkB ? L"scorpion-walk-b.sgmesh"
+                           : kind == EnvironmentModel::ScorpionSting ? L"scorpion-sting.sgmesh"
+                           : kind == EnvironmentModel::Chest         ? L"storage-chest.sgmesh"
+                           : kind == EnvironmentModel::Cooking       ? L"cooking-station.sgmesh"
+                           : kind == EnvironmentModel::Garden        ? L"garden-bed.sgmesh"
+                           : kind == EnvironmentModel::HeldParcel    ? L"herbal-poultice.sgmesh"
+                           : kind == EnvironmentModel::HeldNotebook  ? L"field-notebook.sgmesh"
+                           : kind == EnvironmentModel::BananaTree    ? L"banana.sgmesh"
+                           : kind == EnvironmentModel::PalmTree      ? L"palm.sgmesh"
+                           : kind == EnvironmentModel::Tree          ? L"broadleaf.sgmesh"
+                           : kind == EnvironmentModel::Rock          ? L"moss_rock.sgmesh"
+                                                                     : nullptr;
     if (!asset)
     {
         return false;
@@ -366,13 +373,13 @@ bool Environment3D::LoadMaterials()
                      kind == 0 ? GL_SRGB8_ALPHA8 : GL_RGBA8,
                      data.size,
                      data.size,
-                     EnvironmentMaterialData::Layers,
+                     data.loadedLayers,
                      0,
                      GL_RGBA,
                      GL_UNSIGNED_BYTE,
                      nullptr);
         const auto& layers = kind == 0 ? data.colorRoughness : data.normalHeight;
-        for (std::size_t layer = 0; layer < layers.size(); ++layer)
+        for (std::size_t layer = 0; layer < data.loadedLayers; ++layer)
         {
             CpuScope upload(CpuMetric::BufferUpload);
             glTexSubImage3D(GL_TEXTURE_2D_ARRAY,
@@ -399,7 +406,7 @@ bool Environment3D::LoadMaterials()
             GLint width = 0;
             glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, level, GL_TEXTURE_WIDTH, &width);
             complete = complete && width == GLint(size);
-            bytes += std::uint64_t(size) * size * 4 * EnvironmentMaterialData::Layers;
+            bytes += std::uint64_t(size) * size * 4 * data.loadedLayers;
         }
     }
     glActiveTexture(GL_TEXTURE0);
@@ -411,11 +418,12 @@ bool Environment3D::LoadMaterials()
     }
     std::copy(textures, textures + 2, materialTextures);
     materialTextureBytes = bytes;
+    materialLayers = data.loadedLayers;
     glUniform4fv(materialParamsLocation,
-                 EnvironmentMaterialData::Layers,
+                 data.loadedLayers,
                  reinterpret_cast<const float*>(data.settings.data()));
-    std::cout << "environment_material_loaded layers=" << EnvironmentMaterialData::Layers
-              << " size=" << data.size << " texture_bytes=" << bytes << '\n';
+    std::cout << "environment_material_loaded layers=" << data.loadedLayers << " size=" << data.size
+              << " texture_bytes=" << bytes << '\n';
     return true;
 }
 
@@ -589,7 +597,9 @@ bool Environment3D::Initialize()
             for (size_t i = 0; i < mesh.size(); i += 3)
             {
                 const Vec3 lift{0, .08f, 0};
-                Triangle(mesh[i].position + lift, mesh[i + 1].position + lift, mesh[i + 2].position + lift,
+                Triangle(mesh[i].position + lift,
+                         mesh[i + 1].position + lift,
+                         mesh[i + 2].position + lift,
                          mesh[i].color);
             }
             break;
@@ -943,7 +953,7 @@ void Environment3D::Render(const float* matrix, Vec3 light, float daylight, floa
         view = {0, 1, 0};
     }
     glUniform3f(viewDirectionLocation, view.x, view.y, view.z);
-    glUniform1i(materialsReadyLocation, materialTextureBytes ? 1 : 0);
+    glUniform1i(materialsReadyLocation, GLint(materialLayers));
     for (int i = 0; i < 2; ++i)
     {
         glActiveTexture(GL_TEXTURE7 + i);
@@ -1026,7 +1036,7 @@ void Environment3D::Render(const float* matrix, Vec3 light, float daylight, floa
     Profiler::Set(PerfCounter::StaticVertices, vertices.size() + lakeVertexCount);
     Profiler::Set(PerfCounter::EnvironmentImportedModels, importedModels);
     Profiler::Set(PerfCounter::EnvironmentImportedVertices, importedVertices);
-    Profiler::Set(PerfCounter::EnvironmentMaterialLayers, materialTextureBytes ? 4 : 0);
+    Profiler::Set(PerfCounter::EnvironmentMaterialLayers, materialLayers);
     Profiler::Set(PerfCounter::EnvironmentTextureBytes, materialTextureBytes);
     std::size_t bones = 0, skinVertices = 0;
     for (const auto& clip : windClips)
@@ -1067,6 +1077,7 @@ void Environment3D::Shutdown()
     glDeleteTextures(2, materialTextures);
     materialTextures[0] = materialTextures[1] = 0;
     materialTextureBytes = 0;
+    materialLayers = 0;
     if (lakeVao)
         glDeleteVertexArrays(1, &lakeVao);
     if (lakeBuffer)

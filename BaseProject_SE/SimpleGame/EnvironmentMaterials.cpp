@@ -102,8 +102,8 @@ bool EnvironmentMaterials::ReadSettings(std::istream& input,
         const unsigned char magic[] = {'S', 'G', 'M', 'A', 'T', '1', 0, 0};
         const auto size = U32(bytes + 12);
         if (!std::equal(std::begin(magic), std::end(magic), bytes) || U32(bytes + 8) != 1 || size < 64 ||
-            size > 1024 || (size & (size - 1)) != 0 || U32(bytes + 16) != EnvironmentMaterialData::Layers ||
-            U32(bytes + 20) != 64)
+            size > 1024 || (size & (size - 1)) != 0 ||
+            U32(bytes + 16) != EnvironmentMaterialData::BaseLayers || U32(bytes + 20) != 64)
         {
             return Fail(error, "material_format");
         }
@@ -118,7 +118,7 @@ bool EnvironmentMaterials::ReadSettings(std::istream& input,
         }
         EnvironmentMaterialData next;
         next.size = size;
-        for (std::size_t layer = 0; layer < next.settings.size(); ++layer)
+        for (std::size_t layer = 0; layer < EnvironmentMaterialData::BaseLayers; ++layer)
         {
             float fields[4]{};
             for (std::size_t i = 0; i < 4; ++i)
@@ -176,7 +176,7 @@ bool EnvironmentMaterials::Load(const std::wstring& directory,
             return Fail(error, "material_wic_factory");
         }
         const wchar_t* names[] = {L"bark", L"leaf", L"stone", L"moss"};
-        for (std::size_t i = 0; i < next.settings.size(); ++i)
+        for (std::size_t i = 0; i < EnvironmentMaterialData::BaseLayers; ++i)
         {
             if (!ReadPng(*factory.Get(),
                          directory + names[i] + L"_color_rough.png",
@@ -189,6 +189,20 @@ bool EnvironmentMaterials::Load(const std::wstring& directory,
             {
                 return Fail(error, "material_png_invalid");
             }
+        }
+        // An incomplete optional atlas must not disable the existing world materials.
+        const auto scorpion = EnvironmentMaterialData::BaseLayers;
+        if (ReadPng(*factory.Get(),
+                    directory + L"scorpion_color_rough.png",
+                    next.size,
+                    next.colorRoughness[scorpion]) &&
+            ReadPng(*factory.Get(),
+                    directory + L"scorpion_normal_height.png",
+                    next.size,
+                    next.normalHeight[scorpion]))
+        {
+            next.settings[scorpion] = {.84f, 0.f, 1.f, .16f};
+            next.loadedLayers = EnvironmentMaterialData::Layers;
         }
         destination = std::move(next);
         error.clear();

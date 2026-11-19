@@ -1,0 +1,94 @@
+{
+  "source": "Art/Blender/Scorpion/Scorpion.blend",
+  "source_sha256": "4cc57817cf3f7683f1bc9ef644c43a9422394b5181de39ffd142920eb7cf788b",
+  "source_saved": false,
+  "coordinate_transform": "Blender (x,y,z) -> game (x,z,-y)",
+  "forward": "+Z",
+  "scale_from_source": 4.870294246179604,
+  "pivot_blender": [
+    0.0,
+    0.0,
+    0.0003454051911830902
+  ],
+  "format": "SGMESH1",
+  "version": 2,
+  "material_layer": 4,
+  "texture_size": 1024,
+  "animation": "idle / alternating walking poses / connected tail-root strike",
+  "assets": [
+    {
+      "file": "scorpion-idle.sgmesh",
+      "triangles": 13376,
+      "vertices": 40128,
+      "bytes": 2728736,
+      "minimum": [
+        -0.4473189115524292,
+        0.0,
+        -0.5203239917755127
+      ],
+      "maximum": [
+        0.4473189115524292,
+        0.6866065263748169,
+        0.6796759366989136
+      ],
+      "repaired_normals_tangents": 0,
+      "skipped_degenerate_triangles": 0
+    },
+    {
+      "file": "scorpion-walk-a.sgmesh",
+      "triangles": 13376,
+      "vertices": 40128,
+      "bytes": 2728736,
+      "minimum": [
+        -0.4413919746875763,
+        0.0,
+        -0.5203239917755127
+      ],
+      "maximum": [
+        0.45993292331695557,
+        0.6866065263748169,
+        0.6796759366989136
+      ],
+      "repaired_normals_tangents": 0,
+      "skipped_degenerate_triangles": 0
+    },
+    {
+      "file": "scorpion-walk-b.sgmesh",
+      "triangles": 13376,
+      "vertices": 40128,
+      "bytes": 2728736,
+      "minimum": [
+        -0.45993292331695557,
+        0.0,
+        -0.5203239917755127
+      ],
+      "maximum": [
+        0.4413919746875763,
+        0.6866065263748169,
+        0.6796759366989136
+      ],
+      "repaired_normals_tangents": 0,
+      "skipped_degenerate_triangles": 0
+    },
+    {
+      "file": "scorpion-sting.sgmesh",
+      "triangles": 13376,
+      "vertices": 40128,
+      "bytes": 2728736,
+      "minimum": [
+        -0.4473189115524292,
+        0.0,
+        -0.3979497253894806
+      ],
+      "maximum": [
+        0.4473189115524292,
+        0.6801809072494507,
+        0.6543643474578857
+      ],
+      "repaired_normals_tangents": 0,
+      "skipped_degenerate_triangles": 0
+    }
+  ],
+  "game_render_verified": false,
+  "performance_verified": false
+}

@@ -50,6 +50,8 @@ void TestStreamingMonsters()
         for (const auto& npc : chunk.second.humans)
         {
             assert(npc.role == HumanRole::Hunter);
+            assert(npc.species ==
+                   (chunk.second.biome == Biome::Desert ? MonsterSpecies::Scorpion : MonsterSpecies::Bee));
             assert(InfiniteWorldManager::OutsideVillageMap(npc.home));
             assert(ids.insert(npc.id).second && scene.Find(npc.id));
             assert(!scene.Blocks(npc.home));
@@ -83,6 +85,53 @@ void TestStreamingMonsters()
     assert(stats.totalExperience == 25);
 }
 
+void TestScorpionPersistence()
+{
+    SceneGraph scene;
+    const ActorId root = scene.Create("actors").Id();
+    InfiniteWorldManager manager;
+    manager.Reset(42, true, true, true, true, true, 1.5f, true, true);
+    std::string id;
+    Vec3 home;
+    for (int x = 3; x <= 12 && id.empty(); ++x)
+    {
+        Settle(manager, {float(x * 32 + 16), 0, 112}, scene, root);
+        for (const auto& entry : manager.Chunks())
+        {
+            for (const auto& npc : entry.second.humans)
+            {
+                if (npc.species == MonsterSpecies::Scorpion && manager.CanWalk(npc.home))
+                {
+                    id = npc.id;
+                    home = npc.home;
+                    break;
+                }
+            }
+            if (!id.empty())
+            {
+                break;
+            }
+        }
+    }
+    assert(!id.empty());
+    Settle(manager, home, scene, root);
+    auto* npc = manager.FindHuman(id);
+    assert(npc && npc->species == MonsterSpecies::Scorpion && npc->HitHeight() == .65f);
+    assert(manager.UpdateHumans(.1f, home, true, scene) >= 8);
+    assert(npc->attackCooldown > 0 && !npc->moving);
+    StatComponent stats;
+    assert(manager.HitHuman(id, home, home + Vec3{0, .65f, 0}, 1, 999, stats, scene));
+    assert(stats.totalExperience == 25);
+    Settle(manager, {2000, 0, 2000}, scene, root);
+    assert(!scene.Find(id));
+    Settle(manager, home, scene, root);
+    npc = manager.FindHuman(id);
+    assert(npc && npc->species == MonsterSpecies::Scorpion && npc->health == 0);
+    assert(!scene.IsActive(scene.Find(id)->Id()));
+    assert(!manager.HitHuman(id, home, home + Vec3{0, .65f, 0}, 2, 999, stats, scene));
+    assert(stats.totalExperience == 25);
+}
+
 void TestClimateReward()
 {
     Inventory inventory;
@@ -108,5 +157,6 @@ int main()
 {
     TestStates();
     TestStreamingMonsters();
+    TestScorpionPersistence();
     TestClimateReward();
 }

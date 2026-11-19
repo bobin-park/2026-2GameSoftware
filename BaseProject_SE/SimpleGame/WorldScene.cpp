@@ -208,8 +208,8 @@ void World::SynchronizeScene(bool readBack)
             const bool solid = firstLevel->cells[i] == 1;
             const Vec3 position = solid ? firstLevel->ObstaclePosition(i) : firstLevel->CellCenter(i);
             Actor& cell = scene.Ensure("cell/" + std::to_string(i), scenery, position);
-            scene.SetCollider(cell.Id(), solid ? ActorCollider{.65f, .65f, true}
-                                              : ActorCollider{2, 2, false});
+            scene.SetCollider(cell.Id(),
+                              solid ? ActorCollider{.65f, .65f, true} : ActorCollider{2, 2, false});
         }
         firstLevel->UseScene(&scene);
         firstLevel->SyncBoss(*this);
@@ -331,7 +331,10 @@ void World::Update(float dt, Input& input)
             for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
                 for (const auto& npc : chunk.second.humans)
                     if (npc.health > 0)
-                        consider(npc.id, npc.position, 4.4f, NeckAction::Attack);
+                        consider(npc.id,
+                                 npc.position,
+                                 npc.species == MonsterSpecies::Scorpion ? 1.55f : 4.4f,
+                                 NeckAction::Attack);
             for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
                 for (const auto& resource : chunk.second.resources)
                     if (!resource.harvest.Depleted())

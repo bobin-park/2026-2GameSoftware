@@ -330,12 +330,13 @@ monitoring::Snapshot Collect(const World& world)
                     continue;
                 }
                 const bool hunter = human.role == HumanRole::Hunter;
-                snapshot.entities.push_back({human.id,
-                                             u8"벌 몬스터",
-                                             world.paused ? "paused" : HumanStateName(human.state),
-                                             "",
-                                             hunter,
-                                             {human.position.x, human.position.y, human.position.z}});
+                snapshot.entities.push_back(
+                    {human.id,
+                     human.species == MonsterSpecies::Scorpion ? u8"전갈 몬스터" : u8"벌 몬스터",
+                     world.paused ? "paused" : HumanStateName(human.state),
+                     "",
+                     hunter,
+                     {human.position.x, human.position.y, human.position.z}});
             }
         }
     }

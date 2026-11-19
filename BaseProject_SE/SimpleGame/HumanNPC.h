@@ -18,12 +18,20 @@ enum class HumanState
     Flee
 };
 
-// Per-instance gameplay component; character sheets are shared by SpriteWorldRenderer.
+enum class MonsterSpecies
+{
+    Bee,
+    Scorpion
+};
+
+// Legacy save component name; monster species is derived from the home chunk on generation.
 struct HumanNPC
 {
     std::string id;
     HumanRole role = HumanRole::Civilian;
     HumanState state = HumanState::Wander;
+    MonsterSpecies species = MonsterSpecies::Bee;
+    bool moving = false;
     Vec3 home, position, goal, waypoint;
     int health = 40;
     int amity = 0;
@@ -33,6 +41,11 @@ struct HumanNPC
     float speed = 1.2f;
     std::uint32_t random = 1;
     std::uint64_t lastStrike = 0;
+
+    float HitHeight() const
+    {
+        return species == MonsterSpecies::Scorpion ? .65f : 1.3f;
+    }
 };
 
 class HunterNPC

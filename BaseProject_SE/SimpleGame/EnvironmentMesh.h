@@ -42,7 +42,7 @@ class EnvironmentMesh
 public:
     static constexpr std::uint32_t Version = 2;
     static constexpr std::uint32_t Stride = 68;
-    static constexpr std::uint32_t MaterialCount = 4;
+    static constexpr std::uint32_t MaterialCount = 5;
     static constexpr std::uint32_t MaximumVertices = 90000;
     static constexpr std::size_t HeaderBytes = 32;
 

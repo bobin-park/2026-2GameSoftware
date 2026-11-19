@@ -390,8 +390,10 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             npc.routeTimer = 0;
         }
         // Legacy IDs and records preserve defeated enemies across old saves.
-        // Every live slot now represents a hostile bee, including former civilians.
+        // Derive species after restore; old human records cannot overwrite the home biome.
         npc.role = HumanRole::Hunter;
+        npc.species = chunk.biome == Biome::Desert ? MonsterSpecies::Scorpion : MonsterSpecies::Bee;
+        npc.moving = false;
         npc.fear = 0;
         npc.socialCooldown = 0;
         npc.state = HumanState::Wander;
@@ -694,6 +696,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
     for (auto& chunk : active)
         for (auto& npc : chunk.second.humans)
         {
+            npc.moving = false;
             if (npc.health > 0)
                 ++count;
             Actor* actor = scene.Find(npc.id);
@@ -755,6 +758,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 // Check the whole segment as well as the endpoint: no boundary shortcuts.
                 if (clearRoute(npc.position, next))
                 {
+                    npc.moving = Distance(npc.position, next) > .0001f;
                     npc.animationPhase += Distance(npc.position, next) * 4;
                     npc.position = next;
                     npc.yaw = std::atan2(delta.x, delta.z);
@@ -766,6 +770,12 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
             }
             if (attacking && npc.attackCooldown <= 0)
             {
+                const Vec3 facing = player - npc.position;
+                if (Distance(facing, {}) > .001f)
+                {
+                    npc.yaw = std::atan2(facing.x, facing.z);
+                    scene.SetWorldYaw(actor->Id(), npc.yaw);
+                }
                 damage += 8;
                 npc.attackCooldown = 1.2f;
                 Profiler::Add(PerfCounter::HumanAttacks);
@@ -846,7 +856,7 @@ bool InfiniteWorldManager::HitHuman(const std::string& id,
     Actor* actor = scene.Find(id);
     if (!npc || !actor || !scene.IsActive(actor->Id()) || npc->health <= 0 || strike == 0 ||
         strike == npc->lastStrike || damage <= 0 || !OutsideVillageMap(player) ||
-        !NeckActionComponent::Overlaps(head, npc->position + Vec3{0, 1.3f, 0}) ||
+        !NeckActionComponent::Overlaps(head, npc->position + Vec3{0, npc->HitHeight(), 0}) ||
         !ClearHumanPath(player, npc->position, scene))
         return false;
     npc->lastStrike = strike;

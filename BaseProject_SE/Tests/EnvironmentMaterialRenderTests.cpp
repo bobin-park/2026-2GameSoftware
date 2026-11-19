@@ -373,7 +373,7 @@ void TestFireWorld()
 }
 #endif
 
-void Test()
+void Test(bool scorpionOnly)
 {
     Environment3D environment;
     Require(environment.Initialize(), "environment initialize");
@@ -429,7 +429,12 @@ void Test()
         glDepthMask(GL_TRUE);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         environment.Clear();
-        if (lineup)
+        if (scorpionOnly)
+        {
+            Require(environment.HasModel(species), "scorpion mesh unavailable");
+            environment.Queue(species, identity, {0, 0, 0}, 2.25f);
+        }
+        else if (lineup)
         {
             environment.Queue(EnvironmentModel::Tree, identity, {-2.4f, 0, 0}, 2.6f);
             environment.Queue(EnvironmentModel::BananaTree, identity, {0, 0, 0}, 2.6f);
@@ -439,7 +444,7 @@ void Test()
         {
             environment.Queue(species, identity, {-1, 0, 0}, 2.6f);
         }
-        if (!treesOnly)
+        if (!treesOnly && !scorpionOnly)
         {
             environment.Queue(EnvironmentModel::Rock, identity, {1.2f, 0, .15f}, 1.8f);
         }
@@ -450,7 +455,7 @@ void Test()
         lake.m[12] = -1.1f;
         lake.m[13] = -.04f;
         lake.m[14] = -1.5f;
-        if (!lineup)
+        if (!lineup && !scorpionOnly)
         {
             environment.SetLake(cells, 12345, lake);
         }
@@ -485,73 +490,112 @@ void Test()
         Require(glGetError() == GL_NO_ERROR, "render GL error");
         return pixels;
     };
-    const auto full = capture(0);
-    Require(full == capture(0), "fixed-time output changed");
-    const auto moving = capture(1);
-    Require(full != moving, "wind did not animate");
-    Require(full == capture(4), "four-second skeleton loop is not closed");
-    capture(0, true);
-    GLint skinEnabled = 0;
-    glGetUniformiv(environmentProgram,
-                   glGetUniformLocation(environmentProgram, "skinningEnabled"),
-                   &skinEnabled);
-    Require(skinEnabled == 1, "tree did not enable GPU skinning");
-    std::printf("gpu_skinning_enabled=%d loop_seconds=4\n", skinEnabled);
-    Save(L"../../Art/Blender/SkeletonImport_v01/Renders/01_engine_wind_frame0.png", full);
-    Save(L"../../Art/Blender/SkeletonImport_v01/Renders/02_engine_wind_frame30.png", moving);
-    for (auto species : {EnvironmentModel::BananaTree, EnvironmentModel::PalmTree})
+    if (scorpionOnly)
     {
-        const auto rest = capture(0, true, species);
-        Require(rest == capture(4, true, species), "species loop not closed");
-        Require(rest != capture(1, true, species), "species did not animate");
+        const auto idle = capture(0, true, EnvironmentModel::ScorpionIdle);
+        GLint layers = 0;
+        glGetUniformiv(environmentProgram,
+                       glGetUniformLocation(environmentProgram, "materialsReady"),
+                       &layers);
+        Require(layers == 5, "scorpion atlas did not load");
+        Require(idle == capture(5, true, EnvironmentModel::ScorpionIdle), "scorpion has unintended wind");
+        Save(L"../../Art/Blender/Scorpion/Runtime/01_engine_idle.png", idle);
+        const EnvironmentModel poses[] = {EnvironmentModel::ScorpionWalkA,
+                                          EnvironmentModel::ScorpionWalkB,
+                                          EnvironmentModel::ScorpionSting};
+        const wchar_t* images[] = {L"../../Art/Blender/Scorpion/Runtime/02_engine_walk_a.png",
+                                   L"../../Art/Blender/Scorpion/Runtime/03_engine_walk_b.png",
+                                   L"../../Art/Blender/Scorpion/Runtime/04_engine_sting.png"};
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto posed = capture(0, true, poses[i]);
+            Require(posed != idle, "scorpion pose did not change");
+            Save(images[i], posed);
+        }
+        glUseProgram(environmentProgram);
+        const GLint params = glGetUniformLocation(environmentProgram, "materialParams[4]");
+        const float flat[] = {0, 0, 1, .16f};
+        glUniform4fv(params, 1, flat);
+        Require(idle != capture(0, true, EnvironmentModel::ScorpionIdle), "scorpion normal map invisible");
+        std::puts("PASS: scorpion poses, fifth material layer, normal map and no wind; no game/FPS test.");
+    }
+    else
+    {
+        const auto full = capture(0);
+        Require(full == capture(0), "fixed-time output changed");
+        const auto moving = capture(1);
+        Require(full != moving, "wind did not animate");
+        Require(full == capture(4), "four-second skeleton loop is not closed");
+        capture(0, true);
+        GLint skinEnabled = 0;
         glGetUniformiv(environmentProgram,
                        glGetUniformLocation(environmentProgram, "skinningEnabled"),
                        &skinEnabled);
-        Require(skinEnabled == 1, "species GPU skinning not enabled");
-        Require(rest != capture(0, true), "species still uses broadleaf geometry");
-    }
-    glUseProgram(environmentProgram);
-    GLint ready = 0;
-    glGetUniformiv(environmentProgram, glGetUniformLocation(environmentProgram, "materialsReady"), &ready);
-    Require(ready == 1, "materials did not load");
-    float settings[16]{};
-    for (int i = 0; i < 4; ++i)
-    {
-        char name[32]{};
-        std::snprintf(name, sizeof(name), "materialParams[%d]", i);
-        glGetUniformfv(environmentProgram, glGetUniformLocation(environmentProgram, name), settings + i * 4);
-    }
-    const GLint params = glGetUniformLocation(environmentProgram, "materialParams[0]");
-    float zero[16]{};
-    glUniform4fv(params, 4, zero);
-    const auto baseline = capture(0);
-    // Toggle each independent contribution in the actual renderer, not a separate mock shader.
-    for (int contribution = 0; contribution < 4; ++contribution)
-    {
-        float isolated[16]{};
-        for (int layer = 0; layer < 4; ++layer)
+        Require(skinEnabled == 1, "tree did not enable GPU skinning");
+        std::printf("gpu_skinning_enabled=%d loop_seconds=4\n", skinEnabled);
+        Save(L"../../Art/Blender/SkeletonImport_v01/Renders/01_engine_wind_frame0.png", full);
+        Save(L"../../Art/Blender/SkeletonImport_v01/Renders/02_engine_wind_frame30.png", moving);
+        for (auto species : {EnvironmentModel::BananaTree, EnvironmentModel::PalmTree})
         {
-            isolated[layer * 4 + contribution] = settings[layer * 4 + contribution];
+            const auto rest = capture(0, true, species);
+            Require(rest == capture(4, true, species), "species loop not closed");
+            Require(rest != capture(1, true, species), "species did not animate");
+            glGetUniformiv(environmentProgram,
+                           glGetUniformLocation(environmentProgram, "skinningEnabled"),
+                           &skinEnabled);
+            Require(skinEnabled == 1, "species GPU skinning not enabled");
+            Require(rest != capture(0, true), "species still uses broadleaf geometry");
         }
         glUseProgram(environmentProgram);
-        glUniform4fv(params, 4, isolated);
-        const auto pixels = capture(0);
-        std::size_t changed = 0;
-        for (std::size_t i = 0; i < pixels.size(); i += 4)
+        GLint ready = 0;
+        glGetUniformiv(environmentProgram,
+                       glGetUniformLocation(environmentProgram, "materialsReady"),
+                       &ready);
+        Require(ready >= 4, "materials did not load");
+        float settings[16]{};
+        for (int i = 0; i < 4; ++i)
         {
-            if (pixels[i] != baseline[i] || pixels[i + 1] != baseline[i + 1] ||
-                pixels[i + 2] != baseline[i + 2])
-            {
-                ++changed;
-            }
+            char name[32]{};
+            std::snprintf(name, sizeof(name), "materialParams[%d]", i);
+            glGetUniformfv(environmentProgram,
+                           glGetUniformLocation(environmentProgram, name),
+                           settings + i * 4);
         }
-        Require(changed > 100, "material contribution not visible");
-        std::printf("material_contribution=%d changed_pixels=%zu\n", contribution, changed);
+        const GLint params = glGetUniformLocation(environmentProgram, "materialParams[0]");
+        float zero[16]{};
+        glUniform4fv(params, 4, zero);
+        const auto baseline = capture(0);
+        // Toggle each independent contribution in the actual renderer, not a separate mock shader.
+        for (int contribution = 0; contribution < 4; ++contribution)
+        {
+            float isolated[16]{};
+            for (int layer = 0; layer < 4; ++layer)
+            {
+                isolated[layer * 4 + contribution] = settings[layer * 4 + contribution];
+            }
+            glUseProgram(environmentProgram);
+            glUniform4fv(params, 4, isolated);
+            const auto pixels = capture(0);
+            std::size_t changed = 0;
+            for (std::size_t i = 0; i < pixels.size(); i += 4)
+            {
+                if (pixels[i] != baseline[i] || pixels[i + 1] != baseline[i + 1] ||
+                    pixels[i + 2] != baseline[i + 2])
+                {
+                    ++changed;
+                }
+            }
+            Require(changed > 100, "material contribution not visible");
+            std::printf("material_contribution=%d changed_pixels=%zu\n", contribution, changed);
+        }
+        glUseProgram(environmentProgram);
+        glUniform4fv(params, 4, settings);
+        Save(L"../../Art/Blender/TreeSpecies_v02/Renders/01_engine_three_species.png",
+             capture(0, true, EnvironmentModel::Tree, true));
+        TestSkinVertices(L"broadleaf");
+        TestSkinVertices(L"banana");
+        TestSkinVertices(L"palm");
     }
-    glUseProgram(environmentProgram);
-    glUniform4fv(params, 4, settings);
-    Save(L"../../Art/Blender/TreeSpecies_v02/Renders/01_engine_three_species.png",
-         capture(0, true, EnvironmentModel::Tree, true));
     glDeleteProgram(post);
     glDeleteTextures(1, &black);
     glDeleteTextures(1, &scene);
@@ -560,15 +604,12 @@ void Test()
     glDeleteFramebuffers(1, &fbo);
     glDeleteFramebuffers(1, &resolve);
     glDeleteVertexArrays(1, &screen);
-    TestSkinVertices(L"broadleaf");
-    TestSkinVertices(L"banana");
-    TestSkinVertices(L"palm");
     environment.Shutdown();
     Require(glGetError() == GL_NO_ERROR, "shutdown GL error");
 }
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
     WNDCLASSW wc{};
     wc.style = CS_OWNDC;
@@ -612,12 +653,16 @@ int main()
         // GLEW can probe a legacy extension enum during initialization, before the test begins.
         glGetError();
         std::printf("gl_version=%s\n", reinterpret_cast<const char*>(glGetString(GL_VERSION)));
-        Test();
+        const bool scorpionOnly = argc == 2 && std::string(argv[1]) == "--scorpion";
+        Test(scorpionOnly);
 #ifdef TEST_FIRE_WORLD
         TestFireWorld();
 #endif
-        std::puts(
-            "PASS: actual environment GL shaders, maps, lake layout, wind and texture-state checks; no game/FPS test.");
+        if (!scorpionOnly)
+        {
+            std::puts(
+                "PASS: actual environment GL shaders, maps, lake layout, wind and texture-state checks; no game/FPS test.");
+        }
         result = 0;
     }
     catch (const std::exception& error)

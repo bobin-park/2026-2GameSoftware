@@ -1372,14 +1372,23 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 {
                     if (human.health > 0)
                     {
-                        const auto model = human.attackCooldown > 1.f        ? EnvironmentModel::BeeSting
-                                           : int(world.time * 12.f) % 2 == 0 ? EnvironmentModel::BeeWingUp
-                                                                             : EnvironmentModel::BeeWingDown;
+                        const bool scorpion = human.species == MonsterSpecies::Scorpion;
+                        auto model = human.attackCooldown > 1.f        ? EnvironmentModel::BeeSting
+                                     : int(world.time * 12.f) % 2 == 0 ? EnvironmentModel::BeeWingUp
+                                                                       : EnvironmentModel::BeeWingDown;
+                        if (scorpion)
+                        {
+                            const float gait = std::sin(human.animationPhase * 2.f);
+                            model = human.attackCooldown > 1.f               ? EnvironmentModel::ScorpionSting
+                                    : !human.moving || std::abs(gait) < .35f ? EnvironmentModel::ScorpionIdle
+                                    : gait > 0                               ? EnvironmentModel::ScorpionWalkA
+                                               : EnvironmentModel::ScorpionWalkB;
+                        }
                         sprite(human.id,
                                0,
-                               1.65f,
+                               scorpion ? 2.5f : 1.65f,
                                0,
-                               .65f + .08f * std::sin(human.animationPhase),
+                               scorpion ? 0.f : .65f + .08f * std::sin(human.animationPhase),
                                {},
                                -1,
                                {1, 1, 1},

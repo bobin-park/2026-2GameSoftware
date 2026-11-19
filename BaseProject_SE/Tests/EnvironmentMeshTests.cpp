@@ -9,6 +9,7 @@
 #include <iterator>
 #include <limits>
 #include <sstream>
+#include <set>
 
 using namespace tutorial;
 
@@ -201,7 +202,7 @@ void TestTexturedValidation()
     invalid = triangle;
     invalid[0].tangentSign = 0;
     Reject(Encode(invalid, true));
-    for (float material : {-1.f, .5f, 4.f})
+    for (float material : {-1.f, .5f, 5.f})
     {
         invalid = triangle;
         invalid[0].material = material;
@@ -360,12 +361,52 @@ void TestMaterials(const wchar_t* directory)
     assert(data.size == 1024 && !data.colorRoughness[0].empty());
     ++checks;
 }
+
+void TestScorpionAssets()
+{
+    const std::wstring directory = L"../../SimpleGame/Assets/Models/Environment_v2/";
+    std::set<std::uint64_t> poseChecksums;
+    for (const auto* file : {L"scorpion-idle.sgmesh",
+                             L"scorpion-walk-a.sgmesh",
+                             L"scorpion-walk-b.sgmesh",
+                             L"scorpion-sting.sgmesh"})
+    {
+        EnvironmentMeshData mesh;
+        std::string error;
+        assert(EnvironmentMesh::Load(directory + file, mesh, error));
+        assert(mesh.version == 2 && mesh.vertices.size() <= EnvironmentMesh::MaximumVertices);
+        assert(poseChecksums.insert(mesh.checksum).second);
+        assert(std::abs(mesh.minimum.y) < .001f && mesh.maximum.y < .8f);
+        for (const auto& vertex : mesh.vertices)
+        {
+            assert(vertex.material == 4 && vertex.sway == 0);
+            assert(vertex.uv[0] >= 0 && vertex.uv[0] <= 1);
+            assert(vertex.uv[1] >= 0 && vertex.uv[1] <= 1);
+        }
+        ++checks;
+    }
+    EnvironmentMaterialData material;
+    std::string error;
+    assert(EnvironmentMaterials::Load(directory, material, error));
+    assert(material.loadedLayers == 5 && material.size == 1024);
+    assert(material.colorRoughness[4].size() == 1024 * 1024 * 4);
+    assert(material.normalHeight[4].size() == material.colorRoughness[4].size());
+    ++checks;
+    // The original 4-layer descriptor remains valid; optional atlas data is loaded separately.
+    TestMaterials(directory.c_str());
+}
 } // namespace
 
 int main(int argc, char** argv)
 {
     TestFormatValidation();
     TestTexturedValidation();
+    if (argc == 2 && std::string(argv[1]) == "--scorpion")
+    {
+        TestScorpionAssets();
+        std::printf("PASS: %d scorpion and legacy material/mesh checks.\n", checks);
+        return 0;
+    }
     if ((argc == 5 && std::string(argv[1]) == "--gatherables") ||
         (argc >= 3 && std::string(argv[1]) == "--crafting"))
     {

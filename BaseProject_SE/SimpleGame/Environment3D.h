@@ -79,6 +79,10 @@ enum class EnvironmentModel
     BeeWingUp,
     BeeWingDown,
     BeeSting,
+    ScorpionIdle,
+    ScorpionWalkA,
+    ScorpionWalkB,
+    ScorpionSting,
     Count
 };
 
@@ -277,6 +281,7 @@ private:
     GLint viewDirectionLocation = -1, materialsReadyLocation = -1, materialParamsLocation = -1;
     GLuint materialTextures[2]{};
     std::uint64_t materialTextureBytes = 0;
+    std::uint32_t materialLayers = 0;
     std::size_t importedModels = 0, importedVertices = 0;
     size_t queued = 0;
     GLuint lakeVao = 0, lakeBuffer = 0;
