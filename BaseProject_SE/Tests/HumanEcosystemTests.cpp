@@ -78,7 +78,8 @@ void TestStreamingMonsters()
     if (bee)
     {
         assert(firstDamage == 0 && hunter->attackCooldown > HumanNPC::BeeImpact);
-        assert(manager.UpdateHumans(.28f, hunter->position, true, scene) >= 8);
+        assert(manager.UpdateHumans(.28f, hunter->position, true, scene) == 0);
+        assert(manager.UpdateHumans(.18f, hunter->position, true, scene) >= 8);
     }
     else
     {
@@ -86,6 +87,11 @@ void TestStreamingMonsters()
         assert(manager.UpdateHumans(.33f, hunter->position, true, scene) >= 8);
     }
     assert(hunter->state == HumanState::Chase && hunter->attackCooldown > 0);
+    const float recoveryEnd = bee ? HumanNPC::BeeRecoveryEnd : HumanNPC::ScorpionRecoveryEnd;
+    const float windupStart = bee ? HumanNPC::BeeWindupStart : HumanNPC::ScorpionWindupStart;
+    assert(manager.UpdateHumans(hunter->attackCooldown - recoveryEnd + .01f,
+                                hunter->position, true, scene) == 0);
+    assert(hunter->attackCooldown == windupStart);
     assert(
         manager
             .HitHuman(hunterId, hunter->position, hunter->position + Vec3{0, 1.3f, 0}, 2, 999, stats, scene));
@@ -232,14 +238,12 @@ void TestPillbugRoll()
     assert(damage == 8 && pillbug->pillbug.landedHit);
     assert(Distance(home, pillbug->position) > 8.5f && pillbug->pillbug.phase == Phase::Uncurling);
     manager.UpdateHumans(.4f, target, true, scene);
-    assert(pillbug->pillbug.phase == Phase::Ready && pillbug->attackCooldown > 0);
+    assert(pillbug->pillbug.phase == Phase::Ready);
 
     pillbug->position = home;
     scene.SetWorldPosition(scene.Find(pillbug->id)->Id(), home);
-    assert(manager.UpdateHumans(.15f, target, true, scene) == 0);
-    assert(pillbug->pillbug.phase == Phase::Ready && Distance(home, pillbug->position) == 0);
-    pillbug->attackCooldown = 0;
     assert(manager.UpdateHumans(.05f, target, true, scene) == 0);
+    assert(pillbug->pillbug.phase == Phase::Curling && Distance(home, pillbug->position) == 0);
     assert(manager.UpdateHumans(PillbugAttack::CurlSeconds, target, true, scene) == 0);
     Actor& obstacle = scene.Create("roll obstacle");
     scene.SetWorldPosition(obstacle.Id(), home + direction * 1.f);

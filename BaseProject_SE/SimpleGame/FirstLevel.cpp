@@ -1974,6 +1974,7 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
         enemy.hitFlash = std::max(0.f, enemy.hitFlash - dt);
         const float previousCooldown = enemy.attackCooldown;
         enemy.attackCooldown = std::max(0.f, enemy.attackCooldown - dt);
+        const float remainingCooldown = enemy.attackCooldown;
         if (enemy.health <= 0)
         {
             continue;
@@ -2011,14 +2012,14 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
             }
         }
 
-        if (chase && distance < 1.9f && enemy.attackCooldown <= 0 &&
+        if (chase && distance < 1.9f && remainingCooldown <= HumanNPC::BeeRecoveryEnd &&
             ClearSegment(enemy.actor.position, world.player))
         {
             enemy.attackCooldown = HumanNPC::BeeWindupStart;
             const Vec3 facing = world.player - enemy.actor.position;
             enemy.actor.yaw = std::atan2(facing.x, facing.z);
         }
-        if (previousCooldown > HumanNPC::BeeImpact && enemy.attackCooldown <= HumanNPC::BeeImpact &&
+        if (previousCooldown > HumanNPC::BeeImpact && remainingCooldown <= HumanNPC::BeeImpact &&
             chase && invulnerability <= 0 && Distance(world.player, enemy.actor.position) <= 2.15f &&
             ClearSegment(enemy.actor.position, world.player))
         {

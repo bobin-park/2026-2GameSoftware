@@ -17,20 +17,23 @@ else:
     exec(compile(model_code, str(builder), "exec"), {"__file__": str(builder)})
 scene = bpy.context.scene
 collection = bpy.data.collections["Model_WoodlandBee_v01"]
-for name, frame in [("bee-windup", 34), ("bee-sting", 41), ("bee-recover", 49), ("bee-dead", 1)]:
+for name, frame in [("bee-wing-mid", 1), ("bee-windup", 34), ("bee-sting-reach", 38),
+                    ("bee-sting", 41), ("bee-recover", 49), ("bee-dead", 1)]:
+    original_stinger = None
     scene.frame_set(frame)
     root = bpy.data.objects["Flight root"]
     root.location.y = 0
-    if name == "bee-sting":
+    if name in ("bee-sting", "bee-sting-reach"):
         abdomen = bpy.data.objects["Abdomen hinge"]
-        abdomen.rotation_euler.x = -2.35
-        abdomen.location.z -= .22
-    if name in ("bee-sting", "bee-recover"):
+        abdomen.rotation_euler.x = -2.35 if name == "bee-sting" else -1.70
+        abdomen.location.z -= .22 if name == "bee-sting" else .13
+    if name in ("bee-sting", "bee-sting-reach", "bee-recover"):
         stinger = bpy.data.objects["Tapered stinger"]
+        original_stinger = [vertex.co.copy() for vertex in stinger.data.vertices]
         # Slide the tapered ends along the stinger axis while keeping the base seated.
         base = Vector((0, .97, -.22))
         axis = Vector((0, .34, -.21)).normalized()
-        reach = .40 if name == "bee-sting" else .09
+        reach = {"bee-sting": .40, "bee-sting-reach": .22, "bee-recover": .09}[name]
         for vertex in stinger.data.vertices:
             along = (vertex.co - base).dot(axis)
             amount = max(0, min(1, along / .40))
@@ -51,3 +54,7 @@ for name, frame in [("bee-windup", 34), ("bee-sting", 41), ("bee-recover", 49), 
             (head.matrix_world @ Vector(p)).y for p in head.bound_box
         ) - .1
     export(collection, name, .22, scale=.58)
+    if original_stinger is not None:
+        for vertex, position in zip(stinger.data.vertices, original_stinger):
+            vertex.co = position
+        stinger.data.update()

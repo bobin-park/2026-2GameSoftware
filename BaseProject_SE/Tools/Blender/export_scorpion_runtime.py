@@ -104,7 +104,13 @@ def posed_matrix(obj, pose):
                         Matrix.Rotation(TAIL_BEND[pose][index], 4, "X") @ Matrix.Translation(-joint))
                 if segment == obj:
                     break
-            matrix = bend @ matrix
+            extended = bend @ matrix
+            reach = {"windup": 0., "sting": 1.65, "recover": .72}[pose]
+            # Offset grows from the low tail base toward the distal rings. Use the
+            # same source-space height for every ring to carry the joints forward.
+            base_height = tail[0].matrix_world.translation.z
+            extended[1] -= reach * (matrix[2] - Vector((0, 0, 0, base_height)))
+            matrix = extended
         if "movable finger" in obj.name:
             side = -1 if obj.name.endswith(".L") else 1
             closure = {"windup": .10, "sting": -.16, "recover": -.06}[pose]
@@ -194,6 +200,14 @@ def main():
     # Pivot under the body's center, not the moving sting or claw bounds.
     pivot = Vector((0, 0, minimum.z))
     scale = 1.2 / max((maximum - minimum).x, (maximum - minimum).y)
+    tail = list(bpy.data.collections["Tail"].objects)
+    tip = next(obj for obj in tail if obj.name.startswith("Telson"))
+    strike_tip = max(-(posed_matrix(tip, "sting") @ v.co).y for v in tip.data.vertices)
+    front = max(-(posed_matrix(obj, "sting") @ v.co).y
+                for obj in objects if obj not in tail for v in obj.data.vertices)
+    clearance = (strike_tip - front) * scale
+    assert clearance > .04, "Stinger must extend past both pincers at impact"
+    print(f"Stinger clearance ahead of pincers: {clearance:.3f} mesh units", flush=True)
     base = pack_material()
     assets = [export_pose(objects, pose, pivot, scale, base) for pose in POSES]
     manifest = dict(source=SOURCE.relative_to(ROOT).as_posix(), source_sha256=original_hash,

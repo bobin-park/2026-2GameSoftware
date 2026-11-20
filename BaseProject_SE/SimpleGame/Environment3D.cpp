@@ -284,6 +284,8 @@ bool Environment3D::Import(EnvironmentModel kind)
                            : kind == EnvironmentModel::BeeWingUp     ? L"bee-wing-up.sgmesh"
                            : kind == EnvironmentModel::BeeWingDown   ? L"bee-wing-down.sgmesh"
                            : kind == EnvironmentModel::BeeSting      ? L"bee-sting.sgmesh"
+                           : kind == EnvironmentModel::BeeWingMid    ? L"bee-wing-mid.sgmesh"
+                           : kind == EnvironmentModel::BeeStingReach ? L"bee-sting-reach.sgmesh"
                            : kind == EnvironmentModel::BeeWindup     ? L"bee-windup.sgmesh"
                            : kind == EnvironmentModel::BeeRecover    ? L"bee-recover.sgmesh"
                            : kind == EnvironmentModel::BeeDead       ? L"bee-dead.sgmesh"

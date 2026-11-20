@@ -713,6 +713,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
             npc.socialCooldown = std::max(0.f, npc.socialCooldown - seconds);
             const float previousCooldown = npc.attackCooldown;
             npc.attackCooldown = std::max(0.f, npc.attackCooldown - seconds);
+            const float remainingCooldown = npc.attackCooldown;
             npc.decisionTimer -= seconds;
             npc.routeTimer -= seconds;
             bool visible = npc.role == HumanRole::Hunter && playerInDanger &&
@@ -746,10 +747,6 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 if (attack.phase == Phase::Ready && npc.state == HumanState::Chase && visible &&
                     Distance(facing, {}) <= PillbugAttack::ChargeRange)
                 {
-                    if (npc.attackCooldown > 0)
-                    {
-                        continue;
-                    }
                     attack = {};
                     attack.phase = Phase::Curling;
                     attack.remaining = PillbugAttack::CurlSeconds;
@@ -809,7 +806,6 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                     if (attack.remaining <= 0)
                     {
                         attack = {};
-                        npc.attackCooldown = 1.2f;
                         npc.routeTimer = 0;
                     }
                     continue;
@@ -859,7 +855,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 else
                     npc.waypoint = npc.position;
             }
-            if (attacking && npc.attackCooldown <= 0)
+            if (attacking && remainingCooldown <= recoveryEnd)
             {
                 const Vec3 facing = player - npc.position;
                 if (Distance(facing, {}) > .001f)
@@ -870,14 +866,14 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 npc.attackCooldown = bee ? HumanNPC::BeeWindupStart : HumanNPC::ScorpionWindupStart;
             }
             if (bee && previousCooldown > HumanNPC::BeeImpact &&
-                npc.attackCooldown <= HumanNPC::BeeImpact && visible &&
+                remainingCooldown <= HumanNPC::BeeImpact && visible &&
                 Distance(npc.position, player) <= 2.15f)
             {
                 damage += 8;
                 Profiler::Add(PerfCounter::HumanAttacks);
             }
             if (scorpion && previousCooldown > HumanNPC::ScorpionImpact &&
-                npc.attackCooldown <= HumanNPC::ScorpionImpact && visible)
+                remainingCooldown <= HumanNPC::ScorpionImpact && visible)
             {
                 const Vec3 offset = player - npc.position;
                 const float distance = Distance(player, npc.position);

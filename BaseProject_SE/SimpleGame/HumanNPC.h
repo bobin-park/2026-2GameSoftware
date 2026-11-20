@@ -55,9 +55,9 @@ struct PillbugAttack
 // Legacy save component name; monster species is derived from the home chunk on generation.
 struct HumanNPC
 {
-    static constexpr float BeeWindupStart = 1.46f;
+    static constexpr float BeeWindupStart = 1.64f;
     static constexpr float BeeImpact = 1.2f;
-    static constexpr float BeeRecoveryEnd = .95f;
+    static constexpr float BeeRecoveryEnd = .78f;
     static constexpr float BeeDeathSeconds = 1.05f;
     static constexpr float ScorpionWindupStart = 1.52f;
     static constexpr float ScorpionImpact = 1.2f;

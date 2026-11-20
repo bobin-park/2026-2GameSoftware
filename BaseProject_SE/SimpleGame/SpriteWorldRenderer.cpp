@@ -952,7 +952,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                               water ? Color{1, 1, 1} : color,
                               0});
         };
-        const float wingPhase = world.time * 12.f;
+        const float wingPhase = world.time * 10.f;
         auto bee = [&](Vec3 position, float yaw, int health, float cooldown, float deathRemaining)
         {
             if (health <= 0 && deathRemaining <= 0)
@@ -966,8 +966,10 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             }
             Transform pose;
             pose.yaw = yaw;
-            auto model = int(wingPhase) % 2 == 0 ? EnvironmentModel::BeeWingUp
-                                                  : EnvironmentModel::BeeWingDown;
+            const int wingPose = static_cast<int>(wingPhase) % 4;
+            auto model = wingPose == 0 ? EnvironmentModel::BeeWingUp
+                         : wingPose == 2 ? EnvironmentModel::BeeWingDown
+                                         : EnvironmentModel::BeeWingMid;
             if (health <= 0)
             {
                 const float elapsed = HumanNPC::BeeDeathSeconds - deathRemaining;
@@ -989,8 +991,17 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 {
                     const float windup = std::max(0.f, HumanNPC::BeeWindupStart - cooldown) /
                                          (HumanNPC::BeeWindupStart - HumanNPC::BeeImpact);
-                    model = windup >= .26f ? EnvironmentModel::BeeWindup : model;
-                    lunge = -.22f * std::sin(windup * 3.1415927f) + .44f * windup * windup * windup;
+                    if (windup >= .67f)
+                    {
+                        model = EnvironmentModel::BeeStingReach;
+                    }
+                    else if (windup >= .24f)
+                    {
+                        model = EnvironmentModel::BeeWindup;
+                    }
+                    const float thrust = std::max(0.f, (windup - .42f) / .58f);
+                    lunge = -.22f * std::sin(windup * 3.1415927f) +
+                            .44f * thrust * thrust * (3.f - 2.f * thrust);
                     pose.pitch = -.28f * std::sin(windup * 3.1415927f) - .18f * windup;
                     position.y += .16f * std::sin(windup * 3.1415927f);
                 }
@@ -998,9 +1009,12 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 {
                     const float settle = (cooldown - HumanNPC::BeeRecoveryEnd) /
                                          (HumanNPC::BeeImpact - HumanNPC::BeeRecoveryEnd);
-                    model = settle > .57f ? EnvironmentModel::BeeSting : EnvironmentModel::BeeRecover;
-                    pose.pitch = -.18f * settle;
-                    lunge = .44f * settle;
+                    model = settle > .78f ? EnvironmentModel::BeeSting
+                            : settle > .52f ? EnvironmentModel::BeeStingReach
+                                            : EnvironmentModel::BeeRecover;
+                    const float eased = settle * settle * (3.f - 2.f * settle);
+                    pose.pitch = -.18f * eased;
+                    lunge = .44f * eased;
                 }
                 position = position + Vec3{std::sin(yaw), 0, std::cos(yaw)} * lunge;
             }
@@ -1505,7 +1519,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         {
                             model = EnvironmentModel::ScorpionRecover;
                         }
-                        else if (cooldown > HumanNPC::ScorpionImpact - .09f)
+                        else if (cooldown > HumanNPC::ScorpionImpact - .12f)
                         {
                             model = EnvironmentModel::ScorpionSting;
                         }
