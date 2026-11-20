@@ -509,6 +509,30 @@ void FirstLevel::Enter(World& world)
         }
     }
 
+#ifndef NDEBUG
+    float nearest = 100.f;
+    Vec3 beeHome;
+    for (int cell = 0; cell < CellCount; ++cell)
+    {
+        const Vec3 position = CellCenter(cell);
+        const float offset = Distance(position, world.player);
+        const float score = Distance(position, world.player + Vec3{0, 0, 5});
+        if (offset >= 3.f && offset <= 12.f && score < nearest && CanWalk(position) &&
+            ClearSegment(world.player, position))
+        {
+            nearest = score;
+            beeHome = position;
+        }
+    }
+    if (nearest < 100.f)
+    {
+        LevelEnemy enemy;
+        enemy.debugSpawn = true;
+        enemy.actor.home = enemy.actor.position = enemy.nextWaypoint = beeHome;
+        enemy.actor.speed = 2.1f;
+        enemies.push_back(enemy);
+    }
+#endif
     Notify(intro.Active() ? "박박사: 첫 하루를 시작하자. E로 안내를 확인해."
                           : "시작 튜토리얼 완료 — 자유롭게 생활하거나 피프의 선택 의뢰를 받아 보세요.");
 }
@@ -1064,7 +1088,7 @@ bool FirstLevel::GuardCleared() const
                        enemies.end(),
                        [](const LevelEnemy& enemy)
                        {
-                           return enemy.health <= 0;
+                           return enemy.debugSpawn || enemy.health <= 0;
                        });
 }
 
@@ -1753,6 +1777,11 @@ void FirstLevel::Attack(World& world, Vec3 head)
             continue;
 
         enemy.beeDeathRemaining = HumanNPC::BeeDeathSeconds;
+        if (enemy.debugSpawn)
+        {
+            Notify("[개발자] 테스트 벌 처치");
+            continue;
+        }
         ++stats.kills;
         int gained = 25 + (enemy.level - 1) * 5;
         bool leveledUp = stats.AddExperience(gained);
@@ -1952,7 +1981,8 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
 
         float distance = Distance(world.player, enemy.actor.position);
         int playerCell = CellIndex(world.player);
-        bool chase = distance < 15.f && playerCell >= 0 && layers[playerCell] != WorldLayer::Village;
+        bool chase = distance < 15.f && playerCell >= 0 &&
+                     (enemy.debugSpawn || layers[playerCell] != WorldLayer::Village);
         Vec3 goal = chase ? world.player : enemy.actor.home;
         enemy.routeTimer -= dt;
         if (enemy.routeTimer <= 0 || Distance(enemy.actor.position, enemy.nextWaypoint) < .12f)
@@ -1971,7 +2001,7 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
                 Vec3 next =
                     enemy.actor.position + direction * (std::min(length, enemy.actor.speed * dt) / length);
                 int nextCell = CellIndex(next);
-                if (nextCell >= 0 && layers[nextCell] != WorldLayer::Village &&
+                if (nextCell >= 0 && (enemy.debugSpawn || layers[nextCell] != WorldLayer::Village) &&
                     ClearSegment(enemy.actor.position, next))
                 {
                     enemy.actor.animationPhase += Distance(next, enemy.actor.position) * 4.f;
@@ -2899,7 +2929,10 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         {
             for (auto& enemy : enemies)
             {
-                enemy.health = 0;
+                if (!enemy.debugSpawn)
+                {
+                    enemy.health = 0;
+                }
             }
             Interact(world, true);
         }

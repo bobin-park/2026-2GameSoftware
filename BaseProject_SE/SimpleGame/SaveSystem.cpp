@@ -255,9 +255,15 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
             out << entry.first << ' ' << int(human.role) << ' ' << human.health << ' ' << human.amity << ' '
                 << human.rewarded << ' ' << human.fear << ' ' << human.socialCooldown << '\n';
         }
-        out << "enemies " << level.enemies.size() << '\n';
+        const auto savedEnemies = std::count_if(level.enemies.begin(), level.enemies.end(),
+                                                 [](const LevelEnemy& enemy) { return !enemy.debugSpawn; });
+        out << "enemies " << savedEnemies << '\n';
         for (const auto& enemy : level.enemies)
         {
+            if (enemy.debugSpawn)
+            {
+                continue;
+            }
             out << enemy.level << ' ' << enemy.health << ' ' << enemy.maxHealth << ' ';
             Position(out, enemy.actor.home);
             Position(out, enemy.actor.position);
