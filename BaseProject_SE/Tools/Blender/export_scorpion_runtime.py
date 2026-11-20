@@ -21,13 +21,12 @@ SOURCE = ROOT / "Art/Blender/Scorpion/Scorpion.blend"
 OUT = ROOT / "SimpleGame/Assets/Models/Environment_v2"
 REVIEW = ROOT / "Art/Blender/Scorpion/Runtime"
 COLLECTIONS = {"Trunk", "Armor plates", "Face", "Tail", "Pedipalps", "Walking legs"}
-POSES = ("idle", "walk-a", "walk-b", "windup", "sting", "recover")
+POSES = ("idle", "walk-a", "walk-b", "windup", "straighten", "thrust", "sting", "recover")
 TAIL_BEND = {
     "windup": (-.20, -.03, -.04, -.07, -.10, -.09, -.05),
-    # Extend the proximal segments forward while keeping the hook aimed down.
-    "sting": (.91, .06, .03, .01, .04, .07, .14),
     "recover": (.30, .02, .02, .03, .05, .07, .09),
 }
+TAIL_REACH = {"straighten": .71, "thrust": .86, "sting": 1.}
 SIZE = 1024
 
 
@@ -81,6 +80,32 @@ def pack_material():
     return base
 
 
+def straight_tail_matrix(tail, obj, reach):
+    centers = [segment.matrix_world.translation for segment in tail]
+    source = [centers[0] - (centers[1] - centers[0]) * .5]
+    source.extend(a.lerp(b, .5) for a, b in zip(centers, centers[1:]))
+    source.append(min((obj.matrix_world @ v.co for v in obj.data.vertices), key=lambda p: p.z)
+                  if obj == tail[-1] else centers[-1])
+    # The first two rings rise from the rear of the body above the armor.
+    # The remaining rings share one axis, then extend along it toward the target.
+    start = Vector((0, .039, .092))
+    end = Vector((0, -.194, .080))
+    target = [source[0], Vector((0, .053, .068)), start]
+    target.extend(start.lerp(end, reach * fraction) for fraction in (.15, .32, .52, .74, 1.))
+    index = tail.index(obj)
+    source_axis = source[index + 1] - source[index]
+    target_axis = target[index + 1] - target[index]
+    direction = source_axis.normalized()
+    stretch = target_axis.length / source_axis.length - 1
+    scale = Matrix.Identity(4)
+    for row in range(3):
+        for column in range(3):
+            scale[row][column] += stretch * direction[row] * direction[column]
+    rotation = direction.rotation_difference(target_axis.normalized()).to_matrix().to_4x4()
+    return (Matrix.Translation(target[index]) @ rotation @ scale @
+            Matrix.Translation(-source[index]) @ obj.matrix_world)
+
+
 def posed_matrix(obj, pose):
     matrix = obj.matrix_world.copy()
     pivot = matrix.translation.copy()
@@ -92,9 +117,11 @@ def posed_matrix(obj, pose):
         swing = Matrix.Rotation(phase * side * .12, 4, "Z")
         lift = Matrix.Rotation(side * -.065 if phase > 0 else 0, 4, "Y")
         matrix = Matrix.Translation(pivot) @ swing @ lift @ Matrix.Translation(-pivot) @ matrix
-    if pose in TAIL_BEND:
+    if pose in TAIL_BEND or pose in TAIL_REACH:
         tail = list(bpy.data.collections["Tail"].objects)
         if obj in tail:
+            if pose in TAIL_REACH:
+                return straight_tail_matrix(tail, obj, TAIL_REACH[pose])
             bend = Matrix.Identity(4)
             for index, segment in enumerate(tail):
                 joint = segment.matrix_world.translation.copy()
@@ -104,16 +131,11 @@ def posed_matrix(obj, pose):
                         Matrix.Rotation(TAIL_BEND[pose][index], 4, "X") @ Matrix.Translation(-joint))
                 if segment == obj:
                     break
-            extended = bend @ matrix
-            reach = {"windup": 0., "sting": 1.65, "recover": .72}[pose]
-            # Offset grows from the low tail base toward the distal rings. Use the
-            # same source-space height for every ring to carry the joints forward.
-            base_height = tail[0].matrix_world.translation.z
-            extended[1] -= reach * (matrix[2] - Vector((0, 0, 0, base_height)))
-            matrix = extended
+            matrix = bend @ matrix
         if "movable finger" in obj.name:
             side = -1 if obj.name.endswith(".L") else 1
-            closure = {"windup": .10, "sting": -.16, "recover": -.06}[pose]
+            closure = {"windup": .10, "straighten": .04, "thrust": -.07,
+                       "sting": -.16, "recover": -.06}[pose]
             matrix = (Matrix.Translation(pivot) @ Matrix.Rotation(side * closure, 4, "Z") @
                       Matrix.Translation(-pivot) @ matrix)
     return matrix
@@ -207,6 +229,9 @@ def main():
                 for obj in objects if obj not in tail for v in obj.data.vertices)
     clearance = (strike_tip - front) * scale
     assert clearance > .04, "Stinger must extend past both pincers at impact"
+    reach = [max(-(posed_matrix(tip, pose) @ v.co).y for v in tip.data.vertices)
+             for pose in ("straighten", "thrust", "sting")]
+    assert reach[0] < reach[1] < reach[2], "Stinger must advance after the tail straightens"
     print(f"Stinger clearance ahead of pincers: {clearance:.3f} mesh units", flush=True)
     base = pack_material()
     assets = [export_pose(objects, pose, pivot, scale, base) for pose in POSES]

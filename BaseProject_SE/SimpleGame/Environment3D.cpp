@@ -295,6 +295,8 @@ bool Environment3D::Import(EnvironmentModel kind)
                            : kind == EnvironmentModel::ScorpionSting ? L"scorpion-sting.sgmesh"
                            : kind == EnvironmentModel::ScorpionWindup ? L"scorpion-windup.sgmesh"
                            : kind == EnvironmentModel::ScorpionRecover ? L"scorpion-recover.sgmesh"
+                           : kind == EnvironmentModel::ScorpionStraighten ? L"scorpion-straighten.sgmesh"
+                           : kind == EnvironmentModel::ScorpionThrust ? L"scorpion-thrust.sgmesh"
                            : kind == EnvironmentModel::PillbugIdle   ? L"pillbug-idle.sgmesh"
                            : kind == EnvironmentModel::PillbugWalkA  ? L"pillbug-walk-a.sgmesh"
                            : kind == EnvironmentModel::PillbugWalkB  ? L"pillbug-walk-b.sgmesh"

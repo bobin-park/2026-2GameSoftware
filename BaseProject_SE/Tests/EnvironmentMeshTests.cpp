@@ -202,7 +202,7 @@ void TestTexturedValidation()
     invalid = triangle;
     invalid[0].tangentSign = 0;
     Reject(Encode(invalid, true));
-    for (float material : {-1.f, .5f, 5.f})
+    for (float material : {-1.f, .5f, 6.f})
     {
         invalid = triangle;
         invalid[0].material = material;
@@ -371,6 +371,8 @@ void TestScorpionAssets()
                              L"scorpion-walk-b.sgmesh",
                              L"scorpion-sting.sgmesh",
                              L"scorpion-windup.sgmesh",
+                             L"scorpion-straighten.sgmesh",
+                             L"scorpion-thrust.sgmesh",
                              L"scorpion-recover.sgmesh"})
     {
         EnvironmentMeshData mesh;
@@ -407,7 +409,14 @@ void TestPillbugAssets()
         EnvironmentMeshData mesh;
         std::string error;
         assert(EnvironmentMesh::Load(directory + L"pillbug-" + pose + L".sgmesh", mesh, error));
-        assert(mesh.version == 1 && mesh.vertices.size() <= 30000);
+        assert(mesh.version == 2 && mesh.vertices.size() <= 30000);
+        std::set<int> surfaces;
+        for (const auto& vertex : mesh.vertices)
+        {
+            assert(vertex.material == 5 && vertex.sway == 0);
+            surfaces.insert(static_cast<int>(vertex.uv[0]));
+        }
+        assert(surfaces == std::set<int>({0, 1, 2, 3, 4, 5}));
         assert(poseChecksums.insert(mesh.checksum).second);
         assert(std::abs(mesh.minimum.y) < .005f);
         ++checks;

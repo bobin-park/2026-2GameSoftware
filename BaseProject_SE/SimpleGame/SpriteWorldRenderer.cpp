@@ -1511,17 +1511,25 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                      : gait > 0 ? EnvironmentModel::ScorpionWalkA
                                                 : EnvironmentModel::ScorpionWalkB;
                         const float cooldown = human.attackCooldown;
-                        if (cooldown > HumanNPC::ScorpionImpact + .06f)
+                        if (cooldown > HumanNPC::ScorpionImpact + .19f)
                         {
                             model = EnvironmentModel::ScorpionWindup;
                         }
+                        else if (cooldown > HumanNPC::ScorpionImpact + .065f)
+                        {
+                            model = EnvironmentModel::ScorpionStraighten;
+                        }
                         else if (cooldown > HumanNPC::ScorpionImpact)
                         {
-                            model = EnvironmentModel::ScorpionRecover;
+                            model = EnvironmentModel::ScorpionThrust;
                         }
                         else if (cooldown > HumanNPC::ScorpionImpact - .12f)
                         {
                             model = EnvironmentModel::ScorpionSting;
+                        }
+                        else if (cooldown > HumanNPC::ScorpionImpact - .20f)
+                        {
+                            model = EnvironmentModel::ScorpionStraighten;
                         }
                         else if (cooldown > HumanNPC::ScorpionRecoveryEnd)
                         {

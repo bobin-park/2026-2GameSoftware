@@ -28,7 +28,7 @@ out vec4 albedo;
 out vec3 instanceTint;
 out vec2 texCoord;
 out vec4 worldTangent;
-out vec3 localPosition; // Retained only by the transform-feedback validation program.
+out vec3 localPosition;
 out vec3 fireWorldPoint;
 flat out int materialLayer;
 void main()
@@ -72,6 +72,7 @@ in vec4 albedo;
 in vec3 instanceTint;
 in vec2 texCoord;
 in vec4 worldTangent;
+in vec3 localPosition;
 flat in int materialLayer;
 in vec3 fireWorldPoint;
 uniform int fireCount;
@@ -85,6 +86,24 @@ uniform sampler2DArray normalHeight;
 // normal strength, height-gradient scale in UV units, color contrast, dielectric specular.
 uniform vec4 materialParams[5];
 out vec4 color;
+float cellHash(vec3 p)
+{
+    p=fract(p*vec3(.1031,.11369,.13787));
+    p+=dot(p,p.yzx+19.19);
+    return fract((p.x+p.y)*p.z);
+}
+float cuticleNoise(vec3 p)
+{
+    vec3 i=floor(p);
+    vec3 f=fract(p);
+    f=f*f*(3.-2.*f);
+    vec4 a=vec4(cellHash(i),cellHash(i+vec3(0,1,0)),
+                cellHash(i+vec3(0,0,1)),cellHash(i+vec3(0,1,1)));
+    vec4 b=vec4(cellHash(i+vec3(1,0,0)),cellHash(i+vec3(1,1,0)),
+                cellHash(i+vec3(1,0,1)),cellHash(i+vec3(1,1,1)));
+    vec4 c=mix(a,b,f.x);
+    return mix(mix(c.x,c.y,f.y),mix(c.z,c.w,f.y),f.z);
+}
 void main()
 {
     vec3 normal=normalize(n);
@@ -93,7 +112,42 @@ void main()
     float roughness=1.;
     float specular=0.;
     vec2 dx=dFdx(texCoord),dy=dFdy(texCoord);
-    if(materialLayer>=0 && materialLayer<materialsReady && materialLayer<5)
+    if(materialLayer==5)
+    {
+        int surface=int(texCoord.x+.5);
+        bool eye=surface==5;
+        bool rim=surface==1;
+        bool membrane=surface==3;
+        roughness=eye?.07:membrane?.78:rim?.32:.48;
+        specular=eye?.52:membrane?.035:rim?.19:.13;
+        if(!eye)
+        {
+            vec3 p=localPosition*vec3(13.,17.,10.);
+            float footprint=length(fwidth(localPosition));
+            float mottling=cuticleNoise(p);
+            float detail=1.-smoothstep(.006,.028,footprint);
+            float fineNoise=cuticleNoise(p*7.4+13.)-.5;
+            float grain=fineNoise*detail;
+            float textureStrength=surface==4?.42:surface==2?.65:1.;
+            float contrast=mix(1.,mix(.76,1.21,mottling)+grain*.19,textureStrength);
+            vec3 mineral=mix(vec3(.91,.97,.99),vec3(1.08,1.11,.94),mottling);
+            surfaceColor*=contrast*mix(vec3(1),mineral,textureStrength);
+            roughness=clamp(roughness+.23*(mottling-.5)+grain*.18,.19,.85);
+
+            // Surface gradient from the band-limited height, in world units.
+            float dhdx=textureStrength*(.005*dFdx(mottling)+.0027*detail*dFdx(fineNoise));
+            float dhdy=textureStrength*(.005*dFdy(mottling)+.0027*detail*dFdy(fineNoise));
+            vec3 dpdx=dFdx(fireWorldPoint),dpdy=dFdy(fireWorldPoint);
+            vec3 acrossX=cross(dpdy,normal),acrossY=cross(normal,dpdx);
+            float area=dot(dpdx,acrossX);
+            if(abs(area)>1e-8)
+            {
+                vec3 gradient=(dhdx*acrossX+dhdy*acrossY)/area;
+                normal=normalize(normal-gradient*min(1.,.32/max(.001,length(gradient))));
+            }
+        }
+    }
+    else if(materialLayer>=0 && materialLayer<materialsReady && materialLayer<5)
     {
         vec3 coord=vec3(texCoord,float(materialLayer));
         vec4 base=textureGrad(colorRoughness,coord,dx,dy);

@@ -42,7 +42,8 @@ class EnvironmentMesh
 public:
     static constexpr std::uint32_t Version = 2;
     static constexpr std::uint32_t Stride = 68;
-    static constexpr std::uint32_t MaterialCount = 5;
+    // Indices 0–4 use texture arrays. Index 5 is the pillbug's procedural cuticle.
+    static constexpr std::uint32_t MaterialCount = 6;
     static constexpr std::uint32_t MaximumVertices = 90000;
     static constexpr std::size_t HeaderBytes = 32;
 

@@ -96,6 +96,8 @@ enum class EnvironmentModel
     ScorpionRecover,
     BeeWingMid,
     BeeStingReach,
+    ScorpionStraighten,
+    ScorpionThrust,
     Count
 };
 

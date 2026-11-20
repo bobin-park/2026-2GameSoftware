@@ -89,6 +89,42 @@
       "skipped_degenerate_triangles": 0
     },
     {
+      "file": "scorpion-straighten.sgmesh",
+      "triangles": 13376,
+      "vertices": 40128,
+      "bytes": 2728736,
+      "minimum": [
+        -0.4473189115524292,
+        0.0,
+        -0.3605271875858307
+      ],
+      "maximum": [
+        0.4473189115524292,
+        0.5485303401947021,
+        0.6865623593330383
+      ],
+      "repaired_normals_tangents": 0,
+      "skipped_degenerate_triangles": 0
+    },
+    {
+      "file": "scorpion-thrust.sgmesh",
+      "triangles": 13376,
+      "vertices": 40128,
+      "bytes": 2728736,
+      "minimum": [
+        -0.4473189115524292,
+        0.0,
+        -0.3605271875858307
+      ],
+      "maximum": [
+        0.4473189115524292,
+        0.5470185279846191,
+        0.7910236120223999
+      ],
+      "repaired_normals_tangents": 0,
+      "skipped_degenerate_triangles": 0
+    },
+    {
       "file": "scorpion-sting.sgmesh",
       "triangles": 13376,
       "vertices": 40128,
@@ -96,12 +132,12 @@
       "minimum": [
         -0.4473189115524292,
         0.0,
-        -0.4283885061740875
+        -0.3605271875858307
       ],
       "maximum": [
         0.4473189115524292,
-        0.6164087653160095,
-        0.9472064971923828
+        0.5470185279846191,
+        0.9504901766777039
       ],
       "repaired_normals_tangents": 0,
       "skipped_degenerate_triangles": 0
@@ -114,7 +150,7 @@
       "minimum": [
         -0.4473189115524292,
         0.0,
-        -0.41537392139434814
+        -0.4514928460121155
       ],
       "maximum": [
         0.4473189115524292,

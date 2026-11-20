@@ -373,7 +373,7 @@ void TestFireWorld()
 }
 #endif
 
-void Test(bool scorpionOnly)
+void Test(bool scorpionOnly, bool pillbugOnly)
 {
     Environment3D environment;
     Require(environment.Initialize(), "environment initialize");
@@ -429,9 +429,9 @@ void Test(bool scorpionOnly)
         glDepthMask(GL_TRUE);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         environment.Clear();
-        if (scorpionOnly)
+        if (scorpionOnly || pillbugOnly)
         {
-            Require(environment.HasModel(species), "scorpion mesh unavailable");
+            Require(environment.HasModel(species), "monster mesh unavailable");
             environment.Queue(species, identity, {0, 0, 0}, 2.25f);
         }
         else if (lineup)
@@ -444,7 +444,7 @@ void Test(bool scorpionOnly)
         {
             environment.Queue(species, identity, {-1, 0, 0}, 2.6f);
         }
-        if (!treesOnly && !scorpionOnly)
+        if (!treesOnly && !scorpionOnly && !pillbugOnly)
         {
             environment.Queue(EnvironmentModel::Rock, identity, {1.2f, 0, .15f}, 1.8f);
         }
@@ -455,17 +455,18 @@ void Test(bool scorpionOnly)
         lake.m[12] = -1.1f;
         lake.m[13] = -.04f;
         lake.m[14] = -1.5f;
-        if (!lineup && !scorpionOnly)
+        if (!lineup && !scorpionOnly && !pillbugOnly)
         {
             environment.SetLake(cells, 12345, lake);
         }
         SceneMatrix framed = camera;
-        if (lineup)
+        if (lineup || pillbugOnly)
         {
+            const float padding = pillbugOnly ? 1.28f : 1.2f;
             for (int column = 0; column < 4; ++column)
             {
-                framed.m[column * 4] /= 1.2f;
-                framed.m[column * 4 + 1] /= 1.2f;
+                framed.m[column * 4] /= padding;
+                framed.m[column * 4 + 1] /= padding;
             }
         }
         environment.Render(framed.m, {-1, 1, 1}, 1, seconds);
@@ -490,7 +491,16 @@ void Test(bool scorpionOnly)
         Require(glGetError() == GL_NO_ERROR, "render GL error");
         return pixels;
     };
-    if (scorpionOnly)
+    if (pillbugOnly)
+    {
+        const auto idle = capture(0, true, EnvironmentModel::PillbugIdle);
+        Require(idle == capture(5, true, EnvironmentModel::PillbugIdle), "pillbug material moves with time");
+        const auto curled = capture(0, true, EnvironmentModel::PillbugBall);
+        Require(idle != curled, "pillbug pose did not change");
+        Save(L"../../Art/Blender/JadePillbug/RuntimeCuticle.png", idle);
+        std::puts("PASS: pillbug cuticle shader, idle and curled poses.");
+    }
+    else if (scorpionOnly)
     {
         const auto idle = capture(0, true, EnvironmentModel::ScorpionIdle);
         GLint layers = 0;
@@ -654,11 +664,12 @@ int main(int argc, char** argv)
         glGetError();
         std::printf("gl_version=%s\n", reinterpret_cast<const char*>(glGetString(GL_VERSION)));
         const bool scorpionOnly = argc == 2 && std::string(argv[1]) == "--scorpion";
-        Test(scorpionOnly);
+        const bool pillbugOnly = argc == 2 && std::string(argv[1]) == "--pillbug";
+        Test(scorpionOnly, pillbugOnly);
 #ifdef TEST_FIRE_WORLD
         TestFireWorld();
 #endif
-        if (!scorpionOnly)
+        if (!scorpionOnly && !pillbugOnly)
         {
             std::puts(
                 "PASS: actual environment GL shaders, maps, lake layout, wind and texture-state checks; no game/FPS test.");
