@@ -392,7 +392,10 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
         // Legacy IDs and records preserve defeated enemies across old saves.
         // Derive species after restore; old human records cannot overwrite the home biome.
         npc.role = HumanRole::Hunter;
-        npc.species = chunk.biome == Biome::Desert ? MonsterSpecies::Scorpion : MonsterSpecies::Bee;
+        npc.species = chunk.biome == Biome::Desert   ? MonsterSpecies::Scorpion
+                      : chunk.biome == Biome::Forest ? MonsterSpecies::Pillbug
+                                                     : MonsterSpecies::Bee;
+        npc.pillbug = {};
         npc.moving = false;
         npc.fear = 0;
         npc.socialCooldown = 0;
@@ -730,6 +733,86 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 return OutsideVillageMap(point) && Loaded(point) && Distance(point, npc.home) <= 26 &&
                        !scene.Blocks(point);
             };
+            if (npc.species == MonsterSpecies::Pillbug)
+            {
+                using Phase = PillbugAttack::Phase;
+                auto& attack = npc.pillbug;
+                const float elapsed = std::min(seconds, attack.remaining);
+                attack.remaining -= elapsed;
+                const Vec3 facing = player - npc.position;
+                if (attack.phase == Phase::Ready && npc.state == HumanState::Chase && visible &&
+                    Distance(facing, {}) <= PillbugAttack::ChargeRange)
+                {
+                    if (npc.attackCooldown > 0)
+                    {
+                        continue;
+                    }
+                    attack = {};
+                    attack.phase = Phase::Curling;
+                    attack.remaining = PillbugAttack::CurlSeconds;
+                    if (Distance(facing, {}) > .001f)
+                    {
+                        npc.yaw = std::atan2(facing.x, facing.z);
+                        scene.SetWorldYaw(actor->Id(), npc.yaw);
+                    }
+                    continue;
+                }
+                if (attack.phase == Phase::Curling)
+                {
+                    if (attack.remaining <= 0)
+                    {
+                        attack.phase = Phase::Rolling;
+                        attack.remaining = PillbugAttack::RollSeconds;
+                        Profiler::Add(PerfCounter::HumanAttacks);
+                    }
+                    continue;
+                }
+                if (attack.phase == Phase::Rolling)
+                {
+                    const Vec3 direction{std::sin(npc.yaw), 0, std::cos(npc.yaw)};
+                    const float travel = elapsed * PillbugAttack::RollSpeed;
+                    const int steps = std::max(1, int(std::ceil(travel / .2f)));
+                    const float step = travel / steps;
+                    for (int i = 0; i < steps && step > 0; ++i)
+                    {
+                        const Vec3 next = npc.position + direction * step;
+                        if (!OutsideVillageMap(next) || !Loaded(next) ||
+                            Distance(next, npc.home) > 26 || scene.Blocks(next, .45f))
+                        {
+                            attack.remaining = 0;
+                            break;
+                        }
+                        npc.position = next;
+                        attack.rollDistance += step;
+                        if (playerInDanger && !attack.landedHit && Distance(next, player) <= 1.15f &&
+                            ClearHumanPath(next, player, scene))
+                        {
+                            damage += 8;
+                            attack.landedHit = true;
+                        }
+                    }
+                    scene.SetWorldPosition(actor->Id(), npc.position);
+                    if (attack.remaining <= 0)
+                    {
+                        attack.phase = Phase::Uncurling;
+                        attack.remaining = PillbugAttack::UncurlSeconds;
+                        attack.restAngle = std::remainder(attack.rollDistance / PillbugAttack::Radius,
+                                                          6.2831853f);
+                    }
+                    continue;
+                }
+                if (attack.phase == Phase::Uncurling)
+                {
+                    if (attack.remaining <= 0)
+                    {
+                        attack = {};
+                        npc.attackCooldown = 1.2f;
+                        npc.routeTimer = 0;
+                    }
+                    continue;
+                }
+                npc.speed = npc.state == HumanState::Chase ? 2.6f : 1.2f;
+            }
             auto clearRoute = [&](Vec3 from, Vec3 to)
             {
                 int steps = std::max(1, int(std::ceil(Distance(from, to) / .25f)));
@@ -750,7 +833,8 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
             }
             Vec3 delta = npc.waypoint - npc.position;
             float length = Distance(delta, {});
-            bool attacking = npc.role == HumanRole::Hunter && npc.state == HumanState::Chase && visible &&
+            bool attacking = npc.species != MonsterSpecies::Pillbug &&
+                             npc.role == HumanRole::Hunter && npc.state == HumanState::Chase && visible &&
                              Distance(player, npc.position) <= 1.8f;
             if (!attacking && length > .01f)
             {

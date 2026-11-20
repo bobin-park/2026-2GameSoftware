@@ -83,6 +83,12 @@ enum class EnvironmentModel
     ScorpionWalkA,
     ScorpionWalkB,
     ScorpionSting,
+    PillbugIdle,
+    PillbugWalkA,
+    PillbugWalkB,
+    PillbugCurlA,
+    PillbugCurlB,
+    PillbugBall,
     Count
 };
 

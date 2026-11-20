@@ -333,7 +333,7 @@ void World::Update(float dt, Input& input)
                     if (npc.health > 0)
                         consider(npc.id,
                                  npc.position,
-                                 npc.species == MonsterSpecies::Scorpion ? 1.55f : 4.4f,
+                                 npc.species == MonsterSpecies::Bee ? 4.4f : 1.55f,
                                  NeckAction::Attack);
             for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
                 for (const auto& resource : chunk.second.resources)

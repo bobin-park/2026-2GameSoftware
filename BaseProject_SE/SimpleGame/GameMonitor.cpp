@@ -332,7 +332,9 @@ monitoring::Snapshot Collect(const World& world)
                 const bool hunter = human.role == HumanRole::Hunter;
                 snapshot.entities.push_back(
                     {human.id,
-                     human.species == MonsterSpecies::Scorpion ? u8"전갈 몬스터" : u8"벌 몬스터",
+                     human.species == MonsterSpecies::Scorpion  ? u8"전갈 몬스터"
+                     : human.species == MonsterSpecies::Pillbug ? u8"콩벌레 몬스터"
+                                                                : u8"벌 몬스터",
                      world.paused ? "paused" : HumanStateName(human.state),
                      "",
                      hunter,

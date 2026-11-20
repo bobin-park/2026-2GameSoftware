@@ -1370,6 +1370,62 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 }
                 for (const auto& human : chunk.humans)
                 {
+                    if (human.health > 0 && human.species == MonsterSpecies::Pillbug)
+                    {
+                        const Actor* actor = world.scene.Find(human.id);
+                        if (!actor || !world.scene.IsVisible(actor->Id()))
+                        {
+                            continue;
+                        }
+                        Vec3 position = world.scene.WorldPosition(actor->Id());
+                        if (!visible(position, 1.65f))
+                        {
+                            Profiler::Add(PerfCounter::InstancesCulled);
+                            continue;
+                        }
+                        Profiler::Add(PerfCounter::InstancesVisible);
+                        const auto& attack = human.pillbug;
+                        const float curl = attack.CurlAmount();
+                        const float gait = std::sin(human.animationPhase * 2.f);
+                        auto pose = EnvironmentModel::PillbugIdle;
+                        Transform transform;
+                        transform.yaw = human.yaw;
+                        if (curl >= .86f)
+                        {
+                            pose = EnvironmentModel::PillbugBall;
+                            position.y += PillbugAttack::Radius;
+                            if (attack.phase == PillbugAttack::Phase::Rolling)
+                            {
+                                transform.pitch = attack.rollDistance / PillbugAttack::Radius;
+                            }
+                            else if (attack.phase == PillbugAttack::Phase::Uncurling)
+                            {
+                                transform.pitch = attack.restAngle * ((curl - .86f) / .14f);
+                            }
+                        }
+                        else if (curl >= .55f)
+                        {
+                            pose = EnvironmentModel::PillbugCurlB;
+                        }
+                        else if (curl >= .23f)
+                        {
+                            pose = EnvironmentModel::PillbugCurlA;
+                        }
+                        else if (human.moving && std::abs(gait) >= .35f)
+                        {
+                            pose = gait > 0 ? EnvironmentModel::PillbugWalkA : EnvironmentModel::PillbugWalkB;
+                        }
+                        constexpr float localBallRadius = .55f;
+                        constexpr float scale = PillbugAttack::Radius / localBallRadius;
+                        const auto matrix = SceneMatrix::FromTransform(transform);
+                        if (pose == EnvironmentModel::PillbugBall)
+                        {
+                            // The mesh is grounded on disk. Rotate around its center in world space.
+                            position = position - matrix.Point({0, PillbugAttack::Radius, 0});
+                        }
+                        environment.Queue(pose, matrix, position, scale, {1, 1, 1});
+                        continue;
+                    }
                     if (human.health > 0)
                     {
                         const bool scorpion = human.species == MonsterSpecies::Scorpion;

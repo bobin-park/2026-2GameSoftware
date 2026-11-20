@@ -51,7 +51,9 @@ void TestStreamingMonsters()
         {
             assert(npc.role == HumanRole::Hunter);
             assert(npc.species ==
-                   (chunk.second.biome == Biome::Desert ? MonsterSpecies::Scorpion : MonsterSpecies::Bee));
+                   (chunk.second.biome == Biome::Desert   ? MonsterSpecies::Scorpion
+                    : chunk.second.biome == Biome::Forest ? MonsterSpecies::Pillbug
+                                                           : MonsterSpecies::Bee));
             assert(InfiniteWorldManager::OutsideVillageMap(npc.home));
             assert(ids.insert(npc.id).second && scene.Find(npc.id));
             assert(!scene.Blocks(npc.home));
@@ -59,7 +61,7 @@ void TestStreamingMonsters()
             {
                 if (npc.role == HumanRole::Civilian)
                     civilianId = npc.id;
-                else
+                else if (npc.species != MonsterSpecies::Pillbug)
                     hunterId = npc.id;
             }
         }
@@ -132,6 +134,99 @@ void TestScorpionPersistence()
     assert(stats.totalExperience == 25);
 }
 
+void TestPillbugRoll()
+{
+    using Phase = PillbugAttack::Phase;
+    SceneGraph scene;
+    const ActorId root = scene.Create("actors").Id();
+    InfiniteWorldManager manager;
+    manager.Reset(42);
+    std::string pillbugId;
+    Vec3 direction;
+    for (int x = 3; x <= 18 && pillbugId.empty(); ++x)
+    {
+        Settle(manager, {float(x * 32 + 16), 0, 112}, scene, root);
+        for (const auto& entry : manager.Chunks())
+        {
+            for (const auto& npc : entry.second.humans)
+            {
+                if (npc.species != MonsterSpecies::Pillbug)
+                {
+                    continue;
+                }
+                for (Vec3 axis : {Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}})
+                {
+                    bool clear = true;
+                    for (int step = 0; step <= 44 && clear; ++step)
+                    {
+                        const Vec3 point = npc.home + axis * (.2f * step);
+                        clear = manager.Loaded(point) && InfiniteWorldManager::OutsideVillageMap(point) &&
+                                !scene.Blocks(point, .45f);
+                    }
+                    if (clear)
+                    {
+                        pillbugId = npc.id;
+                        direction = axis;
+                        break;
+                    }
+                }
+                if (!pillbugId.empty())
+                {
+                    break;
+                }
+            }
+            if (!pillbugId.empty())
+            {
+                break;
+            }
+        }
+    }
+    HumanNPC* pillbug = manager.FindHuman(pillbugId);
+    assert(pillbug);
+    for (const auto& entry : manager.Chunks())
+    {
+        for (const auto& npc : entry.second.humans)
+        {
+            if (npc.id != pillbug->id)
+            {
+                scene.Find(npc.id)->SetActive(false);
+            }
+        }
+    }
+    const Vec3 home = pillbug->home;
+    const Vec3 target = home + direction * 7.f;
+    assert(manager.UpdateHumans(.05f, target, true, scene) == 0);
+    assert(pillbug->pillbug.phase == Phase::Curling && Distance(home, pillbug->position) == 0);
+    assert(manager.UpdateHumans(.25f, target, true, scene) == 0);
+    assert(pillbug->pillbug.phase == Phase::Curling && Distance(home, pillbug->position) == 0);
+    assert(manager.UpdateHumans(.25f, target, true, scene) == 0);
+    assert(pillbug->pillbug.phase == Phase::Rolling && Distance(home, pillbug->position) == 0);
+    assert(manager.UpdateHumans(.10f, target, true, scene) == 0);
+    assert(Distance(home, pillbug->position) > 1.3f);
+    int damage = 0;
+    for (int step = 0; step < 15; ++step)
+    {
+        damage += manager.UpdateHumans(.05f, target, true, scene);
+    }
+    assert(damage == 8 && pillbug->pillbug.landedHit);
+    assert(Distance(home, pillbug->position) > 8.5f && pillbug->pillbug.phase == Phase::Uncurling);
+    manager.UpdateHumans(.4f, target, true, scene);
+    assert(pillbug->pillbug.phase == Phase::Ready && pillbug->attackCooldown > 0);
+
+    pillbug->position = home;
+    scene.SetWorldPosition(scene.Find(pillbug->id)->Id(), home);
+    assert(manager.UpdateHumans(.15f, target, true, scene) == 0);
+    assert(pillbug->pillbug.phase == Phase::Ready && Distance(home, pillbug->position) == 0);
+    pillbug->attackCooldown = 0;
+    assert(manager.UpdateHumans(.05f, target, true, scene) == 0);
+    assert(manager.UpdateHumans(PillbugAttack::CurlSeconds, target, true, scene) == 0);
+    Actor& obstacle = scene.Create("roll obstacle");
+    scene.SetWorldPosition(obstacle.Id(), home + direction * 1.f);
+    scene.SetCollider(obstacle.Id(), {.2f, .2f, false});
+    assert(manager.UpdateHumans(.58f, target, true, scene) == 0);
+    assert(pillbug->pillbug.phase == Phase::Uncurling && Distance(home, pillbug->position) < 1.f);
+}
+
 void TestClimateReward()
 {
     Inventory inventory;
@@ -158,5 +253,6 @@ int main()
     TestStates();
     TestStreamingMonsters();
     TestScorpionPersistence();
+    TestPillbugRoll();
     TestClimateReward();
 }

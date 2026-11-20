@@ -395,12 +395,34 @@ void TestScorpionAssets()
     // The original 4-layer descriptor remains valid; optional atlas data is loaded separately.
     TestMaterials(directory.c_str());
 }
+
+void TestPillbugAssets()
+{
+    const std::wstring directory = L"../../SimpleGame/Assets/Models/Environment_v2/";
+    std::set<std::uint64_t> poseChecksums;
+    for (const auto* pose : {L"idle", L"walk-a", L"walk-b", L"curl-a", L"curl-b", L"ball"})
+    {
+        EnvironmentMeshData mesh;
+        std::string error;
+        assert(EnvironmentMesh::Load(directory + L"pillbug-" + pose + L".sgmesh", mesh, error));
+        assert(mesh.version == 1 && mesh.vertices.size() <= 30000);
+        assert(poseChecksums.insert(mesh.checksum).second);
+        assert(std::abs(mesh.minimum.y) < .005f);
+        ++checks;
+    }
+}
 } // namespace
 
 int main(int argc, char** argv)
 {
     TestFormatValidation();
     TestTexturedValidation();
+    if (argc == 2 && std::string(argv[1]) == "--pillbug")
+    {
+        TestPillbugAssets();
+        std::printf("PASS: %d pillbug and environment mesh checks.\n", checks);
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "--scorpion")
     {
         TestScorpionAssets();

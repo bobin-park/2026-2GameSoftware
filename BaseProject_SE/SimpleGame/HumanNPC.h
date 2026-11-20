@@ -21,7 +21,35 @@ enum class HumanState
 enum class MonsterSpecies
 {
     Bee,
-    Scorpion
+    Scorpion,
+    Pillbug
+};
+
+struct PillbugAttack
+{
+    enum class Phase { Ready, Curling, Rolling, Uncurling };
+    static constexpr float ChargeRange = 7.5f;
+    static constexpr float CurlSeconds = .5f;
+    static constexpr float RollSeconds = .62f;
+    static constexpr float RollSpeed = 14.f;
+    static constexpr float UncurlSeconds = .4f;
+    static constexpr float Radius = .72f;
+    Phase phase = Phase::Ready;
+    float remaining = 0;
+    float rollDistance = 0;
+    float restAngle = 0;
+    bool landedHit = false;
+
+    float CurlAmount() const
+    {
+        switch (phase)
+        {
+        case Phase::Curling: return 1 - remaining / CurlSeconds;
+        case Phase::Rolling: return 1;
+        case Phase::Uncurling: return remaining / UncurlSeconds;
+        default: return 0;
+        }
+    }
 };
 
 // Legacy save component name; monster species is derived from the home chunk on generation.
@@ -41,10 +69,11 @@ struct HumanNPC
     float speed = 1.2f;
     std::uint32_t random = 1;
     std::uint64_t lastStrike = 0;
+    PillbugAttack pillbug;
 
     float HitHeight() const
     {
-        return species == MonsterSpecies::Scorpion ? .65f : 1.3f;
+        return species == MonsterSpecies::Bee ? 1.3f : .65f;
     }
 };
 
