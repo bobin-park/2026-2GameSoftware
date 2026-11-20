@@ -73,12 +73,29 @@ void TestStreamingMonsters()
     assert(!hunterId.empty());
     HumanNPC* hunter = manager.FindHuman(hunterId);
     hunter->attackCooldown = 0;
-    assert(manager.UpdateHumans(.1f, hunter->position, true, scene) >= 8);
+    const bool bee = hunter->species == MonsterSpecies::Bee;
+    const int firstDamage = manager.UpdateHumans(.1f, hunter->position, true, scene);
+    if (bee)
+    {
+        assert(firstDamage == 0 && hunter->attackCooldown > HumanNPC::BeeImpact);
+        assert(manager.UpdateHumans(.28f, hunter->position, true, scene) >= 8);
+    }
+    else
+    {
+        assert(firstDamage >= 8);
+    }
     assert(hunter->state == HumanState::Chase && hunter->attackCooldown > 0);
     assert(
         manager
             .HitHuman(hunterId, hunter->position, hunter->position + Vec3{0, 1.3f, 0}, 2, 999, stats, scene));
     assert(stats.totalExperience == 25);
+    if (bee)
+    {
+        assert(hunter->beeDeathRemaining == HumanNPC::BeeDeathSeconds);
+        assert(!scene.IsActive(scene.Find(hunterId)->Id()));
+        manager.UpdateHumans(1.1f, hunter->position, false, scene);
+        assert(hunter->beeDeathRemaining == 0);
+    }
     Settle(manager, {1000, 0, 1000}, scene, root);
     Settle(manager, origin, scene, root);
     hunter = manager.FindHuman(hunterId);

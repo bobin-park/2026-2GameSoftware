@@ -952,6 +952,61 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                               water ? Color{1, 1, 1} : color,
                               0});
         };
+        const float wingPhase = world.time * 12.f;
+        auto bee = [&](Vec3 position, float yaw, int health, float cooldown, float deathRemaining)
+        {
+            if (health <= 0 && deathRemaining <= 0)
+            {
+                return;
+            }
+            if (!visible(position, 2.f))
+            {
+                Profiler::Add(PerfCounter::InstancesCulled);
+                return;
+            }
+            Transform pose;
+            pose.yaw = yaw;
+            auto model = int(wingPhase) % 2 == 0 ? EnvironmentModel::BeeWingUp
+                                                  : EnvironmentModel::BeeWingDown;
+            if (health <= 0)
+            {
+                const float elapsed = HumanNPC::BeeDeathSeconds - deathRemaining;
+                const float fall = std::min(1.f, elapsed / .38f);
+                const float settle = std::min(1.f, std::max(0.f, (elapsed - .38f) / .20f));
+                model = elapsed < .12f ? model : EnvironmentModel::BeeDead;
+                pose.pitch = .85f * fall - .48f * settle;
+                position.y += .65f - .49f * fall * fall;
+                position.y += .09f * std::sin(settle * 3.1415927f);
+                const float fade = std::min(1.f, deathRemaining / .22f);
+                pose.scale = {fade, fade, fade};
+                position.y -= .16f * (1 - fade);
+            }
+            else
+            {
+                position.y += .65f + .08f * std::sin(wingPhase * .55f);
+                float lunge = 0;
+                if (cooldown > HumanNPC::BeeImpact)
+                {
+                    const float windup = std::max(0.f, HumanNPC::BeeWindupStart - cooldown) /
+                                         (HumanNPC::BeeWindupStart - HumanNPC::BeeImpact);
+                    model = windup >= .26f ? EnvironmentModel::BeeWindup : model;
+                    lunge = -.22f * std::sin(windup * 3.1415927f) + .44f * windup * windup * windup;
+                    pose.pitch = -.28f * std::sin(windup * 3.1415927f) + .24f * windup;
+                    position.y += .16f * std::sin(windup * 3.1415927f);
+                }
+                else if (cooldown > HumanNPC::BeeRecoveryEnd)
+                {
+                    const float settle = (cooldown - HumanNPC::BeeRecoveryEnd) /
+                                         (HumanNPC::BeeImpact - HumanNPC::BeeRecoveryEnd);
+                    model = settle > .57f ? EnvironmentModel::BeeSting : EnvironmentModel::BeeRecover;
+                    pose.pitch = .24f * settle;
+                    lunge = .44f * settle;
+                }
+                position = position + Vec3{std::sin(yaw), 0, std::cos(yaw)} * lunge;
+            }
+            Profiler::Add(PerfCounter::InstancesVisible);
+            environment.Queue(model, SceneMatrix::FromTransform(pose), position, 1.485f, {1, 1, 1});
+        };
         auto sprite = [&](const std::string& name,
                           int cell,
                           float size,
@@ -1370,6 +1425,15 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 }
                 for (const auto& human : chunk.humans)
                 {
+                    if (human.species == MonsterSpecies::Bee)
+                    {
+                        if (human.health <= 0 || world.ActorActive(human.id))
+                        {
+                            bee(human.position, human.yaw, human.health, human.attackCooldown,
+                                human.beeDeathRemaining);
+                        }
+                        continue;
+                    }
                     if (human.health > 0 && human.species == MonsterSpecies::Pillbug)
                     {
                         const Actor* actor = world.scene.Find(human.id);
@@ -1428,27 +1492,12 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     }
                     if (human.health > 0)
                     {
-                        const bool scorpion = human.species == MonsterSpecies::Scorpion;
-                        auto model = human.attackCooldown > 1.f        ? EnvironmentModel::BeeSting
-                                     : int(world.time * 12.f) % 2 == 0 ? EnvironmentModel::BeeWingUp
-                                                                       : EnvironmentModel::BeeWingDown;
-                        if (scorpion)
-                        {
-                            const float gait = std::sin(human.animationPhase * 2.f);
-                            model = human.attackCooldown > 1.f               ? EnvironmentModel::ScorpionSting
+                        const float gait = std::sin(human.animationPhase * 2.f);
+                        const auto model = human.attackCooldown > 1.f     ? EnvironmentModel::ScorpionSting
                                     : !human.moving || std::abs(gait) < .35f ? EnvironmentModel::ScorpionIdle
                                     : gait > 0                               ? EnvironmentModel::ScorpionWalkA
                                                : EnvironmentModel::ScorpionWalkB;
-                        }
-                        sprite(human.id,
-                               0,
-                               scorpion ? 2.5f : 1.65f,
-                               0,
-                               scorpion ? 0.f : .65f + .08f * std::sin(human.animationPhase),
-                               {},
-                               -1,
-                               {1, 1, 1},
-                               model);
+                        sprite(human.id, 0, 2.5f, 0, 0, {}, -1, {1, 1, 1}, model);
                     }
                 }
             }
@@ -1552,26 +1601,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             for (size_t i = 0; i < level.enemies.size(); ++i)
             {
                 const auto& enemy = level.enemies[i];
-                if (enemy.health <= 0)
-                {
-                    continue;
-                }
-                const bool striking = enemy.attackCooldown > 1.f;
-                const auto model = striking                          ? EnvironmentModel::BeeSting
-                                   : int(world.time * 12.f) % 2 == 0 ? EnvironmentModel::BeeWingUp
-                                                                     : EnvironmentModel::BeeWingDown;
                 const std::string id = "monster/" + std::to_string(i);
-                if (environment.HasModel(model))
+                if (enemy.health <= 0 || world.ActorActive(id))
                 {
-                    sprite(id,
-                           0,
-                           1.65f,
-                           0,
-                           .65f + .08f * std::sin(world.time * 7.f),
-                           {},
-                           -1,
-                           {1, 1, 1},
-                           model);
+                    bee(enemy.actor.position, enemy.actor.yaw, enemy.health, enemy.attackCooldown,
+                        enemy.beeDeathRemaining);
                 }
             }
             for (const auto& bag : level.loot)

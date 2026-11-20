@@ -89,6 +89,9 @@ enum class EnvironmentModel
     PillbugCurlA,
     PillbugCurlB,
     PillbugBall,
+    BeeWindup,
+    BeeRecover,
+    BeeDead,
     Count
 };
 

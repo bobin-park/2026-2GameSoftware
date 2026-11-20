@@ -1752,6 +1752,7 @@ void FirstLevel::Attack(World& world, Vec3 head)
         if (enemy.health != 0)
             continue;
 
+        enemy.beeDeathRemaining = HumanNPC::BeeDeathSeconds;
         ++stats.kills;
         int gained = 25 + (enemy.level - 1) * 5;
         bool leveledUp = stats.AddExperience(gained);
@@ -1938,9 +1939,11 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
     size_t enemyIndex = 0;
     for (auto& enemy : enemies)
     {
+        enemy.beeDeathRemaining = std::max(0.f, enemy.beeDeathRemaining - dt);
         if (!world.ActorActive("monster/" + std::to_string(enemyIndex++)))
             continue;
         enemy.hitFlash = std::max(0.f, enemy.hitFlash - dt);
+        const float previousCooldown = enemy.attackCooldown;
         enemy.attackCooldown = std::max(0.f, enemy.attackCooldown - dt);
         if (enemy.health <= 0)
         {
@@ -1958,7 +1961,8 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
             enemy.routeTimer = .4f;
         }
 
-        if ((!chase || distance > 1.5f) && Distance(goal, enemy.actor.position) > .15f)
+        if (previousCooldown <= HumanNPC::BeeRecoveryEnd &&
+            (!chase || distance > 1.5f) && Distance(goal, enemy.actor.position) > .15f)
         {
             Vec3 direction = enemy.nextWaypoint - enemy.actor.position;
             float length = Distance(direction, {});
@@ -1977,13 +1981,18 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
             }
         }
 
-        if (chase && distance < 1.9f && enemy.attackCooldown <= 0 && invulnerability <= 0 &&
+        if (chase && distance < 1.9f && enemy.attackCooldown <= 0 &&
+            ClearSegment(enemy.actor.position, world.player))
+        {
+            enemy.attackCooldown = HumanNPC::BeeWindupStart;
+            const Vec3 facing = world.player - enemy.actor.position;
+            enemy.actor.yaw = std::atan2(facing.x, facing.z);
+        }
+        if (previousCooldown > HumanNPC::BeeImpact && enemy.attackCooldown <= HumanNPC::BeeImpact &&
+            chase && invulnerability <= 0 && Distance(world.player, enemy.actor.position) <= 2.15f &&
             ClearSegment(enemy.actor.position, world.player))
         {
             stats.health = std::max(0, stats.health - std::max(1, 8 + enemy.level * 2 - stats.Defense()));
-            enemy.attackCooldown = 1.2f;
-            const Vec3 facing = world.player - enemy.actor.position;
-            enemy.actor.yaw = std::atan2(facing.x, facing.z);
             invulnerability = .55f;
             hurtVisual = .25f;
             if (stats.health == 0)

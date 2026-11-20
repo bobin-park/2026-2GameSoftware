@@ -32,6 +32,7 @@ struct LevelEnemy
     int health = 32;
     int maxHealth = 32;
     float attackCooldown = 0;
+    float beeDeathRemaining = 0;
     float hitFlash = 0;
     float routeTimer = 0;
     Vec3 nextWaypoint;

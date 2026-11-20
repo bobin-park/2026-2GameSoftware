@@ -396,6 +396,7 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                       : chunk.biome == Biome::Forest ? MonsterSpecies::Pillbug
                                                      : MonsterSpecies::Bee;
         npc.pillbug = {};
+        npc.beeDeathRemaining = 0;
         npc.moving = false;
         npc.fear = 0;
         npc.socialCooldown = 0;
@@ -700,6 +701,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
         for (auto& npc : chunk.second.humans)
         {
             npc.moving = false;
+            npc.beeDeathRemaining = std::max(0.f, npc.beeDeathRemaining - seconds);
             if (npc.health > 0)
                 ++count;
             Actor* actor = scene.Find(npc.id);
@@ -709,6 +711,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
             ++simulated;
             npc.fear = std::max(0.f, npc.fear - seconds);
             npc.socialCooldown = std::max(0.f, npc.socialCooldown - seconds);
+            const float previousCooldown = npc.attackCooldown;
             npc.attackCooldown = std::max(0.f, npc.attackCooldown - seconds);
             npc.decisionTimer -= seconds;
             npc.routeTimer -= seconds;
@@ -836,7 +839,9 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
             bool attacking = npc.species != MonsterSpecies::Pillbug &&
                              npc.role == HumanRole::Hunter && npc.state == HumanState::Chase && visible &&
                              Distance(player, npc.position) <= 1.8f;
-            if (!attacking && length > .01f)
+            const bool bee = npc.species == MonsterSpecies::Bee;
+            const bool beeAttack = bee && previousCooldown > HumanNPC::BeeRecoveryEnd;
+            if (!attacking && !beeAttack && length > .01f)
             {
                 Vec3 next = npc.position + delta * (std::min(length, npc.speed * seconds) / length);
                 // Check the whole segment as well as the endpoint: no boundary shortcuts.
@@ -860,8 +865,18 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                     npc.yaw = std::atan2(facing.x, facing.z);
                     scene.SetWorldYaw(actor->Id(), npc.yaw);
                 }
+                npc.attackCooldown = bee ? HumanNPC::BeeWindupStart : 1.2f;
+                if (!bee)
+                {
+                    damage += 8;
+                    Profiler::Add(PerfCounter::HumanAttacks);
+                }
+            }
+            if (bee && previousCooldown > HumanNPC::BeeImpact &&
+                npc.attackCooldown <= HumanNPC::BeeImpact && visible &&
+                Distance(npc.position, player) <= 2.15f)
+            {
                 damage += 8;
-                npc.attackCooldown = 1.2f;
                 Profiler::Add(PerfCounter::HumanAttacks);
             }
             if (changedHumans.count(npc.id))
@@ -954,6 +969,10 @@ bool InfiniteWorldManager::HitHuman(const std::string& id,
     }
     if (npc->health == 0)
     {
+        if (npc->species == MonsterSpecies::Bee)
+        {
+            npc->beeDeathRemaining = HumanNPC::BeeDeathSeconds;
+        }
         actor->SetActive(false);
         if (npc->role == HumanRole::Hunter)
             stats.AddExperience(25);
