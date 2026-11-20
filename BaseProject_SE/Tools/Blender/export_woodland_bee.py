@@ -17,10 +17,25 @@ else:
     exec(compile(model_code, str(builder), "exec"), {"__file__": str(builder)})
 scene = bpy.context.scene
 collection = bpy.data.collections["Model_WoodlandBee_v01"]
-for name, frame in [("bee-windup", 34), ("bee-recover", 49), ("bee-dead", 1)]:
+for name, frame in [("bee-windup", 34), ("bee-sting", 41), ("bee-recover", 49), ("bee-dead", 1)]:
     scene.frame_set(frame)
     root = bpy.data.objects["Flight root"]
     root.location.y = 0
+    if name == "bee-sting":
+        abdomen = bpy.data.objects["Abdomen hinge"]
+        abdomen.rotation_euler.x = -2.35
+        abdomen.location.z -= .22
+    if name in ("bee-sting", "bee-recover"):
+        stinger = bpy.data.objects["Tapered stinger"]
+        # Slide the tapered ends along the stinger axis while keeping the base seated.
+        base = Vector((0, .97, -.22))
+        axis = Vector((0, .34, -.21)).normalized()
+        reach = .40 if name == "bee-sting" else .09
+        for vertex in stinger.data.vertices:
+            along = (vertex.co - base).dot(axis)
+            amount = max(0, min(1, along / .40))
+            vertex.co += axis * (reach * amount)
+        stinger.data.update()
     if name == "bee-dead":
         for obj in collection.all_objects:
             if obj.type == "EMPTY" and obj.name.startswith(("Fore wing", "Hind wing")):
@@ -29,4 +44,10 @@ for name, frame in [("bee-windup", 34), ("bee-recover", 49), ("bee-dead", 1)]:
     # The game's forward axis is +Z, corresponding to Blender -Y.
     # The source bee already faces -Y.
     bpy.context.view_layer.update()
+    if name == "bee-sting":
+        stinger = bpy.data.objects["Tapered stinger"]
+        head = bpy.data.objects["Head"]
+        assert min((stinger.matrix_world @ Vector(p)).y for p in stinger.bound_box) < min(
+            (head.matrix_world @ Vector(p)).y for p in head.bound_box
+        ) - .1
     export(collection, name, .22, scale=.58)

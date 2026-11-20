@@ -840,8 +840,10 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                              npc.role == HumanRole::Hunter && npc.state == HumanState::Chase && visible &&
                              Distance(player, npc.position) <= 1.8f;
             const bool bee = npc.species == MonsterSpecies::Bee;
-            const bool beeAttack = bee && previousCooldown > HumanNPC::BeeRecoveryEnd;
-            if (!attacking && !beeAttack && length > .01f)
+            const bool scorpion = npc.species == MonsterSpecies::Scorpion;
+            const float recoveryEnd = bee ? HumanNPC::BeeRecoveryEnd : HumanNPC::ScorpionRecoveryEnd;
+            const bool stingAttack = (bee || scorpion) && previousCooldown > recoveryEnd;
+            if (!attacking && !stingAttack && length > .01f)
             {
                 Vec3 next = npc.position + delta * (std::min(length, npc.speed * seconds) / length);
                 // Check the whole segment as well as the endpoint: no boundary shortcuts.
@@ -865,12 +867,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                     npc.yaw = std::atan2(facing.x, facing.z);
                     scene.SetWorldYaw(actor->Id(), npc.yaw);
                 }
-                npc.attackCooldown = bee ? HumanNPC::BeeWindupStart : 1.2f;
-                if (!bee)
-                {
-                    damage += 8;
-                    Profiler::Add(PerfCounter::HumanAttacks);
-                }
+                npc.attackCooldown = bee ? HumanNPC::BeeWindupStart : HumanNPC::ScorpionWindupStart;
             }
             if (bee && previousCooldown > HumanNPC::BeeImpact &&
                 npc.attackCooldown <= HumanNPC::BeeImpact && visible &&
@@ -878,6 +875,18 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
             {
                 damage += 8;
                 Profiler::Add(PerfCounter::HumanAttacks);
+            }
+            if (scorpion && previousCooldown > HumanNPC::ScorpionImpact &&
+                npc.attackCooldown <= HumanNPC::ScorpionImpact && visible)
+            {
+                const Vec3 offset = player - npc.position;
+                const float distance = Distance(player, npc.position);
+                const float forward = offset.x * std::sin(npc.yaw) + offset.z * std::cos(npc.yaw);
+                if (distance <= 1.8f && (distance < .3f || forward >= .65f * distance))
+                {
+                    damage += 8;
+                    Profiler::Add(PerfCounter::HumanAttacks);
+                }
             }
             if (changedHumans.count(npc.id))
                 changedHumans[npc.id] = npc;

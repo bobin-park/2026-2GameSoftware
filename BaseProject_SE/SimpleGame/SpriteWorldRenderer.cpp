@@ -991,7 +991,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                          (HumanNPC::BeeWindupStart - HumanNPC::BeeImpact);
                     model = windup >= .26f ? EnvironmentModel::BeeWindup : model;
                     lunge = -.22f * std::sin(windup * 3.1415927f) + .44f * windup * windup * windup;
-                    pose.pitch = -.28f * std::sin(windup * 3.1415927f) + .24f * windup;
+                    pose.pitch = -.28f * std::sin(windup * 3.1415927f) - .18f * windup;
                     position.y += .16f * std::sin(windup * 3.1415927f);
                 }
                 else if (cooldown > HumanNPC::BeeRecoveryEnd)
@@ -999,7 +999,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     const float settle = (cooldown - HumanNPC::BeeRecoveryEnd) /
                                          (HumanNPC::BeeImpact - HumanNPC::BeeRecoveryEnd);
                     model = settle > .57f ? EnvironmentModel::BeeSting : EnvironmentModel::BeeRecover;
-                    pose.pitch = .24f * settle;
+                    pose.pitch = -.18f * settle;
                     lunge = .44f * settle;
                 }
                 position = position + Vec3{std::sin(yaw), 0, std::cos(yaw)} * lunge;
@@ -1493,10 +1493,26 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     if (human.health > 0)
                     {
                         const float gait = std::sin(human.animationPhase * 2.f);
-                        const auto model = human.attackCooldown > 1.f     ? EnvironmentModel::ScorpionSting
-                                    : !human.moving || std::abs(gait) < .35f ? EnvironmentModel::ScorpionIdle
-                                    : gait > 0                               ? EnvironmentModel::ScorpionWalkA
-                                               : EnvironmentModel::ScorpionWalkB;
+                        auto model = !human.moving || std::abs(gait) < .35f ? EnvironmentModel::ScorpionIdle
+                                     : gait > 0 ? EnvironmentModel::ScorpionWalkA
+                                                : EnvironmentModel::ScorpionWalkB;
+                        const float cooldown = human.attackCooldown;
+                        if (cooldown > HumanNPC::ScorpionImpact + .06f)
+                        {
+                            model = EnvironmentModel::ScorpionWindup;
+                        }
+                        else if (cooldown > HumanNPC::ScorpionImpact)
+                        {
+                            model = EnvironmentModel::ScorpionRecover;
+                        }
+                        else if (cooldown > HumanNPC::ScorpionImpact - .09f)
+                        {
+                            model = EnvironmentModel::ScorpionSting;
+                        }
+                        else if (cooldown > HumanNPC::ScorpionRecoveryEnd)
+                        {
+                            model = EnvironmentModel::ScorpionRecover;
+                        }
                         sprite(human.id, 0, 2.5f, 0, 0, {}, -1, {1, 1, 1}, model);
                     }
                 }

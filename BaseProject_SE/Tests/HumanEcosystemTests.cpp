@@ -82,7 +82,8 @@ void TestStreamingMonsters()
     }
     else
     {
-        assert(firstDamage >= 8);
+        assert(firstDamage == 0);
+        assert(manager.UpdateHumans(.33f, hunter->position, true, scene) >= 8);
     }
     assert(hunter->state == HumanState::Chase && hunter->attackCooldown > 0);
     assert(
@@ -136,7 +137,10 @@ void TestScorpionPersistence()
     Settle(manager, home, scene, root);
     auto* npc = manager.FindHuman(id);
     assert(npc && npc->species == MonsterSpecies::Scorpion && npc->HitHeight() == .65f);
-    assert(manager.UpdateHumans(.1f, home, true, scene) >= 8);
+    assert(manager.UpdateHumans(.1f, home, true, scene) == 0);
+    assert(manager.UpdateHumans(.15f, home, true, scene) == 0);
+    assert(!npc->moving && Distance(npc->position, home) == 0);
+    assert(manager.UpdateHumans(.18f, home, true, scene) >= 8);
     assert(npc->attackCooldown > 0 && !npc->moving);
     StatComponent stats;
     assert(manager.HitHuman(id, home, home + Vec3{0, .65f, 0}, 1, 999, stats, scene));

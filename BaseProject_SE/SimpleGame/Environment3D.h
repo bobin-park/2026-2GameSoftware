@@ -92,6 +92,8 @@ enum class EnvironmentModel
     BeeWindup,
     BeeRecover,
     BeeDead,
+    ScorpionWindup,
+    ScorpionRecover,
     Count
 };
 

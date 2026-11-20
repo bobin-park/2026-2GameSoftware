@@ -369,7 +369,9 @@ void TestScorpionAssets()
     for (const auto* file : {L"scorpion-idle.sgmesh",
                              L"scorpion-walk-a.sgmesh",
                              L"scorpion-walk-b.sgmesh",
-                             L"scorpion-sting.sgmesh"})
+                             L"scorpion-sting.sgmesh",
+                             L"scorpion-windup.sgmesh",
+                             L"scorpion-recover.sgmesh"})
     {
         EnvironmentMeshData mesh;
         std::string error;

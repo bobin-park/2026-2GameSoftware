@@ -14,7 +14,7 @@
   "version": 2,
   "material_layer": 4,
   "texture_size": 1024,
-  "animation": "idle / alternating walking poses / connected tail-root strike",
+  "animation": "idle / alternating walking poses / articulated tail windup, sting and recovery",
   "assets": [
     {
       "file": "scorpion-idle.sgmesh",
@@ -71,6 +71,24 @@
       "skipped_degenerate_triangles": 0
     },
     {
+      "file": "scorpion-windup.sgmesh",
+      "triangles": 13376,
+      "vertices": 40128,
+      "bytes": 2728736,
+      "minimum": [
+        -0.4473189115524292,
+        0.0,
+        -0.5961233973503113
+      ],
+      "maximum": [
+        0.4473189115524292,
+        0.7073596715927124,
+        0.6964072585105896
+      ],
+      "repaired_normals_tangents": 0,
+      "skipped_degenerate_triangles": 0
+    },
+    {
       "file": "scorpion-sting.sgmesh",
       "triangles": 13376,
       "vertices": 40128,
@@ -78,12 +96,30 @@
       "minimum": [
         -0.4473189115524292,
         0.0,
-        -0.3979497253894806
+        -0.33945637941360474
       ],
       "maximum": [
         0.4473189115524292,
-        0.6801809072494507,
+        0.6164087653160095,
         0.6543643474578857
+      ],
+      "repaired_normals_tangents": 0,
+      "skipped_degenerate_triangles": 0
+    },
+    {
+      "file": "scorpion-recover.sgmesh",
+      "triangles": 13376,
+      "vertices": 40128,
+      "bytes": 2728736,
+      "minimum": [
+        -0.4473189115524292,
+        0.0,
+        -0.4514928460121155
+      ],
+      "maximum": [
+        0.4473189115524292,
+        0.6764785647392273,
+        0.6709402203559875
       ],
       "repaired_normals_tangents": 0,
       "skipped_degenerate_triangles": 0

@@ -1,6 +1,6 @@
 """Export the supplied Scorpion.blend without saving changes to its authoring scene.
 
-Uses the existing SGMESH v2 instancing path: four shared rigid poses, UVs and a
+Uses the existing SGMESH v2 instancing path: shared poses, UVs and a
 1024px base/roughness + tangent-normal material. No runtime mesh rebuilding.
 Run with Blender --background --python Tools/Blender/export_scorpion_runtime.py.
 """
@@ -21,7 +21,13 @@ SOURCE = ROOT / "Art/Blender/Scorpion/Scorpion.blend"
 OUT = ROOT / "SimpleGame/Assets/Models/Environment_v2"
 REVIEW = ROOT / "Art/Blender/Scorpion/Runtime"
 COLLECTIONS = {"Trunk", "Armor plates", "Face", "Tail", "Pedipalps", "Walking legs"}
-POSES = ("idle", "walk-a", "walk-b", "sting")
+POSES = ("idle", "walk-a", "walk-b", "windup", "sting", "recover")
+TAIL_BEND = {
+    "windup": (-.20, -.03, -.04, -.07, -.10, -.09, -.05),
+    # Extend the proximal segments forward while keeping the hook aimed down.
+    "sting": (.91, .06, .03, .01, .04, .07, .14),
+    "recover": (.30, .02, .02, .03, .05, .07, .09),
+}
 SIZE = 1024
 
 
@@ -86,15 +92,23 @@ def posed_matrix(obj, pose):
         swing = Matrix.Rotation(phase * side * .12, 4, "Z")
         lift = Matrix.Rotation(side * -.065 if phase > 0 else 0, 4, "Y")
         matrix = Matrix.Translation(pivot) @ swing @ lift @ Matrix.Translation(-pivot) @ matrix
-    if pose == "sting":
-        if any(c.name == "Tail" for c in obj.users_collection):
-            # Keep every tail piece connected by using one shared tail-root pivot.
-            root = bpy.data.objects["Tail 01"].matrix_world.translation.copy()
-            matrix = (Matrix.Translation(root) @ Matrix.Rotation(.55, 4, "X") @
-                      Matrix.Translation(-root) @ matrix)
+    if pose in TAIL_BEND:
+        tail = list(bpy.data.collections["Tail"].objects)
+        if obj in tail:
+            bend = Matrix.Identity(4)
+            for index, segment in enumerate(tail):
+                joint = segment.matrix_world.translation.copy()
+                if index:
+                    joint = joint.lerp(tail[index - 1].matrix_world.translation, .5)
+                bend = (bend @ Matrix.Translation(joint) @
+                        Matrix.Rotation(TAIL_BEND[pose][index], 4, "X") @ Matrix.Translation(-joint))
+                if segment == obj:
+                    break
+            matrix = bend @ matrix
         if "movable finger" in obj.name:
             side = -1 if obj.name.endswith(".L") else 1
-            matrix = (Matrix.Translation(pivot) @ Matrix.Rotation(side * -.16, 4, "Z") @
+            closure = {"windup": .10, "sting": -.16, "recover": -.06}[pose]
+            matrix = (Matrix.Translation(pivot) @ Matrix.Rotation(side * closure, 4, "Z") @
                       Matrix.Translation(-pivot) @ matrix)
     return matrix
 
@@ -186,7 +200,7 @@ def main():
                     source_saved=False, coordinate_transform="Blender (x,y,z) -> game (x,z,-y)",
                     forward="+Z", scale_from_source=scale, pivot_blender=list(pivot),
                     format="SGMESH1", version=2, material_layer=4, texture_size=SIZE,
-                    animation="idle / alternating walking poses / connected tail-root strike",
+                    animation="idle / alternating walking poses / articulated tail windup, sting and recovery",
                     assets=assets, game_render_verified=False, performance_verified=False)
     assert hashlib.sha256(SOURCE.read_bytes()).hexdigest() == original_hash
     (OUT / "scorpion-manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")

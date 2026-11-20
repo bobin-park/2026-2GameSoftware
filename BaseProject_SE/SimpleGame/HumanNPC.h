@@ -59,6 +59,9 @@ struct HumanNPC
     static constexpr float BeeImpact = 1.2f;
     static constexpr float BeeRecoveryEnd = .95f;
     static constexpr float BeeDeathSeconds = 1.05f;
+    static constexpr float ScorpionWindupStart = 1.52f;
+    static constexpr float ScorpionImpact = 1.2f;
+    static constexpr float ScorpionRecoveryEnd = .88f;
     float beeDeathRemaining = 0;
     std::string id;
     HumanRole role = HumanRole::Civilian;
