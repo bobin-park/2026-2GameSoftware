@@ -269,10 +269,37 @@ void TestSkinVertices(const wchar_t* species)
 }
 
 #ifdef TEST_FIRE_WORLD
-void TestFireWorld()
+void TestFireWorld(const wchar_t* terrainPreview = nullptr,
+                   Biome first = Biome::Desert,
+                   Biome second = Biome::Grassland)
 {
+    const bool terrainOnly = terrainPreview != nullptr;
     World world;
-    world.StartFirstLevel(42);
+    std::uint32_t seed = 42;
+    Vec3 edgeCenter;
+    if (terrainOnly)
+    {
+        bool found = false;
+        for (; seed < 142 && !found; ++seed)
+        {
+            for (int z = 1; z < 3 && !found; ++z)
+            {
+                for (int x = 0; x < 2 && !found; ++x)
+                {
+                    const auto a = InfiniteWorldManager::BiomeForChunk(seed, {x, z});
+                    const auto b = InfiniteWorldManager::BiomeForChunk(seed, {x + 1, z});
+                    if ((a == first && b == second) || (a == second && b == first))
+                    {
+                        edgeCenter = {32.f * (x + 1) - 50.f, 0, 32.f * z - 34.f};
+                        found = true;
+                    }
+                }
+            }
+        }
+        Require(found, "biome transition fixture");
+        --seed;
+    }
+    world.StartFirstLevel(seed);
     auto& level = *world.firstLevel;
     level.intro.stage = 8;
     level.intro.speaking = false;
@@ -310,8 +337,16 @@ void TestFireWorld()
         auto camera = Camera();
         for (int column = 0; column < 4; ++column)
         {
-            camera.m[column * 4] /= 1.25f;
-            camera.m[column * 4 + 1] /= 1.25f;
+            const float zoom = terrainOnly ? 3.75f : 1.25f;
+            camera.m[column * 4] /= zoom;
+            camera.m[column * 4 + 1] /= zoom;
+        }
+        if (terrainOnly)
+        {
+            const Vec3 shift = camera.Point(edgeCenter) - camera.Point({});
+            camera.m[12] -= shift.x;
+            camera.m[13] -= shift.y;
+            camera.m[14] -= shift.z;
         }
         renderer.Render(world, camera.m);
         std::vector<unsigned char> pixels(std::size_t(Width) * Height * 4);
@@ -327,6 +362,18 @@ void TestFireWorld()
         Require(glGetError() == GL_NO_ERROR, "fire renderer GL errors");
         return pixels;
     };
+    if (terrainOnly)
+    {
+        const auto edge = frame();
+        Require(edge == frame(), "terrain transition changed on a fixed frame");
+        Save(terrainPreview, edge);
+        glDeleteRenderbuffers(1, &depth);
+        glDeleteFramebuffers(1, &fbo);
+        glDeleteTextures(1, &texture);
+        std::printf("PASS: terrain transition %d/%d in the actual sprite renderer.\n",
+                    static_cast<int>(first), static_cast<int>(second));
+        return;
+    }
     const auto held = frame();
     // Regression: GPU-only LoadAtlas must return dimensions to Initialize's strict layout check.
     glActiveTexture(GL_TEXTURE11);
@@ -665,14 +712,26 @@ int main(int argc, char** argv)
         std::printf("gl_version=%s\n", reinterpret_cast<const char*>(glGetString(GL_VERSION)));
         const bool scorpionOnly = argc == 2 && std::string(argv[1]) == "--scorpion";
         const bool pillbugOnly = argc == 2 && std::string(argv[1]) == "--pillbug";
-        Test(scorpionOnly, pillbugOnly);
 #ifdef TEST_FIRE_WORLD
-        TestFireWorld();
-#endif
-        if (!scorpionOnly && !pillbugOnly)
+        const bool terrainOnly = argc == 2 && std::string(argv[1]) == "--terrain";
+        if (terrainOnly)
         {
-            std::puts(
-                "PASS: actual environment GL shaders, maps, lake layout, wind and texture-state checks; no game/FPS test.");
+            TestFireWorld(L"TerrainTransition.png");
+            TestFireWorld(L"ForestGrasslandTransition.png", Biome::Forest, Biome::Grassland);
+            TestFireWorld(L"ForestDesertTransition.png", Biome::Forest, Biome::Desert);
+        }
+        else
+#endif
+        {
+            Test(scorpionOnly, pillbugOnly);
+#ifdef TEST_FIRE_WORLD
+            TestFireWorld();
+#endif
+            if (!scorpionOnly && !pillbugOnly)
+            {
+                std::puts(
+                    "PASS: actual environment GL shaders, maps, lake layout, wind and texture-state checks; no game/FPS test.");
+            }
         }
         result = 0;
     }
