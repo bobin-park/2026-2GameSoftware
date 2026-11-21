@@ -28,6 +28,7 @@ struct PlayerStats : StatComponent
 struct LevelEnemy
 {
     HumanMonster actor;
+    MonsterVenom venom;
     int level = 1;
     int health = 32;
     int maxHealth = 32;
@@ -133,6 +134,10 @@ public:
     Vec3 GuidePosition() const;
     Vec3 TutorialGoal(Vec3 from) const;
     bool GuardCleared() const;
+    int Defense() const
+    {
+        return stats.Defense() + (inventory.Equipped(ResourceItem::ShellVest) ? 3 : 0);
+    }
     void UseScene(const SceneGraph* graph);
     bool CanHarvest(const HarvestableObject& resource, Vec3 from, Vec3 head) const;
 
@@ -267,6 +272,8 @@ private:
     bool legacyStartLayout = false;
     void MovePlayer(World& world, const Input& input, float dt);
     void Attack(World& world, Vec3 head);
+    void DefeatLevelEnemy(LevelEnemy& enemy);
+    void DropMonsterReward(MonsterSpecies species, Vec3 position);
     void UpdateEnemies(World& world, float dt);
     void BeginDeath(World& world);
     void RemoveExpiredLoot();

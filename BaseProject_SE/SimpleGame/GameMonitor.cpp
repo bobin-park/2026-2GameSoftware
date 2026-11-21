@@ -45,7 +45,7 @@ monitoring::Snapshot Collect(const World& world)
         player.experience = stats.experience;
         player.requiredExperience = stats.RequiredExperience();
         player.attack = stats.Attack();
-        player.defense = stats.Defense();
+        player.defense = level->Defense();
         player.temperature = stats.Temperature();
     }
     snapshot.worldId = level ? "first-level/" + std::to_string(level->seed) : "tutorial";

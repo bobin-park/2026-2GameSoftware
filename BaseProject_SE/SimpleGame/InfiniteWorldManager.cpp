@@ -395,7 +395,10 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
         npc.species = chunk.biome == Biome::Desert   ? MonsterSpecies::Scorpion
                       : chunk.biome == Biome::Forest ? MonsterSpecies::Pillbug
                                                      : MonsterSpecies::Bee;
+        const int maxHealth = MonsterHealth(npc.species);
+        npc.health = saved == changedHumans.end() ? maxHealth : std::min(npc.health, maxHealth);
         npc.pillbug = {};
+        npc.venom = {};
         npc.beeDeathRemaining = 0;
         npc.moving = false;
         npc.fear = 0;
@@ -690,7 +693,8 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                                        Vec3 player,
                                        bool playerAlive,
                                        SceneGraph& scene,
-                                       float vision)
+                                       float vision,
+                                       const std::function<void(MonsterSpecies, Vec3)>& onVenomKill)
 {
     CpuScope scope(CpuMetric::HumanAI);
     if (!std::isfinite(seconds) || seconds <= 0)
@@ -705,9 +709,30 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
             if (npc.health > 0)
                 ++count;
             Actor* actor = scene.Find(npc.id);
-            if (!actor || !scene.IsActive(actor->Id()) || npc.health <= 0 ||
-                Distance(player, npc.position) > 48)
+            if (!actor || !scene.IsActive(actor->Id()) || npc.health <= 0)
+            {
                 continue;
+            }
+            if (npc.venom.remaining > 0)
+            {
+                npc.health = std::max(0, npc.health - npc.venom.Tick(seconds));
+                if (npc.health == 0)
+                {
+                    npc.beeDeathRemaining = npc.species == MonsterSpecies::Bee ? HumanNPC::BeeDeathSeconds : 0;
+                    actor->SetActive(false);
+                    changedHumans[npc.id] = npc;
+                    if (onVenomKill)
+                    {
+                        onVenomKill(npc.species, npc.position);
+                    }
+                    continue;
+                }
+                changedHumans[npc.id] = npc;
+            }
+            if (Distance(player, npc.position) > 48)
+            {
+                continue;
+            }
             ++simulated;
             npc.fear = std::max(0.f, npc.fear - seconds);
             npc.socialCooldown = std::max(0.f, npc.socialCooldown - seconds);
@@ -787,7 +812,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                         if (playerInDanger && !attack.landedHit && Distance(next, player) <= 1.15f &&
                             ClearHumanPath(next, player, scene))
                         {
-                            damage += 8;
+                            damage += MonsterAttackDamage(npc.species);
                             attack.landedHit = true;
                         }
                     }
@@ -869,7 +894,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 remainingCooldown <= HumanNPC::BeeImpact && visible &&
                 Distance(npc.position, player) <= 2.15f)
             {
-                damage += 8;
+                damage += MonsterAttackDamage(npc.species);
                 Profiler::Add(PerfCounter::HumanAttacks);
             }
             if (scorpion && previousCooldown > HumanNPC::ScorpionImpact &&
@@ -880,7 +905,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 const float forward = offset.x * std::sin(npc.yaw) + offset.z * std::cos(npc.yaw);
                 if (distance <= 1.8f && (distance < .3f || forward >= .65f * distance))
                 {
-                    damage += 8;
+                    damage += MonsterAttackDamage(npc.species);
                     Profiler::Add(PerfCounter::HumanAttacks);
                 }
             }
@@ -954,7 +979,8 @@ bool InfiniteWorldManager::HitHuman(const std::string& id,
                                     std::uint64_t strike,
                                     int damage,
                                     StatComponent& stats,
-                                    SceneGraph& scene)
+                                    SceneGraph& scene,
+                                    bool applyVenom)
 {
     HumanNPC* npc = FindHuman(id);
     Actor* actor = scene.Find(id);
@@ -965,6 +991,10 @@ bool InfiniteWorldManager::HitHuman(const std::string& id,
         return false;
     npc->lastStrike = strike;
     npc->health = std::max(0, npc->health - damage);
+    if (applyVenom && npc->role == HumanRole::Hunter && npc->health > 0)
+    {
+        npc->venom.Apply();
+    }
     if (npc->role == HumanRole::Civilian)
     {
         npc->fear = 8;

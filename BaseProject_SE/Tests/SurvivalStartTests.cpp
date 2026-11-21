@@ -320,10 +320,139 @@ void TestNewGameClockReset()
     assert(world.firstLevel->intro.survivalMode && !world.firstLevel->intro.speaking);
     game.Shutdown();
 }
+
+void TestMonsterRewards()
+{
+    World world;
+    world.StartFirstLevel(42);
+    auto& level = *world.firstLevel;
+    auto& inventory = level.inventory;
+    const auto recipe = [](ResourceItem output)
+    {
+        const auto& recipes = CraftingSystem::Recipes();
+        const auto found = std::find_if(recipes.begin(), recipes.end(),
+                                        [output](const CraftRecipe& entry) { return entry.output == output; });
+        assert(found != recipes.end());
+        return std::size_t(found - recipes.begin());
+    };
+    assert(inventory.Add(ResourceItem::HoneyDrop, 2));
+    assert(inventory.Add(ResourceItem::BananaSkewer, 1));
+    assert(!CraftingSystem::Craft(inventory, recipe(ResourceItem::HoneySkewer)));
+    assert(CraftingSystem::Craft(inventory, recipe(ResourceItem::HoneySkewer), true));
+    assert(ItemNutrition(ResourceItem::HoneySkewer).fullness == 55);
+    level.stats.survival.Update(100, level.stats.health);
+    const float before = level.stats.survival.Fullness();
+    assert(inventory.Select(0, FindItem(inventory, ResourceItem::HoneyDrop)));
+    Press(world, 'e');
+    assert(inventory.Count(ResourceItem::HoneyDrop) == 0 && level.stats.survival.Fullness() > before);
+
+    assert(inventory.Add(ResourceItem::PillbugShell, 2));
+    assert(inventory.Add(ResourceItem::Rope, 2));
+    assert(CraftingSystem::Craft(inventory, recipe(ResourceItem::ShellVest)));
+    assert(inventory.Select(0, FindItem(inventory, ResourceItem::ShellVest)));
+    assert(level.Defense() == level.stats.Defense() + 3);
+    assert(inventory.Add(ResourceItem::Twig, 2));
+    assert(inventory.Add(ResourceItem::VenomSac, 1));
+    assert(CraftingSystem::Craft(inventory, recipe(ResourceItem::VenomSpear)));
+    assert(inventory.Select(0, FindItem(inventory, ResourceItem::VenomSpear)));
+    assert(inventory.Equipped(ResourceItem::VenomSpear));
+
+    const ResourceItem drops[] = {ResourceItem::HoneyDrop, ResourceItem::VenomSac, ResourceItem::PillbugShell};
+    bool seen[3] = {};
+    for (int step = 0; step < 15 && !(seen[0] && seen[1] && seen[2]); ++step)
+    {
+        Settle(world, {112.f + step * 128.f, 0, 112});
+        for (const auto& chunk : level.infiniteWorld.Chunks())
+        {
+            for (const auto& monster : chunk.second.humans)
+            {
+                const auto species = static_cast<int>(monster.species);
+                if (seen[species] || !level.infiniteWorld.CanWalk(monster.position) ||
+                    !world.ActorActive(monster.id))
+                {
+                    continue;
+                }
+                auto* target = level.infiniteWorld.FindHuman(monster.id);
+                world.player = target->position;
+                target->health = 1;
+                world.neckAction.Reset();
+                assert(world.neckAction.Start(NeckAction::Attack, 0, target->id));
+                const Vec3 hit = target->position + Vec3{0, target->HitHeight(), 0};
+                const auto count = level.loot.size();
+                level.ResolveNeckHit(world, hit, NeckAction::Attack);
+                assert(target->health == 0 && level.loot.size() == count + 1);
+                assert(level.loot.back().contents.Count(drops[species]) == 1);
+                level.ResolveNeckHit(world, hit, NeckAction::Attack);
+                assert(level.loot.size() == count + 1);
+                seen[species] = true;
+            }
+        }
+    }
+    assert(seen[0] && seen[1] && seen[2]);
+    world.neckAction.Reset();
+    std::string poisoned;
+    Vec3 poisonPosition;
+    for (const auto& chunk : level.infiniteWorld.Chunks())
+    {
+        for (const auto& monster : chunk.second.humans)
+        {
+            if (monster.health > 0 && world.ActorActive(monster.id) &&
+                level.infiniteWorld.CanWalk(monster.position))
+            {
+                poisoned = monster.id;
+                poisonPosition = monster.position;
+                break;
+            }
+        }
+        if (!poisoned.empty())
+        {
+            break;
+        }
+    }
+    assert(!poisoned.empty());
+    Settle(world, poisonPosition);
+    auto* target = level.infiniteWorld.FindHuman(poisoned);
+    assert(target);
+    const auto poisonDrop = drops[static_cast<int>(target->species)];
+    target->health = level.stats.Attack() + 1;
+    assert(world.neckAction.Start(NeckAction::Attack, 0, target->id));
+    level.ResolveNeckHit(world, target->position + Vec3{0, target->HitHeight(), 0}, NeckAction::Attack);
+    assert(target->health == 1 && target->venom.remaining > 0);
+    world.neckAction.Reset();
+    for (int frame = 0; frame < 70; ++frame)
+    {
+        Input input;
+        world.Update(1.f / 60, input);
+    }
+    assert(level.loot.size() == 4 && level.loot.back().contents.Count(poisonDrop) == 1);
+    assert(level.infiniteWorld.FindHuman(poisoned)->health == 0);
+    std::string bytes, error;
+    TimeWeatherSettings settings;
+    double elapsed = 0;
+    assert(SaveSystem::Encode(world, bytes, error));
+    auto restored = SaveSystem::Decode(bytes, settings, elapsed, error);
+    assert(restored && restored->firstLevel->loot.size() == 4);
+    assert(restored->firstLevel->inventory.Equipped(ResourceItem::VenomSpear));
+    assert(restored->firstLevel->inventory.Equipped(ResourceItem::ShellVest));
+
+    MonsterVenom venom;
+    venom.Apply();
+    assert(venom.Tick(.75f) == 0);
+    venom.Apply();
+    assert(venom.Tick(.25f) == 2);
+    assert(venom.Tick(2.75f) == 4);
+    assert(venom.Tick(1.f) == 0);
+}
 } // namespace
 
 int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string(argv[1]) == "--monster-rewards")
+    {
+        TestMonsterRewards();
+        std::puts("PASS: monster drops, food, crafting, equipment, venom, and save round trip.");
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "--campsite")
     {
         TestSurvivalEntry();

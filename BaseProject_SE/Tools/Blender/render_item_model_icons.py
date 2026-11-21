@@ -33,6 +33,12 @@ MESHES = {
     "GardenKit": "Environment_v2/garden-bed",
     "HerbalPoultice": "Environment_v2/herbal-poultice",
     "FieldNotebook": "Environment_v2/field-notebook",
+    "HoneyDrop": "Environment_v2/honey-drop",
+    "VenomSac": "Environment_v2/venom-sac",
+    "PillbugShell": "Environment_v2/pillbug-shell",
+    "HoneySkewer": "Environment_v2/honey-skewer",
+    "VenomSpear": "Environment_v2/venom-spear",
+    "ShellVest": "Environment_v2/shell-vest",
 }
 
 

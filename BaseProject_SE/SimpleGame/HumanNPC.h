@@ -1,5 +1,6 @@
 #pragma once
 #include "SceneTypes.h"
+#include <algorithm>
 #include <cstdint>
 #include <string>
 
@@ -23,6 +24,51 @@ enum class MonsterSpecies
     Bee,
     Scorpion,
     Pillbug
+};
+
+constexpr int MaxMonsterHealth = 44;
+
+constexpr int MonsterHealth(MonsterSpecies species)
+{
+    return species == MonsterSpecies::Bee ? 26
+           : species == MonsterSpecies::Pillbug ? 36
+                                                : MaxMonsterHealth;
+}
+
+constexpr int MonsterAttackDamage(MonsterSpecies species)
+{
+    return species == MonsterSpecies::Bee ? 6
+           : species == MonsterSpecies::Pillbug ? 8
+                                                : 10;
+}
+
+struct MonsterVenom
+{
+    float remaining = 0;
+    float untilTick = 1;
+
+    void Apply()
+    {
+        if (remaining <= 0)
+        {
+            untilTick = 1;
+        }
+        remaining = 3;
+    }
+
+    int Tick(float seconds)
+    {
+        const float elapsed = std::min(remaining, seconds);
+        remaining -= elapsed;
+        untilTick -= elapsed;
+        int damage = 0;
+        while (untilTick <= 0)
+        {
+            damage += 2;
+            untilTick += 1;
+        }
+        return damage;
+    }
 };
 
 struct PillbugAttack
@@ -78,6 +124,7 @@ struct HumanNPC
     std::uint32_t random = 1;
     std::uint64_t lastStrike = 0;
     PillbugAttack pillbug;
+    MonsterVenom venom;
 
     float HitHeight() const
     {

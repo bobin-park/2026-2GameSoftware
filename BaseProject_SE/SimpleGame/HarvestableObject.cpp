@@ -17,6 +17,7 @@ double Inventory::ShelfLifeDays(ResourceItem item)
     case ResourceItem::Mushroom:
     case ResourceItem::MushroomSoup:
     case ResourceItem::BananaSkewer:
+    case ResourceItem::HoneySkewer:
     case ResourceItem::Seaweed:
     case ResourceItem::Snail:
     case ResourceItem::WarmMeal:
@@ -78,7 +79,8 @@ int Inventory::StackLimit(ResourceItem item)
     return MaxDurability(item) > 0 || item == ResourceItem::StorageKit || item == ResourceItem::CookingKit ||
                    item == ResourceItem::GardenKit || item == ResourceItem::CampfireKit ||
                    item == ResourceItem::DryingRackKit || item == ResourceItem::FiberBag ||
-                   item == ResourceItem::ClayPot || item == ResourceItem::FieldNotebook
+                   item == ResourceItem::ClayPot || item == ResourceItem::FieldNotebook ||
+                   item == ResourceItem::VenomSpear || item == ResourceItem::ShellVest
                ? 1
                : 64;
 }
@@ -190,13 +192,14 @@ bool Inventory::Add(ResourceItem item, int count)
 int Inventory::EquipmentCategory(ResourceItem item)
 {
     if (item == ResourceItem::Axe || item == ResourceItem::Pickaxe || item == ResourceItem::ClayPot ||
-        item == ResourceItem::FieldNotebook)
+        item == ResourceItem::FieldNotebook || item == ResourceItem::VenomSpear)
         return 0;
     if (item == ResourceItem::Torch || item == ResourceItem::Umbrella)
         return 1;
     if (item == ResourceItem::FiberBag)
         return 2;
-    if (item == ResourceItem::WinterCoat || item == ResourceItem::IceBag || item == ResourceItem::RainCover)
+    if (item == ResourceItem::WinterCoat || item == ResourceItem::IceBag ||
+        item == ResourceItem::RainCover || item == ResourceItem::ShellVest)
         return 3;
     return -1;
 }
@@ -745,9 +748,9 @@ void Inventory::UpdateTorch(float seconds)
     }
 }
 
-const std::array<CraftRecipe, 24>& CraftingSystem::Recipes()
+const std::array<CraftRecipe, 27>& CraftingSystem::Recipes()
 {
-    static const std::array<CraftRecipe, 24> recipes = {
+    static const std::array<CraftRecipe, 27> recipes = {
         {{ResourceItem::Pickaxe,
           2,
           3,
@@ -940,7 +943,7 @@ const std::array<CraftRecipe, 24>& CraftingSystem::Recipes()
           RecipeUnlock::AfterTutorial,
           false,
           "기초 생존 제작",
-          {{{ResourceItem::Clay, 4}}}},
+          {{{ResourceItem::Clay, 3}}}},
          {ResourceItem::DryingRackKit,
           4,
           0,
@@ -1006,7 +1009,20 @@ const std::array<CraftRecipe, 24>& CraftingSystem::Recipes()
           RecipeUnlock::AfterTutorial,
           false,
           "기초 생존 제작",
-          {{{ResourceItem::PlantFiber, 2}, {ResourceItem::Twig, 1}}}}}};
+          {{{ResourceItem::PlantFiber, 2}, {ResourceItem::Twig, 1}}}},
+         {ResourceItem::HoneySkewer, 0, 0, 0,
+          "불 또는 조리대 필요 / 포만 +55 · 체력 +15", 0, 0,
+          "food.honey_skewer", RecipeCategory::Food, RecipeUnlock::AfterTutorial, true,
+          "기초 생존 제작", {{{ResourceItem::BananaSkewer, 1}, {ResourceItem::HoneyDrop, 1}}}},
+         {ResourceItem::VenomSpear, 0, 0, 0,
+          "도구 칸 착용 / 적중 시 3초 동안 매초 독 피해 2", 0, 0,
+          "weapon.venom_spear", RecipeCategory::Tools, RecipeUnlock::AfterTutorial, false,
+          "기초 생존 제작",
+          {{{ResourceItem::Twig, 2}, {ResourceItem::Rope, 1}, {ResourceItem::VenomSac, 1}}}},
+         {ResourceItem::ShellVest, 0, 0, 0,
+          "의류 칸 착용 / 물리 방어 +3", 0, 0,
+          "clothing.shell_vest", RecipeCategory::Clothing, RecipeUnlock::AfterTutorial, false,
+          "기초 생존 제작", {{{ResourceItem::PillbugShell, 2}, {ResourceItem::Rope, 1}}}}}};
     return recipes;
 }
 
@@ -1304,6 +1320,18 @@ const char* HarvestableObject::Name(ResourceItem value)
         return "구운 바나나 꼬치";
     case ResourceItem::FieldNotebook:
         return "탐사 수첩";
+    case ResourceItem::HoneyDrop:
+        return "꿀방울";
+    case ResourceItem::VenomSac:
+        return "독주머니";
+    case ResourceItem::PillbugShell:
+        return "콩벌레 등껍질";
+    case ResourceItem::HoneySkewer:
+        return "꿀 바나나 꼬치";
+    case ResourceItem::VenomSpear:
+        return "독침 창";
+    case ResourceItem::ShellVest:
+        return "등껍질 조끼";
     case ResourceItem::WinterFur:
         return "거수의 겨울털";
     case ResourceItem::RoastedBanana:

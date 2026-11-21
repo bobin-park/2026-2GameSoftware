@@ -1843,6 +1843,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             const CharacterTool heldTool =
                 toolItem == ResourceItem::Axe       ? CharacterTool::Axe
                 : toolItem == ResourceItem::Pickaxe ? CharacterTool::Pickaxe
+                : toolItem == ResourceItem::VenomSpear ? CharacterTool::Carry
                 : EnvironmentModelForHeldItem(toolItem) != EnvironmentModel::Count &&
                         !HeldItemUsesLeftHand(toolItem) && !world.neckAction.Busy()
                     ? CharacterTool::Carry
@@ -2088,7 +2089,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         }
         if (player3DVisible)
         {
-            if (world.firstLevel && world.firstLevel->stats.health > 0 && !world.neckAction.Busy())
+            if (world.firstLevel && world.firstLevel->stats.health > 0)
             {
                 const auto queueCarried = [&](ResourceItem item)
                 {
@@ -2099,7 +2100,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                                                        : playerModel.RightToolMatrix();
                         const bool pot =
                             model == EnvironmentModel::ClayPot || model == EnvironmentModel::FoodSoup;
-                        const float size = pot ? 1.1f : model == EnvironmentModel::FoodSkewer ? .75f : .55f;
+                        const float size = pot ? 1.1f
+                                           : model == EnvironmentModel::VenomSpear ? 1.2f
+                                           : model == EnvironmentModel::FoodSkewer ||
+                                                 model == EnvironmentModel::HoneySkewer ? .75f
+                                                                                         : .55f;
                         const Vec3 offset = pot ? Vec3{-.50f, .01f, 0} : Vec3{0, .02f, 0};
                         const Color tint = item == ResourceItem::RoastedBanana    ? Color{.73f, .55f, .30f}
                                            : item == ResourceItem::RoastedCoconut ? Color{.8f, .65f, .45f}
@@ -2108,10 +2113,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     }
                 };
                 const auto selected = world.firstLevel->inventory.Selected();
-                if (HeldItemUsesLeftHand(selected))
+                if (!world.neckAction.Busy() && HeldItemUsesLeftHand(selected))
                     queueCarried(selected);
                 const auto tool = world.firstLevel->inventory.Tool();
-                if (!HeldItemUsesLeftHand(tool))
+                if ((!world.neckAction.Busy() || tool == ResourceItem::VenomSpear) &&
+                    !HeldItemUsesLeftHand(tool))
                     queueCarried(tool);
             }
             if (world.firstLevel)
@@ -2129,6 +2135,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 {
                     queueWearable(EnvironmentModel::CoverBody, "chest", crafting_props::CoverBodyFloor);
                     queueWearable(EnvironmentModel::CoverHood, "head", crafting_props::CoverHoodFloor);
+                }
+                if (inventory.Equipped(ResourceItem::ShellVest) && environment.HasModel(EnvironmentModel::ShellVest))
+                {
+                    const auto matrix = playerModel.AttachmentMatrix("chest", .38f);
+                    environment.Queue(EnvironmentModel::ShellVest, matrix, matrix.Point({}), 1.f);
                 }
                 if (inventory.Equipped(ResourceItem::Umbrella) && world.firstLevel->stats.health > 0 &&
                     environment.HasModel(EnvironmentModel::UmbrellaWorn) &&

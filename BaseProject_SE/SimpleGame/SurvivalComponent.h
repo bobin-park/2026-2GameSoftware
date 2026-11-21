@@ -36,7 +36,7 @@ public:
         {
             return 0;
         }
-        constexpr double depletion = .15;
+        constexpr double depletion = .125;
         const double fedTime = std::min(seconds, fullness / depletion);
         fullness = std::max(0.0, fullness - seconds * depletion);
         const double damage = std::min(double(health), pendingDamage + seconds - fedTime);

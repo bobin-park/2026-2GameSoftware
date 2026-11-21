@@ -88,7 +88,12 @@ public:
                           SceneGraph& scene,
                           bool dropWood = false);
     const std::map<ChunkCoordinate, WorldChunk>& Chunks() const;
-    int UpdateHumans(float seconds, Vec3 player, bool playerAlive, SceneGraph& scene, float vision = 12);
+    int UpdateHumans(float seconds,
+                     Vec3 player,
+                     bool playerAlive,
+                     SceneGraph& scene,
+                     float vision = 12,
+                     const std::function<void(MonsterSpecies, Vec3)>& onVenomKill = {});
     HumanNPC* FindHuman(const std::string& id);
     const HumanNPC* FindHuman(const std::string& id) const;
     std::string NearestCivilian(Vec3 player, const SceneGraph& scene) const;
@@ -102,7 +107,8 @@ public:
                   std::uint64_t strike,
                   int damage,
                   StatComponent& stats,
-                  SceneGraph& scene);
+                  SceneGraph& scene,
+                  bool applyVenom = false);
     static ChunkCoordinate Coordinate(Vec3 position);
     static Biome BiomeForChunk(std::uint32_t seed, ChunkCoordinate coordinate);
     static Color GroundColor(std::uint32_t seed, ChunkCoordinate coordinate, Biome biome);

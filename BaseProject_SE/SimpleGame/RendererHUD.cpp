@@ -179,7 +179,8 @@ void ItemIcon(float x,
                               item == ResourceItem::FieldNotebook ||
                               (item >= ResourceItem::WarmMeal && item <= ResourceItem::CoconutTreat) ||
                               item == ResourceItem::CampfireKit || item == ResourceItem::RoastedBanana ||
-                              (item >= ResourceItem::WinterFur && item <= ResourceItem::BananaSkewer);
+                              (item >= ResourceItem::WinterFur && item <= ResourceItem::BananaSkewer) ||
+                              (item >= ResourceItem::HoneyDrop && item <= ResourceItem::ShellVest);
     if (itemModelIcon && hasModelIcon)
     {
         constexpr int atlasSide = 8;
@@ -780,7 +781,7 @@ void Renderer::FirstLevelHUD(const World& world)
               profileInk);
         Label(statsX,
               panel.y + 290,
-              "공격력 " + std::to_string(stats.Attack()) + " / 방어 " + std::to_string(stats.Defense()),
+              "공격력 " + std::to_string(stats.Attack()) + " / 방어 " + std::to_string(level.Defense()),
               16,
               profileInk);
         for (int i = 0; i < InventoryBarLayout::VisibleSlots(true, expanded); ++i)

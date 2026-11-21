@@ -48,6 +48,12 @@ enum class ResourceItem
     MushroomSoup,
     BananaSkewer,
     FieldNotebook,
+    HoneyDrop,
+    VenomSac,
+    PillbugShell,
+    HoneySkewer,
+    VenomSpear,
+    ShellVest,
     Count
 };
 enum class HitSource
@@ -244,7 +250,7 @@ struct CraftAvailability
 class CraftingSystem
 {
 public:
-    static const std::array<CraftRecipe, 24>& Recipes();
+    static const std::array<CraftRecipe, 27>& Recipes();
 
     static int Category(ResourceItem item)
     {
@@ -297,6 +303,10 @@ inline ConsumableEffect ItemNutrition(ResourceItem item)
         return {25, 50};
     case ResourceItem::BananaSkewer:
         return {15, 40};
+    case ResourceItem::HoneyDrop:
+        return {0, 10};
+    case ResourceItem::HoneySkewer:
+        return {15, 55};
     case ResourceItem::Coconut:
         return {20, 24};
     case ResourceItem::RoastedBanana:

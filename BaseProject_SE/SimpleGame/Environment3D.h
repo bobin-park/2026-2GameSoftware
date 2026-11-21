@@ -98,6 +98,12 @@ enum class EnvironmentModel
     BeeStingReach,
     ScorpionStraighten,
     ScorpionThrust,
+    HoneyDrop,
+    VenomSac,
+    PillbugShell,
+    HoneySkewer,
+    VenomSpear,
+    ShellVest,
     Count
 };
 
@@ -124,6 +130,12 @@ inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
         return EnvironmentModel::WarmMeal;
     case ResourceItem::BananaSkewer:
         return EnvironmentModel::FoodSkewer;
+    case ResourceItem::HoneyDrop:
+        return EnvironmentModel::HoneyDrop;
+    case ResourceItem::HoneySkewer:
+        return EnvironmentModel::HoneySkewer;
+    case ResourceItem::VenomSpear:
+        return EnvironmentModel::VenomSpear;
     case ResourceItem::ClayPot:
         return EnvironmentModel::ClayPot;
     case ResourceItem::Coconut:
@@ -153,6 +165,12 @@ inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
     {
     case ResourceItem::Wood:
         return EnvironmentModel::WoodDrop;
+    case ResourceItem::VenomSac:
+        return EnvironmentModel::VenomSac;
+    case ResourceItem::PillbugShell:
+        return EnvironmentModel::PillbugShell;
+    case ResourceItem::ShellVest:
+        return EnvironmentModel::ShellVest;
     case ResourceItem::Stone:
         return EnvironmentModel::Rock;
     case ResourceItem::Axe:

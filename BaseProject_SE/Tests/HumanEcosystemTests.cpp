@@ -79,12 +79,12 @@ void TestStreamingMonsters()
     {
         assert(firstDamage == 0 && hunter->attackCooldown > HumanNPC::BeeImpact);
         assert(manager.UpdateHumans(.28f, hunter->position, true, scene) == 0);
-        assert(manager.UpdateHumans(.18f, hunter->position, true, scene) >= 8);
+        assert(manager.UpdateHumans(.18f, hunter->position, true, scene) >= 6);
     }
     else
     {
         assert(firstDamage == 0);
-        assert(manager.UpdateHumans(.33f, hunter->position, true, scene) >= 8);
+        assert(manager.UpdateHumans(.33f, hunter->position, true, scene) >= 10);
     }
     assert(hunter->state == HumanState::Chase && hunter->attackCooldown > 0);
     const float recoveryEnd = bee ? HumanNPC::BeeRecoveryEnd : HumanNPC::ScorpionRecoveryEnd;
@@ -146,7 +146,7 @@ void TestScorpionPersistence()
     assert(manager.UpdateHumans(.1f, home, true, scene) == 0);
     assert(manager.UpdateHumans(.15f, home, true, scene) == 0);
     assert(!npc->moving && Distance(npc->position, home) == 0);
-    assert(manager.UpdateHumans(.18f, home, true, scene) >= 8);
+    assert(manager.UpdateHumans(.18f, home, true, scene) >= 10);
     assert(npc->attackCooldown > 0 && !npc->moving);
     StatComponent stats;
     assert(manager.HitHuman(id, home, home + Vec3{0, .65f, 0}, 1, 999, stats, scene));

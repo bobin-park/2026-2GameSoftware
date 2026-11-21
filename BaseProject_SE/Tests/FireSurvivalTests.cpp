@@ -25,7 +25,7 @@ int main()
     assert(inventory.Add(ResourceItem::Wood, 30));
     assert(inventory.Add(ResourceItem::Stone, 20));
     assert(inventory.Add(ResourceItem::Seaweed, 5));
-    assert(CraftingSystem::Recipes().size() == 24);
+    assert(CraftingSystem::Recipes().size() == 27);
     assert(CraftingSystem::Craft(inventory, 14));
     assert(CraftingSystem::Craft(inventory, 15));
     const int torch = Find(inventory, ResourceItem::Torch);

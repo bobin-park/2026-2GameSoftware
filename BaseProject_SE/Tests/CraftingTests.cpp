@@ -54,6 +54,14 @@ void TestRecipes()
         supplies.Add(ResourceItem::Resin, 10);
         supplies.Add(ResourceItem::Rope, 10);
         const auto& recipe = CraftingSystem::Recipes()[i];
+        for (const auto& ingredient : recipe.extra)
+        {
+            const int missing = ingredient.count - supplies.Count(ingredient.item);
+            if (missing > 0)
+            {
+                assert(supplies.Add(ingredient.item, missing));
+            }
+        }
         if (recipe.requiredTool != ResourceItem::Count)
         {
             supplies.Add(recipe.requiredTool, 1);

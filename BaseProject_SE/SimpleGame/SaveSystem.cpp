@@ -100,7 +100,8 @@ const char* ItemId(ResourceItem item)
         "garden_kit",  "torch",         "campfire_kit",  "roasted_banana", "roasted_coconut",
         "winter_fur",  "plant_fiber",   "twig",          "clay",           "mushroom",
         "tree_resin",  "rope",          "fiber_bag",     "clay_pot",       "drying_rack",
-        "rain_cover",  "mushroom_soup", "banana_skewer", "field_notebook", "empty"};
+        "rain_cover",  "mushroom_soup", "banana_skewer", "field_notebook",
+        "honey_drop", "venom_sac", "pillbug_shell", "honey_skewer", "venom_spear", "shell_vest", "empty"};
     static_assert(sizeof(ids) / sizeof(*ids) == size_t(ResourceItem::Count) + 1, "Save item IDs missing");
     Require(item >= ResourceItem::Banana && item <= ResourceItem::Count);
     return ids[static_cast<size_t>(item)];
@@ -492,8 +493,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         if (inventory.worn >= 0)
         {
             const auto item = inventory.items[inventory.worn].item;
-            Require(item == ResourceItem::WinterCoat || item == ResourceItem::Umbrella ||
-                    item == ResourceItem::IceBag || item == ResourceItem::RainCover);
+            Require(Inventory::EquipmentCategory(item) == 3 || item == ResourceItem::Umbrella);
         }
         reader.Tag("tutorial");
         auto& intro = level.intro;
@@ -647,7 +647,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             int role = 0;
             reader.Number(role, 0, 1);
             human.role = HumanRole::Hunter;
-            reader.Number(human.health, 0, 40);
+            reader.Number(human.health, 0, MaxMonsterHealth);
             reader.Number(human.amity, 0, 30);
             reader.Flag(human.rewarded);
             reader.Number(human.fear, 0, 8);
@@ -814,7 +814,9 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                                     : version <= 8  ? 14
                                     : version <= 11 ? 16
                                                     : int(CraftingSystem::Recipes().size());
-        reader.Number(count, expectedRecipes, expectedRecipes);
+        // Earlier saves store the complete 24-recipe catalogue. New recipes append to that prefix.
+        reader.Number(count, version >= 12 ? 24 : expectedRecipes, expectedRecipes);
+        Require(version < 12 || count == 24 || count == expectedRecipes);
         for (int i = 0; i < count; ++i)
         {
             reader.Tag(CraftingSystem::Recipes()[i].id);

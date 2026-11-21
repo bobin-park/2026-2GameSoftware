@@ -445,7 +445,7 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
         fire.id = home.nextId++;
         fire.kind = FacilityKind::Campfire;
         fire.position = WorldManager::StarterFirePosition();
-        fire.fuelSeconds = 60;
+        fire.fuelSeconds = Terrain() == WorldTerrain::CampsiteOnly ? 120 : 60;
         home.facilities.push_back(fire);
     }
 
@@ -1480,7 +1480,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
             return;
         }
     }
-    if (infiniteWorld.FindHuman(world.neckAction.Target()))
+    if (const auto* enemy = infiniteWorld.FindHuman(world.neckAction.Target()))
     {
         if (infiniteWorld.HitHuman(world.neckAction.Target(),
                                    world.player,
@@ -1488,8 +1488,19 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                    world.neckAction.StrikeId(),
                                    stats.Attack(),
                                    stats,
-                                   world.scene))
-            Notify("도구 타격 적중. 비선공 주민은 공격하면 도망치고 친밀도가 내려갑니다.");
+                                   world.scene,
+                                   inventory.Equipped(ResourceItem::VenomSpear)))
+        {
+            if (enemy->health == 0 && enemy->role == HumanRole::Hunter)
+            {
+                DropMonsterReward(enemy->species, enemy->position);
+                Notify("몬스터 처치 · E로 전리품 줍기");
+            }
+            else
+            {
+                Notify("타격 적중");
+            }
+        }
         return;
     }
     if (world.neckAction.Target().compare(0, 7, "stream/") == 0)
@@ -1721,7 +1732,7 @@ void FirstLevel::UpdateBoss(World& world, float seconds)
         Profiler::Add(PerfCounter::BossImpacts);
         if (invulnerability <= 0 && ClearSegment(grizzly.ImpactCenter(), world.player))
         {
-            stats.health = std::max(0, stats.health - std::max(1, requested - stats.Defense()));
+            stats.health = std::max(0, stats.health - std::max(1, requested - Defense()));
             invulnerability = .55f;
             hurtVisual = .25f;
         }
@@ -1774,21 +1785,57 @@ void FirstLevel::Attack(World& world, Vec3 head)
         enemy.hitFlash = .16f;
         Notify("적에게 " + std::to_string(damage) + " 피해");
         if (enemy.health != 0)
+        {
+            if (inventory.Equipped(ResourceItem::VenomSpear))
+            {
+                enemy.venom.Apply();
+            }
             continue;
+        }
 
-        enemy.beeDeathRemaining = HumanNPC::BeeDeathSeconds;
-        ++stats.kills;
-        int gained = 25 + (enemy.level - 1) * 5;
-        bool leveledUp = stats.AddExperience(gained);
-        LootBag bag;
-        bag.instance = nextLootInstance++;
-        bag.position = enemy.actor.position;
-        bag.gold = 3 + enemy.level;
-        bag.charms = stats.kills % 3 == 0 ? 1 : 0;
-        loot.push_back(bag);
-        Notify(leveledUp ? "레벨 상승! 최대 체력·공격력·방어력이 증가했습니다."
-                         : "처치! 경험치 +" + std::to_string(gained) + " / E로 전리품 줍기");
+        DefeatLevelEnemy(enemy);
     }
+}
+
+void FirstLevel::DefeatLevelEnemy(LevelEnemy& enemy)
+{
+    enemy.beeDeathRemaining = HumanNPC::BeeDeathSeconds;
+    ++stats.kills;
+    const int gained = 25 + (enemy.level - 1) * 5;
+    const bool leveledUp = stats.AddExperience(gained);
+    LootBag bag;
+    bag.instance = nextLootInstance++;
+    bag.position = enemy.actor.position;
+    for (Vec3 offset : {Vec3{.65f, 0, 0}, Vec3{-.65f, 0, 0}, Vec3{0, 0, .65f}, Vec3{0, 0, -.65f}})
+    {
+        const Vec3 site = enemy.actor.position + offset;
+        if (CanWalk(site) && ClearSegment(enemy.actor.position, site))
+        {
+            bag.position = site;
+            break;
+        }
+    }
+    bag.gold = 3 + enemy.level;
+    bag.charms = stats.kills % 3 == 0 ? 1 : 0;
+    loot.push_back(std::move(bag));
+    DropMonsterReward(MonsterSpecies::Bee, enemy.actor.position);
+    Notify(leveledUp ? "레벨 상승! 최대 체력·공격력·방어력이 증가했습니다."
+                     : "처치! 경험치 +" + std::to_string(gained) + " / E로 전리품 줍기");
+}
+
+void FirstLevel::DropMonsterReward(MonsterSpecies species, Vec3 position)
+{
+    const auto item = species == MonsterSpecies::Bee       ? ResourceItem::HoneyDrop
+                      : species == MonsterSpecies::Scorpion ? ResourceItem::VenomSac
+                                                            : ResourceItem::PillbugShell;
+    LootBag drop;
+    drop.instance = nextLootInstance++;
+    drop.position = {position.x, 0, position.z};
+    drop.gold = drop.potions = drop.charms = 0;
+    drop.harvestDrop = true;
+    drop.remainingTime = 0;
+    drop.contents.Add(item, 1);
+    loot.push_back(std::move(drop));
 }
 
 void FirstLevel::BeginDeath(World& world)
@@ -1942,8 +1989,8 @@ bool FirstLevel::RecoverLoot(World& world)
     }
     if (nearby)
     {
-        Notify(harvestDrop ? (remaining ? "가방 공간이 부족합니다. 남은 채집 드롭은 바닥에 남습니다."
-                                        : "목재·나뭇가지·수지 드롭을 주웠습니다.")
+        Notify(harvestDrop ? (remaining ? "가방 공간이 부족합니다. 남은 드롭은 바닥에 남습니다."
+                                        : "바닥에 떨어진 아이템을 주웠습니다.")
                : deathDrop
                    ? (remaining ? (recovered ? "일부 회수했습니다. 남은 물품은 바닥 가방에 보관됩니다."
                                              : "가방 공간이 부족합니다. 바닥 물품은 그대로 남습니다.")
@@ -1973,6 +2020,15 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
         if (enemy.health <= 0)
         {
             continue;
+        }
+        if (enemy.venom.remaining > 0)
+        {
+            enemy.health = std::max(0, enemy.health - enemy.venom.Tick(dt));
+            if (enemy.health == 0)
+            {
+                DefeatLevelEnemy(enemy);
+                continue;
+            }
         }
 
         float distance = Distance(world.player, enemy.actor.position);
@@ -2017,7 +2073,7 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
             chase && invulnerability <= 0 && Distance(world.player, enemy.actor.position) <= 2.15f &&
             ClearSegment(enemy.actor.position, world.player))
         {
-            stats.health = std::max(0, stats.health - std::max(1, 8 + enemy.level * 2 - stats.Defense()));
+            stats.health = std::max(0, stats.health - std::max(1, 8 + enemy.level * 2 - Defense()));
             invulnerability = .55f;
             hurtVisual = .25f;
             if (stats.health == 0)
@@ -2858,10 +2914,16 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                                  world.player,
                                                  stats.health > 0 && !intro.Active(),
                                                  world.scene,
-                                                 stats.HasAnimalTrait(2) ? 9.6f : 12.f);
+                                                 stats.HasAnimalTrait(2) ? 9.6f : 12.f,
+                                                 [this](MonsterSpecies species, Vec3 position)
+                                                 {
+                                                     stats.AddExperience(25);
+                                                     DropMonsterReward(species, position);
+                                                     Notify("독 피해로 몬스터 처치 · E로 전리품 줍기");
+                                                 });
     if (humanDamage > 0 && invulnerability <= 0)
     {
-        stats.health = std::max(0, stats.health - std::max(1, humanDamage - stats.Defense()));
+        stats.health = std::max(0, stats.health - std::max(1, humanDamage - Defense()));
         invulnerability = .55f;
         hurtVisual = .25f;
         if (stats.health == 0)

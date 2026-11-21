@@ -6,11 +6,11 @@ int main()
 {
     using namespace tutorial;
     SurvivalComponent whole, stepped;
-    assert(whole.Update(600, 100) == 0);
-    assert(whole.Fullness() > 9.99 && whole.Fullness() < 10.01);
-    const int wholeDamage = whole.Update(70, 100);
+    assert(whole.Update(480, 100) == 0);
+    assert(whole.Fullness() == 40);
+    const int wholeDamage = whole.Update(323, 100);
     int steppedDamage = 0;
-    for (int i = 0; i < 6700; ++i)
+    for (int i = 0; i < 8030; ++i)
     {
         steppedDamage += stepped.Update(.1, 100 - steppedDamage);
     }
