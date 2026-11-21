@@ -268,51 +268,101 @@ def spear():
 
 
 def vest():
-    cloth = props.material("Vest | brown woven underlayer", (.137,.066,.033), True, .72)
-    binding = props.material("Vest | rounded suede piping", (.208,.105,.055), True, .58)
+    cloth = props.material("Vest | weathered brown outer fabric", (.118,.050,.025), True, .73)
+    lining_mat = props.material("Vest | dark woven lining", (.064,.032,.016), True, .78)
+    binding = props.material("Vest | rounded suede piping", (.174,.086,.049), True, .67)
     thread = props.material("Vest | warm linen stitching", (.51,.35,.17), True, .71)
+    webbing = props.material("Vest | pale woven side belt", (.346,.233,.121), True, .72)
     shell = finish_material("Vest | grey-green pillbug cuticle", (.112,.133,.095), .40, .14)
     rim = finish_material("Vest | worn chitin rims", (.151,.159,.099), .57)
-    color_variation(shell, 6.5, (.046,.050,.044), (.155,.185,.109), 115)
+    color_variation(shell, 6.8, (.031,.035,.032), (.119,.145,.081), 115)
     color_variation(rim, 20, (.099,.114,.072), (.224,.23,.149))
 
     def edge_z(angle):
-        # Lower side openings expose the inside and keep a rounded sleeveless silhouette.
-        return 1.19 + .19*math.sin(angle)**2 - .53*abs(math.cos(angle))**12
+        return 1.40 - .23*max(0, -math.sin(angle))**4 - .065*max(0, math.sin(angle))**3
 
     def garment_point(angle, u, offset=0):
-        r = .55 + .080*math.sin(u*math.pi) - .078*u*u + offset
-        return (r*math.cos(angle), .58*r*math.sin(angle), .095+(edge_z(angle)-.095)*u)
+        r = .517 + .073*math.sin(u*math.pi) - .137*u*u + offset
+        r *= 1 + .019*math.sin(angle*3+u*5)
+        return (r*math.cos(angle), .672*r*math.sin(angle), .095+(edge_z(angle)-.095)*u)
 
-    columns, rows = 88, 20
+    def signed_angle(angle, center):
+        return math.remainder(angle-center, math.tau)
+
+    columns, rows = 112, 46
+    hole_height, hole_center, hole_angle = .229, .681, .65
     points = []
     for row in range(rows):
         u = row/(rows-1)
         for col in range(columns):
             a = col*math.tau/columns
             points.append(garment_point(a, u))
-    faces = [(row*columns+i,row*columns+(i+1)%columns,
-              (row+1)*columns+(i+1)%columns,(row+1)*columns+i)
-             for row in range(rows-1) for i in range(columns)]
-    base = props.mesh("Vest | hollow fitted garment", points, faces, cloth)
+    faces = []
+    edges = {}
+    for row in range(rows-1):
+        for col in range(columns):
+            a = (col+.5)*math.tau/columns
+            u = (row+.5)/(rows-1)
+            angle = min(abs(signed_angle(a, center)) for center in (0, math.pi))
+            if (angle/hole_angle)**2 + ((u-hole_center)/hole_height)**2 < 1:
+                continue
+            next_col = (col+1)%columns
+            face = (row*columns+col, row*columns+next_col,
+                    (row+1)*columns+next_col, (row+1)*columns+col)
+            faces.append(face)
+            for first, second in zip(face, (*face[1:], face[0])):
+                key = tuple(sorted((first, second)))
+                edges[key] = edges.get(key, 0) + 1
+    openings = [[], []]
+    border = {index for pair,count in edges.items() if count == 1 for index in pair}
+    for index in border:
+        row, col = divmod(index, columns)
+        if row in (0, rows-1):
+            continue
+        a = col*math.tau/columns
+        u = row/(rows-1)
+        side = 0 if math.cos(a) > 0 else 1
+        center = side*math.pi
+        phi = math.atan2((u-hole_center)/hole_height, signed_angle(a, center)/hole_angle)
+        points[index] = garment_point(center+hole_angle*math.cos(phi), hole_center+hole_height*math.sin(phi))
+        openings[side].append((phi, index))
+    usable = sorted({index for face in faces for index in face})
+    remap = {index: new_index for new_index,index in enumerate(usable)}
+    base = props.mesh("Vest | hollow fitted garment",
+                      [points[index] for index in usable],
+                      [tuple(remap[index] for index in face) for face in faces], cloth)
+    base.data.materials.append(lining_mat)
     lining = base.modifiers.new("Garment lining and thickness", "SOLIDIFY")
     lining.thickness = .048
+    lining.material_offset = 1
+    lining.material_offset_rim = 1
     top_edge = points[-columns:] + [points[-columns]]
     bottom_edge = points[:columns] + [points[0]]
-    props.tube("Vest | collar and armhole piping", top_edge, .027, binding, 14)
+    props.tube("Vest | rolled neckline piping", top_edge, .022, binding, 14)
     props.tube("Vest | rounded bottom hem", bottom_edge, .030, binding, 14)
-    for sign in (-1,1):
-        x = .32*sign
-        path_tube("Vest | shoulder strap",
-                  [(x,-.257,1.073),(x,-.203,1.301),(x,-.080,1.421),(x,.096,1.415),
-                   (x,.218,1.280),(x,.259,1.098)], [.070,.080,.084,.082,.075,.066], binding, 22)
-        angle = -.47 if sign > 0 else math.pi+.47
-        for i in range(13):
-            u = .10 + .055*i
+    for side, opening in enumerate(openings):
+        loop = [points[index] for _,index in sorted(opening)]
+        props.tube("Vest | rolled armhole edge", loop+[loop[0]], .021, binding, 16)
+        center = side*math.pi
+        for i in range(23):
+            phi = math.tau*i/23
+            seam = [garment_point(center+.679*math.cos(phi+t), .681+.246*math.sin(phi+t), offset)
+                    for t,offset in [(-.024,.005),(0,.011),(.024,.005)]]
+            props.tube("Vest | armhole edging stitches", seam, .005, thread, 8)
+        angle = -.77 if side == 0 else math.pi+.77
+        for i in range(8):
+            u = .12 + .052*i
             seam = [garment_point(angle-.012,u-.013,.0),
                     garment_point(angle,u,.014),
                     garment_point(angle+.012,u+.013,.0)]
             props.tube("Vest | inset hand stitch", seam, .006, thread, 8)
+        belt_points = [garment_point(center+(.94*i/25-.47), u, .020)
+                       for u in (.31,.405) for i in range(26)]
+        belt = props.mesh("Vest | woven side retention strap", belt_points,
+                          [(i,i+1,27+i,26+i) for i in range(25)], webbing)
+        belt.modifiers.new("Thick woven side strap", "SOLIDIFY").thickness = .024
+        props.tube("Vest | strap lower hem", belt_points[:26], .007, binding, 10)
+        props.tube("Vest | strap upper hem", belt_points[26:], .007, binding, 10)
     for i in range(42):
         a = math.tau*i/42
         seam = [garment_point(a-.016,.963,.002),
@@ -321,17 +371,21 @@ def vest():
         props.tube("Vest | collar blanket stitch", seam, .005, thread, 8)
 
     for index in range(4):
-        width = (.48,.490,.451,.391)[index]
-        z0 = .17+.245*index
+        width = (.465,.449,.407,.356)[index]
+        z0 = .145+.226*index
         vertices = []
         for row in range(15):
             v = row/14
             for col in range(45):
                 u = 2*col/44-1
-                chip = .036*math.exp(-((u-.37+.18*index)/.065)**2)
+                chip = (.027*math.exp(-((u-.37+.18*index)/.065)**2) +
+                        .018*math.exp(-((u+.56-.11*index)/.04)**2))
                 x = width*u*(.95+.05*math.sin(v*math.pi))
-                y = -.43 + .130*u*u + .044*v - .016*index + .013*math.cos(u*4+index)
-                z = z0+.322*v+.096*abs(u)**2+(1-v)**6*chip + .013*u*(index%2-.5)
+                z = z0+.308*v+.093*abs(u)**2+(1-v)**6*chip + .013*u*(index%2-.5)
+                torso_height = min(1, (z-.095)/1.18)
+                torso_radius = .517+.073*math.sin(torso_height*math.pi)-.137*torso_height**2
+                front = -.672*math.sqrt(max(.005, torso_radius**2-x*x))
+                y = front - .016 - .063*(1-v)**1.5 + .006*math.cos(u*4+index)
                 vertices.append((x,y,z))
         faces = [(a,a+1,a+46,a+45) for row in range(14) for col in range(44) for a in (row*45+col,)]
         plate = props.mesh(f"Vest | shell plate {index+1}", vertices, faces, shell)
@@ -342,7 +396,16 @@ def vest():
         bevel = plate.modifiers.new("Worn rounded rim", "BEVEL")
         bevel.width = .006
         bevel.segments = 3
-        props.tube("Vest | lighter shell lip", vertices[:45], .009, rim, 10)
+        props.tube("Vest | thin worn shell lip", vertices[:45],
+                   [.004 + .003*math.sin(i*math.pi/44)**2 for i in range(45)], rim, 10)
+        if index == 3:
+            for sign in (-1, 1):
+                x, y, z = vertices[-45+(5 if sign < 0 else 39)]
+                for crossing in (-1, 1):
+                    props.tube("Vest | crossed top plate stitches",
+                               [(x-.018,y+.002,z-.020*crossing),
+                                (x,y-.012,z),
+                                (x+.018,y+.002,z+.020*crossing)], .0065, thread, 10)
 
 
 def stage_model(collection, x, angle):
@@ -360,7 +423,12 @@ def stage_model(collection, x, angle):
 
 skewer_only = "--skewer-only" in sys.argv
 spear_only = "--spear-only" in sys.argv
-if spear_only:
+vest_only = "--vest-only" in sys.argv
+if vest_only:
+    props.start("ShellVest")
+    vest()
+    stage_model(props.model, 0, 0)
+elif spear_only:
     props.start("VenomSpear")
     spear()
     stage_model(props.model, -.60, .40)
@@ -383,7 +451,13 @@ else:
 props.setup_stage()
 scene = bpy.context.scene
 camera = scene.camera
-if spear_only:
+if vest_only:
+    camera.location = (2.9,-6.3,2.75)
+    target, width = (0,0,.68), 1.94
+    scene.render.resolution_x = scene.render.resolution_y = 1100
+    scene.cycles.samples = 40
+    folder_name, image_name = "ShellVest_v03", "ShellVest_Review.png"
+elif spear_only:
     camera.location = (.32,-7.6,3.24)
     target, width = (.04,0,1.15), 2.80
     scene.render.resolution_x, scene.render.resolution_y = 1000, 1240
@@ -403,7 +477,7 @@ else:
     folder_name, image_name = "MonsterCrafting_v02", "MonsterCrafting_Review.png"
 camera.rotation_euler = (Vector(target)-camera.location).to_track_quat("-Z","Y").to_euler()
 camera.data.ortho_scale = width
-scene.view_settings.exposure = .04 if skewer_only or spear_only else .08
+scene.view_settings.exposure = .04 if skewer_only or spear_only or vest_only else .08
 folder = props.ROOT / "Art/Blender" / folder_name
 folder.mkdir(parents=True, exist_ok=True)
 bpy.context.preferences.filepaths.save_version = 0
@@ -417,5 +491,13 @@ if spear_only:
     scene.render.resolution_x = scene.render.resolution_y = 920
     scene.cycles.samples = 32
     scene.render.filepath = str(folder / "VenomSpear_Tip.png")
+    bpy.ops.render.render(write_still=True)
+elif vest_only:
+    camera.location = (6.1,-1.82,2.67)
+    camera.rotation_euler = (Vector((0,0,.68))-camera.location).to_track_quat("-Z","Y").to_euler()
+    camera.data.ortho_scale = 1.82
+    scene.render.resolution_x = scene.render.resolution_y = 920
+    scene.cycles.samples = 32
+    scene.render.filepath = str(folder / "ShellVest_Side.png")
     bpy.ops.render.render(write_still=True)
 print("MONSTER_CRAFTING_REVIEW_READY", flush=True)
