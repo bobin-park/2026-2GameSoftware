@@ -146,6 +146,12 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
     GeneratedWorld generated = worldManager.Generate(newSeed, legacyStart, terrain);
     terrainGeneration = legacyStart ? WorldTerrain::Ring : terrain;
     legacyStartLayout = legacyStart;
+    if (Terrain() == WorldTerrain::CampsiteOnly)
+    {
+        intro = StartingTutorial::SurvivalStart();
+        intro.Next();
+        welcomeActive = welcomeResin = welcomeStone = welcomeRepaired = welcomeComplete = false;
+    }
     cookingConfirmation = 0;
     home = HomeBase{};
     openStorage = 0;
@@ -212,8 +218,13 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
         }
         return CellCenter(best);
     };
-    welcomeResinPosition = nearestGround({-24, 0, -12});
-    welcomeStonePosition = nearestGround({20, 0, -16});
+    welcomeResinPosition = {};
+    welcomeStonePosition = {};
+    if (Terrain() != WorldTerrain::CampsiteOnly)
+    {
+        welcomeResinPosition = nearestGround({-24, 0, -12});
+        welcomeStonePosition = nearestGround({20, 0, -16});
+    }
 
     resources.clear();
     for (int kind = 0; kind < 4; ++kind)
@@ -364,7 +375,7 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
     // Saved resource positions are restored by SaveSystem and are never migrated here.
     for (auto& resource : resources)
     {
-        if (resource.Item() != ResourceItem::Coconut)
+        if (Terrain() == WorldTerrain::CampsiteOnly || resource.Item() != ResourceItem::Coconut)
         {
             continue;
         }
@@ -468,10 +479,13 @@ void FirstLevel::Enter(World& world)
     animals.resize(residents.size());
     giftTarget = -1;
     std::vector<Vec3> homes;
+    const bool campsiteOnly = Terrain() == WorldTerrain::CampsiteOnly;
     for (int i = 0; i < CellCount; ++i)
     {
         Vec3 p = CellCenter(i);
-        if (CanWalk(p) && Distance(p, {}) >= 8 && Distance(p, {}) <= (legacyStartLayout ? 20.f : 32.f))
+        const float distance = Distance(p, {});
+        if (CanWalk(p) && distance >= (campsiteOnly ? 28.f : 8.f) &&
+            distance <= (campsiteOnly ? 48.f : legacyStartLayout ? 20.f : 32.f))
             homes.push_back(p);
     }
     for (size_t i = 0; i < residents.size(); ++i)
@@ -509,30 +523,12 @@ void FirstLevel::Enter(World& world)
         }
     }
 
-#ifndef NDEBUG
-    float nearest = 100.f;
-    Vec3 beeHome;
-    for (int cell = 0; cell < CellCount; ++cell)
+    if (campsiteOnly)
     {
-        const Vec3 position = CellCenter(cell);
-        const float offset = Distance(position, world.player);
-        const float score = Distance(position, world.player + Vec3{0, 0, 5});
-        if (offset >= 3.f && offset <= 12.f && score < nearest && CanWalk(position) &&
-            ClearSegment(world.player, position))
-        {
-            nearest = score;
-            beeHome = position;
-        }
+        notice.clear();
+        noticeTimer = 0;
+        return;
     }
-    if (nearest < 100.f)
-    {
-        LevelEnemy enemy;
-        enemy.debugSpawn = true;
-        enemy.actor.home = enemy.actor.position = enemy.nextWaypoint = beeHome;
-        enemy.actor.speed = 2.1f;
-        enemies.push_back(enemy);
-    }
-#endif
     Notify(intro.Active() ? "박박사: 첫 하루를 시작하자. E로 안내를 확인해."
                           : "시작 튜토리얼 완료 — 자유롭게 생활하거나 피프의 선택 의뢰를 받아 보세요.");
 }
@@ -957,6 +953,10 @@ void FirstLevel::SyncWelcome(World& world) const
 
 void FirstLevel::StartWelcome(World& world)
 {
+    if (Terrain() == WorldTerrain::CampsiteOnly)
+    {
+        return;
+    }
     welcomeActive = true;
     welcomeResin = welcomeStone = welcomeRepaired = welcomeComplete = false;
     SyncWelcome(world);
@@ -1088,7 +1088,7 @@ bool FirstLevel::GuardCleared() const
                        enemies.end(),
                        [](const LevelEnemy& enemy)
                        {
-                           return enemy.debugSpawn || enemy.health <= 0;
+                           return enemy.health <= 0;
                        });
 }
 
@@ -1777,11 +1777,6 @@ void FirstLevel::Attack(World& world, Vec3 head)
             continue;
 
         enemy.beeDeathRemaining = HumanNPC::BeeDeathSeconds;
-        if (enemy.debugSpawn)
-        {
-            Notify("[개발자] 테스트 벌 처치");
-            continue;
-        }
         ++stats.kills;
         int gained = 25 + (enemy.level - 1) * 5;
         bool leveledUp = stats.AddExperience(gained);
@@ -1982,8 +1977,7 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
 
         float distance = Distance(world.player, enemy.actor.position);
         int playerCell = CellIndex(world.player);
-        bool chase = distance < 15.f && playerCell >= 0 &&
-                     (enemy.debugSpawn || layers[playerCell] != WorldLayer::Village);
+        bool chase = distance < 15.f && playerCell >= 0 && layers[playerCell] != WorldLayer::Village;
         Vec3 goal = chase ? world.player : enemy.actor.home;
         enemy.routeTimer -= dt;
         if (enemy.routeTimer <= 0 || Distance(enemy.actor.position, enemy.nextWaypoint) < .12f)
@@ -2002,7 +1996,7 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
                 Vec3 next =
                     enemy.actor.position + direction * (std::min(length, enemy.actor.speed * dt) / length);
                 int nextCell = CellIndex(next);
-                if (nextCell >= 0 && (enemy.debugSpawn || layers[nextCell] != WorldLayer::Village) &&
+                if (nextCell >= 0 && layers[nextCell] != WorldLayer::Village &&
                     ClearSegment(enemy.actor.position, next))
                 {
                     enemy.actor.animationPhase += Distance(next, enemy.actor.position) * 4.f;
@@ -2930,10 +2924,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         {
             for (auto& enemy : enemies)
             {
-                if (!enemy.debugSpawn)
-                {
-                    enemy.health = 0;
-                }
+                enemy.health = 0;
             }
             Interact(world, true);
         }

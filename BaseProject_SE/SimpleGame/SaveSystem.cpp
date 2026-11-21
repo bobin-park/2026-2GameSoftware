@@ -30,7 +30,8 @@ constexpr unsigned ScatteredResourcesVersion = 27;
 constexpr unsigned WiderResourceScatterVersion = 28;
 constexpr unsigned DesertOasesVersion = 29;
 constexpr unsigned LakeSnailsVersion = 30;
-constexpr unsigned SaveVersion = LakeSnailsVersion;
+constexpr unsigned CampsiteOnlyVersion = 31;
+constexpr unsigned SaveVersion = CampsiteOnlyVersion;
 constexpr unsigned CampsiteVersion = 17;
 
 void Require(bool condition)
@@ -255,15 +256,9 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
             out << entry.first << ' ' << int(human.role) << ' ' << human.health << ' ' << human.amity << ' '
                 << human.rewarded << ' ' << human.fear << ' ' << human.socialCooldown << '\n';
         }
-        const auto savedEnemies = std::count_if(level.enemies.begin(), level.enemies.end(),
-                                                 [](const LevelEnemy& enemy) { return !enemy.debugSpawn; });
-        out << "enemies " << savedEnemies << '\n';
+        out << "enemies " << level.enemies.size() << '\n';
         for (const auto& enemy : level.enemies)
         {
-            if (enemy.debugSpawn)
-            {
-                continue;
-            }
             out << enemy.level << ' ' << enemy.health << ' ' << enemy.maxHealth << ' ';
             Position(out, enemy.actor.home);
             Position(out, enemy.actor.position);
@@ -332,7 +327,8 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         unsigned version = CampsiteVersion - 1;
         if (!level.UsesLegacyStart())
         {
-            version = level.Terrain() == WorldTerrain::LakeSnails             ? LakeSnailsVersion
+            version = level.Terrain() == WorldTerrain::CampsiteOnly          ? CampsiteOnlyVersion
+                      : level.Terrain() == WorldTerrain::LakeSnails           ? LakeSnailsVersion
                       : level.Terrain() == WorldTerrain::DesertOases          ? DesertOasesVersion
                       : level.Terrain() == WorldTerrain::WiderResourceScatter ? WiderResourceScatterVersion
                       : level.Terrain() == WorldTerrain::ScatteredResources   ? ScatteredResourcesVersion
@@ -391,7 +387,8 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         std::uint32_t seed = 0;
         reader.Number(seed, 1, 4294967295.0);
         auto next = std::make_unique<World>();
-        const auto terrain = version >= LakeSnailsVersion             ? WorldTerrain::LakeSnails
+        const auto terrain = version >= CampsiteOnlyVersion          ? WorldTerrain::CampsiteOnly
+                             : version >= LakeSnailsVersion           ? WorldTerrain::LakeSnails
                              : version >= DesertOasesVersion          ? WorldTerrain::DesertOases
                              : version >= WiderResourceScatterVersion ? WorldTerrain::WiderResourceScatter
                              : version >= ScatteredResourcesVersion   ? WorldTerrain::ScatteredResources

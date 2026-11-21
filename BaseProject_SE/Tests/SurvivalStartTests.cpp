@@ -57,10 +57,22 @@ void TestSurvivalEntry()
     World world;
     world.StartFirstLevel(42);
     auto& level = *world.firstLevel;
-    assert(level.intro.survivalMode && level.intro.Active());
-    Press(world, 'e');
+    assert(level.Terrain() == WorldTerrain::CampsiteOnly && level.intro.survivalMode);
     assert(!level.intro.Active() && !level.intro.speaking);
     assert(!level.welcomeActive && !level.welcomeComplete);
+    assert(level.home.facilities.size() == 1 && level.home.facilities[0].kind == FacilityKind::Campfire);
+    assert(Distance(level.home.facilities[0].position, WorldManager::StarterFirePosition()) == 0);
+    assert(level.enemies.empty());
+    for (const auto& resident : level.residents)
+    {
+        assert(Distance(resident.position, {}) >= 28.f);
+    }
+    std::string bytes, error;
+    TimeWeatherSettings settings;
+    double elapsed = 0;
+    assert(SaveSystem::Encode(world, bytes, error));
+    auto restored = SaveSystem::Decode(bytes, settings, elapsed, error);
+    assert(restored && restored->firstLevel->Terrain() == WorldTerrain::CampsiteOnly);
     assert(!level.intro.talked && !level.intro.gifted && !level.intro.humanContact);
     assert(!level.cookingErrand.Completed());
     for (int i = 0; i < int(CraftingSystem::Recipes().size()); ++i)
@@ -95,8 +107,8 @@ void TestNearbyPalmAndSavedPosition()
 {
     for (unsigned seed = 1; seed <= 200; ++seed)
     {
-        FirstLevel level(seed);
-        FirstLevel same(seed);
+        FirstLevel level(seed, false, WorldTerrain::LakeSnails);
+        FirstLevel same(seed, false, WorldTerrain::LakeSnails);
         int palms = 0;
         for (std::size_t i = 0; i < level.resources.size(); ++i)
         {
@@ -107,9 +119,12 @@ void TestNearbyPalmAndSavedPosition()
             }
             ++palms;
             const Vec3 ground{resource.position.x, 0, resource.position.z};
-            assert(Distance(ground, {}) >= 8 && Distance(ground, {}) <= 16);
-            assert(level.CanWalk(ground) && level.Connected());
-            assert(std::abs(ground.x) >= 4 && std::abs(ground.z) >= 4);
+            // Scatter offsets the trunk within its chosen ground tile.
+            const int cell = level.CellIndex(ground);
+            assert(cell >= 0 && level.cells[cell] == 0 && level.Connected());
+            const Vec3 site = level.CellCenter(cell);
+            assert(Distance(site, {}) >= 8 && Distance(site, {}) <= 16);
+            assert(std::abs(site.x) >= 4 && std::abs(site.z) >= 4);
             assert(Distance(resource.position, same.resources[i].position) < .001f);
             for (std::size_t j = 0; j < level.resources.size(); ++j)
             {
@@ -122,7 +137,7 @@ void TestNearbyPalmAndSavedPosition()
         assert(palms == 1);
     }
     World world;
-    world.StartFirstLevel(42);
+    world.StartFirstLevel(42, false, WorldTerrain::LakeSnails);
     std::size_t palm = world.firstLevel->resources.size();
     for (std::size_t i = 0; i < world.firstLevel->resources.size(); ++i)
     {
@@ -302,13 +317,21 @@ void TestNewGameClockReset()
     world.paused = true;
     Press(world, 'r');
     assert(clock.Settings().secondsPerDay == 480 && clock.State().hour == 8);
-    assert(world.firstLevel->intro.survivalMode && world.firstLevel->intro.speaking);
+    assert(world.firstLevel->intro.survivalMode && !world.firstLevel->intro.speaking);
     game.Shutdown();
 }
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string(argv[1]) == "--campsite")
+    {
+        TestSurvivalEntry();
+        TestNearbyPalmAndSavedPosition();
+        TestNewGameClockReset();
+        std::puts("PASS: campsite-only start, restart, and old/new save compatibility.");
+        return 0;
+    }
     TestEightMinuteClock();
     TestNearbyPalmAndSavedPosition();
     TestSurvivalEntry();

@@ -66,17 +66,17 @@ void TryAddLake(GeneratedWorld& map)
     }
 }
 
-bool TryAddNearbyLake(GeneratedWorld& map, std::mt19937& random)
+bool TryAddLakeByDistance(GeneratedWorld& map, std::mt19937& random, int minimum, int maximum)
 {
     constexpr int side = GeneratedWorld::Side;
     constexpr int middle = side / 2;
     std::vector<int> centers;
-    for (int z = -7; z <= 7; ++z)
+    for (int z = -maximum; z <= maximum; ++z)
     {
-        for (int x = -7; x <= 7; ++x)
+        for (int x = -maximum; x <= maximum; ++x)
         {
             const int distanceSquared = x * x + z * z;
-            if (distanceSquared >= 25 && distanceSquared <= 49)
+            if (distanceSquared >= minimum * minimum && distanceSquared <= maximum * maximum)
             {
                 centers.push_back((middle + z) * side + middle + x);
             }
@@ -252,6 +252,7 @@ GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart, Worl
                              (terrain == WorldTerrain::SharedBiome || terrain == WorldTerrain::StreamLakes ||
                               terrain >= WorldTerrain::VariedLakes);
     const bool natural = !legacyStart && (terrain == WorldTerrain::Natural || sharedBiome);
+    const bool campsiteOnly = !legacyStart && terrain == WorldTerrain::CampsiteOnly;
     // Retries are deterministic and bounded; failed candidates never enter the live scene.
     for (unsigned int attempt = 0; attempt < 8; ++attempt)
     {
@@ -309,12 +310,16 @@ GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart, Worl
         if (!legacyStart)
         {
             slots.clear();
-            for (int z = -5; z <= 5; ++z)
+            const int houseLimit = campsiteOnly ? 10 : 5;
+            const int minDistanceSquared = campsiteOnly ? 64 : 9;
+            const int maxDistanceSquared = campsiteOnly ? 100 : 42;
+            for (int z = -houseLimit; z <= houseLimit; ++z)
             {
-                for (int x = -5; x <= 5; ++x)
+                for (int x = -houseLimit; x <= houseLimit; ++x)
                 {
                     const int distanceSquared = x * x + z * z;
-                    if (std::abs(x) >= 2 && std::abs(z) >= 2 && distanceSquared >= 9 && distanceSquared <= 42)
+                    if (std::abs(x) >= 2 && std::abs(z) >= 2 &&
+                        distanceSquared >= minDistanceSquared && distanceSquared <= maxDistanceSquared)
                     {
                         slots.push_back({x * GeneratedWorld::CellSize, 0, z * GeneratedWorld::CellSize});
                     }
@@ -350,7 +355,14 @@ GeneratedWorld WorldManager::Generate(std::uint32_t seed, bool legacyStart, Worl
             campsite[CellIndex(StarterFirePosition())] = 1;
             if (!Connected(campsite))
                 continue;
-            if (natural && !TryAddNearbyLake(map, random))
+            if (campsiteOnly)
+            {
+                if (random() % 100 < 65)
+                {
+                    TryAddLakeByDistance(map, random, 9, 10);
+                }
+            }
+            else if (natural && !TryAddLakeByDistance(map, random, 5, 7))
             {
                 continue;
             }

@@ -84,8 +84,23 @@ void TestGeneration()
     bool hasNearStartObstacle = false;
     for (std::uint32_t seed = 0; seed < 128; ++seed)
     {
-        auto map = manager.Generate(seed);
-        auto duplicate = manager.Generate(seed);
+        const auto campsite = manager.Generate(seed);
+        const auto sameCampsite = manager.Generate(seed);
+        assert(campsite.cells == sameCampsite.cells && campsite.houseCells == sameCampsite.houseCells);
+        auto campsiteWithFire = campsite.cells;
+        const int starterFire = WorldManager::CellIndex(WorldManager::StarterFirePosition());
+        assert(campsiteWithFire[starterFire] == 0);
+        campsiteWithFire[starterFire] = 1;
+        assert(WorldManager::Connected(campsiteWithFire));
+        for (int i = 0; i < GeneratedWorld::CellCount; ++i)
+        {
+            if (campsite.cells[i] == 2 || campsite.cells[i] == 3)
+            {
+                assert(Distance(WorldManager::CellCenter(i), {}) >= 28.f);
+            }
+        }
+        auto map = manager.Generate(seed, false, WorldTerrain::LakeSnails);
+        auto duplicate = manager.Generate(seed, false, WorldTerrain::LakeSnails);
         assert(map.cells == duplicate.cells && map.layers == duplicate.layers);
         assert(WorldManager::Connected(map.cells));
         bool layers[3]{};

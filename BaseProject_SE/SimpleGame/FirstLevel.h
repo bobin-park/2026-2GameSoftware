@@ -33,7 +33,6 @@ struct LevelEnemy
     int maxHealth = 32;
     float attackCooldown = 0;
     float beeDeathRemaining = 0;
-    bool debugSpawn = false;
     float hitFlash = 0;
     float routeTimer = 0;
     Vec3 nextWaypoint;
@@ -95,7 +94,8 @@ public:
     static constexpr float CellSize = GeneratedWorld::CellSize;
     static constexpr float HalfSize = GeneratedWorld::HalfSize;
 
-    explicit FirstLevel(std::uint32_t seed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::LakeSnails);
+    explicit FirstLevel(std::uint32_t seed, bool legacyStart = false,
+                        WorldTerrain terrain = WorldTerrain::CampsiteOnly);
     WorldTerrain Terrain() const
     {
         return terrainGeneration;
@@ -261,8 +261,9 @@ private:
     std::uint64_t nextLootInstance = 1;
     float invulnerability = 0;
 
-    void Generate(std::uint32_t newSeed, bool legacyStart = false, WorldTerrain terrain = WorldTerrain::LakeSnails);
-    WorldTerrain terrainGeneration = WorldTerrain::LakeSnails;
+    void Generate(std::uint32_t newSeed, bool legacyStart = false,
+                  WorldTerrain terrain = WorldTerrain::CampsiteOnly);
+    WorldTerrain terrainGeneration = WorldTerrain::CampsiteOnly;
     bool legacyStartLayout = false;
     void MovePlayer(World& world, const Input& input, float dt);
     void Attack(World& world, Vec3 head);
