@@ -183,22 +183,60 @@ def path_tube(name, knots, radii, mat, sides=24):
     return props.tube(name, [v.to_3d() for v in samples], [max(.001,v.w) for v in samples], mat, sides)
 
 
-def fiber_wrap(name, z, turns, height, radius, x, rope):
-    steps = turns*32
-    points = [(x+radius*math.cos(i*math.tau/32),radius*math.sin(i*math.tau/32),
-               z+height*i/steps) for i in range(steps+1)]
-    props.tube(name, points, .012, rope, 10)
+def fiber_wrap(name, z, height, radius, x0, x1, rope, fiber):
+    for direction in (-1, 1):
+        for strand in range(3):
+            def point(step):
+                t = step/96
+                angle = direction * 2.1*math.tau*t+strand*.13
+                r = radius+.004*direction+.002*strand
+                return (x0+(x1-x0)*t+r*math.cos(angle), r*math.sin(angle),
+                        z+height*t+.006*strand)
+            props.tube(f"{name} | crossing strand", [point(i) for i in range(97)],
+                       .007, rope if strand == 1 else fiber, 10)
+
+
+def chitin_plate(name, center, axis, radius, shell, rim):
+    axis = Vector(axis).normalized()
+    side = Vector((0,1,0))
+    across = side.cross(axis).normalized()
+    base = Vector(center)
+    # The wider lip overlaps the next plate and follows a scalloped dorsal edge.
+    profile = [(-.082,.86),(-.071,1.10),(-.056,1.13),(-.026,1.04),
+               (.022,1.00),(.070,.88),(.083,.83)]
+    sides = 56
+    points = []
+    for row, (z, width) in enumerate(profile):
+        for i in range(sides):
+            a = i*math.tau/sides
+            lobed = radius*width*(1+.049*math.sin(4*a)+.022*math.cos(7*a))
+            scallop = .024*(.6*math.cos(a)+.35*math.sin(3*a))*(1-row/6)**3
+            points.append(base + axis*(z+scallop) +
+                          lobed*(side*.86*math.sin(a)+across*math.cos(a)))
+    faces = [(j*sides+i,j*sides+(i+1)%sides,(j+1)*sides+(i+1)%sides,(j+1)*sides+i)
+             for j in range(len(profile)-1) for i in range(sides)]
+    plate = props.mesh(name, points, faces, shell)
+    plate.data.materials.append(rim)
+    for face in plate.data.polygons:
+        if face.index < sides*2:
+            face.material_index = 1
+    wall = plate.modifiers.new("Thin chitin rim", "SOLIDIFY")
+    wall.thickness = .012
+    bevel = plate.modifiers.new("Light-worn shell edge", "BEVEL")
+    bevel.width = .003
+    bevel.segments = 2
 
 
 def spear():
     bark = finish_material("Dark weathered branch", (.113,.045,.018), .53)
-    raised = finish_material("Exposed brown wood ridges", (.265,.125,.052), .5)
+    raised = finish_material("Exposed brown wood ridges", (.162,.068,.027), .52)
     rope = props.palette["rope"]
-    armor = finish_material("Plum-black scorpion chitin", (.080,.026,.026), .34, .24)
-    rim = finish_material("Carapace bands", (.148,.060,.041), .42, .13)
+    fiber = props.material("Flax | worn outer threads", (.47,.287,.094), True, .60)
+    armor = finish_material("Plum-black scorpion chitin", (.056,.020,.027), .36, .21)
+    rim = finish_material("Warm worn carapace ridges", (.123,.052,.033), .44, .10)
     venom = finish_material("Wine-purple stinger", (.166,.013,.061), .26, .31)
-    color_variation(bark, 11, (.058,.020,.009), (.151,.064,.023), 65)
-    color_variation(armor, 6, (.032,.010,.013), (.132,.052,.042), 95)
+    color_variation(bark, 11, (.038,.014,.007), (.104,.047,.019), 65)
+    color_variation(armor, 6, (.020,.008,.012), (.094,.033,.033), 95)
     color_variation(venom, 4, (.081,.008,.030), (.242,.023,.091))
     path_tube("Spear | rising crooked branch",
               [(0,0,.017),(0,0,.07),(-.035,0,.37),(-.052,0,.70),
@@ -206,23 +244,23 @@ def spear():
               [.018,.047,.048,.048,.042,.038,.041], bark)
     path_tube("Branch | split grain ridge", [(-.029,-.033,.12),(-.067,-.036,.57),
               (-.057,-.044,.92),(-.031,-.040,1.18),(.018,-.033,1.49)],
-              [.001,.007,.007,.006,.001], raised, 9)
+              [.001,.004,.004,.003,.001], raised, 9)
+    path_tube("Branch | narrow exposed grain", [(.018,-.039,.16),(.005,-.045,.40),
+              (-.021,-.046,.63),(-.014,-.045,.89),(.009,-.038,1.20)],
+              [.001,.0028,.003,.003,.001], raised, 10)
     props.ell("Branch | old knot", (-.081,-.019,.89), (.031,.030,.052), raised)
-    fiber_wrap("Spear | bottom binding", .28, 7, .17, .049, -.035, rope)
-    fiber_wrap("Spear | head binding", 1.66, 8, .19, .049, .02, rope)
+    fiber_wrap("Spear | bottom binding", .23, .23, .047, -.019, -.042, rope, fiber)
+    fiber_wrap("Spear | head binding", 1.60, .27, .041, .017, .022, rope, fiber)
     head = [(.021,0,1.84),(.024,0,1.96),(.056,0,2.12),(.094,0,2.27),(.144,.009,2.39)]
-    path_tube("Spear | curved chitin shaft cap", head, [.061,.101,.093,.073,.054], armor, 36)
-    for x, z, radius in ((.029,1.99,.099),(.060,2.13,.093),(.099,2.28,.074)):
-        band = rounded_rings("Spear | overlapping chitin ferrule", (x,0,z),
-                             [(-.047,.89*radius),(-.033,1.05*radius),(.015,1.03*radius),
-                              (.051,.90*radius)], armor, .046, 42)
-        band.data.materials.append(rim)
-        for polygon in band.data.polygons:
-            if polygon.index < 42:
-                polygon.material_index = 1
+    path_tube("Spear | dark purple core", head, [.050,.071,.064,.052,.048], venom, 36)
+    for i, (x, z, radius, lean) in enumerate([
+        (.032,1.997,.108,.18),(.055,2.111,.102,.24),(.090,2.220,.086,.36),(.132,2.322,.073,.52)
+    ], 1):
+        chitin_plate(f"Spear | layered carapace {i:02d}", (x,0,z), (lean,0,1), radius, armor, rim)
     path_tube("Spear | curved violet thorn",
-              [(.134,.007,2.37),(.19,.010,2.46),(.286,.015,2.51),(.37,.012,2.51),(.429,.004,2.477)],
-              [.059,.055,.042,.021,.0015], venom, 32)
+              [(.107,.002,2.305),(.145,.005,2.391),(.19,.010,2.46),
+               (.286,.015,2.51),(.37,.012,2.51),(.429,.004,2.477)],
+              [.041,.060,.055,.042,.021,.0015], venom, 32)
     for sign in (-1,1):
         path_tube("Spear | flared base of chitin",
                   [(.011+sign*.053,0,1.85),(.018+sign*.105,-.011,1.93),
@@ -320,12 +358,19 @@ def stage_model(collection, x, angle):
         obj.location += Vector((x,0,.009-lowest))
 
 
-detail_only = "--skewer-only" in sys.argv
-props.start("HoneySkewer")
-skewer()
-if detail_only:
+skewer_only = "--skewer-only" in sys.argv
+spear_only = "--spear-only" in sys.argv
+if spear_only:
+    props.start("VenomSpear")
+    spear()
+    stage_model(props.model, -.60, .40)
+elif skewer_only:
+    props.start("HoneySkewer")
+    skewer()
     stage_model(props.model, -.25, .45)
 else:
+    props.start("HoneySkewer")
+    skewer()
     stage_model(props.model, -1.88, .29)
     for name, build, x, angle in [
         ("VenomSpear", spear, -.42, .235),
@@ -338,7 +383,13 @@ else:
 props.setup_stage()
 scene = bpy.context.scene
 camera = scene.camera
-if detail_only:
+if spear_only:
+    camera.location = (.32,-7.6,3.24)
+    target, width = (.04,0,1.15), 2.80
+    scene.render.resolution_x, scene.render.resolution_y = 1000, 1240
+    scene.cycles.samples = 38
+    folder_name, image_name = "VenomSpear_v03", "VenomSpear_Review.png"
+elif skewer_only:
     camera.location = (1.08,-5.3,3.5)
     target, width = (.15,0,.82), 2.02
     scene.render.resolution_x = scene.render.resolution_y = 1100
@@ -352,11 +403,19 @@ else:
     folder_name, image_name = "MonsterCrafting_v02", "MonsterCrafting_Review.png"
 camera.rotation_euler = (Vector(target)-camera.location).to_track_quat("-Z","Y").to_euler()
 camera.data.ortho_scale = width
-scene.view_settings.exposure = .04 if detail_only else .08
+scene.view_settings.exposure = .04 if skewer_only or spear_only else .08
 folder = props.ROOT / "Art/Blender" / folder_name
 folder.mkdir(parents=True, exist_ok=True)
 bpy.context.preferences.filepaths.save_version = 0
 scene.render.filepath = str(folder / image_name)
 bpy.ops.wm.save_as_mainfile(filepath=str(folder / (folder_name + ".blend")))
 bpy.ops.render.render(write_still=True)
+if spear_only:
+    camera.location = (1.75,-4.7,2.90)
+    camera.rotation_euler = (Vector((.31,0,1.91))-camera.location).to_track_quat("-Z","Y").to_euler()
+    camera.data.ortho_scale = .99
+    scene.render.resolution_x = scene.render.resolution_y = 920
+    scene.cycles.samples = 32
+    scene.render.filepath = str(folder / "VenomSpear_Tip.png")
+    bpy.ops.render.render(write_still=True)
 print("MONSTER_CRAFTING_REVIEW_READY", flush=True)
