@@ -1,11 +1,13 @@
 import bpy
 import sys
-from math import cos, sin, tau
+from math import cos, pi, sin, tau
 from pathlib import Path
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 bare = "--bare" in sys.argv
-fuller_underarms = "--fuller-underarms" in sys.argv
+t_pose = "--t-pose" in sys.argv
+fuller_underarms = "--fuller-underarms" in sys.argv or t_pose
 even_arms = "--even-arms" in sys.argv or fuller_underarms
 open_underarms = "--open-underarms" in sys.argv or even_arms
 raise_arms = "--raise-arms" in sys.argv or open_underarms
@@ -53,6 +55,8 @@ if even_arms:
     version = "VillageBear_Bare_v16"
 if fuller_underarms:
     version = "VillageBear_Bare_v17"
+if t_pose:
+    version = "VillageBear_Bare_v21"
 out = Path(__file__).resolve().parents[2] / "Art/Blender" / version
 out.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -274,7 +278,7 @@ if smooth_body:
             if obj.name.split(".")[0] in raised_parts:
                 obj.location.z += .085
 
-    if open_underarms:
+    if open_underarms and not t_pose:
         bpy.context.view_layer.update()
         for side, suffix in ((-1, ""), (1, ".001")):
             for name in ("Arm", "Forearm", "Paw"):
@@ -289,6 +293,57 @@ if smooth_body:
         for obj in bpy.context.scene.objects:
             if obj.name.split(".")[0] in ("Fore toe", "Fore claw"):
                 obj.location.x += .145 if obj.location.x > 0 else -.145
+
+    if t_pose:
+        # Continuous cross-sections avoid the shoulder and elbow bulges of overlapping ellipsoids.
+        profiles = ((.36, .07, .07), (.44, .183, .166), (.53, .184, .166),
+                    (.68, .180, .164), (.85, .175, .160), (1.02, .170, .155),
+                    (1.16, .162, .150), (1.25, .151, .142), (1.32, .105, .104))
+        segments = 48
+        for side, suffix in ((-1, ""), (1, ".001")):
+            bpy.data.objects.remove(bpy.data.objects["Arm" + suffix], do_unlink=True)
+            bpy.data.objects.remove(bpy.data.objects["Forearm" + suffix], do_unlink=True)
+            vertices = []
+            for x, height, depth in profiles:
+                for segment in range(segments):
+                    angle = tau * segment / segments
+                    vertices.append((side * x, .005 + depth * cos(angle), 1.52 + height * sin(angle)))
+            faces = [tuple(reversed(range(segments)))]
+            for row in range(len(profiles) - 1):
+                for segment in range(segments):
+                    a = row * segments + segment
+                    b = row * segments + (segment + 1) % segments
+                    faces.append((a, b, b + segments, a + segments))
+            end = (len(profiles) - 1) * segments
+            faces.append(tuple(range(end, end + segments)))
+            if side < 0:
+                faces = [tuple(reversed(face)) for face in faces]
+            mesh = bpy.data.meshes.new("Continuous arm profile")
+            mesh.from_pydata(vertices, [], faces)
+            mesh.update()
+            arm = bpy.data.objects.new("Arm" + suffix, mesh)
+            bpy.context.scene.collection.objects.link(arm)
+            mesh.materials.append(fur)
+
+            paw = bpy.data.objects["Paw" + suffix]
+            paw.location = (side * 1.20, -.020, 1.52)
+            paw.rotation_euler.y = side * pi / 2
+            paw.scale = (.155, .156, .239)
+
+        toes = sorted((obj for obj in bpy.context.scene.objects
+                       if obj.name.split(".")[0] == "Fore toe"), key=lambda obj: obj.location.x)
+        claws = sorted((obj for obj in bpy.context.scene.objects
+                        if obj.name.split(".")[0] == "Fore claw"), key=lambda obj: obj.location.x)
+        for index, (digit, nail) in enumerate(zip(toes, claws)):
+            side = -1 if index < 4 else 1
+            offset = index % 4 - 1.5
+            reach = 1.344 - .022 * abs(offset)
+            z = 1.52 + offset * .048
+            digit.location = (side * reach, -.042, z)
+            digit.scale = (.081, .064, .042)
+            nail.location = (side * (reach + .047), -.092, z)
+            nail.rotation_euler = (0, 0, 0)
+            nail.scale = (.036, .024, .020)
 
     parts = ("Head", "Torso", "Neck", "Arm", "Forearm", "Paw", "Leg", "Ankle",
              "Foot", "Tail", "Hind toe", "Fore toe")
@@ -441,7 +496,91 @@ if wild_fur:
     scene.render.engine = 'CYCLES'
     scene.cycles.samples = 24
     scene.cycles.use_denoising = True
+if t_pose:
+    bpy.context.view_layer.update()
+    surface = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    body_matrix = body.matrix_world.copy()
+    inverse = body_matrix.inverted()
+    direction = (inverse.to_3x3() @ Vector((0, 1, 0))).normalized()
+    for nail in bpy.context.scene.objects:
+        if nail.name.split(".")[0] != "Fore claw":
+            continue
+        side = 1 if nail.location.x > 0 else -1
+        origin = inverse @ Vector((side * 2, -.025, nail.location.z))
+        inward = (inverse.to_3x3() @ Vector((-side, 0, 0))).normalized()
+        hit, _, _, _ = surface.ray_cast(origin, inward, 1.2)
+        if hit is None:
+            raise RuntimeError(f"Claw outside palm: {nail.name}")
+        nail.location = body_matrix @ hit + Vector((side * .016, 0, 0))
+
+    pad_material = material("Warm charcoal-brown paw pad", (.205, .094, .072))
+    pad_material.use_nodes = True
+    nodes = pad_material.node_tree.nodes
+    links = pad_material.node_tree.links
+    shader = nodes["Principled BSDF"]
+    shader.inputs["Base Color"].default_value = pad_material.diffuse_color
+    shader.inputs["Roughness"].default_value = .58
+    noise = nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 65
+    noise.inputs["Detail"].default_value = 2
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = .20
+    bump.inputs["Distance"].default_value = .0025
+    links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+
+    def paw_pad(name, side, center_x, center_z, width, height, relief):
+        count = 32
+        vertices = []
+        for scale, lift in ((.015, relief), (.35, relief), (.68, relief * .90),
+                            (.86, relief * .63), (.97, relief * .24), (1, -.0018)):
+            for index in range(count):
+                angle = tau * index / count
+                x = side * (center_x + width * scale * cos(angle))
+                z = center_z + height * scale * sin(angle)
+                origin = inverse @ Vector((x, -1, z))
+                hit, _, _, _ = surface.ray_cast(origin, direction, 2)
+                if hit is None:
+                    raise RuntimeError(f"Pad outside palm at {x}, {z}")
+                vertices.append(body_matrix @ hit + Vector((0, -lift, 0)))
+        faces = [tuple(range(count))]
+        for row in range(5):
+            for index in range(count):
+                a = row * count + index
+                b = row * count + (index + 1) % count
+                faces.append((b, a, a + count, b + count))
+        if side < 0:
+            faces = [tuple(reversed(face)) for face in faces]
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata(vertices, [], faces)
+        mesh.update()
+        pad = bpy.data.objects.new(name, mesh)
+        bpy.context.scene.collection.objects.link(pad)
+        pad.parent = body
+        pad.matrix_parent_inverse = inverse
+        mesh.materials.append(pad_material)
+        for polygon in mesh.polygons:
+            polygon.use_smooth = True
+
+    for side, label in ((-1, "R"), (1, "L")):
+        paw_pad("Palm pad." + label, side, 1.125, 1.52, .083, .072, .015)
+
 bpy.ops.object.select_all(action='DESELECT')
 scene.render.filepath = str(out / "VillageBear_preview.png")
+if t_pose:
+    bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(out / (version + ".blend")))
 bpy.ops.render.render(write_still=True)
+
+if t_pose:
+    camera.location = (0, -8, 1.34)
+    camera.rotation_euler = (Vector((0, 0, 1.34)) - camera.location).to_track_quat("-Z", "Y").to_euler()
+    scene.render.filepath = str(out / "VillageBear_front.png")
+    bpy.ops.render.render(write_still=True)
+if t_pose:
+    target = Vector((1.24, -.11, 1.52))
+    camera.location = target + Vector((.38, -2.4, .19))
+    camera.rotation_euler = (target - camera.location).to_track_quat("-Z", "Y").to_euler()
+    camera.data.ortho_scale = .53
+    scene.render.filepath = str(out / "VillageBear_paw_detail.png")
+    bpy.ops.render.render(write_still=True)
