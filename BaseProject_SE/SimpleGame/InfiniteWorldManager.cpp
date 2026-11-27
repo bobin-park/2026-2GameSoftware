@@ -515,11 +515,12 @@ void InfiniteWorldManager::Update(Vec3 player, SceneGraph& scene, ActorId root)
                              return da < db;
                          return ChunkDistance(a, ahead) < ChunkDistance(b, ahead);
                      });
-    // Bound generation work, not just the number of resident chunks.
+    // Bound generation and Actor attachment work, not just the number of resident chunks.
     for (size_t i = 0; i < std::min<size_t>(2, missing.size()); ++i)
-        active.emplace(missing[i], Generate(missing[i]));
-    for (auto& entry : active)
-        Attach(entry.second, scene, root);
+    {
+        auto inserted = active.emplace(missing[i], Generate(missing[i]));
+        Attach(inserted.first->second, scene, root);
+    }
     Profiler::Set(PerfCounter::StreamChunks, active.size());
     Profiler::Set(PerfCounter::StreamOverrides, changed.size());
 }

@@ -24,6 +24,9 @@ public:
     }
 
 private:
+    static constexpr int BloomScale = 4;
+    static constexpr int BloomPasses = 4;
+
     void FirstLevelHUD(const World& world);
     void HUD(const World& world);
     void DialoguePanel(float x, float y, float width, float height, const std::string& speaker);

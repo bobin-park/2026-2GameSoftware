@@ -501,10 +501,17 @@ bool Environment3D::Initialize()
             Crown({-.18f, .61f, .04f}, {.23f, .22f, .23f}, {.38f, .45f, .12f});
             Crown({.19f, .64f, -.04f}, {.23f, .24f, .23f}, {.5f, .56f, .19f});
             break;
+        case EnvironmentModel::LowTree:
+            Box({0, .34f, 0}, {.08f, .68f, .08f}, wood);
+            Crown({0, .70f, 0}, {.38f, .30f, .35f}, leaf);
+            break;
         case EnvironmentModel::Rock:
             Crown({0, .24f, 0}, {.4f, .24f, .35f}, {.43f, .44f, .42f});
             Crown({.15f, .3f, -.08f}, {.24f, .3f, .24f}, {.53f, .52f, .48f});
             Crown({.12f, .48f, -.08f}, {.18f, .035f, .16f}, {.43f, .49f, .24f});
+            break;
+        case EnvironmentModel::LowRock:
+            Crown({0, .25f, 0}, {.43f, .28f, .38f}, {.47f, .47f, .43f});
             break;
         case EnvironmentModel::FiberPlant:
             for (float x : {-.16f, 0.f, .16f})
@@ -926,6 +933,16 @@ void Environment3D::Clear()
     for (auto& batch : batches)
         batch.clear();
     queued = 0;
+    viewReady = false;
+}
+
+void Environment3D::BeginFrame(const float* matrix, Vec3 cameraPosition, float zoom)
+{
+    Clear();
+    std::copy(matrix, matrix + viewProjection.size(), viewProjection.begin());
+    camera = cameraPosition;
+    viewZoom = std::max(1.f, zoom);
+    viewReady = true;
 }
 
 void Environment3D::Queue(EnvironmentModel kind,
@@ -937,6 +954,40 @@ void Environment3D::Queue(EnvironmentModel kind,
 {
     if (queued >= 8192 || scale <= 0 || size_t(kind) >= ModelCount)
         return;
+
+    if (viewReady)
+    {
+        const float clipX = viewProjection[0] * position.x + viewProjection[4] * position.y +
+                            viewProjection[8] * position.z + viewProjection[12];
+        const float clipY = viewProjection[1] * position.x + viewProjection[5] * position.y +
+                            viewProjection[9] * position.z + viewProjection[13];
+        const float margin = scale / viewZoom;
+        if (std::abs(clipX) > 1.f + margin || std::abs(clipY) > 1.f + margin)
+        {
+            Profiler::Add(PerfCounter::EnvironmentLodCulled);
+            return;
+        }
+
+        const float dx = position.x - camera.x;
+        const float dz = position.z - camera.z;
+        const auto lod =
+            EnvironmentLodForDistance(kind, std::sqrt(dx * dx + dz * dz), viewZoom, preview);
+        if (lod == EnvironmentLod::Culled)
+        {
+            Profiler::Add(PerfCounter::EnvironmentLodCulled);
+            return;
+        }
+        if (lod == EnvironmentLod::Low)
+        {
+            kind = LowEnvironmentModel(kind);
+            Profiler::Add(PerfCounter::EnvironmentLodLow);
+        }
+        else
+        {
+            Profiler::Add(PerfCounter::EnvironmentLodHigh);
+        }
+    }
+
     Instance instance{};
     std::copy(actor.m, actor.m + 16, instance.matrix);
     for (int col = 0; col < 3; ++col)

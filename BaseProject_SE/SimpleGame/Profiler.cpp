@@ -162,6 +162,7 @@ const char* counterNames[] = {"draw_calls",
                               "starting_tutorial_transitions",
                               "sprite_world_instances",
                               "sprite_ground_instances",
+                              "sprite_shadow_instances",
                               "sprite_atlas_bytes",
                               "sprite_bear_walkers",
                               "sprite_fox_walkers",
@@ -188,7 +189,10 @@ const char* counterNames[] = {"draw_calls",
                               "grizzly_boss_active",
                               "grizzly_boss_impact_requests",
                               "player_model_vertices",
-                              "player_model_texture_bytes"};
+                              "player_model_texture_bytes",
+                              "environment_lod_high",
+                              "environment_lod_low",
+                              "environment_lod_culled"};
 const char* passNames[] =
     {"none", "shadow", "world", "particles", "bloom", "composite", "ui", "inventory_portrait"};
 static_assert(sizeof(cpuNames) / sizeof(*cpuNames) == CPUCount, "CPU schema mismatch");

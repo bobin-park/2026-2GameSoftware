@@ -232,19 +232,38 @@ void SceneGraph::Destroy(ActorId id, bool remember)
 {
     if (!Find(id))
         return;
-    std::vector<ActorId> children;
+
+    std::map<ActorId, std::vector<ActorId>> children;
     for (const auto& pair : actors)
-        if (pair.second->Parent() == id)
-            children.push_back(pair.first);
-    for (ActorId child : children)
-        Destroy(child, remember);
-    if (remember)
-        removedNames.insert(Find(id)->Name());
-    names.erase(Find(id)->Name());
-    colliders.erase(id);
-    ++collisionRevision;
-    actors.erase(id);
+        children[pair.second->Parent()].push_back(pair.first);
+
+    std::vector<ActorId> pending{id};
+    std::vector<ActorId> removed;
+    while (!pending.empty())
+    {
+        const ActorId current = pending.back();
+        pending.pop_back();
+        removed.push_back(current);
+
+        const auto found = children.find(current);
+        if (found != children.end())
+            pending.insert(pending.end(), found->second.begin(), found->second.end());
+    }
+
+    for (ActorId actorId : removed)
+    {
+        const Actor* actor = Find(actorId);
+        if (!actor)
+            continue;
+        if (remember)
+            removedNames.insert(actor->Name());
+        names.erase(actor->Name());
+        colliders.erase(actorId);
+        actors.erase(actorId);
+    }
+
     ++revision;
+    ++collisionRevision;
 }
 
 void SceneGraph::Clear()

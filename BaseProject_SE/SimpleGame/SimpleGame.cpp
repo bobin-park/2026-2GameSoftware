@@ -231,7 +231,6 @@ int main()
     } lifetime;
 
     glfwMakeContextCurrent(window);
-    glfwSwapInterval(0); // Explicit CPU 60 Hz pacing; uncapped profiling remains unrestricted.
     SetConsoleOutputCP(CP_UTF8);
 
     const GLenum glewResult = glewInit();
@@ -253,6 +252,9 @@ int main()
     graphics += " / ";
     graphics += reinterpret_cast<const char*>(glGetString(GL_VERSION));
     tutorial::Profiler::Initialize(graphics);
+    const bool uncapped = tutorial::Profiler::Uncapped();
+    // Keep gameplay on its fixed 60 Hz update while presenting at the display refresh rate.
+    glfwSwapInterval(uncapped ? 0 : 1);
 
     tutorial::GameManager::Instance().Initialize();
     world = &tutorial::GameManager::Instance().GetWorld();
@@ -298,8 +300,6 @@ int main()
     int width, height;
     glfwGetFramebufferSize(window, &width, &height);
     Resize(width, height);
-    const bool uncapped = tutorial::Profiler::Uncapped();
-    auto deadline = Clock::now();
     while (!glfwWindowShouldClose(window))
     {
         glfwPollEvents();
@@ -309,17 +309,7 @@ int main()
         {
             Focus(window, GLFW_FALSE);
             glfwWaitEventsTimeout(.1);
-            deadline = Clock::now();
             continue;
-        }
-        if (!uncapped)
-        {
-            const double wait = std::chrono::duration<double>(deadline - Clock::now()).count();
-            if (wait > 0)
-            {
-                glfwWaitEventsTimeout(wait);
-                continue;
-            }
         }
         if (pointerKnown)
         {
@@ -329,9 +319,6 @@ int main()
         }
         Idle();
         RenderScene();
-        deadline += std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / 60.0));
-        if (deadline < Clock::now())
-            deadline = Clock::now();
     }
     return 0;
 }

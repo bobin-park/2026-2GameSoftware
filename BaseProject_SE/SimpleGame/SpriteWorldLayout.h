@@ -1,5 +1,7 @@
 #pragma once
 #include "SceneGraph.h"
+#include <algorithm>
+#include <string>
 
 namespace tutorial
 {
@@ -22,6 +24,31 @@ inline float SpriteFootDepth(Vec3 feet)
 inline bool SpriteWalkDistance(float distance)
 {
     return distance > .0001f && distance < 2.f;
+}
+
+inline bool SpriteShadowWithinRange(Vec3 position, Vec3 player, float viewZoom)
+{
+    const float dx = position.x - player.x;
+    const float dz = position.z - player.z;
+    const float maximumDistance = std::max(12.f, viewZoom * 1.25f);
+    return dx * dx + dz * dz <= maximumDistance * maximumDistance;
+}
+
+inline bool SmallHarvestSprite(const std::string& name, float size)
+{
+    const bool resource = name.find("resource/") == 0 || name.find("/resource/") != std::string::npos;
+    return size <= 2.5f && (resource || name.find("herb/") == 0);
+}
+
+inline bool ShouldCastSpriteShadow(const std::string& name,
+                                   float size,
+                                   Vec3 position,
+                                   Vec3 player,
+                                   float viewZoom,
+                                   bool solarShadows)
+{
+    return solarShadows && !SmallHarvestSprite(name, size) &&
+           SpriteShadowWithinRange(position, player, viewZoom);
 }
 
 } // namespace tutorial

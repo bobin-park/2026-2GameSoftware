@@ -104,8 +104,43 @@ enum class EnvironmentModel
     HoneySkewer,
     VenomSpear,
     ShellVest,
+    LowTree,
+    LowRock,
     Count
 };
+
+enum class EnvironmentLod
+{
+    High,
+    Low,
+    Culled
+};
+
+inline bool UsesEnvironmentLod(EnvironmentModel model)
+{
+    return model == EnvironmentModel::Tree || model == EnvironmentModel::BananaTree ||
+           model == EnvironmentModel::PalmTree || model == EnvironmentModel::ResinTree ||
+           model == EnvironmentModel::Rock;
+}
+
+inline EnvironmentModel LowEnvironmentModel(EnvironmentModel model)
+{
+    return model == EnvironmentModel::Rock ? EnvironmentModel::LowRock : EnvironmentModel::LowTree;
+}
+
+inline EnvironmentLod EnvironmentLodForDistance(EnvironmentModel model,
+                                                float distance,
+                                                float viewZoom,
+                                                bool preview = false)
+{
+    if (preview || !UsesEnvironmentLod(model))
+        return EnvironmentLod::High;
+    if (distance <= viewZoom * .8f)
+        return EnvironmentLod::High;
+    if (distance <= viewZoom * 1.55f)
+        return EnvironmentLod::Low;
+    return EnvironmentLod::Culled;
+}
 
 inline bool HeldItemUsesLeftHand(ResourceItem item)
 {
@@ -273,6 +308,7 @@ public:
     bool Initialize();
     void Shutdown();
     void Clear();
+    void BeginFrame(const float* viewProjection, Vec3 camera, float viewZoom);
     void Queue(EnvironmentModel kind,
                const SceneMatrix& actor,
                Vec3 position,
@@ -317,6 +353,10 @@ private:
     std::uint32_t materialLayers = 0;
     std::size_t importedModels = 0, importedVertices = 0;
     size_t queued = 0;
+    std::array<float, 16> viewProjection{};
+    Vec3 camera;
+    float viewZoom = 1;
+    bool viewReady = false;
     GLuint lakeVao = 0, lakeBuffer = 0;
     GLsizei lakeVertexCount = 0;
     bool lakeReady = false;

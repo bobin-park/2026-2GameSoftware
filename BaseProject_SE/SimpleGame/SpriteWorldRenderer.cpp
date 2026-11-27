@@ -946,7 +946,7 @@ void SpriteWorldRenderer::Submit(const std::vector<Instance>& batch)
 
 void SpriteWorldRenderer::Render(World& world, const float* matrix)
 {
-    environment.Clear();
+    environment.BeginFrame(matrix, world.camera, world.ViewZoom());
     const Vec3 right{.70710678f, 0, -.70710678f};
     const Vec3 up{-.40824829f, .81649658f, -.40824829f};
     DayNightShadowController lighting;
@@ -1246,7 +1246,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                SpriteFootDepth(p),
                                walkPhase,
                                walkAmount});
-            if (sun.shadowsEnabled)
+            if (ShouldCastSpriteShadow(name, size, p, world.player, world.ViewZoom(), sun.shadowsEnabled))
             {
                 float length = size * .25f;
                 Vec3 offset{-sun.toSun.x * length, .015f, -sun.toSun.z * length};
@@ -1713,7 +1713,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                              tint,
                              flip,
                              SpriteFootDepth(foot)});
-                        if (sun.shadowsEnabled)
+                        if (sun.shadowsEnabled &&
+                            SpriteShadowWithinRange(foot, world.player, world.ViewZoom()))
                         {
                             shadows.push_back({foot + Vec3{0, .015f, -.8f},
                                                2,
@@ -2349,6 +2350,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     Profiler::Set(PerfCounter::SunShadowsEnabled, sun.shadowsEnabled ? 1 : 0);
     Profiler::Set(PerfCounter::SpriteInstances, sprites.size());
     Profiler::Set(PerfCounter::SpriteGround, ground.size());
+    Profiler::Set(PerfCounter::SpriteShadows, shadows.size());
     Profiler::Set(PerfCounter::SpriteAtlasBytes,
                   atlasBytes + walkAtlasBytes + tailAtlasBytes + biomeAtlasBytes + riverWaterBytes +
                       riverBankBytes + homeAtlasBytes + fireAtlasBytes + torchAtlasBytes + grizzlyAtlasBytes);

@@ -150,6 +150,7 @@ enum class PerfCounter
     TutorialTransitions,
     SpriteInstances,
     SpriteGround,
+    SpriteShadows,
     SpriteAtlasBytes,
     SpriteBearWalkers,
     SpriteFoxWalkers,
@@ -177,6 +178,9 @@ enum class PerfCounter
     BossImpacts,
     PlayerModelVertices,
     PlayerModelTextureBytes,
+    EnvironmentLodHigh,
+    EnvironmentLodLow,
+    EnvironmentLodCulled,
     Count
 };
 

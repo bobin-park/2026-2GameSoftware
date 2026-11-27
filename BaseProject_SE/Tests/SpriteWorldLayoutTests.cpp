@@ -26,6 +26,14 @@ int main()
     assert(rotated.x == 0 && rotated.z == -8);
 
     assert(tutorial::SpriteFootDepth({2, 0, 3}) == tutorial::SpriteFootDepth({2, 7, 3}));
+    assert(tutorial::SpriteShadowWithinRange({20, 0, 0}, {}, 20));
+    assert(!tutorial::SpriteShadowWithinRange({30, 0, 0}, {}, 20));
+    assert(tutorial::SmallHarvestSprite("resource/3", 2.2f));
+    assert(tutorial::SmallHarvestSprite("stream/42/1/2/resource/3", 2.2f));
+    assert(!tutorial::SmallHarvestSprite("resource/3", 6.f));
+    assert(tutorial::ShouldCastSpriteShadow("resident/0", 3.6f, {10, 0, 0}, {}, 20, true));
+    assert(!tutorial::ShouldCastSpriteShadow("resource/3", 2.2f, {10, 0, 0}, {}, 20, true));
+    assert(!tutorial::ShouldCastSpriteShadow("resident/0", 3.6f, {10, 0, 0}, {}, 20, false));
 
     struct Part
     {

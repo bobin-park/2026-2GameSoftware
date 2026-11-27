@@ -254,8 +254,8 @@ bool Renderer::CreateTargets()
         glTexImage2D(GL_TEXTURE_2D,
                      0,
                      GL_RGBA16F,
-                     std::max(1, width / 2),
-                     std::max(1, height / 2),
+                     std::max(1, width / BloomScale),
+                     std::max(1, height / BloomScale),
                      0,
                      GL_RGBA,
                      GL_FLOAT,
@@ -354,7 +354,8 @@ void Renderer::Render(World& world)
     UpdateInventoryPortrait(world);
     Profiler::Set(PerfCounter::RenderTargetBytes,
                   std::uint64_t(width) * height * 12 +
-                      std::uint64_t(std::max(1, width / 2)) * std::max(1, height / 2) * 16 +
+                      std::uint64_t(std::max(1, width / BloomScale)) *
+                          std::max(1, height / BloomScale) * 16 +
                       (portraitColor ? 256u * 168u * 8u : 0u));
     glBindVertexArray(0);
     glUseProgram(0);
@@ -446,8 +447,8 @@ void Renderer::Postprocess()
         glUseProgram(blurProgram);
         glUniform1i(blurImageLocation, 0);
         glActiveTexture(GL_TEXTURE0);
-        int bw = std::max(1, width / 2), bh = std::max(1, height / 2);
-        for (int pass = 0; pass < 6; ++pass)
+        int bw = std::max(1, width / BloomScale), bh = std::max(1, height / BloomScale);
+        for (int pass = 0; pass < BloomPasses; ++pass)
         {
             glBindFramebuffer(GL_FRAMEBUFFER, bloomFbo[pass % 2]);
             glViewport(0, 0, bw, bh);

@@ -56,5 +56,12 @@ int main()
     assert(EnvironmentModelForSprite("stream/resource/0", 10) == EnvironmentModel::Tree);
     assert(EnvironmentModelForSprite("cell/0", 11) == EnvironmentModel::Rock);
     assert(EnvironmentModelForSprite("lantern", 13) == EnvironmentModel::Lantern);
+    assert(EnvironmentLodForDistance(EnvironmentModel::Tree, 10, 20) == EnvironmentLod::High);
+    assert(EnvironmentLodForDistance(EnvironmentModel::BananaTree, 20, 20) == EnvironmentLod::Low);
+    assert(EnvironmentLodForDistance(EnvironmentModel::PalmTree, 40, 20) == EnvironmentLod::Culled);
+    assert(EnvironmentLodForDistance(EnvironmentModel::Tree, 100, 20, true) == EnvironmentLod::High);
+    assert(EnvironmentLodForDistance(EnvironmentModel::Chest, 100, 20) == EnvironmentLod::High);
+    assert(LowEnvironmentModel(EnvironmentModel::Rock) == EnvironmentModel::LowRock);
+    assert(LowEnvironmentModel(EnvironmentModel::Tree) == EnvironmentModel::LowTree);
     std::puts("PASS: environment representation boundaries unchanged.");
 }

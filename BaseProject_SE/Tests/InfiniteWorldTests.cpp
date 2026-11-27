@@ -60,6 +60,7 @@ void TestStreamingAndPersistence()
     Settle(manager, {1000, 0, 1000}, graph, root);
     assert(!graph.Find(id) && !manager.Loaded(origin));
     assert(manager.Chunks().size() <= 49);
+    assert(graph.Size() < 1000);
     Settle(manager, origin, graph, root);
     assert(graph.Find(id));
     assert(manager.Harvest(id, from, head, 2, 14, stats, inventory, graph) == HarvestResult::Miss);
@@ -72,6 +73,11 @@ void TestStreamingAndPersistence()
     assert(!manager.CanWalk(position));
     assert(manager.Harvest(id, from, head, 4, 99, stats, inventory, graph) == HarvestResult::Miss);
     assert(inventory.Count(item) == 2);
+
+    for (int i = 1; i <= 20; ++i)
+        Settle(manager, {float(i * 160), 0, float(i * -160)}, graph, root);
+    assert(manager.Chunks().size() <= 49);
+    assert(graph.Size() < 1000);
 }
 
 void TestCoordinatesAndConnections()
