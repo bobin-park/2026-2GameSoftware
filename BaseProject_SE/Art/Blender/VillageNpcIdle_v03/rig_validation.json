@@ -1,0 +1,79 @@
+{
+  "frames": [
+    1,
+    120
+  ],
+  "loop_seam": 121,
+  "fps": 30,
+  "shared_action": "Village NPC | Shared Idle",
+  "joint_names": [
+    "root",
+    "pelvis",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "upper_arm.L",
+    "forearm.L",
+    "hand.L",
+    "upper_arm.R",
+    "forearm.R",
+    "hand.R",
+    "thigh.L",
+    "shin.L",
+    "foot.L",
+    "thigh.R",
+    "shin.R",
+    "foot.R"
+  ],
+  "models": [
+    {
+      "npc": "Bear",
+      "source": "VillageBear_Bare_v31",
+      "source_armatures": 0,
+      "source_actions": 0,
+      "source_vertex_groups": [
+        "Hip and ankle transitions",
+        "Rump to tail transition"
+      ],
+      "body_vertices": 92736,
+      "loop_seam_drift": 0.0,
+      "planted_foot_drift": 0.0,
+      "peak_sample_motion": 0.031017772500711083,
+      "max_weight_error": 4.470348358154297e-08,
+      "min_inward_palm_alignment": 0.8487455248832703,
+      "min_forward_forearm_flexion": 0.12019732501357794
+    },
+    {
+      "npc": "Rabbit",
+      "source": "WhiteRabbit_v20",
+      "source_armatures": 0,
+      "source_actions": 0,
+      "source_vertex_groups": [],
+      "body_vertices": 56962,
+      "loop_seam_drift": 5.551115123125783e-17,
+      "planted_foot_drift": 0.0,
+      "peak_sample_motion": 0.027340872860153,
+      "max_weight_error": 4.470348358154297e-08,
+      "min_inward_palm_alignment": 0.8487455248832703,
+      "min_forward_forearm_flexion": 0.12019731104373932
+    },
+    {
+      "npc": "Meerkat",
+      "source": "VillageMeerkat_v22",
+      "source_armatures": 0,
+      "source_actions": 0,
+      "source_vertex_groups": [
+        "Head to chest transition",
+        "Hip to thigh transition"
+      ],
+      "body_vertices": 68250,
+      "loop_seam_drift": 0.0,
+      "planted_foot_drift": 0.0,
+      "peak_sample_motion": 0.024388449158012436,
+      "max_weight_error": 4.470348358154297e-08,
+      "min_inward_palm_alignment": 0.8476606607437134,
+      "min_forward_forearm_flexion": 0.12019733898341656
+    }
+  ]
+}

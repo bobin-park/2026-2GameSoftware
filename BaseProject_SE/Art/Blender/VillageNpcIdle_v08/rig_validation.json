@@ -1,0 +1,83 @@
+{
+  "frames": [
+    1,
+    48
+  ],
+  "loop_seam": 49,
+  "fps": 24,
+  "shared_action": "Village NPC | Player Idle",
+  "source_action": "Monkey_Anim_v06_Idle",
+  "joint_names": [
+    "root",
+    "pelvis",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "upper_arm.L",
+    "forearm.L",
+    "hand.L",
+    "upper_arm.R",
+    "forearm.R",
+    "hand.R",
+    "thigh.L",
+    "shin.L",
+    "foot.L",
+    "thigh.R",
+    "shin.R",
+    "foot.R"
+  ],
+  "models": [
+    {
+      "npc": "Bear",
+      "source": "VillageBear_Bare_v32",
+      "source_armatures": 0,
+      "source_actions": 0,
+      "source_vertex_groups": [
+        "Hip and ankle transitions",
+        "Rump to tail transition"
+      ],
+      "body_vertices": 92736,
+      "uniform_scale": 1.0,
+      "loop_seam_drift": 9.767935643537274e-07,
+      "planted_foot_drift": 4.777675730550706e-07,
+      "peak_sample_motion": 0.07079744295793122,
+      "max_weight_error": 4.470348358154297e-08,
+      "min_inward_palm_alignment": 0.9994735717773438,
+      "min_forward_forearm_flexion": 0.32065160013735294
+    },
+    {
+      "npc": "Rabbit",
+      "source": "WhiteRabbit_v21",
+      "source_armatures": 0,
+      "source_actions": 0,
+      "source_vertex_groups": [],
+      "body_vertices": 56962,
+      "uniform_scale": 0.74,
+      "loop_seam_drift": 7.279106665672348e-07,
+      "planted_foot_drift": 5.058170578626894e-07,
+      "peak_sample_motion": 0.029950262326763035,
+      "max_weight_error": 4.470348358154297e-08,
+      "min_inward_palm_alignment": 0.9994735717773438,
+      "min_forward_forearm_flexion": 0.3206515423953533
+    },
+    {
+      "npc": "Meerkat",
+      "source": "VillageMeerkat_v23",
+      "source_armatures": 0,
+      "source_actions": 0,
+      "source_vertex_groups": [
+        "Head to chest transition",
+        "Hip to thigh transition"
+      ],
+      "body_vertices": 66758,
+      "uniform_scale": 0.88,
+      "loop_seam_drift": 8.596304119739507e-07,
+      "planted_foot_drift": 0.010560095261597308,
+      "peak_sample_motion": 0.04371565190631876,
+      "max_weight_error": 4.470348358154297e-08,
+      "min_inward_palm_alignment": 0.9994735717773438,
+      "min_forward_forearm_flexion": 0.3206516355276108
+    }
+  ]
+}
