@@ -1826,10 +1826,32 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         }
         const auto& people = world.firstLevel ? world.firstLevel->residents : world.residents;
         for (size_t i = 0; i < people.size(); ++i)
-            sprite("resident/" + std::to_string(i),
+        {
+            const auto name = "resident/" + std::to_string(i);
+            if (world.firstLevel && world.firstLevel->Terrain() == WorldTerrain::CampsiteOnly)
+            {
+                const auto species = world.firstLevel->animals[i].species;
+                const auto model = species == AnimalSpecies::Bear ? EnvironmentModel::ResidentBear
+                                   : species == AnimalSpecies::Rabbit ? EnvironmentModel::ResidentRabbit
+                                   : species == AnimalSpecies::Meerkat ? EnvironmentModel::ResidentMeerkat
+                                                                       : EnvironmentModel::Count;
+                if (model != EnvironmentModel::Count && environment.HasModel(model))
+                {
+                    const Actor* actor = world.scene.Find(name);
+                    if (actor && world.scene.IsVisible(actor->Id()))
+                    {
+                        const Vec3 position = world.scene.WorldPosition(actor->Id());
+                        if (visible(position, 3))
+                            environment.Queue(model, world.scene.WorldMatrix(actor->Id()), position, 1.35f);
+                    }
+                    continue;
+                }
+            }
+            sprite(name,
                    people[i].species == 4 ? 0 : 4 + people[i].species % 4,
                    3.3f * people[i].size,
                    people[i].wander ? std::sin(world.time * 4 + float(i)) * .06f : 0);
+        }
         // World yaw zero points +Z; camera is on +X/+Z.
         float x = std::sin(world.yaw), z = std::cos(world.yaw);
         size_t playerBegin = sprites.size();

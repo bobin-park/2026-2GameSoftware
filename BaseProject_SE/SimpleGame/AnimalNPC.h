@@ -1,5 +1,6 @@
 #pragma once
 #include "HarvestableObject.h"
+#include "InfiniteWorldManager.h"
 #include "TimeWeatherManager.h"
 #include <algorithm>
 
@@ -12,7 +13,8 @@ enum class AnimalSpecies
     Bear,
     Fox,
     Owl,
-    Giraffe
+    Giraffe,
+    Meerkat
 };
 
 struct AnimalNPC
@@ -20,6 +22,25 @@ struct AnimalNPC
     AnimalSpecies species = AnimalSpecies::Rabbit;
     int house = -1;
     int affection = 0;
+    bool hasHabitat = true;
+
+    bool PreferredBiome(Biome& biome) const
+    {
+        switch (species)
+        {
+        case AnimalSpecies::Bear:
+            biome = Biome::Forest;
+            return true;
+        case AnimalSpecies::Rabbit:
+            biome = Biome::Grassland;
+            return true;
+        case AnimalSpecies::Meerkat:
+            biome = Biome::Desert;
+            return true;
+        default:
+            return false;
+        }
+    }
 
     bool Active(const TimeWeatherState& time) const
     {

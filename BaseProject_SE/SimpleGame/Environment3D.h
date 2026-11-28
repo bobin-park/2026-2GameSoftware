@@ -106,6 +106,9 @@ enum class EnvironmentModel
     ShellVest,
     LowTree,
     LowRock,
+    ResidentBear,
+    ResidentRabbit,
+    ResidentMeerkat,
     Count
 };
 

@@ -4,6 +4,7 @@
 #include "TimeWeatherManager.h"
 #include "TreeHarvestRewards.h"
 #include <algorithm>
+#include <limits>
 #include <queue>
 #include <random>
 
@@ -477,6 +478,7 @@ void FirstLevel::Enter(World& world)
     stats.survival.Reset();
     residents = world.residents;
     animals.resize(residents.size());
+    std::vector<Vec3> habitatHomes;
     giftTarget = -1;
     std::vector<Vec3> homes;
     const bool campsiteOnly = Terrain() == WorldTerrain::CampsiteOnly;
@@ -490,14 +492,52 @@ void FirstLevel::Enter(World& world)
     }
     for (size_t i = 0; i < residents.size(); ++i)
     {
-        residents[i].home = legacyStartLayout && i == 0 ? Vec3{0, 0, 4} : homes[i % homes.size()];
-        if (legacyStartLayout && i > 0)
+        residents[i].home = homes.empty() ? Vec3{0, 0, 4} : homes[i % homes.size()];
+        if (legacyStartLayout && i == 0)
+            residents[i].home = {0, 0, 4};
+        if (legacyStartLayout && i > 0 && !homes.empty())
             residents[i].home = homes[(i - 1) % homes.size()];
         residents[i].position = residents[i].home;
         residents[i].wander = i > 1;
         auto& animal = animals[i];
         animal.species = static_cast<AnimalSpecies>(residents[i].species);
         animal.house = -1;
+        animal.hasHabitat = true;
+        if (campsiteOnly)
+        {
+            if (i == 3 && animal.species == AnimalSpecies::Fox)
+            {
+                animal.species = AnimalSpecies::Meerkat;
+                residents[i].species = static_cast<int>(animal.species);
+            }
+            Biome biome{};
+            if (animal.PreferredBiome(biome))
+            {
+                float bestDistance = std::numeric_limits<float>::max();
+                animal.hasHabitat = false;
+                for (int cell = 0; cell < CellCount; ++cell)
+                {
+                    const Vec3 candidate = CellCenter(cell);
+                    const float distance = Distance(candidate, residents[i].home);
+                    if (distance >= bestDistance || Distance(candidate, {}) < 12.f || cells[cell] != 0 ||
+                        groundBiomes[cell] != biome || !CanWalk(candidate) ||
+                        std::any_of(habitatHomes.begin(), habitatHomes.end(), [&](Vec3 used)
+                                    { return Distance(used, candidate) < CellSize; }))
+                    {
+                        continue;
+                    }
+                    bestDistance = distance;
+                    animal.hasHabitat = true;
+                    residents[i].position = candidate;
+                }
+                if (animal.hasHabitat)
+                {
+                    residents[i].home = residents[i].position;
+                    habitatHomes.push_back(residents[i].home);
+                }
+                residents[i].wander = false;
+            }
+        }
         for (size_t house = 0; house < houses.size(); ++house)
         {
             // Reserve the last house for the giraffe; never mix species in that home.

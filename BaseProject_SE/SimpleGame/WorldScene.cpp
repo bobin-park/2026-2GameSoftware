@@ -107,7 +107,15 @@ void World::SynchronizeScene(bool readBack)
     }
     auto& people = firstLevel ? firstLevel->residents : residents;
     for (size_t i = 0; i < people.size(); ++i)
-        bind("resident/" + std::to_string(i), people[i].position, actors, &people[i].home);
+    {
+        const auto name = "resident/" + std::to_string(i);
+        bind(name, people[i].position, actors, &people[i].home);
+        if (firstLevel && i < firstLevel->animals.size() && !firstLevel->animals[i].hasHabitat)
+        {
+            if (Actor* actor = scene.Find(name))
+                actor->SetActive(false);
+        }
+    }
     if (const auto* tail = scene.Find("player/tail"))
     {
         const ActorId tailId = tail->Id();

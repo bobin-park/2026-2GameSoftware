@@ -542,10 +542,24 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             reader.Tag("resident");
             int index = 0, species = 0, house = -1;
             reader.Number(index, i, i);
-            reader.Number(species, int(level.animals[i].species), int(level.animals[i].species));
+            const auto currentSpecies = level.animals[i].species;
+            const auto legacySpecies = currentSpecies == AnimalSpecies::Meerkat ? AnimalSpecies::Fox
+                                                                               : currentSpecies;
+            reader.Number(species, int(legacySpecies), int(currentSpecies));
+            Require(species == int(currentSpecies) || species == int(legacySpecies));
             reader.Number(house, level.animals[i].house, level.animals[i].house);
             reader.Number(level.animals[i].affection, 0, 100);
             reader.Position(level.residents[i].position);
+            Biome habitat{};
+            if (level.Terrain() == WorldTerrain::CampsiteOnly && level.animals[i].PreferredBiome(habitat))
+            {
+                const int cell = level.CellIndex(level.residents[i].position);
+                if (cell < 0 || level.groundBiomes[cell] != habitat || level.cells[cell] != 0 ||
+                    species != int(currentSpecies))
+                {
+                    level.residents[i].position = level.residents[i].home;
+                }
+            }
         }
         const auto readHarvest = [&]()
         {
