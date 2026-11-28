@@ -3,7 +3,7 @@ from math import cos, sin, tau
 from pathlib import Path
 from mathutils import Vector
 
-out = Path(__file__).resolve().parents[2] / "Art/Blender/VillageMeerkat_v22"
+out = Path(__file__).resolve().parents[2] / "Art/Blender/VillageMeerkat_v23"
 out.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -47,6 +47,30 @@ def oval(name, p, radii, mat, tilt=0):
         face.use_smooth = True
     return obj
 
+def limb_sections(name, sections, center, radial_axes, material):
+    count = 40
+    vertices = []
+    for position, width, depth in sections:
+        midpoint = Vector(center(position))
+        axis_a, axis_b = radial_axes
+        for index in range(count):
+            angle = tau * index / count
+            vertices.append(midpoint + axis_a * (width * cos(angle)) + axis_b * (depth * sin(angle)))
+    faces = [tuple(reversed(range(count)))]
+    for row in range(len(sections) - 1):
+        for index in range(count):
+            a = row * count + index
+            b = row * count + (index + 1) % count
+            faces.append((a, b, b + count, a + count))
+    last = (len(sections) - 1) * count
+    faces.append(tuple(range(last, last + count)))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(material)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+
+
 body = oval("Torso", (0, 0, 1.18), (.38, .285, .70), sand)
 neck = oval("Neck transition", (0, -.024, 1.775), (.260, .246, .408), sand)
 neck.rotation_euler.x = .125
@@ -55,11 +79,17 @@ oval("Head", (0, -.048, 2.08), (.363, .30, .353), sand)
 oval("Muzzle bridge", (0, -.268, 2.027), (.206, .163, .151), sand)
 oval("Muzzle tip", (0, -.335, 1.991), (.146, .139, .110), sand)
 for side in (-1, 1):
-    oval("Upper arm", (side * .49, .01, 1.56), (.31, .127, .122), sand)
-    oval("Forearm", (side * .765, .01, 1.56), (.195, .105, .088), sand)
-    oval("Palm", (side * .917, .003, 1.56), (.112, .111, .062), sand)
-    oval("Leg", (side * .179, .016, .53), (.171, .185, .374), sand, side * .09)
-    oval("Hip transition", (side * .148, .006, .76), (.181, .216, .247), sand, side * -.12)
+    arm = ((.23, .042, .041), (.31, .109, .112), (.42, .113, .115),
+           (.56, .112, .113), (.69, .109, .109), (.80, .104, .100),
+           (.90, .100, .080), (1.00, .073, .054))
+    limb_sections("Continuous arm", arm, lambda x: (side * x, .01, 1.56),
+                  (Vector((0, side, 0)), Vector((0, 0, 1))), sand)
+    oval("Palm", (side * .917, .003, 1.56), (.112, .105, .063), sand)
+    leg = ((.12, .116, .127), (.22, .139, .149), (.35, .143, .154),
+           (.50, .146, .157), (.65, .149, .164), (.79, .148, .170),
+           (.92, .139, .151), (1.00, .073, .087))
+    limb_sections("Continuous leg", leg, lambda z: (side * (.204 - .046 * z), .018, z),
+                  (Vector((1, 0, 0)), Vector((0, 1, 0))), sand)
     oval("Hind foot", (side * .195, -.089, .125), (.145, .212, .119), sand)
     for digit in range(4):
         offset = digit - 1.5
@@ -417,7 +447,7 @@ scene.render.resolution_percentage = 100
 bpy.ops.object.select_all(action='DESELECT')
 bpy.context.preferences.filepaths.save_version = 0
 scene.render.filepath = str(out / "VillageMeerkat_preview.png")
-bpy.ops.wm.save_as_mainfile(filepath=str(out / "VillageMeerkat_v22.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=str(out / "VillageMeerkat_v23.blend"))
 bpy.ops.render.render(write_still=True)
 camera.location = (2.35, -6.3, -2.45)
 camera.rotation_euler = (Vector((0, 0, 1.12)) - camera.location).to_track_quat('-Z', 'Y').to_euler()
