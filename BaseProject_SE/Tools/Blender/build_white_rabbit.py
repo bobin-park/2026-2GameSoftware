@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -12,7 +12,7 @@ import craft_prop_common as props
 
 
 props.start("WhiteRabbit")
-out = props.ROOT / "Art/Blender/WhiteRabbit_v20"
+out = props.ROOT / "Art/Blender/WhiteRabbit_v21"
 out.mkdir(parents=True, exist_ok=True)
 
 def fur_texture(material, stretch, bump_strength):
@@ -517,6 +517,27 @@ for side, label in ((-1, "R"), (1, "L")):
     add_paw_pad(f"Palm pad.{label}", (side * 1.057, -.7, 1.598), .075, .060)
     add_paw_pad(f"Sole pad.{label}", (side * .301, -.257, -.7), .086, .153, sole=True)
 
+# Reduce the head around the neck while keeping the facial features fitted to it.
+head_scale = .86
+pivot = Vector((0, -.15, 2.02))
+head_matrix = (Matrix.Translation(pivot) @ Matrix.Scale(head_scale, 4)
+               @ Matrix.Translation(-pivot))
+for vertex in body.data.vertices:
+    point = body_to_world @ vertex.co
+    weight = max(0, min(1, (point.z - 1.87) / .18))
+    weight = weight * weight * (3 - 2 * weight)
+    vertex.co = world_to_body @ point.lerp(head_matrix @ point, weight)
+
+# Preserve the expressive ear length while moving both roots with the smaller head.
+ear_matrix = Matrix.Diagonal((head_scale, 1, 1, 1))
+ear_matrix.translation.z = (2.53 - pivot.z) * (head_scale - 1)
+bpy.context.view_layer.update()
+for obj in props.model.objects:
+    if obj.name.startswith(("Black eye", "Pink nose", "Philtrum", "Soft lip")):
+        obj.matrix_world = head_matrix @ obj.matrix_world
+    elif obj.name.startswith(("Ear.", "Ear |")):
+        obj.matrix_world = ear_matrix @ obj.matrix_world
+
 props.setup_stage()
 scene = bpy.context.scene
 scene.cycles.samples = 24
@@ -534,7 +555,7 @@ def view(name, location, target=(0, -.03, 1.80), scale=4.03):
     scene.render.filepath = str(out / (name + ".png"))
 
 
-source = out / "WhiteRabbit_v20.blend"
+source = out / "WhiteRabbit_v21.blend"
 view("Rabbit_Hero", (4.8, -8, 3.3))
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(source))
