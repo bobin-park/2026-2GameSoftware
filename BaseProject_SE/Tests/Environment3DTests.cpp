@@ -56,12 +56,16 @@ int main()
     assert(EnvironmentModelForSprite("stream/resource/0", 10) == EnvironmentModel::Tree);
     assert(EnvironmentModelForSprite("cell/0", 11) == EnvironmentModel::Rock);
     assert(EnvironmentModelForSprite("lantern", 13) == EnvironmentModel::Lantern);
-    assert(EnvironmentLodForDistance(EnvironmentModel::Tree, 10, 20) == EnvironmentLod::High);
-    assert(EnvironmentLodForDistance(EnvironmentModel::BananaTree, 20, 20) == EnvironmentLod::Low);
-    assert(EnvironmentLodForDistance(EnvironmentModel::PalmTree, 40, 20) == EnvironmentLod::Culled);
-    assert(EnvironmentLodForDistance(EnvironmentModel::Tree, 100, 20, true) == EnvironmentLod::High);
-    assert(EnvironmentLodForDistance(EnvironmentModel::Chest, 100, 20) == EnvironmentLod::High);
-    assert(LowEnvironmentModel(EnvironmentModel::Rock) == EnvironmentModel::LowRock);
-    assert(LowEnvironmentModel(EnvironmentModel::Tree) == EnvironmentModel::LowTree);
+    SceneMatrix identity{};
+    identity.m[0] = identity.m[5] = identity.m[10] = identity.m[15] = 1;
+    const EnvironmentBounds bounds{{0, .4f, 0}, {.2f, .4f, .1f}};
+    assert(EnvironmentBoundsVisible(identity.m, identity, {1.15f, 0, 0}, 1, bounds));
+    assert(!EnvironmentBoundsVisible(identity.m, identity, {1.21f, 0, 0}, 1, bounds));
+    assert(!EnvironmentBoundsVisible(identity.m, identity, {0, 0, 1.2f}, 1, bounds));
+    SceneMatrix rotated = identity;
+    rotated.m[0] = rotated.m[5] = 0;
+    rotated.m[1] = 1;
+    rotated.m[4] = -2;
+    assert(EnvironmentBoundsVisible(identity.m, rotated, {2, 0, 0}, 1, bounds));
     std::puts("PASS: environment representation boundaries unchanged.");
 }

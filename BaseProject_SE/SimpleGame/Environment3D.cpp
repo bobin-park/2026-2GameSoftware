@@ -721,6 +721,32 @@ bool Environment3D::Initialize()
         }
         count[model] = GLsizei(vertices.size()) - first[model];
     }
+    for (size_t model = 0; model < ModelCount; ++model)
+    {
+        if (count[model] == 0)
+        {
+            continue;
+        }
+
+        Vec3 low = vertices[first[model]].position;
+        Vec3 high = low;
+        for (int i = first[model]; i < first[model] + count[model]; ++i)
+        {
+            const auto& v = vertices[i];
+            const float sway = std::abs(v.sway);
+            low.x = std::min(low.x, v.position.x - .012f * sway);
+            low.y = std::min(low.y, v.position.y);
+            low.z = std::min(low.z, v.position.z - .006f * sway);
+            high.x = std::max(high.x, v.position.x + .012f * sway);
+            high.y = std::max(high.y, v.position.y);
+            high.z = std::max(high.z, v.position.z + .006f * sway);
+        }
+        const Vec3 half = (high - low) * .5f;
+        // Wind clips bend the canopy beyond its bind-pose bounds.
+        const float windMargin = windClips[model].bones.empty() ? 0 : half.y * .5f;
+        modelBounds[model] = {(high + low) * .5f, half + Vec3{windMargin, windMargin, windMargin}};
+    }
+
     GLuint v = Shader(GL_VERTEX_SHADER, environment_shaders::Vertex);
     GLuint f = Shader(GL_FRAGMENT_SHADER, environment_shaders::Fragment);
     if (!v || !f)
@@ -935,12 +961,10 @@ void Environment3D::Clear()
     viewReady = false;
 }
 
-void Environment3D::BeginFrame(const float* matrix, Vec3 cameraPosition, float zoom)
+void Environment3D::BeginFrame(const float* matrix)
 {
     Clear();
     std::copy(matrix, matrix + viewProjection.size(), viewProjection.begin());
-    camera = cameraPosition;
-    viewZoom = std::max(1.f, zoom);
     viewReady = true;
 }
 
@@ -951,23 +975,21 @@ void Environment3D::Queue(EnvironmentModel kind,
                           Color tint,
                           bool preview)
 {
-    if (queued >= 8192 || scale <= 0 || size_t(kind) >= ModelCount)
+    if (queued >= 8192 || scale <= 0 || !HasModel(kind))
+    {
         return;
+    }
 
     if (viewReady)
     {
-        const float clipX = viewProjection[0] * position.x + viewProjection[4] * position.y +
-                            viewProjection[8] * position.z + viewProjection[12];
-        const float clipY = viewProjection[1] * position.x + viewProjection[5] * position.y +
-                            viewProjection[9] * position.z + viewProjection[13];
-        const float margin = scale / viewZoom;
-        if (std::abs(clipX) > 1.f + margin || std::abs(clipY) > 1.f + margin)
+        if (!EnvironmentBoundsVisible(viewProjection.data(), actor, position, scale, modelBounds[size_t(kind)]))
         {
             Profiler::Add(PerfCounter::EnvironmentLodCulled);
+            Profiler::Add(PerfCounter::InstancesCulled);
             return;
         }
-
         Profiler::Add(PerfCounter::EnvironmentLodHigh);
+        Profiler::Add(PerfCounter::InstancesVisible);
     }
 
     Instance instance{};

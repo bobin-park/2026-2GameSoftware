@@ -946,7 +946,7 @@ void SpriteWorldRenderer::Submit(const std::vector<Instance>& batch)
 
 void SpriteWorldRenderer::Render(World& world, const float* matrix)
 {
-    environment.BeginFrame(matrix, world.camera, world.ViewZoom());
+    environment.BeginFrame(matrix);
     const Vec3 right{.70710678f, 0, -.70710678f};
     const Vec3 up{-.40824829f, .81649658f, -.40824829f};
     DayNightShadowController lighting;
@@ -1135,12 +1135,6 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             const auto model = mesh == EnvironmentModel::Count ? EnvironmentModelForSprite(name, cell) : mesh;
             if (model != EnvironmentModel::Count)
             {
-                if (!visible(p, size))
-                {
-                    Profiler::Add(PerfCounter::InstancesCulled);
-                    return;
-                }
-                Profiler::Add(PerfCounter::InstancesVisible);
                 environment.Queue(model,
                                   world.scene.WorldMatrix(actor->Id()),
                                   p,
@@ -1275,12 +1269,6 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     return;
                 }
                 const Vec3 p = world.scene.WorldPosition(actor->Id());
-                if (!visible(p, 3))
-                {
-                    Profiler::Add(PerfCounter::InstancesCulled);
-                    return;
-                }
-                Profiler::Add(PerfCounter::InstancesVisible);
                 const auto model = kind == 4   ? EnvironmentModel::DryingRack
                                    : kind == 3 ? EnvironmentModel::Campfire
                                    : kind == 0 ? EnvironmentModel::Chest
@@ -1776,13 +1764,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                                                                    : Color{1, 1, 1};
                     environment.Queue(model, matrix, position, size, tint);
                     ++visibleItems;
-                    Profiler::Add(PerfCounter::InstancesVisible);
                 }
                 // Currency-only enemy rewards have no inventory stack: display a shared chest.
                 if (visibleItems == 0)
                 {
                     environment.Queue(EnvironmentModel::Chest, matrix, origin, .7f);
-                    Profiler::Add(PerfCounter::InstancesVisible);
                 }
             }
             if (level.errandActive)

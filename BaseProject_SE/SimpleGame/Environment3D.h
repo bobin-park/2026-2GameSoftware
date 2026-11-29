@@ -6,6 +6,7 @@
 #include "HarvestableObject.h"
 #include "Dependencies/glew.h"
 #include <array>
+#include <cmath>
 #include <vector>
 
 namespace tutorial
@@ -112,37 +113,41 @@ enum class EnvironmentModel
     Count
 };
 
-enum class EnvironmentLod
+struct EnvironmentBounds
 {
-    High,
-    Low,
-    Culled
+    Vec3 center;
+    Vec3 half;
 };
 
-inline bool UsesEnvironmentLod(EnvironmentModel model)
+// The world camera is orthographic. Project the transformed box onto each clip axis.
+inline bool EnvironmentBoundsVisible(const float* view,
+                                     const SceneMatrix& actor,
+                                     Vec3 position,
+                                     float scale,
+                                     const EnvironmentBounds& bounds)
 {
-    return model == EnvironmentModel::Tree || model == EnvironmentModel::BananaTree ||
-           model == EnvironmentModel::PalmTree || model == EnvironmentModel::ResinTree ||
-           model == EnvironmentModel::Rock;
-}
+    const float center[] = {bounds.center.x, bounds.center.y, bounds.center.z};
+    const float half[] = {bounds.half.x, bounds.half.y, bounds.half.z};
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        float midpoint = view[axis] * position.x + view[4 + axis] * position.y +
+                         view[8 + axis] * position.z + view[12 + axis];
+        float extent = 0;
+        for (int col = 0; col < 3; ++col)
+        {
+            const float* basis = actor.m + 4 * col;
+            const float projected =
+                scale * (view[axis] * basis[0] + view[4 + axis] * basis[1] + view[8 + axis] * basis[2]);
+            midpoint += projected * center[col];
+            extent += std::abs(projected) * half[col];
+        }
 
-inline EnvironmentModel LowEnvironmentModel(EnvironmentModel model)
-{
-    return model == EnvironmentModel::Rock ? EnvironmentModel::LowRock : EnvironmentModel::LowTree;
-}
-
-inline EnvironmentLod EnvironmentLodForDistance(EnvironmentModel model,
-                                                float distance,
-                                                float viewZoom,
-                                                bool preview = false)
-{
-    if (preview || !UsesEnvironmentLod(model))
-        return EnvironmentLod::High;
-    if (distance <= viewZoom * .8f)
-        return EnvironmentLod::High;
-    if (distance <= viewZoom * 1.55f)
-        return EnvironmentLod::Low;
-    return EnvironmentLod::Culled;
+        if (std::abs(midpoint) > 1.0001f + extent)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 inline bool HeldItemUsesLeftHand(ResourceItem item)
@@ -311,7 +316,7 @@ public:
     bool Initialize();
     void Shutdown();
     void Clear();
-    void BeginFrame(const float* viewProjection, Vec3 camera, float viewZoom);
+    void BeginFrame(const float* viewProjection);
     void Queue(EnvironmentModel kind,
                const SceneMatrix& actor,
                Vec3 position,
@@ -335,6 +340,7 @@ private:
     std::array<std::vector<Instance>, ModelCount * 2> batches;
     std::array<GLint, ModelCount> first{};
     std::array<GLsizei, ModelCount> count{};
+    std::array<EnvironmentBounds, ModelCount> modelBounds{};
     std::vector<Vertex> vertices;
     bool Import(EnvironmentModel kind);
     bool LoadMaterials();
@@ -357,8 +363,6 @@ private:
     std::size_t importedModels = 0, importedVertices = 0;
     size_t queued = 0;
     std::array<float, 16> viewProjection{};
-    Vec3 camera;
-    float viewZoom = 1;
     bool viewReady = false;
     GLuint lakeVao = 0, lakeBuffer = 0;
     GLsizei lakeVertexCount = 0;

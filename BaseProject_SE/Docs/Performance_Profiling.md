@@ -4,12 +4,11 @@
 > DrawCallCounter와 render_target_estimated_bytes 계측을 유지한다. 실제 개선 여부는 같은 Release·해상도·지도에서
 > frame_interval_ms p95, GPU bloom/world/composite, CPU present_wait를 변경 전 로그와 비교해 판단한다.
 
-> 2026-11-21 환경 거리 LOD: Environment3D의 모든 공유 인스턴스는 중앙 큐에서 카메라 절두체를 검사한다.
-> 수목·바위는 카메라 거리 0.8×view_zoom 이내에서 기존 메시, 1.55×view_zoom 이내에서 공유 LowTree/LowRock,
-> 그 밖에서는 제출하지 않는다. 배치 미리보기와 소형 상호작용 소품은 기존 모델을 유지하되 화면 밖 제출은 제거한다.
-> environment_lod_high/low/culled은 프레임별 제출·제외 건수다. 새 GPU 캐시·파일 로딩·렌더 패스는 없으며
-> 기존 World GPU, sprite_world_collect, DrawCallCounter와 인스턴스 배칭을 재사용한다. 같은 Release 조건에서
-> GPU world, submitted_vertices, animation_palettes, visible/culled 인스턴스와 화면 가장자리 팝인을 확인한다.
+> 환경 원본 품질 렌더링은 모델 초기화 시 구한 경계 상자를 카메라에 투영해 화면 밖 인스턴스를 제외한다.
+> 기본 최대 줌아웃을 30에서 22로 줄인다. 기존 로그의 environment_lod_high는 원본 메시 제출 수,
+> environment_lod_culled는 화면 밖 제외 수이며 environment_lod_low는 호환성을 위해 0으로 남긴다.
+> 동일 Release·해상도·시드·경로에서 같은 줌의 제출 비용과 각 버전 최대 줌의 실제 프레임 시간을 각각 비교한다.
+> frame_interval_ms p95, World GPU, sprite_world_collect, submitted_vertices를 확인한다.
 
 > 2026-11-21 스프라이트 그림자 예산: 기존 주간 06:00~18:00 태양 그림자 조건을 유지하면서 플레이어 기준
 > max(12, 1.25×view_zoom) 거리 안에서만 접지 그림자를 제출한다. 2.5 이하의 resource/·stream ... /resource/·herb/
