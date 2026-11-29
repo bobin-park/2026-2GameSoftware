@@ -51,6 +51,7 @@ struct SoundEffect
     bool ready;
 };
 
+SoundEffect playerHitEffect{L"player-hit.wav", L"player_hit", false};
 SoundEffect residentGreetingEffect{L"resident-greeting.wav", L"resident_greeting", false};
 SoundEffect monsterEffects[] = {{L"bee-attack.wav", L"bee_attack", false},
                                {L"scorpion-sting.wav", L"scorpion_sting", false},
@@ -113,6 +114,7 @@ void StartGameAudio()
     {
         openEffect(effect);
     }
+    openEffect(playerHitEffect);
     openEffect(residentGreetingEffect);
 
     musicDirectory = track + L"Assets\\Audio\\";
@@ -139,6 +141,10 @@ void Close()
         {
             mciSendStringW((std::wstring(L"close ") + effect.alias).c_str(), nullptr, 0, nullptr);
         }
+    }
+    if (playerHitEffect.ready)
+    {
+        mciSendStringW(L"close player_hit", nullptr, 0, nullptr);
     }
     PlaySoundW(nullptr, nullptr, 0);
     monitor.Stop();
@@ -294,6 +300,14 @@ void Idle(void)
         // Loading commits a new World only after complete validation.
         world = &tutorial::GameManager::Instance().GetWorld();
         UpdateVillageMusic();
+        if (world->firstLevel && world->firstLevel->playerHitSoundPending)
+        {
+            world->firstLevel->playerHitSoundPending = false;
+            if (playerHitEffect.ready)
+            {
+                mciSendStringW(L"play player_hit from 0", nullptr, 0, nullptr);
+            }
+        }
         if (world->residentGreetingPending)
         {
             world->residentGreetingPending = false;

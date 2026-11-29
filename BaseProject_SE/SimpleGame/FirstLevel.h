@@ -168,6 +168,7 @@ public:
         WoodChop,
         WoodSplit
     };
+    bool playerHitSoundPending = false;
     bool beeAttackSoundPending = false;
     bool scorpionAttackSoundPending = false;
     bool pillbugRollSoundPending = false;

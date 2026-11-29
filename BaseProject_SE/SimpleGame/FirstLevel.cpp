@@ -1807,6 +1807,7 @@ void FirstLevel::UpdateBoss(World& world, float seconds)
         if (invulnerability <= 0 && ClearSegment(grizzly.ImpactCenter(), world.player))
         {
             stats.health = std::max(0, stats.health - std::max(1, requested - Defense()));
+            playerHitSoundPending = true;
             invulnerability = .55f;
             hurtVisual = .25f;
         }
@@ -2148,6 +2149,7 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
             ClearSegment(enemy.actor.position, world.player))
         {
             stats.health = std::max(0, stats.health - std::max(1, 8 + enemy.level * 2 - Defense()));
+            playerHitSoundPending = true;
             invulnerability = .55f;
             hurtVisual = .25f;
             if (stats.health == 0)
@@ -3009,6 +3011,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     if (humanDamage > 0 && invulnerability <= 0)
     {
         stats.health = std::max(0, stats.health - std::max(1, humanDamage - Defense()));
+        playerHitSoundPending = true;
         invulnerability = .55f;
         hurtVisual = .25f;
         if (stats.health == 0)
