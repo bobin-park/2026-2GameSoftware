@@ -625,13 +625,9 @@ bool Environment3D::Initialize()
                 cells[center + int(offset.z / 4) * GeneratedWorld::Side + int(offset.x / 4)] = 2;
             }
             const auto mesh = LakeGeometry::Build(cells, 341u + unsigned(shape));
-            for (size_t i = 0; i < mesh.size(); i += 3)
+            for (const LakeVertex& vertex : mesh)
             {
-                const Vec3 lift{0, .08f, 0};
-                Triangle(mesh[i].position + lift,
-                         mesh[i + 1].position + lift,
-                         mesh[i + 2].position + lift,
-                         mesh[i].color);
+                vertices.push_back({vertex.position + Vec3{0, .08f, 0}, vertex.normal, vertex.color, 0});
             }
             break;
         }

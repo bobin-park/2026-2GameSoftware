@@ -17,6 +17,8 @@ int main()
     assert(!a.empty() && a.size() % 3 == 0 && a.size() == b.size());
     assert(cells == original);
     bool water = false, bank = false, changed = a.size() != c.size();
+    bool moss = false;
+    bool exposedSoil = false;
     for (size_t i = 0; i < a.size(); ++i)
     {
         const auto& v = a[i];
@@ -32,11 +34,15 @@ int main()
             assert(v.position.y < -.06f);
         }
         else
+        {
             bank = true;
+            moss |= v.color.g > v.color.r + .06f;
+            exposedSoil |= v.color.r > v.color.g;
+        }
         if (i < c.size() && (v.position.x != c[i].position.x || v.position.z != c[i].position.z))
             changed = true;
     }
-    assert(water && bank && changed);
+    assert(water && bank && changed && moss && exposedSoil);
     cells[0] = 2;
     assert(!LakeGeometry::Build(cells, 42).empty());
 }

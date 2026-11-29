@@ -23,35 +23,26 @@ public:
         constexpr int side = GeneratedWorld::Side;
         const int cx = int(std::floor((x + GeneratedWorld::HalfSize) / 4));
         const int cz = int(std::floor((z + GeneratedWorld::HalfSize) / 4));
-        const auto water = [&](int ix, int iz)
+        // Blend radial footprints so adjoining cells form one continuous shoreline.
+        float density = 0.f;
+        for (int iz = std::max(0, cz - 1); iz <= std::min(side - 1, cz + 1); ++iz)
         {
-            return ix >= 0 && ix < side && iz >= 0 && iz < side && cells[iz * side + ix] == 2;
-        };
-        if (!water(cx, cz))
-            return -.45f;
-        const float px = x - (-GeneratedWorld::HalfSize + cx * 4 + 2);
-        const float pz = z - (-GeneratedWorld::HalfSize + cz * 4 + 2);
-        const float phase = float(seed % 65521) * .017f;
-        const float radius = 1.65f + .25f * (.5f + .5f * std::sin(phase + cx * 1.73f + cz * 2.31f));
-        float field = 2;
-        for (int direction : {-1, 1})
-        {
-            if (!water(cx + direction, cz))
-                field = std::min(field, 2 - direction * px - (.16f + .10f * std::sin(z * .65f + phase)));
-            if (!water(cx, cz + direction))
-                field = std::min(field, 2 - direction * pz - (.16f + .10f * std::sin(x * .65f + phase)));
-            for (int other : {-1, 1})
+            for (int ix = std::max(0, cx - 1); ix <= std::min(side - 1, cx + 1); ++ix)
             {
-                if (!water(cx + direction, cz) && !water(cx, cz + other) && direction * px > 2 - radius &&
-                    other * pz > 2 - radius)
+                if (cells[iz * side + ix] != 2)
                 {
-                    const float dx = direction * px - (2 - radius);
-                    const float dz = other * pz - (2 - radius);
-                    field = std::min(field, radius - std::sqrt(dx * dx + dz * dz) - .12f);
+                    continue;
                 }
+                const float dx = x + GeneratedWorld::HalfSize - (ix * 4 + 2);
+                const float dz = z + GeneratedWorld::HalfSize - (iz * 4 + 2);
+                const float weight = std::max(0.f, 1.f - (dx * dx + dz * dz) / 16.f);
+                density += weight * weight * weight;
             }
         }
-        return field;
+        const float phase = float(seed % 65521) * .017f;
+        const float variation = .018f * std::sin(x * .83f + z * .31f + phase)
+                                + .012f * std::sin(z * 1.13f - phase);
+        return (density - .44f + variation) * 4.f;
     }
 
     static std::vector<LakeVertex> Build(const Cells& cells, std::uint32_t seed)
@@ -89,17 +80,29 @@ public:
             return output;
         };
         std::vector<LakeVertex> result;
+        const float phase = float(seed % 65521) * .017f;
+        const auto mossCover = [phase](Point point)
+        {
+            const float patch = std::sin(point.x * 1.31f + point.z * .58f + phase)
+                                + .62f * std::sin(point.z * 2.27f - point.x * .46f - phase)
+                                + .24f * std::sin(point.x * 4.7f + point.z * 3.1f);
+            return std::max(0.f, std::min(1.f, .45f + patch * .62f));
+        };
+
         const auto emit = [&](const Polygon& polygon, bool water)
         {
             const auto position = [&](Point point)
             {
                 const float y = water ? -.07f + .007f * std::sin(point.x * .7f + point.z * .9f)
                                       : .065f - (point.field + .34f) * .42f;
-                return Vec3{point.x, y, point.z};
+                const float ridge = water ? 0.f : std::max(0.f, 1.f - std::abs(point.field + .25f) * 3.f)
+                                                  * mossCover(point) * .08f;
+                return Vec3{point.x, y + ridge, point.z};
             };
             for (size_t i = 1; i + 1 < polygon.size(); ++i)
             {
-                Vec3 a = position(polygon[0]), b = position(polygon[i]), c = position(polygon[i + 1]);
+                Point points[] = {polygon[0], polygon[i], polygon[i + 1]};
+                Vec3 a = position(points[0]), b = position(points[1]), c = position(points[2]);
                 Vec3 u = b - a, v = c - a;
                 Vec3 n{u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
                 float length = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
@@ -107,13 +110,27 @@ public:
                     continue;
                 if (n.y < 0)
                 {
-                    std::swap(b, c);
+                    std::swap(points[1], points[2]);
                     n = n * (-1);
                 }
                 n = n * (1 / length);
-                const Color color = water ? Color{.23f, .48f, .51f} : Color{.55f, .5f, .32f};
-                for (Vec3 p : {a, b, c})
-                    result.push_back({p, n, color});
+                for (Point point : points)
+                {
+                    const float depth = std::max(0.f, std::min(1.f, (point.field - .08f) / 1.65f));
+                    const float shore = std::max(0.f, std::min(1.f, (point.field + .34f) / .56f));
+                    Color color = water
+                        ? Color{.34f - .18f * depth, .60f - .19f * depth, .56f - .09f * depth}
+                        : Color{.57f - .15f * shore, .53f - .12f * shore, .35f - .06f * shore};
+                    if (!water)
+                    {
+                        const float moss = mossCover(point) * std::min(1.f, (1.f - shore) * 1.6f);
+                        const float fleck = .5f + .5f * std::sin(point.x * 7.3f - point.z * 5.7f + phase);
+                        color.r += moss * (.24f + .10f * fleck - color.r);
+                        color.g += moss * (.39f + .14f * fleck - color.g);
+                        color.b += moss * (.15f + .04f * fleck - color.b);
+                    }
+                    result.push_back({position(point), n, color});
+                }
             }
         };
         constexpr int resolution = GeneratedWorld::Side * 8;
@@ -130,11 +147,24 @@ public:
             {
                 const int a = z * (resolution + 1) + x, b = a + 1, c = a + resolution + 2,
                           d = a + resolution + 1;
+                if (std::max({samples[a].field, samples[b].field, samples[c].field, samples[d].field}) < -.71f)
+                {
+                    continue;
+                }
+
                 for (const auto& triangle : {Polygon{samples[a], samples[b], samples[c]},
                                              Polygon{samples[a], samples[c], samples[d]}})
                 {
                     emit(clip(triangle, .08f, true), true);
-                    emit(clip(clip(triangle, -.34f, true), .22f, false), false);
+                    Polygon bank = triangle;
+                    for (Point& point : bank)
+                    {
+                        // Widen the dry lip under moss patches and taper the offset at the waterline.
+                        const float dry = std::max(0.f, std::min(1.f, (.08f - point.field) / .48f));
+                        point.field += .36f * mossCover(point) * dry;
+                    }
+                    emit(clip(clip(bank, -.34f, true), -.15f, false), false);
+                    emit(clip(clip(bank, -.15f, true), .22f, false), false);
                 }
             }
         return result;
