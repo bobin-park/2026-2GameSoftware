@@ -25,6 +25,7 @@ but WITHOUT ANY WARRANTY.zz
 #include "GpuProfiler.h"
 #include "GameMonitor.h"
 #include <chrono>
+#include <vector>
 #include <algorithm>
 #include <memory>
 #include <exception>
@@ -85,6 +86,112 @@ void UpdateVillageMusic()
     }
 }
 
+struct WeatherLoop
+{
+    HWAVEOUT device = nullptr;
+    WAVEHDR header{};
+    std::vector<char> samples;
+    bool playing = false;
+};
+
+WeatherLoop dustAudio;
+
+bool LoadWeatherAudio(WeatherLoop& audio, std::wstring path)
+{
+    HMMIO file = mmioOpenW(&path[0], nullptr, MMIO_READ | MMIO_ALLOCBUF);
+    if (!file)
+    {
+        return false;
+    }
+
+    MMCKINFO riff{};
+    riff.fccType = mmioFOURCC('W', 'A', 'V', 'E');
+    MMCKINFO formatChunk{};
+    formatChunk.ckid = mmioFOURCC('f', 'm', 't', ' ');
+    MMCKINFO dataChunk{};
+    dataChunk.ckid = mmioFOURCC('d', 'a', 't', 'a');
+    PCMWAVEFORMAT pcm{};
+    const bool valid = mmioDescend(file, &riff, nullptr, MMIO_FINDRIFF) == 0 &&
+                       mmioDescend(file, &formatChunk, &riff, MMIO_FINDCHUNK) == 0 &&
+                       formatChunk.cksize >= sizeof(pcm) &&
+                       mmioRead(file, reinterpret_cast<char*>(&pcm), sizeof(pcm)) == sizeof(pcm) &&
+                       pcm.wf.wFormatTag == WAVE_FORMAT_PCM &&
+                       mmioAscend(file, &formatChunk, 0) == 0 &&
+                       mmioDescend(file, &dataChunk, &riff, MMIO_FINDCHUNK) == 0 &&
+                       dataChunk.cksize > 0 && dataChunk.cksize <= 8u * 1024u * 1024u;
+    if (valid)
+    {
+        audio.samples.resize(dataChunk.cksize);
+        if (mmioRead(file, audio.samples.data(), static_cast<LONG>(audio.samples.size())) !=
+            static_cast<LONG>(audio.samples.size()))
+        {
+            audio.samples.clear();
+        }
+    }
+    mmioClose(file, 0);
+    if (audio.samples.empty())
+    {
+        return false;
+    }
+
+    const WAVEFORMATEX format{pcm.wf.wFormatTag, pcm.wf.nChannels, pcm.wf.nSamplesPerSec,
+                              pcm.wf.nAvgBytesPerSec, pcm.wf.nBlockAlign, pcm.wBitsPerSample, 0};
+    if (waveOutOpen(&audio.device, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR)
+    {
+        audio.device = nullptr;
+        return false;
+    }
+    audio.header.lpData = audio.samples.data();
+    audio.header.dwBufferLength = static_cast<DWORD>(audio.samples.size());
+    audio.header.dwFlags = WHDR_BEGINLOOP | WHDR_ENDLOOP;
+    audio.header.dwLoops = MAXDWORD;
+    if (waveOutPrepareHeader(audio.device, &audio.header, sizeof(audio.header)) != MMSYSERR_NOERROR)
+    {
+        waveOutClose(audio.device);
+        audio.device = nullptr;
+        return false;
+    }
+    return true;
+}
+
+void SetWeatherAudioActive(WeatherLoop& audio, bool active)
+{
+    if (!audio.device || audio.playing == active)
+    {
+        return;
+    }
+
+    audio.playing = active;
+    if (active)
+    {
+        if (waveOutWrite(audio.device, &audio.header, sizeof(audio.header)) != MMSYSERR_NOERROR)
+        {
+            std::cerr << "Cannot play weather ambience.\n";
+        }
+    }
+    else
+    {
+        waveOutReset(audio.device);
+    }
+}
+
+void UpdateWeatherAudio()
+{
+    SetWeatherAudioActive(dustAudio, view && view->ShowsYellowDust());
+}
+
+void CloseWeatherAudio(WeatherLoop& audio)
+{
+    if (!audio.device)
+    {
+        return;
+    }
+    waveOutReset(audio.device);
+    waveOutUnprepareHeader(audio.device, &audio.header, sizeof(audio.header));
+    waveOutClose(audio.device);
+    audio.device = nullptr;
+}
+
 void StartGameAudio()
 {
     wchar_t executable[32768];
@@ -119,6 +226,11 @@ void StartGameAudio()
     openEffect(playerFootstepEffect);
     openEffect(residentGreetingEffect);
 
+    if (!LoadWeatherAudio(dustAudio, track + L"Assets\\Audio\\yellow-dust.wav"))
+    {
+        std::cerr << "Cannot load yellow dust ambience.\n";
+    }
+    UpdateWeatherAudio();
     musicDirectory = track + L"Assets\\Audio\\";
     UpdateVillageMusic();
 }
@@ -152,6 +264,7 @@ void Close()
     {
         mciSendStringW(L"close player_footstep", nullptr, 0, nullptr);
     }
+    CloseWeatherAudio(dustAudio);
     PlaySoundW(nullptr, nullptr, 0);
     monitor.Stop();
     if (view)
@@ -176,6 +289,7 @@ void Key(GLFWwindow*, int key, int, int action, int)
     if (key == GLFW_KEY_F8 && action == GLFW_PRESS && view)
     {
         glfwSetWindowTitle(window, view->CycleWeatherPreview());
+        UpdateWeatherAudio();
         return;
     }
 #endif
@@ -306,6 +420,7 @@ void Idle(void)
         // Loading commits a new World only after complete validation.
         world = &tutorial::GameManager::Instance().GetWorld();
         UpdateVillageMusic();
+        UpdateWeatherAudio();
         if (world->firstLevel && world->firstLevel->playerHitSoundPending)
         {
             world->firstLevel->playerHitSoundPending = false;
