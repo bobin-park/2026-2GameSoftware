@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "Renderer.h"
 #include "FirstLevel.h"
+#include "TimeWeatherManager.h"
 #include "RenderShaders.h"
 #include "KoreanText.h"
 #include "ActorUI.h"
@@ -282,6 +283,11 @@ bool Renderer::Initialize(World&)
     postSceneLocation = glGetUniformLocation(postProgram, "sceneImage");
     postBloomLocation = glGetUniformLocation(postProgram, "bloomImage");
     postPixelLocation = glGetUniformLocation(postProgram, "pixel");
+    postDepthLocation = glGetUniformLocation(postProgram, "sceneDepth");
+    postDustOriginLocation = glGetUniformLocation(postProgram, "dustOrigin");
+    postDustSpanLocation = glGetUniformLocation(postProgram, "dustSpan");
+    postDustStrengthLocation = glGetUniformLocation(postProgram, "dustStrength");
+    postRainLocation = glGetUniformLocation(postProgram, "precipitation");
     blurImageLocation = glGetUniformLocation(blurProgram, "sourceImage");
     blurStepLocation = glGetUniformLocation(blurProgram, "sampleStep");
     blurExtractLocation = glGetUniformLocation(blurProgram, "extractBright");
@@ -350,7 +356,7 @@ void Renderer::Render(World& world)
     glDepthMask(GL_TRUE);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     spriteWorld.Render(world, matrix);
-    Postprocess();
+    Postprocess(world, matrix);
     UpdateInventoryPortrait(world);
     Profiler::Set(PerfCounter::RenderTargetBytes,
                   std::uint64_t(width) * height * 12 +
@@ -436,7 +442,63 @@ void Renderer::UpdateInventoryPortrait(const World& world)
     portraitVisible = true;
 }
 
-void Renderer::Postprocess()
+#ifndef NDEBUG
+const char* Renderer::CycleWeatherPreview()
+{
+    switch (weatherPreview)
+    {
+    case WeatherPreview::Automatic:
+        weatherPreview = WeatherPreview::YellowDust;
+        return u8"가시울 — 날씨 미리보기: 황사 (F8)";
+    case WeatherPreview::YellowDust:
+        weatherPreview = WeatherPreview::Rain;
+        return u8"가시울 — 날씨 미리보기: 비 (F8)";
+    case WeatherPreview::Rain:
+        weatherPreview = WeatherPreview::Snow;
+        return u8"가시울 — 날씨 미리보기: 눈 (F8)";
+    case WeatherPreview::Snow:
+        weatherPreview = WeatherPreview::Automatic;
+        break;
+    }
+    return u8"가시울 — 생활 RPG 프로토타입";
+}
+#endif
+
+bool Renderer::ShowsYellowDust() const
+{
+#ifndef NDEBUG
+    if (weatherPreview != WeatherPreview::Automatic)
+    {
+        return weatherPreview == WeatherPreview::YellowDust;
+    }
+#endif
+    const auto& climate = TimeWeatherManager::Instance().State();
+    return climate.season == Season::Spring && climate.weather == SeasonalWeather::YellowDust && !climate.raining;
+}
+
+bool Renderer::ShowsRain() const
+{
+#ifndef NDEBUG
+    if (weatherPreview != WeatherPreview::Automatic)
+    {
+        return weatherPreview == WeatherPreview::Rain;
+    }
+#endif
+    return TimeWeatherManager::Instance().State().raining;
+}
+
+bool Renderer::ShowsSnow() const
+{
+#ifndef NDEBUG
+    if (weatherPreview != WeatherPreview::Automatic)
+    {
+        return weatherPreview == WeatherPreview::Snow;
+    }
+#endif
+    return TimeWeatherManager::Instance().State().weather == SeasonalWeather::Snow;
+}
+
+void Renderer::Postprocess(const World& world, const float* matrix)
 {
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
@@ -472,6 +534,41 @@ void Renderer::Postprocess()
     glBindTexture(GL_TEXTURE_2D, bloomColor[1]);
     glUniform1i(postBloomLocation, 1);
     glUniform2f(postPixelLocation, 1.f / width, 1.f / height);
+    const auto& climate = TimeWeatherManager::Instance().State();
+    const bool dusty = ShowsYellowDust();
+    const float strength = dusty ? .33f + .27f * climate.daylight : 0.f;
+    glUniform1f(postDustStrengthLocation, strength);
+    if (dusty)
+    {
+        const Vec3 player = world.player;
+        const auto project = [&](int row)
+        {
+            return matrix[row] * player.x + matrix[4 + row] * player.y +
+                   matrix[8 + row] * player.z + matrix[12 + row];
+        };
+        glUniform3f(postDustOriginLocation, project(0), project(1), project(2));
+        glUniform2f(postDustSpanLocation, world.ViewZoom() * float(width) / height, world.ViewZoom());
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_2D, sceneDepth);
+    }
+    glUniform1i(postDepthLocation, 2);
+
+    // Keep rain on the world composite so the HUD stays clear.
+    const double edge = std::min(climate.hour - 14., 17. - climate.hour);
+    const float envelope = static_cast<float>(std::max(0., std::min(1., edge / .12)));
+    float rainStrength = ShowsRain() ? envelope * (climate.season == Season::Summer ? 1.f : .65f) : 0.f;
+    const double snowEdge = std::min(climate.hour - SnowStartHour, SnowEndHour - climate.hour);
+    float snowStrength = ShowsSnow()
+                                   ? static_cast<float>(std::max(0., std::min(1., snowEdge / .20)))
+                                   : 0.f;
+#ifndef NDEBUG
+    if (weatherPreview != WeatherPreview::Automatic)
+    {
+        rainStrength = ShowsRain() ? 1.f : 0.f;
+        snowStrength = ShowsSnow() ? 1.f : 0.f;
+    }
+#endif
+    glUniform4f(postRainLocation, rainStrength, std::fmod(world.elapsed, 120.f), climate.daylight, snowStrength);
     DrawCallCounter::DrawArrays(GL_TRIANGLES, 0, 3);
     glActiveTexture(GL_TEXTURE0);
 }

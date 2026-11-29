@@ -160,6 +160,13 @@ void Key(GLFWwindow*, int key, int, int action, int)
 {
     if (action == GLFW_REPEAT)
         return;
+#ifndef NDEBUG
+    if (key == GLFW_KEY_F8 && action == GLFW_PRESS && view)
+    {
+        glfwSetWindowTitle(window, view->CycleWeatherPreview());
+        return;
+    }
+#endif
     int code = key >= GLFW_KEY_A && key <= GLFW_KEY_Z              ? key - GLFW_KEY_A + 'a'
                : key >= GLFW_KEY_0 && key <= GLFW_KEY_9            ? key - GLFW_KEY_0 + '0'
                : key == GLFW_KEY_ESCAPE                            ? 27

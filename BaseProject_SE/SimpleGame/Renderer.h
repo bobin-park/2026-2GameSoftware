@@ -16,6 +16,12 @@ public:
     bool Initialize(World& world);
     void Resize(int width, int height);
     void Render(World& world);
+    bool ShowsYellowDust() const;
+    bool ShowsRain() const;
+    bool ShowsSnow() const;
+#ifndef NDEBUG
+    const char* CycleWeatherPreview();
+#endif
     void Shutdown();
 
     bool IsInitialized() const
@@ -32,7 +38,7 @@ private:
     void DialoguePanel(float x, float y, float width, float height, const std::string& speaker);
     bool CreateTargets();
     void DeleteTargets();
-    void Postprocess();
+    void Postprocess(const World& world, const float* matrix);
     void UpdateInventoryPortrait(const World& world);
 
     SpriteWorldRenderer spriteWorld;
@@ -52,6 +58,12 @@ private:
     GLuint vao = 0, postProgram = 0, blurProgram = 0;
     GLuint sceneFbo = 0, sceneColor = 0, sceneDepth = 0;
     GLuint bloomFbo[2]{}, bloomColor[2]{};
+    GLint postDepthLocation = -1, postDustOriginLocation = -1, postDustSpanLocation = -1;
+#ifndef NDEBUG
+    enum class WeatherPreview { Automatic, YellowDust, Rain, Snow };
+    WeatherPreview weatherPreview = WeatherPreview::Automatic;
+#endif
+    GLint postDustStrengthLocation = -1, postRainLocation = -1;
     GLint postSceneLocation = -1, postBloomLocation = -1, postPixelLocation = -1;
     GLint blurImageLocation = -1, blurStepLocation = -1, blurExtractLocation = -1;
     int width = 1280, height = 800;

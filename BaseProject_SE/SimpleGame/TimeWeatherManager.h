@@ -16,7 +16,8 @@ enum class SeasonalWeather
     HeatWave,
     AutumnLeaves,
     SevereCold,
-    Rain
+    Rain,
+    Snow
 };
 
 struct TimeWeatherSettings
@@ -37,6 +38,9 @@ struct TimeWeatherState
     bool raining = false;
     std::uint64_t revision = 0;
 };
+
+constexpr double SnowStartHour = 9.;
+constexpr double SnowEndHour = 15.;
 
 struct WeatherForecast
 {

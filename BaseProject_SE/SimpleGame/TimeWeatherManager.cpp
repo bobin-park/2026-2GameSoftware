@@ -55,11 +55,19 @@ void TimeWeatherManager::Refresh()
     unsigned int index = state.dayOfYear / settings.daysPerSeason;
     state.season = static_cast<Season>(index);
     state.weather = static_cast<SeasonalWeather>(index);
-    state.raining = (state.season == Season::Spring || state.season == Season::Autumn) &&
-                    state.dayOfYear % 2 == 0 && state.hour >= 14 && state.hour < 17;
+    const bool lightShowers = (state.season == Season::Spring || state.season == Season::Autumn) &&
+                              state.dayOfYear % 2 == 0;
+    const bool summerShowers = state.season == Season::Summer &&
+                               (state.dayOfYear % settings.daysPerSeason) % 2 == 0;
+    state.raining = (lightShowers || summerShowers) && state.hour >= 14 && state.hour < 17;
     if (state.raining)
     {
         state.weather = SeasonalWeather::Rain;
+    }
+    if (state.season == Season::Winter && (state.dayOfYear % settings.daysPerSeason) % 2 == 0 &&
+        state.hour >= SnowStartHour && state.hour < SnowEndHour)
+    {
+        state.weather = SeasonalWeather::Snow;
     }
     state.isNight = state.hour < 6 || state.hour >= 18;
     float sun = static_cast<float>(std::sin((state.hour - 6) / 24 * 6.283185307));
@@ -148,6 +156,8 @@ const char* TimeWeatherManager::WeatherName(SeasonalWeather value)
 {
     switch (value)
     {
+    case SeasonalWeather::Snow:
+        return "눈";
     case SeasonalWeather::Rain:
         return "비";
     case SeasonalWeather::YellowDust:
