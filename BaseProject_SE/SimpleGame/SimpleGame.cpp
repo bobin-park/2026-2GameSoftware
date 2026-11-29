@@ -95,6 +95,7 @@ struct WeatherLoop
 };
 
 WeatherLoop rainAudio;
+WeatherLoop snowAudio;
 WeatherLoop dustAudio;
 
 bool LoadWeatherAudio(WeatherLoop& audio, std::wstring path)
@@ -179,6 +180,7 @@ void SetWeatherAudioActive(WeatherLoop& audio, bool active)
 void UpdateWeatherAudio()
 {
     SetWeatherAudioActive(dustAudio, view && view->ShowsYellowDust());
+    SetWeatherAudioActive(snowAudio, view && view->ShowsSnow());
     SetWeatherAudioActive(rainAudio, view && view->ShowsRain());
 }
 
@@ -236,6 +238,10 @@ void StartGameAudio()
     {
         std::cerr << "Cannot load rain ambience.\n";
     }
+    if (!LoadWeatherAudio(snowAudio, track + L"Assets\\Audio\\snowfall.wav"))
+    {
+        std::cerr << "Cannot load snowfall ambience.\n";
+    }
     UpdateWeatherAudio();
     musicDirectory = track + L"Assets\\Audio\\";
     UpdateVillageMusic();
@@ -272,6 +278,7 @@ void Close()
     }
     CloseWeatherAudio(dustAudio);
     CloseWeatherAudio(rainAudio);
+    CloseWeatherAudio(snowAudio);
     PlaySoundW(nullptr, nullptr, 0);
     monitor.Stop();
     if (view)
