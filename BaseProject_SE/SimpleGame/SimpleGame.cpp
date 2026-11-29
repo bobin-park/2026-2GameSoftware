@@ -52,6 +52,7 @@ struct SoundEffect
 };
 
 SoundEffect playerHitEffect{L"player-hit.wav", L"player_hit", false};
+SoundEffect playerFootstepEffect{L"player-footstep.wav", L"player_footstep", false};
 SoundEffect residentGreetingEffect{L"resident-greeting.wav", L"resident_greeting", false};
 SoundEffect monsterEffects[] = {{L"bee-attack.wav", L"bee_attack", false},
                                {L"scorpion-sting.wav", L"scorpion_sting", false},
@@ -115,6 +116,7 @@ void StartGameAudio()
         openEffect(effect);
     }
     openEffect(playerHitEffect);
+    openEffect(playerFootstepEffect);
     openEffect(residentGreetingEffect);
 
     musicDirectory = track + L"Assets\\Audio\\";
@@ -145,6 +147,10 @@ void Close()
     if (playerHitEffect.ready)
     {
         mciSendStringW(L"close player_hit", nullptr, 0, nullptr);
+    }
+    if (playerFootstepEffect.ready)
+    {
+        mciSendStringW(L"close player_footstep", nullptr, 0, nullptr);
     }
     PlaySoundW(nullptr, nullptr, 0);
     monitor.Stop();
@@ -306,6 +312,14 @@ void Idle(void)
             if (playerHitEffect.ready)
             {
                 mciSendStringW(L"play player_hit from 0", nullptr, 0, nullptr);
+            }
+        }
+        if (world->playerFootstepPending)
+        {
+            world->playerFootstepPending = false;
+            if (playerFootstepEffect.ready)
+            {
+                mciSendStringW(L"play player_footstep from 0", nullptr, 0, nullptr);
             }
         }
         if (world->residentGreetingPending)

@@ -128,6 +128,7 @@ public:
     bool paused = false, journal = false, moving = false;
     bool running = false;
     float movementPhase = 0;
+    bool playerFootstepPending = false;
     float idleTime = 0;
     float time = 0, elapsed = 0, finishedTime = 0, yaw = 0, zoom = MaximumViewZoom;
     bool residentGreetingPending = false;
