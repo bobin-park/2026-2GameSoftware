@@ -309,7 +309,7 @@ void World::Reset()
     movementPhase = 0;
     time = elapsed = finishedTime = yaw = 0;
     idleTime = 0;
-    zoom = 23;
+    zoom = MaximumViewZoom;
     friendships = 0;
     speaker.clear();
     dialogue.clear();
@@ -521,6 +521,10 @@ std::string World::Prompt() const
 
 void World::Interact(int target)
 {
+    if (target >= 0 && target < static_cast<int>(residents.size()))
+    {
+        residentGreetingPending = true;
+    }
     CpuScope scope(CpuMetric::Interaction);
     if (target == 0 && !accepted)
     {

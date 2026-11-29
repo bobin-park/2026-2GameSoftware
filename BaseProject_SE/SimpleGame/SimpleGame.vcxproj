@@ -400,6 +400,14 @@
     <MakeDir Directories="$(TargetDir)Assets\Models\Weather_v1" />
     <Copy SourceFiles="@(WeatherResourceMeshes)" DestinationFolder="$(TargetDir)Assets\Models\Weather_v1" SkipUnchangedFiles="true" />
   </Target>
+  <ItemDefinitionGroup>
+    <Link><AdditionalDependencies>winmm.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+  </ItemDefinitionGroup>
+  <Target Name="CopyVillageMusic" AfterTargets="Build">
+    <MakeDir Directories="$(TargetDir)Assets\Audio" />
+    <Copy SourceFiles="$(ProjectDir)Assets\Audio\village-afternoon.wav;$(ProjectDir)Assets\Audio\village-night.wav;$(ProjectDir)Assets\Audio\harvest.wav;$(ProjectDir)Assets\Audio\stone-hit.wav;$(ProjectDir)Assets\Audio\stone-break.wav;$(ProjectDir)Assets\Audio\wood-chop.wav;$(ProjectDir)Assets\Audio\wood-split.wav;$(ProjectDir)Assets\Audio\bee-attack.wav;$(ProjectDir)Assets\Audio\resident-greeting.wav;$(ProjectDir)Assets\Audio\scorpion-sting.wav;$(ProjectDir)Assets\Audio\pillbug-roll.wav;$(ProjectDir)Assets\Audio\pillbug-impact.wav"
+          DestinationFolder="$(TargetDir)Assets\Audio" SkipUnchangedFiles="true" />
+  </Target>
   <Target Name="CopyGlewRuntime" AfterTargets="Build">
     <PropertyGroup><GlewArch Condition="'$(Platform)'=='x64'">x64\</GlewArch></PropertyGroup>
     <Copy SourceFiles="$(ProjectDir)..\ThirdParty\GLEW\runtime\$(Platform)\glew32.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />

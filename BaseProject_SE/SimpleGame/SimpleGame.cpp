@@ -12,11 +12,14 @@ but WITHOUT ANY WARRANTY.zz
 #include <iostream>
 #include "Dependencies\glew.h"
 #include <Windows.h>
+#include <mmsystem.h>
 #define GLFW_INCLUDE_NONE
 #include "../ThirdParty/GLFW/glfw-3.4/include/GLFW/glfw3.h"
 
 #include "TutorialWorld.h"
 #include "GameManager.h"
+#include "TimeWeatherManager.h"
+#include "FirstLevel.h"
 #include "Renderer.h"
 #include "DrawCallCounter.h"
 #include "GpuProfiler.h"
@@ -41,9 +44,103 @@ int clickX = 0, clickY = 0;
 int pointerX = 0, pointerY = 0, viewportWidth = 1280, viewportHeight = 800;
 bool pointerKnown = false;
 
+struct SoundEffect
+{
+    const wchar_t* filename;
+    const wchar_t* alias;
+    bool ready;
+};
+
+SoundEffect residentGreetingEffect{L"resident-greeting.wav", L"resident_greeting", false};
+SoundEffect monsterEffects[] = {{L"bee-attack.wav", L"bee_attack", false},
+                               {L"scorpion-sting.wav", L"scorpion_sting", false},
+                               {L"pillbug-roll.wav", L"pillbug_roll", false},
+                               {L"pillbug-impact.wav", L"pillbug_impact", false}};
+
+SoundEffect effects[] = {{L"harvest.wav", L"harvest_fx", false},
+                         {L"stone-hit.wav", L"stone_hit", false},
+                         {L"stone-break.wav", L"stone_break", false},
+                         {L"wood-chop.wav", L"wood_chop", false},
+                         {L"wood-split.wav", L"wood_split", false}};
+
+std::wstring musicDirectory;
+bool selectedNightMusic = false;
+bool musicSelected = false;
+
+void UpdateVillageMusic()
+{
+    const bool night = tutorial::TimeWeatherManager::Instance().State().isNight;
+    if (musicDirectory.empty() || (musicSelected && selectedNightMusic == night))
+    {
+        return;
+    }
+    selectedNightMusic = night;
+    musicSelected = true;
+    const std::wstring track = musicDirectory + (night ? L"village-night.wav" : L"village-afternoon.wav");
+    if (!PlaySoundW(track.c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_LOOP | SND_NODEFAULT))
+    {
+        std::wcerr << L"Cannot start village music: " << track << L'\n';
+    }
+}
+
+void StartGameAudio()
+{
+    wchar_t executable[32768];
+    const DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
+    if (length == 0 || length >= 32768)
+    {
+        std::cerr << "Cannot locate the executable for village music.\n";
+        return;
+    }
+
+    std::wstring track(executable, length);
+    track.resize(track.find_last_of(L"\\/") + 1);
+    const auto openEffect = [&](SoundEffect& effect)
+    {
+        const std::wstring command = L"open \"" + track + L"Assets\\Audio\\" + effect.filename
+                                     + L"\" type waveaudio alias " + effect.alias;
+        effect.ready = mciSendStringW(command.c_str(), nullptr, 0, nullptr) == 0;
+        if (!effect.ready)
+        {
+            std::wcerr << L"Cannot open sound effect: " << effect.filename << L'\n';
+        }
+    };
+    for (auto& effect : effects)
+    {
+        openEffect(effect);
+    }
+    for (auto& effect : monsterEffects)
+    {
+        openEffect(effect);
+    }
+    openEffect(residentGreetingEffect);
+
+    musicDirectory = track + L"Assets\\Audio\\";
+    UpdateVillageMusic();
+}
+
 void Close()
 {
     closing = true;
+    for (const auto& effect : effects)
+    {
+        if (effect.ready)
+        {
+            mciSendStringW((std::wstring(L"close ") + effect.alias).c_str(), nullptr, 0, nullptr);
+        }
+    }
+    if (residentGreetingEffect.ready)
+    {
+        mciSendStringW(L"close resident_greeting", nullptr, 0, nullptr);
+    }
+    for (const auto& effect : monsterEffects)
+    {
+        if (effect.ready)
+        {
+            mciSendStringW((std::wstring(L"close ") + effect.alias).c_str(), nullptr, 0, nullptr);
+        }
+    }
+    PlaySoundW(nullptr, nullptr, 0);
     monitor.Stop();
     if (view)
         view->Shutdown();
@@ -118,7 +215,12 @@ void Mouse(GLFWwindow* handle, int button, int action, int)
 void Wheel(GLFWwindow*, double, double direction)
 {
     if (world)
-        world->zoom = std::max(8.f, std::min(30.f, world->zoom - static_cast<float>(direction) * 1.5f));
+    {
+        const float zoom = std::min(tutorial::World::MaximumViewZoom, world->zoom);
+        world->zoom = std::max(tutorial::World::MinimumViewZoom,
+                               std::min(tutorial::World::MaximumViewZoom,
+                                        zoom - static_cast<float>(direction) * 1.5f));
+    }
 }
 } // namespace
 
@@ -184,6 +286,44 @@ void Idle(void)
         tutorial::GameManager::Instance().Update(static_cast<float>(step), input);
         // Loading commits a new World only after complete validation.
         world = &tutorial::GameManager::Instance().GetWorld();
+        UpdateVillageMusic();
+        if (world->residentGreetingPending)
+        {
+            world->residentGreetingPending = false;
+            if (residentGreetingEffect.ready)
+            {
+                mciSendStringW(L"play resident_greeting from 0", nullptr, 0, nullptr);
+            }
+        }
+        if (auto* level = world->firstLevel.get())
+        {
+            bool* pending[] = {&level->beeAttackSoundPending, &level->scorpionAttackSoundPending,
+                               &level->pillbugRollSoundPending, &level->pillbugImpactSoundPending};
+            for (size_t i = 0; i < sizeof(monsterEffects) / sizeof(monsterEffects[0]); ++i)
+            {
+                if (!*pending[i])
+                    continue;
+                *pending[i] = false;
+                if (monsterEffects[i].ready)
+                {
+                    const auto command = std::wstring(L"play ") + monsterEffects[i].alias + L" from 0";
+                    mciSendStringW(command.c_str(), nullptr, 0, nullptr);
+                }
+            }
+        }
+
+        using HarvestSound = tutorial::FirstLevel::HarvestSound;
+        if (world->firstLevel && world->firstLevel->pendingHarvestSound != HarvestSound::None)
+        {
+            const auto sound = world->firstLevel->pendingHarvestSound;
+            world->firstLevel->pendingHarvestSound = HarvestSound::None;
+            const auto& effect = effects[static_cast<int>(sound) - 1];
+            if (effect.ready)
+            {
+                const std::wstring command = std::wstring(L"play ") + effect.alias + L" from 0";
+                mciSendStringW(command.c_str(), nullptr, 0, nullptr);
+            }
+        }
         accumulator -= step;
     }
 
@@ -267,6 +407,7 @@ int main()
         return 1;
     }
     view->Resize(1280, 800);
+    StartGameAudio();
     try
     {
         monitor.Start();

@@ -867,6 +867,7 @@ bool FirstLevel::InteractFacility(World& world)
                 const bool harvested = facility.Harvest(inventory, world.elapsed, season);
                 if (harvested)
                 {
+                    pendingHarvestSound = HarvestSound::Gather;
                     happyVisual = .9f;
                 }
                 Notify(harvested
@@ -932,6 +933,7 @@ bool FirstLevel::InteractCookingErrand(World& world)
     {
         return false;
     }
+    world.residentGreetingPending = cookingConfirmation == 0;
     if (cookingErrand.Completed())
     {
         Notify("소담: 고마워! 배운 나들이 과일쌈을 챙겨 다음 산책을 준비해 봐.");
@@ -1236,6 +1238,7 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
                 distance = candidate;
             }
         }
+        world.residentGreetingPending = nearest >= 0;
         if (nearest >= 0 && intro.stage == 5 &&
             animals[nearest].Active(TimeWeatherManager::Instance().State()))
         {
@@ -1266,6 +1269,7 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
             world.ActorActive("resident/1") && Distance(world.player, residents[1].position) < 2.8f &&
             ClearSegment(world.player, residents[1].position))
         {
+            world.residentGreetingPending = true;
             welcomeRepaired = true;
             Notify("브루노: 수리는 끝났어! 광장의 환영등에 다가가 E로 밝혀 줘.");
         }
@@ -1301,6 +1305,7 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
         (world.ActorActive("resident/0") && Distance(world.player, GuidePosition()) < 2.8f &&
          ClearSegment(world.player, GuidePosition())))
     {
+        world.residentGreetingPending = !developerCompletion;
         if (GuardCleared())
         {
             guardActive = false;
@@ -1347,6 +1352,7 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
             continue;
         if (Distance(world.player, resident.position) < 2.5f && ClearSegment(world.player, resident.position))
         {
+            world.residentGreetingPending = true;
             Notify(std::string(resident.name) + ": " + resident.line);
             return;
         }
@@ -1363,6 +1369,7 @@ void FirstLevel::AcceptGuardMission(World& world)
     }
     if (!world.ActorActive("resident/0") || Distance(world.player, GuidePosition()) >= 2.8f)
         return;
+    world.residentGreetingPending = true;
     if (errandsCompleted < 3 || guardActive || guardCompleted)
     {
         Notify(guardCompleted ? "피프: 숲길은 이제 안전해. 평소의 마을 생활을 즐겨 줘."
@@ -1466,6 +1473,21 @@ bool FirstLevel::CanHarvest(const HarvestableObject& resource, Vec3 from, Vec3 h
     return true;
 }
 
+static FirstLevel::HarvestSound SoundForHarvest(ResourceItem item, HarvestResult result)
+{
+    using Sound = FirstLevel::HarvestSound;
+    const bool collected = result == HarvestResult::Collected;
+    if (item == ResourceItem::Wood)
+    {
+        return collected ? Sound::WoodSplit : Sound::WoodChop;
+    }
+    if (item == ResourceItem::Stone)
+    {
+        return collected ? Sound::StoneBreak : Sound::StoneHit;
+    }
+    return collected ? Sound::Gather : Sound::None;
+}
+
 void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
 {
     CpuScope scope(CpuMetric::Interaction);
@@ -1514,6 +1536,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                 welcomeStone = true;
             SyncWelcome(world);
             happyVisual = .9f;
+            pendingHarvestSound = HarvestSound::Gather;
             Profiler::Add(PerfCounter::NeckHits);
             Notify(resinTarget ? "호박 수지 획득! 가방 자원과 별개인 의뢰 재료입니다."
                                : "햇돌 획득! 두 재료를 모으면 브루노에게 E로 전달하세요.");
@@ -1548,6 +1571,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
         int previousLevel = stats.level;
         int reward = 2;
         bool woodReward = false;
+        ResourceItem struckItem = ResourceItem::Count;
         auto result = infiniteWorld.Harvest(world.neckAction.Target(),
                                             world.player,
                                             head,
@@ -1556,7 +1580,12 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                             stats,
                                             inventory,
                                             world.scene,
-                                            true);
+                                            true,
+                                            &struckItem);
+        if (result == HarvestResult::Damaged || result == HarvestResult::Collected)
+        {
+            pendingHarvestSound = SoundForHarvest(struckItem, result);
+        }
         if (result == HarvestResult::Collected)
         {
             happyVisual = .9f;
@@ -1608,6 +1637,10 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                         inventory,
                                         RollTreeHarvestRewards(seed, name).wood,
                                         resource.Item() == ResourceItem::Wood);
+        if (result == HarvestResult::Damaged || result == HarvestResult::Collected)
+        {
+            pendingHarvestSound = SoundForHarvest(resource.Item(), result);
+        }
         if (result == HarvestResult::Collected)
         {
             if (resource.Item() == ResourceItem::Wood)
@@ -1649,6 +1682,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
             ClearSegment(world.player, herbSites[i]))
         {
             herbsCollected[i] = true;
+            pendingHarvestSound = HarvestSound::Gather;
             happyVisual = .9f;
             Profiler::Add(PerfCounter::NeckHits);
             Notify("손으로 약초를 모았어요. 피프에게 가져다주세요.");
@@ -2960,6 +2994,17 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                                      stats.AddExperience(25);
                                                      DropMonsterReward(species, position);
                                                      Notify("독 피해로 몬스터 처치 · E로 전리품 줍기");
+                                                 },
+                                                 [this](MonsterSpecies species, bool rolling)
+                                                 {
+                                                     if (species == MonsterSpecies::Bee)
+                                                         beeAttackSoundPending = true;
+                                                     else if (species == MonsterSpecies::Scorpion)
+                                                         scorpionAttackSoundPending = true;
+                                                     else if (rolling)
+                                                         pillbugRollSoundPending = true;
+                                                     else
+                                                         pillbugImpactSoundPending = true;
                                                  });
     if (humanDamage > 0 && invulnerability <= 0)
     {

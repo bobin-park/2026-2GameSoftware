@@ -7,11 +7,15 @@
 
 namespace tutorial
 {
+constexpr float World::MinimumViewZoom;
+constexpr float World::MaximumViewZoom;
+
 float World::ViewZoom() const
 {
     const bool enhanced =
         firstLevel && firstLevel->stats.HasAnimalTrait(3) && TimeWeatherManager::Instance().State().isNight;
-    return zoom * (enhanced ? 1.2f : 1.f);
+    const float baseZoom = std::max(MinimumViewZoom, std::min(MaximumViewZoom, zoom));
+    return baseZoom * (enhanced ? 1.2f : 1.f);
 }
 
 void World::ResetScene()

@@ -639,7 +639,8 @@ HarvestResult InfiniteWorldManager::Harvest(const std::string& id,
                                             StatComponent& stats,
                                             Inventory& inventory,
                                             SceneGraph& scene,
-                                            bool dropWood)
+                                            bool dropWood,
+                                            ResourceItem* struckItem)
 {
     for (auto& entry : active)
         for (auto& resource : entry.second.resources)
@@ -657,6 +658,10 @@ HarvestResult InfiniteWorldManager::Harvest(const std::string& id,
                                           dropWood && resource.harvest.Item() == ResourceItem::Wood);
             if (result == HarvestResult::Damaged || result == HarvestResult::Collected)
             {
+                if (struckItem)
+                {
+                    *struckItem = resource.harvest.Item();
+                }
                 changed.erase(id);
                 changed.emplace(id, resource.harvest);
                 if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())
@@ -695,7 +700,8 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                                        bool playerAlive,
                                        SceneGraph& scene,
                                        float vision,
-                                       const std::function<void(MonsterSpecies, Vec3)>& onVenomKill)
+                                       const std::function<void(MonsterSpecies, Vec3)>& onVenomKill,
+                                       const std::function<void(MonsterSpecies, bool)>& onAttack)
 {
     CpuScope scope(CpuMetric::HumanAI);
     if (!std::isfinite(seconds) || seconds <= 0)
@@ -789,6 +795,10 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                     {
                         attack.phase = Phase::Rolling;
                         attack.remaining = PillbugAttack::RollSeconds;
+                        if (onAttack)
+                        {
+                            onAttack(npc.species, true);
+                        }
                         Profiler::Add(PerfCounter::HumanAttacks);
                     }
                     continue;
@@ -815,6 +825,10 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                         {
                             damage += MonsterAttackDamage(npc.species);
                             attack.landedHit = true;
+                            if (onAttack)
+                            {
+                                onAttack(npc.species, false);
+                            }
                         }
                     }
                     scene.SetWorldPosition(actor->Id(), npc.position);
@@ -895,12 +909,20 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 remainingCooldown <= HumanNPC::BeeImpact && visible &&
                 Distance(npc.position, player) <= 2.15f)
             {
+                if (onAttack)
+                {
+                    onAttack(npc.species, false);
+                }
                 damage += MonsterAttackDamage(npc.species);
                 Profiler::Add(PerfCounter::HumanAttacks);
             }
             if (scorpion && previousCooldown > HumanNPC::ScorpionImpact &&
                 remainingCooldown <= HumanNPC::ScorpionImpact && visible)
             {
+                if (onAttack)
+                {
+                    onAttack(npc.species, false);
+                }
                 const Vec3 offset = player - npc.position;
                 const float distance = Distance(player, npc.position);
                 const float forward = offset.x * std::sin(npc.yaw) + offset.z * std::cos(npc.yaw);

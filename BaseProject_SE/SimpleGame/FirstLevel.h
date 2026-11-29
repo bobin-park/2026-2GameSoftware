@@ -159,6 +159,20 @@ public:
     bool guardActive = false;
     bool guardCompleted = false;
     PlayerStats stats;
+    enum class HarvestSound
+    {
+        None,
+        Gather,
+        StoneHit,
+        StoneBreak,
+        WoodChop,
+        WoodSplit
+    };
+    bool beeAttackSoundPending = false;
+    bool scorpionAttackSoundPending = false;
+    bool pillbugRollSoundPending = false;
+    bool pillbugImpactSoundPending = false;
+    HarvestSound pendingHarvestSound = HarvestSound::None;
     StartingTutorial intro = StartingTutorial::SurvivalStart();
     bool welcomeActive = false;
     bool welcomeResin = false, welcomeStone = false, welcomeRepaired = false, welcomeComplete = false;

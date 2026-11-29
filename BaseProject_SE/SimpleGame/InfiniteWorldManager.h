@@ -86,14 +86,16 @@ public:
                           StatComponent& stats,
                           Inventory& inventory,
                           SceneGraph& scene,
-                          bool dropWood = false);
+                          bool dropWood = false,
+                          ResourceItem* struckItem = nullptr);
     const std::map<ChunkCoordinate, WorldChunk>& Chunks() const;
     int UpdateHumans(float seconds,
                      Vec3 player,
                      bool playerAlive,
                      SceneGraph& scene,
                      float vision = 12,
-                     const std::function<void(MonsterSpecies, Vec3)>& onVenomKill = {});
+                     const std::function<void(MonsterSpecies, Vec3)>& onVenomKill = {},
+                     const std::function<void(MonsterSpecies, bool)>& onAttack = {});
     HumanNPC* FindHuman(const std::string& id);
     const HumanNPC* FindHuman(const std::string& id) const;
     std::string NearestCivilian(Vec3 player, const SceneGraph& scene) const;

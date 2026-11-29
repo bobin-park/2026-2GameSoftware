@@ -96,6 +96,8 @@ public:
     void SynchronizeScene(bool readBack);
     bool ActorActive(const std::string& name) const;
     float ViewZoom() const;
+    static constexpr float MinimumViewZoom = 8.f;
+    static constexpr float MaximumViewZoom = 22.f;
     bool CanWalk(Vec3 p) const;
     Vec3 Goal() const;
     std::string Objective() const;
@@ -127,7 +129,8 @@ public:
     bool running = false;
     float movementPhase = 0;
     float idleTime = 0;
-    float time = 0, elapsed = 0, finishedTime = 0, yaw = 0, zoom = 23;
+    float time = 0, elapsed = 0, finishedTime = 0, yaw = 0, zoom = MaximumViewZoom;
+    bool residentGreetingPending = false;
     std::string speaker, dialogue;
     int friendships = 0;
 
