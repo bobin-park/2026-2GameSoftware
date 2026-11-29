@@ -967,24 +967,7 @@ void Environment3D::Queue(EnvironmentModel kind,
             return;
         }
 
-        const float dx = position.x - camera.x;
-        const float dz = position.z - camera.z;
-        const auto lod =
-            EnvironmentLodForDistance(kind, std::sqrt(dx * dx + dz * dz), viewZoom, preview);
-        if (lod == EnvironmentLod::Culled)
-        {
-            Profiler::Add(PerfCounter::EnvironmentLodCulled);
-            return;
-        }
-        if (lod == EnvironmentLod::Low)
-        {
-            kind = LowEnvironmentModel(kind);
-            Profiler::Add(PerfCounter::EnvironmentLodLow);
-        }
-        else
-        {
-            Profiler::Add(PerfCounter::EnvironmentLodHigh);
-        }
+        Profiler::Add(PerfCounter::EnvironmentLodHigh);
     }
 
     Instance instance{};
