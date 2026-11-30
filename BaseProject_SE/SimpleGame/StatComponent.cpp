@@ -40,7 +40,7 @@ int StatComponent::UpdateTemperature(double seconds,
                                      bool heatProtected,
                                      bool coldProtected,
                                      bool nearCampfire,
-                                     bool rainProtected)
+                                     bool rainProtected, bool owlCloak)
 {
     CpuScope scope(CpuMetric::Temperature);
     if (!std::isfinite(seconds) || seconds <= 0 || !std::isfinite(climate.temperatureCelsius) || health <= 0)
@@ -55,7 +55,7 @@ int StatComponent::UpdateTemperature(double seconds,
     const bool wetCold = climate.raining && !rainProtected && !nearCampfire && !coldProtected;
     const double cooling = cold ? CoolingPerSecond : .12;
     double rate = heat                              ? HeatingPerSecond
-                  : (cold || wetCold)               ? -cooling * (HasAnimalTrait(1) ? .8 : 1.0)
+                  : (cold || wetCold)               ? -cooling * (HasAnimalTrait(1) ? .8 : 1.0) * (owlCloak && climate.isNight ? .75 : 1.0)
                   : temperature < NormalTemperature ? RecoveryPerSecond
                                                     : -RecoveryPerSecond;
     double duration = heat || cold || wetCold

@@ -220,6 +220,7 @@ inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
         return EnvironmentModel::VenomSac;
     case ResourceItem::PillbugShell:
         return EnvironmentModel::PillbugShell;
+    case ResourceItem::OwlCloak:
     case ResourceItem::ShellVest:
         return EnvironmentModel::ShellVest;
     case ResourceItem::Stone:
@@ -228,6 +229,7 @@ inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
         return EnvironmentModel::Axe;
     case ResourceItem::Pickaxe:
         return EnvironmentModel::Pickaxe;
+    case ResourceItem::NightLantern:
     case ResourceItem::Torch:
         return EnvironmentModel::Torch;
     case ResourceItem::PlantFiber:
@@ -330,7 +332,7 @@ public:
                Vec3 position,
                float scale,
                Color tint = {1, 1, 1},
-               bool preview = false);
+               bool preview = false, float walkPhase = 0.f, float walkHip = 0.f);
     void Render(const float* viewProjection, Vec3 light, float daylight, float seconds);
     void SetLake(const LakeGeometry::Cells& cells, std::uint32_t seed, const SceneMatrix& transform);
     void SetFireLights(const std::array<std::array<float, 4>, 17>& lights, int count);
@@ -342,6 +344,7 @@ private:
     {
         float matrix[16];
         float tint[4];
+        float gait[2];
     };
 
     static constexpr size_t ModelCount = size_t(EnvironmentModel::Count);

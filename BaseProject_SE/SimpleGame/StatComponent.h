@@ -42,7 +42,7 @@ public:
                           bool heatProtected,
                           bool coldProtected,
                           bool nearCampfire = false,
-                          bool rainProtected = false);
+                          bool rainProtected = false, bool owlCloak = false);
 
 private:
     unsigned animalTraits = 0;

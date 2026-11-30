@@ -4,6 +4,7 @@
 #include "Profiler.h"
 #include "NeckActionComponent.h"
 #include "GrizzlyBoss.h"
+#include "AnimalNPC.h"
 #include <algorithm>
 #include <cmath>
 #include <queue>
@@ -432,6 +433,28 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
         npc.state = HumanState::Wander;
         chunk.humans.push_back(npc);
     }
+    // Alternating chunk centres are at least sqrt(2) * 32 units apart.
+    if (!humanSites.empty() && (coordinate.x + coordinate.z) % 2 == 0)
+    {
+        const Vec3 site{-48.f + coordinate.x * ChunkSize + 4 * TileSize, 0,
+                        -48.f + coordinate.z * ChunkSize + 4 * TileSize};
+        const bool validSite = std::any_of(humanSites.begin(), humanSites.end(),
+            [&](Vec3 point) { return Distance(point, site) < .01f; });
+        if (validSite && !GrizzlyBoss::Reserved(seed, site) && Distance(site, chunk.humans.front().home) >= 6.f)
+        {
+            HumanNPC resident;
+            resident.id = chunk.id + "/human/1";
+            const auto saved = changedHumans.find(resident.id);
+            if (saved != changedHumans.end())
+            {
+                resident = saved->second;
+            }
+            resident.role = HumanRole::Civilian;
+            resident.home = resident.position = resident.goal = resident.waypoint = site;
+            resident.random = TileHash(seed ^ 0x72d3u, coordinate.x, coordinate.z);
+            chunk.humans.push_back(resident);
+        }
+    }
     if (countLoad)
     {
         Profiler::Add(PerfCounter::StreamLoaded);
@@ -727,7 +750,8 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                                        SceneGraph& scene,
                                        float vision,
                                        const std::function<void(MonsterSpecies, Vec3)>& onVenomKill,
-                                       const std::function<void(MonsterSpecies, bool)>& onAttack)
+                                       const std::function<void(MonsterSpecies, bool)>& onAttack,
+                                       const std::string& dialogueResidentId)
 {
     CpuScope scope(CpuMetric::HumanAI);
     if (!std::isfinite(seconds) || seconds <= 0)
@@ -738,6 +762,17 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
         for (auto& npc : chunk.second.humans)
         {
             npc.moving = false;
+            if (npc.role == HumanRole::Civilian)
+            {
+                AnimalNPC resident;
+                resident.species = chunk.second.biome == Biome::Forest ? AnimalSpecies::Bear :
+                                   chunk.second.biome == Biome::Desert ? AnimalSpecies::Meerkat : AnimalSpecies::Rabbit;
+                if (Actor* residentActor = scene.Find(npc.id))
+                {
+                    residentActor->SetActive(npc.health > 0 &&
+                        (npc.id == dialogueResidentId || resident.Active(TimeWeatherManager::Instance().State())));
+                }
+            }
             npc.beeDeathRemaining = std::max(0.f, npc.beeDeathRemaining - seconds);
             if (npc.health > 0)
                 ++count;
@@ -762,7 +797,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 }
                 changedHumans[npc.id] = npc;
             }
-            if (Distance(player, npc.position) > 48)
+            if (npc.id == dialogueResidentId || Distance(player, npc.position) > 48)
             {
                 continue;
             }
@@ -792,7 +827,8 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
 
             auto walkable = [&](Vec3 point)
             {
-                return OutsideVillageMap(point) && Loaded(point) && Distance(point, npc.home) <= 26 &&
+                return (npc.role != HumanRole::Civilian || BiomeForChunk(seed, Coordinate(point)) == chunk.second.biome) &&
+                       OutsideVillageMap(point) && Loaded(point) && Distance(point, npc.home) <= 26 &&
                        !scene.Blocks(point);
             };
             if (npc.species == MonsterSpecies::Pillbug)
@@ -1033,7 +1069,7 @@ bool InfiniteWorldManager::HitHuman(const std::string& id,
 {
     HumanNPC* npc = FindHuman(id);
     Actor* actor = scene.Find(id);
-    if (!npc || !actor || !scene.IsActive(actor->Id()) || npc->health <= 0 || strike == 0 ||
+    if (!npc || npc->role != HumanRole::Hunter || !actor || !scene.IsActive(actor->Id()) || npc->health <= 0 || strike == 0 ||
         strike == npc->lastStrike || damage <= 0 || !OutsideVillageMap(player) ||
         !NeckActionComponent::Overlaps(head, npc->position + Vec3{0, npc->HitHeight(), 0}) ||
         !ClearHumanPath(player, npc->position, scene))

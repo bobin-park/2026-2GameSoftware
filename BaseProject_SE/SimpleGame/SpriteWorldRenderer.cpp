@@ -135,6 +135,36 @@ vec3 blendTerrainEdge(vec3 base,vec2 point,vec2 seedShift,int mask,float groundG
 void main(){
  vec4 c=shade;
  bool fire=kind>12.5 && kind<13.5;
+ if(kind==17.){
+  vec2 p=2.*uv-1.;
+  float d;
+  vec3 ink;
+  if(tile<.5){
+   float width=mix(.64,.04,smoothstep(-.25,.91,p.y));
+   d=max(length(vec2(p.x/width,(p.y+.03)/.90))-1.,-1.);
+   ink=mix(vec3(.16,.62,.98),vec3(.85,.98,1.),1.-smoothstep(.02,.23,length(p-vec2(-.19,-.23))));
+  }else if(tile<1.5){
+   float bar=max(abs(p.x-.11*p.y)-(.15+.09*p.y),abs(p.y-.31)-.52);
+   d=min(bar,length(p-vec2(-.07,-.59))-.20);
+   ink=mix(vec3(1.,.48,.10),vec3(1.,.94,.46),clamp(uv.y,0.,1.));
+  }else if(tile>2.5){
+   d=length(p)-.87;
+   vec2 q=vec2(abs(p.x),p.y);
+   float eyes=length(q-vec2(.29,.11))-.085;
+   float brows=max(abs(q.x-.31)-.19,abs(q.y-.32-.55*(q.x-.31))-.068);
+   float mouth=max(abs(p.x)-.34,abs(p.y+.22+1.22*p.x*p.x)-.067);
+   ink=mix(vec3(1.,.65,.43),vec3(.28,.10,.075),1.-smoothstep(-.04,.04,min(mouth,min(eyes,brows))));
+  }else{
+   float a=atan(p.y,p.x);
+   d=length(p)-(.66+.20*cos(5.*a));
+   ink=mix(shade.rgb,vec3(1.,.82,.24),1.-smoothstep(.18,.27,length(p)));
+  }
+  float aa=max(.015,fwidth(d));
+  float opacity=1.-smoothstep(-aa,aa,d);
+  if(opacity<.02) discard;
+  color=vec4(ink,shade.a*opacity);
+  return;
+ }
  if(kind>15.5){
   vec2 local=vec2(uv.x,1.-uv.y);
   if(crop>.5) local.x=1.-local.x;
@@ -959,8 +989,51 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     const auto& climate = TimeWeatherManager::Instance().State();
     std::array<std::array<float, 4>, 17> fireLights{};
     // Negative radius identifies a torch in the shared light uniforms.
-    constexpr float torchLightRadius = -18.f;
+    const float torchLightRadius = world.firstLevel && world.firstLevel->inventory.Equipped(ResourceItem::NightLantern) ? 27.f : -18.f;
     int fireCount = 0;
+    enum class Emotion { Sad, Surprised, Happy, Disliked };
+    const auto showEmotion = [&](Vec3 face, Emotion emotion, float t, float size)
+    {
+        const float fade = std::min(1.f, std::min(t * 9.f, (1.f - t) * 6.f));
+        if (fade <= 0.f)
+        {
+            return;
+        }
+        const int count = emotion == Emotion::Happy ? 3 : emotion == Emotion::Sad ? 2 : 1;
+        for (int i = 0; i < count; ++i)
+        {
+            float x = .48f;
+            float y = .24f;
+            float width = .52f;
+            float height = .72f;
+            float tilt = .10f;
+            Color tint{1.f, .54f, .73f};
+            if (emotion == Emotion::Sad)
+            {
+                const float fall = std::fmod(t * 1.6f + .48f * i, 1.f);
+                x = (i ? 1.f : -1.f) * (.28f + .10f * fall);
+                y = -.03f - .55f * fall * fall;
+                width = .27f;
+                height = .36f;
+                tilt = 0.f;
+            }
+            else if (emotion == Emotion::Happy)
+            {
+                const float angle = .20f + i * 1.40f + .35f * t;
+                x = .76f * std::cos(angle);
+                y = .65f * std::sin(angle) + .18f * t;
+                width = height = .39f;
+                tilt = .30f * std::sin(angle + 4.f * t);
+            }
+            else
+            {
+                y += .25f * std::sin(3.14159f * t);
+            }
+            const Vec3 anchor = face + right * (size * x) + up * (size * y);
+            sprites.push_back({anchor, 17, (right - up * tilt) * (width * size), float(emotion),
+                               (up + right * tilt) * (height * size), fade, tint, 0, SpriteFootDepth(anchor)});
+        }
+    };
     bool player3DVisible = false;
     {
         CpuScope collect(CpuMetric::SpriteCollect);
@@ -1527,6 +1600,25 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 }
                 for (const auto& human : chunk.humans)
                 {
+                    if (human.role == HumanRole::Civilian)
+                    {
+                        if (human.health > 0 && world.ActorActive(human.id) && visible(human.position, 3))
+                        {
+                            const bool bear = chunk.biome == Biome::Forest;
+                            const bool rabbit = chunk.biome == Biome::Grassland;
+                            const auto model = bear ? EnvironmentModel::ResidentBear
+                                               : rabbit ? EnvironmentModel::ResidentRabbit
+                                                        : EnvironmentModel::ResidentMeerkat;
+                            Transform pose;
+                            pose.position = human.position;
+                            pose.yaw = human.yaw;
+                            const float hip = bear ? .91f : rabbit ? .5624f : .7304f;
+                            environment.Queue(model, SceneMatrix::FromTransform(pose), pose.position,
+                                              1.35f, {1, 1, 1}, false, human.animationPhase,
+                                              human.moving ? hip : 0.f);
+                        }
+                        continue;
+                    }
                     if (human.species == MonsterSpecies::Bee)
                     {
                         if (human.health <= 0 || world.ActorActive(human.id))
@@ -1819,29 +1911,116 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         for (size_t i = 0; i < people.size(); ++i)
         {
             const auto name = "resident/" + std::to_string(i);
-            if (world.firstLevel && world.firstLevel->Terrain() == WorldTerrain::CampsiteOnly)
             {
-                const auto species = world.firstLevel->animals[i].species;
+                const auto species = static_cast<AnimalSpecies>(people[i].species);
                 const auto model = species == AnimalSpecies::Bear ? EnvironmentModel::ResidentBear
                                    : species == AnimalSpecies::Rabbit ? EnvironmentModel::ResidentRabbit
+                                   : species == AnimalSpecies::Owl ? EnvironmentModel::ResidentOwl
                                    : species == AnimalSpecies::Meerkat ? EnvironmentModel::ResidentMeerkat
                                                                        : EnvironmentModel::Count;
-                if (model != EnvironmentModel::Count && environment.HasModel(model))
+                if (model != EnvironmentModel::Count)
                 {
                     const Actor* actor = world.scene.Find(name);
                     if (actor && world.scene.IsVisible(actor->Id()))
                     {
                         const Vec3 position = world.scene.WorldPosition(actor->Id());
                         if (visible(position, 3))
-                            environment.Queue(model, world.scene.WorldMatrix(actor->Id()), position, 1.35f);
+                        {
+                            constexpr float scale = 1.35f;
+                            auto matrix = world.scene.WorldMatrix(actor->Id());
+                            auto poseModel = model;
+                            float walkPhase = 0.f;
+                            float walkHip = 0.f;
+                            if (world.firstLevel && world.firstLevel->speakingResident == static_cast<int>(i) &&
+                                world.firstLevel->conversationGestureRemaining > 0)
+                            {
+                                const float t = 1.f - world.firstLevel->conversationGestureRemaining /
+                                                         FirstLevel::ConversationGestureDuration;
+                                const float envelope = std::sin(t * 3.14159265f);
+                                const float chuckle = std::sin(t * 6.2831853f);
+                                const Vec3 towardPlayer = world.player - position;
+                                const float heading = world.scene.WorldYaw(actor->Id());
+                                const float turn = std::remainder(std::atan2(towardPlayer.x, towardPlayer.z) -
+                                                                      heading,
+                                                                  6.2831853f);
+                                Transform pose;
+                                pose.position = position;
+                                pose.yaw = heading + std::min(envelope * 1.65f, 1.f) * turn;
+                                pose.pitch = envelope * (.075f + .05f * chuckle);
+                                if (world.firstLevel->dislikedGiftReaction)
+                                {
+                                    pose.yaw += .22f * envelope * std::sin(t * 12.56637f);
+                                }
+                                pose.scale.y = 1.f + .02f * envelope * chuckle;
+                                matrix = SceneMatrix::FromTransform(pose);
+                                if (envelope > .20f && species != AnimalSpecies::Owl && !world.firstLevel->dislikedGiftReaction)
+                                {
+                                    const auto smile = model == EnvironmentModel::ResidentBear
+                                                           ? EnvironmentModel::ResidentBearSmile
+                                                       : model == EnvironmentModel::ResidentRabbit
+                                                           ? EnvironmentModel::ResidentRabbitSmile
+                                                           : EnvironmentModel::ResidentMeerkatSmile;
+                                    environment.Queue(smile, matrix, position, scale);
+                                }
+                            }
+                            else if (world.firstLevel && !world.firstLevel->animals[i].walking && world.firstLevel->animals[i].IsCold(climate))
+                            {
+                                const auto coldModel = model == EnvironmentModel::ResidentBear
+                                                           ? EnvironmentModel::ResidentBearCold
+                                                       : model == EnvironmentModel::ResidentRabbit
+                                                           ? EnvironmentModel::ResidentRabbitCold
+                                                           : EnvironmentModel::ResidentMeerkatCold;
+                                if (species != AnimalSpecies::Owl && environment.HasModel(coldModel))
+                                {
+                                    poseModel = coldModel;
+                                }
+                                const float phase = world.time * 26.f + static_cast<float>(i);
+                                Transform pose;
+                                pose.position = position;
+                                pose.yaw = world.scene.WorldYaw(actor->Id()) + .023f * std::sin(phase);
+                                pose.pitch = .10f + .025f * std::sin(phase * 1.15f);
+                                pose.scale.y = .965f + .012f * std::cos(phase);
+                                matrix = SceneMatrix::FromTransform(pose);
+                            }
+                            else if (world.firstLevel && world.firstLevel->animals[i].walking)
+                            {
+                                Transform pose;
+                                walkPhase = world.firstLevel->animals[i].walkPhase;
+                                walkHip = species == AnimalSpecies::Bear ? .91f : species == AnimalSpecies::Rabbit ? .5624f : species == AnimalSpecies::Owl ? .35f : .7304f;
+                                const float step = walkPhase;
+                                pose.yaw = world.scene.WorldYaw(actor->Id());
+                                pose.position = position;
+                                pose.position.y += .035f * std::abs(std::sin(step));
+                                pose.pitch = .025f * std::sin(step);
+                                matrix = SceneMatrix::FromTransform(pose);
+                            }
+                            if (world.firstLevel)
+                            {
+                                const auto& level = *world.firstLevel;
+                                const float eyeY = species == AnimalSpecies::Bear ? 1.97f :
+                                                   species == AnimalSpecies::Rabbit ? 1.53f : 1.57f;
+                                const Vec3 face = matrix.Point({0, eyeY * scale, 0}) + Vec3{.44f,.32f,.44f};
+                                if (level.speakingResident == static_cast<int>(i) && level.conversationGestureRemaining > 0)
+                                {
+                                    showEmotion(face, level.dislikedGiftReaction ? Emotion::Disliked : Emotion::Happy,
+                                                1.f - level.conversationGestureRemaining /
+                                                FirstLevel::ConversationGestureDuration, scale);
+                                }
+                                else if (level.surpriseVisual > 0 && Distance(position, world.player) < 7.f)
+                                {
+                                    showEmotion(face, Emotion::Surprised, 1.f - level.surpriseVisual / .8f, scale);
+                                }
+                                else if (level.animals[i].IsCold(climate))
+                                {
+                                    showEmotion(face, Emotion::Sad, std::fmod(world.time + i, 4.f) / 1.4f, scale);
+                                }
+                            }
+                            environment.Queue(poseModel, matrix, position, scale, {1, 1, 1}, false, walkPhase, walkHip);
+                        }
                     }
                     continue;
                 }
             }
-            sprite(name,
-                   people[i].species == 4 ? 0 : 4 + people[i].species % 4,
-                   3.3f * people[i].size,
-                   people[i].wander ? std::sin(world.time * 4 + float(i)) * .06f : 0);
         }
         // World yaw zero points +Z; camera is on +X/+Z.
         float x = std::sin(world.yaw), z = std::cos(world.yaw);
@@ -1864,7 +2043,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     : CharacterTool::None;
             const bool holdingTorch = world.ActorActive("player/tail/torch") && world.firstLevel &&
                                       world.firstLevel->stats.health > 0 &&
-                                      world.firstLevel->inventory.Equipped(ResourceItem::Torch);
+                                      world.firstLevel->inventory.HasTailLight();
             unsigned action = 0;
             float progress = 0;
             if (world.firstLevel && world.firstLevel->deathTimer > 0)
@@ -1900,7 +2079,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 progress,
                 world.neckAction.GatherPoint(),
                 action == 3 && world.neckAction.TailGathering() &&
-                        !(world.firstLevel && world.firstLevel->inventory.Equipped(ResourceItem::Torch))
+                        !(world.firstLevel && world.firstLevel->inventory.HasTailLight())
                     ? world.neckAction.Amount()
                     : 0,
                 heldTool,
@@ -1908,6 +2087,24 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 world.firstLevel && world.firstLevel->happyVisual > 0,
                 world.idleTime,
                 HeldItemUsesLeftHand(selected) && !world.neckAction.Busy());
+        }
+        if (world.firstLevel && sprites.size() > playerBegin && world.firstLevel->stats.health > 0)
+        {
+            const auto& level = *world.firstLevel;
+            const Vec3 face = (player3DVisible ? playerModel.BonePoint("head") : world.player + Vec3{0,2.f,0})
+                              + Vec3{.48f,.52f,.48f};
+            if (level.surpriseVisual > 0)
+            {
+                showEmotion(face, Emotion::Surprised, 1.f - level.surpriseVisual / .8f, 1.35f);
+            }
+            else if (level.happyVisual > 0)
+            {
+                showEmotion(face, Emotion::Happy, 1.f - level.happyVisual / .9f, 1.35f);
+            }
+            else if (level.stats.health < level.stats.MaxHealth() * .3f)
+            {
+                showEmotion(face, Emotion::Sad, std::fmod(world.time, 4.f) / 1.4f, 1.35f);
+            }
         }
         // Breathing is authored into the idle frames; never lift the planted feet off the ground.
         const Actor* tailActor = world.scene.Find("player/tail");
@@ -1917,7 +2114,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             const Instance player = sprites[playerBegin];
             const bool holdingTorch = world.ActorActive("player/tail/torch") && world.firstLevel &&
                                       world.firstLevel->stats.health > 0 &&
-                                      world.firstLevel->inventory.Equipped(ResourceItem::Torch);
+                                      world.firstLevel->inventory.HasTailLight();
             const float side = x - z >= 0 ? 1.f : -1.f;
             const bool gathering = world.neckAction.TailGathering();
             const float reach = gathering ? world.neckAction.Amount() : 0;
@@ -2151,7 +2348,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     queueWearable(EnvironmentModel::CoverBody, "chest", crafting_props::CoverBodyFloor);
                     queueWearable(EnvironmentModel::CoverHood, "head", crafting_props::CoverHoodFloor);
                 }
-                if (inventory.Equipped(ResourceItem::ShellVest) && environment.HasModel(EnvironmentModel::ShellVest))
+                if ((inventory.Equipped(ResourceItem::ShellVest) || inventory.Equipped(ResourceItem::OwlCloak)) && environment.HasModel(EnvironmentModel::ShellVest))
                 {
                     const auto matrix = playerModel.AttachmentMatrix("chest", .38f);
                     environment.Queue(EnvironmentModel::ShellVest, matrix, matrix.Point({}), 1.f);
@@ -2226,7 +2423,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             if (tailActor && world.scene.IsVisible(tailActor->Id()) &&
                 world.ActorActive("player/tail/torch") && world.firstLevel &&
                 world.firstLevel->stats.health > 0 &&
-                world.firstLevel->inventory.Equipped(ResourceItem::Torch))
+                world.firstLevel->inventory.HasTailLight())
             {
                 const Vec3 grip = playerModel.Socket();
                 const Vec3 torchUp = up * 1.35f;
@@ -2294,7 +2491,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     Profiler::Set(PerfCounter::FireLightSources, fireCount);
     Profiler::Set(PerfCounter::TailTorchActive,
                   world.firstLevel && world.firstLevel->stats.health > 0 &&
-                          world.firstLevel->inventory.Equipped(ResourceItem::Torch) &&
+                          world.firstLevel->inventory.HasTailLight() &&
                           world.ActorActive("player/tail/torch")
                       ? 1
                       : 0);
@@ -2348,7 +2545,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     Profiler::Set(PerfCounter::PlayerModelTextureBytes, 0);
     if (player3DVisible)
     {
-        playerModel.Render(matrix, sun.toSun, climate.daylight, fireLights, fireCount);
+        playerModel.Render(matrix, sun.toSun, climate.daylight, fireLights, fireCount, nullptr, world.firstLevel ? world.firstLevel->hurtVisual / .25f : 0.f);
     }
     glUseProgram(program);
     glBindVertexArray(vao);

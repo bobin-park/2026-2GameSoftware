@@ -113,11 +113,33 @@ void World::SynchronizeScene(bool readBack)
     for (size_t i = 0; i < people.size(); ++i)
     {
         const auto name = "resident/" + std::to_string(i);
-        bind(name, people[i].position, actors, &people[i].home);
-        if (firstLevel && i < firstLevel->animals.size() && !firstLevel->animals[i].hasHabitat)
+        const auto species = static_cast<AnimalSpecies>(people[i].species);
+        if (species != AnimalSpecies::Bear && species != AnimalSpecies::Rabbit &&
+            species != AnimalSpecies::Meerkat && species != AnimalSpecies::Owl)
         {
+            // Keep save indices stable and make retired residents unavailable to interactions.
+            if (!scene.WasDestroyed(name))
+            {
+                const ActorId id = scene.Ensure(name, actors).Id();
+                scene.Destroy(id);
+            }
+            continue;
+        }
+        bind(name, people[i].position, actors, &people[i].home);
+        if (firstLevel && people[i].wander && i < firstLevel->animals.size())
+        {
+            heading(name, firstLevel->animals[i].heading);
+        }
+        if (firstLevel && i < firstLevel->animals.size())
+        {
+            auto& animal = firstLevel->animals[i];
             if (Actor* actor = scene.Find(name))
-                actor->SetActive(false);
+            {
+                const bool active = animal.hasHabitat &&
+                    (firstLevel->Terrain() != WorldTerrain::CampsiteOnly ||
+                     animal.Active(TimeWeatherManager::Instance().State()) || firstLevel->dialogueResident == static_cast<int>(i));
+                actor->SetActive(active);
+            }
         }
     }
     if (const auto* tail = scene.Find("player/tail"))
@@ -125,7 +147,7 @@ void World::SynchronizeScene(bool readBack)
         const ActorId tailId = tail->Id();
         auto& torch = scene.Ensure("player/tail/torch", tailId);
         torch.SetActive(firstLevel && firstLevel->stats.health > 0 &&
-                        firstLevel->inventory.Equipped(ResourceItem::Torch));
+                        firstLevel->inventory.HasTailLight());
     }
     if (firstLevel)
     {
@@ -342,7 +364,7 @@ void World::Update(float dt, Input& input)
             }
             for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
                 for (const auto& npc : chunk.second.humans)
-                    if (npc.health > 0)
+                    if (npc.role == HumanRole::Hunter && npc.health > 0)
                         consider(npc.id,
                                  npc.position,
                                  npc.species == MonsterSpecies::Bee ? 4.4f : 1.55f,
@@ -420,7 +442,7 @@ void World::Update(float dt, Input& input)
             {
                 // Bounded reach in 3D; never allow clicks anywhere in the streamed world.
                 const Vec3 delta = target - player;
-                tailInReach = (!firstLevel || !firstLevel->inventory.Equipped(ResourceItem::Torch)) &&
+                tailInReach = (!firstLevel || !firstLevel->inventory.HasTailLight()) &&
                               ActorActive("player/tail") &&
                               std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z) <= 5.f;
                 head = target;

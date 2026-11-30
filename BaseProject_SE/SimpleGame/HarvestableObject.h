@@ -54,6 +54,8 @@ enum class ResourceItem
     HoneySkewer,
     VenomSpear,
     ShellVest,
+    OwlCloak,
+    NightLantern,
     Count
 };
 enum class HitSource
@@ -132,6 +134,7 @@ public:
     int SelectedIndex() const;
     int WornIndex() const;
     bool RemoveSelected();
+    bool RemoveOne(int index);
     bool RoastSelected();
     bool DamageSlot(int index, int amount);
     void WearTool(ResourceItem resource);
@@ -146,6 +149,7 @@ public:
     }
 
     bool Equipped(ResourceItem item) const;
+    bool HasTailLight() const { return Equipped(ResourceItem::Torch) || Equipped(ResourceItem::NightLantern); }
     bool CanHarvest(ResourceItem resource) const;
     bool ProtectsFromCold(float temperature) const;
     bool ProtectsFromHeat(float temperature, bool sunlight) const;

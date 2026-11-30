@@ -577,7 +577,9 @@ void Renderer::HUD(const World& w)
 {
     if (w.firstLevel)
     {
-        FirstLevelHUD(w);
+        float matrix[16];
+        Camera(matrix, w.camera, w.ViewZoom(), float(width) / height);
+        FirstLevelHUD(w, matrix);
         return;
     }
 
@@ -615,8 +617,13 @@ void Renderer::HUD(const World& w)
         float x = 1080 + (p.x + 92) / 180 * 166, y = 138 + (p.z + 86) / 150 * 136;
         Panel(x - size * .5f, y - size * .5f, size, size, c);
     };
-    for (const auto& r : w.residents)
-        dot(r.position, {.85f, .81f, .66f}, 3);
+    for (size_t i = 0; i < w.residents.size(); ++i)
+    {
+        if (w.ActorActive("resident/" + std::to_string(i)))
+        {
+            dot(w.residents[i].position, {.85f, .81f, .66f}, 3);
+        }
+    }
     for (const auto& monster : w.monsters)
     {
         dot(monster.position, {.95f, .25f, .15f}, 5);

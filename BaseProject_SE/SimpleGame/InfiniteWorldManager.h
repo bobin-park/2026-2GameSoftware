@@ -95,7 +95,8 @@ public:
                      SceneGraph& scene,
                      float vision = 12,
                      const std::function<void(MonsterSpecies, Vec3)>& onVenomKill = {},
-                     const std::function<void(MonsterSpecies, bool)>& onAttack = {});
+                     const std::function<void(MonsterSpecies, bool)>& onAttack = {},
+                     const std::string& dialogueResidentId = {});
     HumanNPC* FindHuman(const std::string& id);
     const HumanNPC* FindHuman(const std::string& id) const;
     std::string NearestCivilian(Vec3 player, const SceneGraph& scene) const;

@@ -22,12 +22,38 @@ struct AnimalNPC
     AnimalSpecies species = AnimalSpecies::Rabbit;
     int house = -1;
     int affection = 0;
+    int rewardStage = 0;
+    int lastConversationDay = -1;
     bool hasHabitat = true;
+    Vec3 wanderGoal{};
+    std::uint32_t wanderSeed = 1;
+    bool hasWanderGoal = false;
+    bool walking = false;
+    float wanderWait = 0.f;
+    float heading = 0.f;
+    float walkPhase = 0.f;
+
+    int RewardConversation(unsigned day, StatComponent& stats)
+    {
+        if (lastConversationDay == static_cast<int>(day) || affection >= 100)
+        {
+            return 0;
+        }
+        lastConversationDay = static_cast<int>(day);
+        const int gain = std::min(5, 100 - affection);
+        affection += gain;
+        if (affection == 100 && species != AnimalSpecies::Owl)
+        {
+            stats.UnlockAnimalTrait(static_cast<unsigned>(species));
+        }
+        return gain;
+    }
 
     bool PreferredBiome(Biome& biome) const
     {
         switch (species)
         {
+        case AnimalSpecies::Owl:
         case AnimalSpecies::Bear:
             biome = Biome::Forest;
             return true;
@@ -45,18 +71,44 @@ struct AnimalNPC
     bool Active(const TimeWeatherState& time) const
     {
         const bool night = time.hour >= 18 || time.hour < 6;
+        if (species == AnimalSpecies::Rabbit)
+        {
+            return time.hour >= 12 || time.hour < 6;
+        }
         return (species == AnimalSpecies::Fox || species == AnimalSpecies::Owl) == night;
     }
 
-    int GiftValue(ResourceItem item, Season season) const
+    bool IsCold(const TimeWeatherState& time) const
     {
-        const bool warm = (species == AnimalSpecies::Bear || species == AnimalSpecies::Fox) &&
-                          season == Season::Winter && item == ResourceItem::WinterCoat;
-        const bool cool =
-            species == AnimalSpecies::Owl && season == Season::Summer && item == ResourceItem::IceBag;
-        return warm || cool ? 25 : item == ResourceItem::CoconutTreat ? 15 : 5;
+        return time.temperatureCelsius <= 8.f &&
+               (species == AnimalSpecies::Owl || species == AnimalSpecies::Bear || species == AnimalSpecies::Rabbit ||
+                species == AnimalSpecies::Meerkat);
     }
 
+    bool IsColdWeatherGift(ResourceItem item, const TimeWeatherState& time) const
+    {
+        return item == ResourceItem::WinterCoat && IsCold(time);
+    }
+
+    int GiftValue(ResourceItem item, const TimeWeatherState& time) const
+    {
+        if (IsColdWeatherGift(item, time))
+        {
+            return species == AnimalSpecies::Owl ? 15 : 25;
+        }
+        if (species == AnimalSpecies::Owl)
+        {
+            return item == ResourceItem::Resin ? 8 : item == ResourceItem::MushroomSoup ? 10 : -5;
+        }
+        const bool liked = (species == AnimalSpecies::Bear && item == ResourceItem::HoneyDrop) ||
+                           (species == AnimalSpecies::Rabbit && item == ResourceItem::PlantFiber) ||
+                           (species == AnimalSpecies::Meerkat && item == ResourceItem::Coconut);
+        const bool sunProtection = time.temperatureCelsius >= 30.f && !time.isNight &&
+                                   (item == ResourceItem::Umbrella || item == ResourceItem::IceBag);
+        const bool rainProtection = time.raining &&
+                                    (item == ResourceItem::Umbrella || item == ResourceItem::RainCover);
+        return sunProtection || rainProtection ? 25 : liked ? 15 : -5;
+    }
     const char* RewardName() const
     {
         switch (species)
@@ -74,24 +126,25 @@ struct AnimalNPC
         }
     }
 
-    // Caller validates reach and confirmation. Commit uses the exact selected slot.
-    int Give(Inventory& inventory, StatComponent& stats, const TimeWeatherState& time)
+    bool Give(Inventory& inventory, int slot, StatComponent& stats, const TimeWeatherState& time,
+              bool tutorialGift, int& gain, bool& disliked)
     {
-        if (house < 0 || affection >= 100 || !Active(time) || inventory.Selected() == ResourceItem::Count)
+        const auto item = inventory.At(slot).item;
+        const int value = tutorialGift ? 5 : GiftValue(item, time);
+        disliked = value < 0;
+        if (!Active(time) || (affection == 100 && !disliked) || !inventory.RemoveOne(slot))
         {
-            return 0;
+            return false;
         }
-        const int gain = std::min(100 - affection, GiftValue(inventory.Selected(), time.season));
-        if (!inventory.RemoveSelected())
-        {
-            return 0;
-        }
-        affection += gain;
-        if (affection == 100)
+
+        const int previous = affection;
+        affection = std::max(0, std::min(100, affection + value));
+        gain = affection - previous;
+        if (affection == 100 && species != AnimalSpecies::Owl)
         {
             stats.UnlockAnimalTrait(static_cast<unsigned>(species));
         }
-        return gain;
+        return true;
     }
 };
 } // namespace tutorial

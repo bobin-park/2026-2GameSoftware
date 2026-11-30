@@ -16,6 +16,7 @@ layout(location=10) in vec4 tangent;
 layout(location=11) in float material;
 layout(location=12) in uvec4 joints;
 layout(location=13) in vec4 weights;
+layout(location=14) in vec2 gait;
 uniform mat4 viewProjection;
 uniform float windSeconds;
 uniform int skinningEnabled;
@@ -36,8 +37,35 @@ void main()
     float phase=dot(model[3].xz,vec2(.37,.23));
     vec3 moved=p+vec3(sin(windSeconds*1.5707963+phase+p.y)*.012,0.,
                      cos(windSeconds*1.5707963+phase)*.006)*sway;
+    if(material == -2.)
+    {
+        float h=max(p.y,0.);
+        moved.xz+=h*h*vec2(.44*sin(7.*windSeconds-5.*h)+.19*sin(11.*windSeconds+3.*h),
+                            .33*cos(6.*windSeconds-4.*h));
+        moved.y+=h*(.09*sin(9.*windSeconds+5.*p.x)+.055*cos(13.*windSeconds-4.*h));
+    }
     mat3 localNormal=mat3(1);
     mat3 localTangent=mat3(1);
+    if(gait.y>0.)
+    {
+        float hip=gait.y;
+        float y=p.y/hip;
+        float side=smoothstep(-.10,.10,p.x/hip)*2.-1.;
+        float hand=smoothstep(.44,.76,abs(p.x)/hip)*smoothstep(.40,.78,y);
+        float leg=(1.-hand)*(1.-smoothstep(.35,.85,-p.z/hip));
+        float swing=sin(gait.x)*side;
+        float armAngle=-.32*hand*swing*(1.-smoothstep(1.15,1.85,y));
+        float legAngle=.32*leg*swing*(1.-smoothstep(.76,1.15,y));
+        float angle=armAngle+legAngle;
+        float pivot=hip*mix(1.,1.78,hand);
+        float c=cos(angle), s=sin(angle);
+        mat2 turn=mat2(c,s,-s,c);
+        moved.yz=turn*(p.yz-vec2(pivot,0.))+vec2(pivot,0.);
+        moved.y+=.12*hip*max(0.,-side*cos(gait.x))*leg*(1.-smoothstep(.16,.90,y));
+        localNormal[1].yz=turn[0];
+        localNormal[2].yz=turn[1];
+        localTangent=localNormal;
+    }
     if(skinningEnabled==1)
     {
         int phaseIndex=int(floor(fract(dot(model[3].xz,vec2(.137,.193)))*4.));
@@ -51,7 +79,7 @@ void main()
     }
     gl_Position=viewProjection*model*vec4(moved,1);
     fireWorldPoint=(model*vec4(moved,1)).xyz;
-    localPosition=moved;
+    localPosition=material == -3. ? p : moved;
     mat3 linearModel=mat3(model);
     n=normalize(transpose(inverse(linearModel))*localNormal*normal);
     vec3 t=linearModel*localTangent*tangent.xyz;
@@ -107,12 +135,33 @@ float cuticleNoise(vec3 p)
 void main()
 {
     vec3 normal=normalize(n);
+    if(materialLayer == -2)
+    {
+        float h=clamp(localPosition.y/.53,0.,1.);
+        float center=abs(dot(normal,normalize(viewDirection)));
+        float warmth=smoothstep(.12,.86,h+(1.-center)*.31);
+        color=vec4(mix(vec3(1.,.94,.57),vec3(1.,.32,.045),warmth),1.);
+        return;
+    }
     vec3 modulation=vec3(1);
     vec3 surfaceColor=albedo.rgb;
     float roughness=1.;
     float specular=0.;
     vec2 dx=dFdx(texCoord),dy=dFdy(texCoord);
-    if(materialLayer==5)
+    if(materialLayer==-3)
+    {
+        // Keep coat color even at gameplay zoom, with fine strands visible up close.
+        vec3 fur=localPosition;
+        fur.y+=.13*sin(fur.x*5.)+.08*sin(fur.z*6.);
+        float clumps=cuticleNoise(fur*vec3(10.,3.4,10.));
+        vec3 strands=fur*vec3(90.,17.,90.);
+        float resolved=1.-smoothstep(.35,1.25,length(fwidth(strands)));
+        float grain=(cuticleNoise(strands)-.5)*resolved;
+        float pigment=mix(.955,1.045,smoothstep(.24,.75,clumps))+.12*grain;
+        surfaceColor*=vec3(pigment,pigment*.99,pigment*.96);
+        roughness=.86;
+    }
+    else if(materialLayer==5)
     {
         int surface=int(texCoord.x+.5);
         bool eye=surface==5;

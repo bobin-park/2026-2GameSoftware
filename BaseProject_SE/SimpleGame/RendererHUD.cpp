@@ -180,7 +180,7 @@ void ItemIcon(float x,
                               (item >= ResourceItem::WarmMeal && item <= ResourceItem::CoconutTreat) ||
                               item == ResourceItem::CampfireKit || item == ResourceItem::RoastedBanana ||
                               (item >= ResourceItem::WinterFur && item <= ResourceItem::BananaSkewer) ||
-                              (item >= ResourceItem::HoneyDrop && item <= ResourceItem::ShellVest);
+                              (item >= ResourceItem::HoneyDrop && item <= ResourceItem::NightLantern);
     if (itemModelIcon && hasModelIcon)
     {
         constexpr int atlasSide = 8;
@@ -410,7 +410,7 @@ void FreshnessBar(const ItemSlot& slot, float ratio, float x, float y, float wid
 
 } // namespace
 
-void Renderer::FirstLevelHUD(const World& world)
+void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
 {
     const FirstLevel& level = *world.firstLevel;
     const PlayerStats& stats = level.stats;
@@ -591,7 +591,7 @@ void Renderer::FirstLevelHUD(const World& world)
     for (const auto& chunk : level.infiniteWorld.Chunks())
         for (const auto& npc : chunk.second.humans)
             if (npc.health > 0)
-                marker(npc.position, minimap::Icon::Enemy, 13);
+                marker(npc.position, npc.role == HumanRole::Civilian ? minimap::Icon::Resident : minimap::Icon::Enemy, 13);
     if (!level.intro.survivalMode || level.welcomeActive || level.errandActive || level.guardActive)
     {
         marker(level.intro.Active() || (level.welcomeActive && !level.welcomeComplete)
@@ -790,7 +790,34 @@ void Renderer::FirstLevelHUD(const World& world)
         }
     }
 
-    if (level.noticeTimer > 0 && !world.journal && !(level.intro.Active() && level.intro.speaking))
+    Vec3 dialogueAnchor;
+    if (!world.paused && !world.journal && !level.craftingOpen && level.ResidentDialogueAnchor(world, dialogueAnchor))
+    {
+        const float x = (1.f + cameraMatrix[0] * dialogueAnchor.x + cameraMatrix[4] * dialogueAnchor.y +
+                         cameraMatrix[8] * dialogueAnchor.z + cameraMatrix[12]) * 640.f;
+        const float y = (1.f - cameraMatrix[1] * dialogueAnchor.x - cameraMatrix[5] * dialogueAnchor.y -
+                         cameraMatrix[9] * dialogueAnchor.z - cameraMatrix[13]) * 400.f;
+        const std::string line = level.ResidentDialogueText();
+        int fontSize = 15;
+        while (fontSize > 1 && text::Measure(line, fontSize) > 366)
+        {
+            --fontSize;
+        }
+        const float bubbleWidth = float(text::Measure(line, fontSize)) + 54.f;
+        const float left = std::max(8.f, std::min(1272.f - bubbleWidth, x - bubbleWidth * .5f));
+        const float top = std::max(8.f, std::min(750.f, y - 45.f));
+        Card(left, top, bubbleWidth, 34, {.97f, .93f, .82f});
+        Label(left + 10, top + 22, line, fontSize, {.22f, .15f, .10f});
+        Label(left + bubbleWidth - 29, top + 22, "E", 13, {.38f, .23f, .1f});
+        const float tip = std::max(left + 8.f, std::min(left + bubbleWidth - 8.f, x));
+        glColor3f(.97f, .93f, .82f);
+        glBegin(GL_TRIANGLES);
+        glVertex2f(tip - 5, top + 33);
+        glVertex2f(tip + 5, top + 33);
+        glVertex2f(tip, top + 41);
+        glEnd();
+    }
+    else if (level.noticeTimer > 0 && !world.journal && !(level.intro.Active() && level.intro.speaking))
     {
         if (level.craftingOpen)
         {
@@ -1238,7 +1265,7 @@ void Renderer::FirstLevelHUD(const World& world)
                                   "Shift                     달리기",
                                   "대상 클릭              꼬리 채집 / 적 공격",
                                   "E                           대화 · 교감 · 줍기 · 의뢰",
-                                  "G / F                     주민 선물 / 숲길 의뢰",
+                                  "아이템 드래그 / F       주민 선물 / 숲길 의뢰",
                                   "1~7                       아이템 선택 · 음식은 E 섭취",
                                   "Tab / C                  능력치·가방 / 제작창",
                                   "마우스 휠 / Q         확대·축소 / 회복약 사용",

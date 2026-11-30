@@ -101,7 +101,7 @@ const char* ItemId(ResourceItem item)
         "winter_fur",  "plant_fiber",   "twig",          "clay",           "mushroom",
         "tree_resin",  "rope",          "fiber_bag",     "clay_pot",       "drying_rack",
         "rain_cover",  "mushroom_soup", "banana_skewer", "field_notebook",
-        "honey_drop", "venom_sac", "pillbug_shell", "honey_skewer", "venom_spear", "shell_vest", "empty"};
+        "honey_drop", "venom_sac", "pillbug_shell", "honey_skewer", "venom_spear", "shell_vest", "owl_cloak", "night_lantern", "empty"};
     static_assert(sizeof(ids) / sizeof(*ids) == size_t(ResourceItem::Count) + 1, "Save item IDs missing");
     Require(item >= ResourceItem::Banana && item <= ResourceItem::Count);
     return ids[static_cast<size_t>(item)];
@@ -320,7 +320,19 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         Require(level.grizzly.progress >= 0 && level.grizzly.progress <= 3);
         out << "grizzly " << GrizzlyBoss::Id(level.seed) << ' ' << level.grizzly.progress << '\n';
         out << "exploration " << level.discoveryMask << '\n';
-        out << "end\n";
+        const int conversationDay = static_cast<int>(clock.State().dayOfYear);
+        out << "daily_conversations " << level.animals.size();
+        for (const auto& animal : level.animals)
+        {
+            out << ' ' << (animal.lastConversationDay == conversationDay ? 1 : 0);
+        }
+        out << '\n';
+        out << "resident_rewards " << level.animals.size();
+        for (const auto& animal : level.animals)
+        {
+            out << ' ' << animal.rewardStage;
+        }
+        out << "\nend\n";
         const std::string payload = out.str();
         Require(payload.size() < MaximumBytes - 128);
         std::ostringstream header;
@@ -660,7 +672,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             HumanNPC human = *expected;
             int role = 0;
             reader.Number(role, 0, 1);
-            human.role = HumanRole::Hunter;
+            human.role = expected->role;
             reader.Number(human.health, 0, MaxMonsterHealth);
             reader.Number(human.amity, 0, 30);
             reader.Flag(human.rewarded);
@@ -847,7 +859,29 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             reader.Tag("exploration");
             reader.Number(level.discoveryMask, 0, 31);
         }
-        reader.Tag("end");
+        auto endTag = reader.Text();
+        if (endTag == "daily_conversations")
+        {
+            reader.Number(count, double(level.animals.size()), double(level.animals.size()));
+            const int conversationDay = static_cast<int>(savedSeconds / savedSettings.secondsPerDay);
+            for (auto& animal : level.animals)
+            {
+                bool rewarded = false;
+                reader.Flag(rewarded);
+                animal.lastConversationDay = rewarded ? conversationDay : -1;
+            }
+            endTag = reader.Text();
+        }
+        if (endTag == "resident_rewards")
+        {
+            reader.Number(count, double(level.animals.size()), double(level.animals.size()));
+            for (auto& animal : level.animals)
+            {
+                reader.Number(animal.rewardStage, 0, 3);
+            }
+            endTag = reader.Text();
+        }
+        Require(endTag == "end");
         input >> std::ws;
         Require(input.eof());
         level.invulnerability = 0;

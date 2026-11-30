@@ -80,7 +80,7 @@ int Inventory::StackLimit(ResourceItem item)
                    item == ResourceItem::GardenKit || item == ResourceItem::CampfireKit ||
                    item == ResourceItem::DryingRackKit || item == ResourceItem::FiberBag ||
                    item == ResourceItem::ClayPot || item == ResourceItem::FieldNotebook ||
-                   item == ResourceItem::VenomSpear || item == ResourceItem::ShellVest
+                   item == ResourceItem::VenomSpear || item == ResourceItem::ShellVest || item == ResourceItem::OwlCloak || item == ResourceItem::NightLantern
                ? 1
                : 64;
 }
@@ -194,12 +194,12 @@ int Inventory::EquipmentCategory(ResourceItem item)
     if (item == ResourceItem::Axe || item == ResourceItem::Pickaxe || item == ResourceItem::ClayPot ||
         item == ResourceItem::FieldNotebook || item == ResourceItem::VenomSpear)
         return 0;
-    if (item == ResourceItem::Torch || item == ResourceItem::Umbrella)
+    if (item == ResourceItem::Torch || item == ResourceItem::NightLantern || item == ResourceItem::Umbrella)
         return 1;
     if (item == ResourceItem::FiberBag)
         return 2;
     if (item == ResourceItem::WinterCoat || item == ResourceItem::IceBag ||
-        item == ResourceItem::RainCover || item == ResourceItem::ShellVest)
+        item == ResourceItem::RainCover || item == ResourceItem::ShellVest || item == ResourceItem::OwlCloak)
         return 3;
     return -1;
 }
@@ -396,10 +396,19 @@ bool Inventory::Remove(ResourceItem item, int count)
 
 bool Inventory::RemoveSelected()
 {
-    if (At(selected).count == 0 || (playerLayout && selected == EquipmentIndex(2) && !BagCanBeRemoved()))
+    return RemoveOne(selected);
+}
+
+bool Inventory::RemoveOne(int index)
+{
+    if (At(index).count == 0 || (playerLayout && index == EquipmentIndex(2) && !BagCanBeRemoved()))
+    {
         return false;
-    if (--items[selected].count == 0)
-        ClearSlot(selected);
+    }
+    if (--items[index].count == 0)
+    {
+        ClearSlot(index);
+    }
     return true;
 }
 
@@ -1332,6 +1341,10 @@ const char* HarvestableObject::Name(ResourceItem value)
         return "독침 창";
     case ResourceItem::ShellVest:
         return "등껍질 조끼";
+    case ResourceItem::OwlCloak:
+        return "부엉이 깃 망토";
+    case ResourceItem::NightLantern:
+        return "밤길 등불";
     case ResourceItem::WinterFur:
         return "거수의 겨울털";
     case ResourceItem::RoastedBanana:

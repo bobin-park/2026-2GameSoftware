@@ -152,6 +152,17 @@ public:
     std::vector<House> houses;
     std::vector<Resident> residents;
     std::vector<AnimalNPC> animals;
+    static constexpr float ConversationGestureDuration = 1.35f;
+    int speakingResident = -1;
+    bool dislikedGiftReaction = false;
+    int dialogueResident = -1;
+    int dialogueLine = 0;
+    Vec3 dialoguePosition{};
+    std::string dialogueVisitor;
+    std::string ResidentDialogueText() const;
+    bool ResidentDialogueAnchor(const World& world, Vec3& anchor) const;
+    bool AdvanceResidentDialogue(World& world);
+    float conversationGestureRemaining = 0.f;
     std::array<Vec3, 3> herbSites{};
     std::array<bool, 3> herbsCollected{};
     bool errandActive = false;
@@ -262,6 +273,7 @@ public:
     float attackVisual = 0;
     float hurtVisual = 0;
     float happyVisual = 0;
+    float surpriseVisual = 0;
     float deathTimer = 0;
     std::string notice;
     float noticeTimer = 0;
@@ -270,12 +282,7 @@ private:
     float dragStartX = 0, dragStartY = 0;
     ItemSlot dragOriginal;
     int cookingConfirmation = 0;
-    int giftTarget = -1;
-    int giftSlot = -1;
-    int giftDurability = 0;
-    ResourceItem giftItem = ResourceItem::Count;
-    Season giftSeason = Season::Spring;
-    void GiveAnimalGift(World& world);
+    bool TryGiftToResident(World& world, int slot, Vec3 cursor);
     WorldManager worldManager;
     const SceneGraph* collisionScene = nullptr;
     std::uint64_t nextLootInstance = 1;
@@ -294,8 +301,10 @@ private:
     void RemoveExpiredLoot();
     bool RecoverLoot(World& world);
     void Notify(const std::string& message);
+    std::string ConversationReward(size_t resident);
+    void ReactToAffectionGain(size_t resident, int gain);
     void Interact(World& world, bool developerCompletion = false);
     void AcceptGuardMission(World& world);
-    void UpdateResidents(World& world);
+    void UpdateResidents(World& world, float dt);
 };
 } // namespace tutorial
