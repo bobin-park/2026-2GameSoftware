@@ -428,11 +428,11 @@ bool LoadAtlas(GLuint& texture,
 
 bool LoadWalkAtlas(GLuint& texture, std::uint64_t& bytes, GLuint program)
 {
-    const wchar_t* paths[] = {L"Assets\\Sprites\\Walk\\giraffe.png",
-                              L"Assets\\Sprites\\Walk\\rabbit.png",
-                              L"Assets\\Sprites\\Walk\\bear.png",
-                              L"Assets\\Sprites\\Walk\\fox.png",
-                              L"Assets\\Sprites\\Walk\\owl.png",
+    const wchar_t* paths[] = {nullptr,
+                              nullptr,
+                              nullptr,
+                              nullptr,
+                              nullptr,
                               L"Assets\\Sprites\\Walk\\hunter.png",
                               L"Assets\\Sprites\\Walk\\traveler.png"};
     std::array<std::vector<unsigned char>, 9> pixels;
@@ -465,6 +465,8 @@ bool LoadWalkAtlas(GLuint& texture, std::uint64_t& bytes, GLuint program)
     for (int clip = 0; clip < 9; ++clip)
     {
         GLuint unused = 0;
+        if (clip < 7 && !paths[clip])
+            continue;
         std::uint64_t decodedBytes = 0;
         if ((clip < 7 &&
              !LoadAtlas(unused, decodedBytes, paths[clip], &pixels[clip], &widths[clip], &heights[clip])) ||
@@ -524,6 +526,8 @@ bool LoadWalkAtlas(GLuint& texture, std::uint64_t& bytes, GLuint program)
     }
     for (int clip = 0; clip < 9; ++clip)
     {
+        if (clip < 7 && !paths[clip])
+            continue;
         std::vector<unsigned char> layer(size_t(arrayWidth) * arrayHeight * 4, 0);
         for (UINT y = 0; y < heights[clip]; ++y)
             std::copy_n(pixels[clip].data() + size_t(y) * widths[clip] * 4,
