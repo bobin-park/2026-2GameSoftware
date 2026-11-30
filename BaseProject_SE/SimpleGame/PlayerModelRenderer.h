@@ -26,6 +26,7 @@ public:
                  bool paused,
                  bool moving,
                  bool running,
+                                  float movementPhase,
                  unsigned action = 0,
                  float actionProgress = 0,
                  Vec3 tailTarget = {},
@@ -46,7 +47,7 @@ public:
                 float daylight,
                 const std::array<std::array<float, 4>, 17>& fires,
                 int fireCount,
-                const SceneMatrix* modelPlacement = nullptr);
+                const SceneMatrix* modelPlacement = nullptr, float damageFlash = 0.f);
     void RenderPortrait();
 
 private:
@@ -60,7 +61,7 @@ private:
     std::vector<GLuint> textures;
     std::array<GLuint, 5> faces{};
     bool facesReady = false;
-    GLint faceBlendLocation = -1;
+    GLint faceBlendLocation = -1, damageFlashLocation = -1;
     GLint matrixLocation = -1, actorLocation = -1, lightLocation = -1, daylightLocation = -1;
     GLint fireCountLocation = -1, firesLocation = -1;
     std::uint64_t textureBytes = 0;

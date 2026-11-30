@@ -62,6 +62,7 @@ in vec2 texcoord;
 uniform sampler2D colorMap;
 uniform sampler2D blinkMap;
 uniform float faceBlend;
+uniform float damageFlash;
 uniform vec3 lightDirection;
 uniform float daylight;
 uniform int fireCount;
@@ -81,7 +82,7 @@ void main()
         float f=max(0.,1.-distance(worldPoint,fireLights[i].xyz)/abs(radius));
         lit+=base*vec3(.65,.35,.10)*f*f*(1.-daylight*.7)*(radius<0.?3.:1.);
     }
-    color=vec4(pow(max(lit,vec3(0)),vec3(2.2)),1);
+    color=vec4(mix(pow(max(lit,vec3(0)),vec3(2.2)),vec3(1.,.025,.015),clamp(damageFlash,0.,1.)*.75),1);
 }
 )GLSL";
 
@@ -261,6 +262,7 @@ bool PlayerModelRenderer::Initialize()
     glUniform1i(glGetUniformLocation(program, "colorMap"), 12);
     glUniform1i(glGetUniformLocation(program, "blinkMap"), 13);
     faceBlendLocation = glGetUniformLocation(program, "faceBlend");
+    damageFlashLocation = glGetUniformLocation(program, "damageFlash");
     glUniformBlockBinding(program, glGetUniformBlockIndex(program, "CharacterPalette"), 4);
     glGenVertexArrays(1, &vao);
     glBindVertexArray(vao);
@@ -382,6 +384,7 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                                   bool paused,
                                   bool moving,
                                   bool running,
+                                  float movementPhase,
                                   unsigned action,
                                   float actionProgress,
                                   Vec3 tailTarget,
@@ -395,8 +398,6 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
     Transform scale;
     scale.scale = {model.scale, model.scale, model.scale};
     placement = actor * SceneMatrix::FromTransform(scale);
-    const float actorScale =
-        std::sqrt(actor.m[0] * actor.m[0] + actor.m[1] * actor.m[1] + actor.m[2] * actor.m[2]);
     playback.Update(model,
                     actor.Point({}),
                     time,
@@ -404,7 +405,7 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                     paused,
                     moving,
                     running,
-                    actorScale,
+                    movementPhase,
                     action,
                     actionProgress);
     correction.Ground(model, playback, placement, time, revision, paused);
@@ -477,7 +478,7 @@ void PlayerModelRenderer::Render(const float* viewProjection,
                                  float daylight,
                                  const std::array<std::array<float, 4>, 17>& fires,
                                  int fireCount,
-                                 const SceneMatrix* modelPlacement)
+                                 const SceneMatrix* modelPlacement, float damageFlash)
 {
     glUseProgram(program);
     glBindVertexArray(vao);
@@ -498,6 +499,7 @@ void PlayerModelRenderer::Render(const float* viewProjection,
     glUniformMatrix4fv(actorLocation, 1, GL_FALSE, modelPlacement ? modelPlacement->m : placement.m);
     glUniform3f(lightLocation, light.x, light.y, light.z);
     glUniform1f(daylightLocation, daylight);
+    glUniform1f(damageFlashLocation, damageFlash);
     glUniform1i(fireCountLocation, fireCount);
     glUniform4fv(firesLocation, fireCount, fires[0].data());
     glEnable(GL_DEPTH_TEST);

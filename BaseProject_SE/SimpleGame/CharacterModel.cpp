@@ -383,7 +383,7 @@ void CharacterPlayback::Update(const CharacterModel& model,
                                bool paused,
                                bool moving,
                                bool running,
-                               float worldScale,
+                               float movementPhase,
                                unsigned action,
                                float actionProgress)
 {
@@ -410,11 +410,8 @@ void CharacterPlayback::Update(const CharacterModel& model,
         if (next != clip)
         {
             transition = pose;
-            const double phase =
-                clip > 0 && clip < 3 ? clipTime * model.clips[clip].fps / (model.clips[clip].frames - 1) : 0;
             clip = next;
-            clipTime =
-                clip ? std::fmod(phase, 1.0) * (model.clips[clip].frames - 1) / model.clips[clip].fps : 0;
+            clipTime = 0;
             blendTime = 0;
         }
         const double duration = (model.clips[clip].frames - 1) / double(model.clips[clip].fps);
@@ -424,7 +421,8 @@ void CharacterPlayback::Update(const CharacterModel& model,
         }
         else
         {
-            clipTime += clip ? distance / (model.clips[clip].speed * std::max(.01f, worldScale)) : dt;
+            constexpr double fullCycle = 6.283185307179586;
+            clipTime = clip ? std::fmod(movementPhase / fullCycle, 1.0) * duration : clipTime + dt;
             clipTime = std::fmod(clipTime, duration);
         }
         blendTime = std::min(1.f, blendTime + float(dt) / (action ? .05f : .15f));

@@ -100,14 +100,18 @@ void GiraffeController::Update(World& world, const Input& input, float dt)
     float traveled = Distance(before, world.player);
     world.moving = traveled > .0001f;
     world.running = world.moving && input.sprintHeld;
-    // Each half cycle is the contact of the opposite pair of feet.
+    // Each half cycle alternates the landing foot.
     constexpr float halfCycle = 3.14159265f;
     const float previousPhase = world.movementPhase;
-    world.movementPhase += traveled * 3.16f;
+    constexpr float walkCycleDistance = 2.5f;
+    constexpr float runCycleDistance = 2.7f;
+    const float cycleDistance = world.running ? runCycleDistance : walkCycleDistance;
+    world.movementPhase += traveled * (2.f * halfCycle / cycleDistance);
     if (world.moving &&
         std::floor(previousPhase / halfCycle + .5f) != std::floor(world.movementPhase / halfCycle + .5f))
     {
         world.playerFootstepPending = true;
     }
+    world.movementPhase = std::fmod(world.movementPhase, 2.f * halfCycle);
 }
 } // namespace tutorial

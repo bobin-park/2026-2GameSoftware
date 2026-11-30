@@ -1202,7 +1202,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     found->second.lastSampleTime = world.time;
                     found->second.previous = p;
                     found->second.seen = walkFrame;
-                    walkPhase = float(WalkSheetFrame(found->second.phase,
+                    const float phase = name == "player" ? world.movementPhase : found->second.phase;
+                    walkPhase = float(WalkSheetFrame(phase,
                                                      name == "player" ? world.yaw : found->second.yaw));
                     if (name != "player" && walkAmount > 0 && found->second.lastFrame != int(walkPhase))
                         Profiler::Add(PerfCounter::SpriteNpcFrameChanges);
@@ -1890,6 +1891,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 world.paused,
                 world.moving && !world.neckAction.Busy(),
                 world.running,
+                world.movementPhase,
                 action,
                 progress,
                 world.neckAction.GatherPoint(),

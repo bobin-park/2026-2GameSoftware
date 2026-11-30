@@ -70,7 +70,7 @@ public:
                 bool paused,
                 bool moving,
                 bool running,
-                float worldScale,
+                float movementPhase,
                 unsigned action = 0,
                 float actionProgress = 0);
 
