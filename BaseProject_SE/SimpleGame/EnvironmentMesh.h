@@ -48,7 +48,10 @@ public:
     static constexpr std::size_t HeaderBytes = 32;
 
     // Both calls leave destination untouched on failure. No GL objects or gameplay state are involved.
-    static bool Read(std::istream& input, EnvironmentMeshData& destination, std::string& error);
-    static bool Load(const std::wstring& path, EnvironmentMeshData& destination, std::string& error);
+    enum class Bounds { GroundProp, Resident, Face };
+    static bool Read(std::istream& input, EnvironmentMeshData& destination, std::string& error,
+                     Bounds bounds = Bounds::GroundProp);
+    static bool Load(const std::wstring& path, EnvironmentMeshData& destination, std::string& error,
+                     Bounds bounds = Bounds::GroundProp);
 };
 } // namespace tutorial

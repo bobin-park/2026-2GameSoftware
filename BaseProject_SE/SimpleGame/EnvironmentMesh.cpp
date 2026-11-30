@@ -32,7 +32,7 @@ bool Fail(std::string& error, const char* reason)
 }
 } // namespace
 
-bool EnvironmentMesh::Read(std::istream& input, EnvironmentMeshData& destination, std::string& error)
+bool EnvironmentMesh::Read(std::istream& input, EnvironmentMeshData& destination, std::string& error, Bounds bounds)
 {
     error.clear();
     try
@@ -101,7 +101,7 @@ bool EnvironmentMesh::Read(std::istream& input, EnvironmentMeshData& destination
             }
             for (int field = 0; field < 3; ++field)
             {
-                if (std::abs(fields[field]) > 2)
+                if (std::abs(fields[field]) > (bounds == Bounds::GroundProp ? 2.f : 4.f))
                 {
                     return Fail(error, "position_out_of_bounds");
                 }
@@ -156,7 +156,7 @@ bool EnvironmentMesh::Read(std::istream& input, EnvironmentMeshData& destination
                             std::max(next.maximum.y, position.y),
                             std::max(next.maximum.z, position.z)};
         }
-        if (std::abs(next.minimum.y) > .025f || next.maximum.y < .001f ||
+        if ((bounds != Bounds::Face && std::abs(next.minimum.y) > .025f) || next.maximum.y < .001f ||
             next.maximum.x - next.minimum.x < .001f || next.maximum.z - next.minimum.z < .001f)
         {
             return Fail(error, "invalid_ground_bounds");
@@ -185,7 +185,7 @@ bool EnvironmentMesh::Read(std::istream& input, EnvironmentMeshData& destination
     }
 }
 
-bool EnvironmentMesh::Load(const std::wstring& path, EnvironmentMeshData& destination, std::string& error)
+bool EnvironmentMesh::Load(const std::wstring& path, EnvironmentMeshData& destination, std::string& error, Bounds bounds)
 {
     CpuScope scope(CpuMetric::EnvironmentImport);
     std::ifstream file(path, std::ios::binary);
@@ -193,6 +193,6 @@ bool EnvironmentMesh::Load(const std::wstring& path, EnvironmentMeshData& destin
     {
         return Fail(error, "file_unavailable");
     }
-    return Read(file, destination, error);
+    return Read(file, destination, error, bounds);
 }
 } // namespace tutorial

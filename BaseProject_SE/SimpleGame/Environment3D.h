@@ -110,6 +110,14 @@ enum class EnvironmentModel
     ResidentBear,
     ResidentRabbit,
     ResidentMeerkat,
+    ResidentBearSmile,
+    ResidentRabbitSmile,
+    ResidentMeerkatSmile,
+    ResidentBearCold,
+    ResidentRabbitCold,
+    ResidentMeerkatCold,
+    TorchFlame,
+    ResidentOwl,
     Count
 };
 

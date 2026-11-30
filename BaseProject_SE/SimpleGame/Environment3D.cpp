@@ -309,9 +309,16 @@ bool Environment3D::Import(EnvironmentModel kind)
                            : kind == EnvironmentModel::PillbugCurlA  ? L"pillbug-curl-a.sgmesh"
                            : kind == EnvironmentModel::PillbugCurlB  ? L"pillbug-curl-b.sgmesh"
                            : kind == EnvironmentModel::PillbugBall   ? L"pillbug-ball.sgmesh"
+                           : kind == EnvironmentModel::ResidentOwl ? L"resident-owl.sgmesh"
                            : kind == EnvironmentModel::ResidentBear ? L"resident-bear.sgmesh"
                            : kind == EnvironmentModel::ResidentRabbit ? L"resident-rabbit.sgmesh"
                            : kind == EnvironmentModel::ResidentMeerkat ? L"resident-meerkat.sgmesh"
+                           : kind == EnvironmentModel::ResidentBearSmile ? L"resident-bear-smile.sgmesh"
+                           : kind == EnvironmentModel::ResidentRabbitSmile ? L"resident-rabbit-smile.sgmesh"
+                           : kind == EnvironmentModel::ResidentMeerkatSmile ? L"resident-meerkat-smile.sgmesh"
+                           : kind == EnvironmentModel::ResidentBearCold ? L"resident-bear-cold.sgmesh"
+                           : kind == EnvironmentModel::ResidentRabbitCold ? L"resident-rabbit-cold.sgmesh"
+                           : kind == EnvironmentModel::ResidentMeerkatCold ? L"resident-meerkat-cold.sgmesh"
                            : kind == EnvironmentModel::Chest         ? L"storage-chest.sgmesh"
                            : kind == EnvironmentModel::Cooking       ? L"cooking-station.sgmesh"
                            : kind == EnvironmentModel::Garden        ? L"garden-bed.sgmesh"
@@ -332,7 +339,10 @@ bool Environment3D::Import(EnvironmentModel kind)
     for (int version : {2, 1})
     {
         const auto directory = AssetDirectory(version);
-        if (!directory.empty() && EnvironmentMesh::Load(directory + asset, data, error))
+        const bool face = kind >= EnvironmentModel::ResidentBearSmile && kind <= EnvironmentModel::ResidentMeerkatSmile;
+        const auto bounds = face ? EnvironmentMesh::Bounds::Face : kind >= EnvironmentModel::ResidentBear
+                            ? EnvironmentMesh::Bounds::Resident : EnvironmentMesh::Bounds::GroundProp;
+        if (!directory.empty() && EnvironmentMesh::Load(directory + asset, data, error, bounds))
         {
             loaded = true;
             break;
@@ -364,6 +374,15 @@ bool Environment3D::Import(EnvironmentModel kind)
         else
         {
             std::cerr << "environment_skin_fallback reason=" << error << '\n';
+        }
+    }
+    if ((kind >= EnvironmentModel::ResidentBear && kind <= EnvironmentModel::ResidentMeerkatCold) || kind == EnvironmentModel::ResidentOwl)
+    {
+        // Resident pigments are baked from Blender. Layer zero is a terrain material.
+        for (auto& vertex : data.vertices)
+        {
+            const bool bear = kind == EnvironmentModel::ResidentBear || kind == EnvironmentModel::ResidentBearCold;
+            vertex.material = bear && vertex.uv[0] > .5f ? -3.f : -1.f;
         }
     }
     vertices.insert(vertices.end(), data.vertices.begin(), data.vertices.end());
@@ -465,6 +484,39 @@ bool Environment3D::Initialize()
         }
         switch (EnvironmentModel(model))
         {
+        case EnvironmentModel::TorchFlame:
+        {
+            constexpr float radius[] = {.08f, .16f, .135f, .08f, .035f, 0.f};
+            constexpr float height[] = {-.05f, .08f, .21f, .34f, .43f, .53f};
+            constexpr int sides = 18;
+            const auto point = [&](int ring, int side)
+            {
+                const float angle = 6.2831853f * side / sides;
+                const float lobe = std::cos(3.f * angle + .55f * ring);
+                const float r = radius[ring] * (1.f + .17f * lobe);
+                const float y = height[ring] + (ring == 2 || ring == 3 ? .055f * lobe : 0.f);
+                return Vec3{r * std::cos(angle) + .32f * y * y, y, r * std::sin(angle)};
+            };
+            for (int ring = 0; ring < 5; ++ring)
+            {
+                for (int side = 0; side < sides; ++side)
+                {
+                    const Vec3 a = point(ring, side);
+                    const Vec3 b = point(ring, side + 1);
+                    const Vec3 c = point(ring + 1, side);
+                    Triangle(a, c, b, {1, 1, 1});
+                    if (ring < 4)
+                    {
+                        Triangle(b, c, point(ring + 1, side + 1), {1, 1, 1});
+                    }
+                }
+            }
+            for (size_t i = first[model]; i < vertices.size(); ++i)
+            {
+                vertices[i].material = -2.f; // Emissive torch flame.
+            }
+            break;
+        }
         case EnvironmentModel::House:
             Box({0, .27f, 0}, {.7f, .54f, .62f}, cream);
             // A gabled volume roof, not a camera-facing card.
