@@ -425,6 +425,48 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
             }
         }
     }
+    if (Terrain() == WorldTerrain::CampsiteOnly)
+    {
+        // A new world starts in spring. Save loading restores these generated sites verbatim.
+        std::minstd_rand seasonalRoll(seed ^ 0x5731u);
+        const auto original = resources;
+        resources.erase(std::remove_if(resources.begin(), resources.end(), [&](const HarvestableObject& resource)
+            {
+                return seasonalRoll() % 100 >= ResourceSeasonPercent(resource.Item(), Season::Spring);
+            }), resources.end());
+        for (const auto& resource : original)
+        {
+            if (ResourceSeasonPercent(resource.Item(), Season::Spring) <= 100 || seasonalRoll() % 2 != 0)
+            {
+                continue;
+            }
+            const int cell = CellIndex(resource.position);
+            if (cell < 0)
+            {
+                continue;
+            }
+            for (int offset : {-1, 1, -Side, Side})
+            {
+                const int next = cell + offset;
+                if (next < 0 || next >= CellCount || Distance(CellCenter(next), CellCenter(cell)) > CellSize ||
+                    groundBiomes[next] != groundBiomes[cell] || cells[next] != cells[cell] ||
+                    Distance(CellCenter(next), {}) < 6.f)
+                {
+                    continue;
+                }
+                const bool occupied = std::any_of(resources.begin(), resources.end(), [&](const HarvestableObject& other)
+                    {
+                        return CellIndex(other.position) == next;
+                    });
+                if (!occupied)
+                {
+                    const Vec3 point = resource.position + (CellCenter(next) - CellCenter(cell));
+                    resources.emplace_back(resource.Item(), point);
+                    break;
+                }
+            }
+        }
+    }
     houses.clear();
     for (int cell : generated.houseCells)
         houses.push_back({CellCenter(cell), 3.8f, 3.8f, 3.2f, {.65f, .38f, .26f}});
@@ -1635,7 +1677,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                         stats.Attack(),
                                         stats,
                                         inventory,
-                                        RollTreeHarvestRewards(seed, name).wood,
+                                        RollTreeHarvestRewards(seed, name, Terrain() == WorldTerrain::CampsiteOnly).wood,
                                         resource.Item() == ResourceItem::Wood);
         if (result == HarvestResult::Damaged || result == HarvestResult::Collected)
         {
@@ -1965,7 +2007,7 @@ void FirstLevel::RemoveExpiredLoot()
 
 void FirstLevel::DropTreeMaterials(Vec3 position, const std::string& resourceId)
 {
-    const auto rewards = RollTreeHarvestRewards(seed, resourceId);
+    const auto rewards = RollTreeHarvestRewards(seed, resourceId, Terrain() == WorldTerrain::CampsiteOnly);
     // One shared loot container per item keeps the 3D model and remaining count unambiguous.
     for (auto item : {ResourceItem::Wood, ResourceItem::Twig, ResourceItem::Resin})
     {

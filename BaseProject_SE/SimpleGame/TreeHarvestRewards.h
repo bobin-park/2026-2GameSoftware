@@ -1,4 +1,5 @@
 #pragma once
+#include "SeasonalResources.h"
 #include <cstdint>
 #include <string>
 
@@ -16,7 +17,7 @@ struct TreeHarvestRewards
     }
 };
 
-inline TreeHarvestRewards RollTreeHarvestRewards(std::uint32_t seed, const std::string& resourceId)
+inline TreeHarvestRewards RollTreeHarvestRewards(std::uint32_t seed, const std::string& resourceId, bool seasonal = false)
 {
     std::uint64_t hash = 14695981039346656037ull;
     for (unsigned shift = 0; shift < 32; shift += 8)
@@ -35,8 +36,11 @@ inline TreeHarvestRewards RollTreeHarvestRewards(std::uint32_t seed, const std::
     };
     TreeHarvestRewards result;
     result.wood = 2 + int(mix(hash + 0x9e3779b97f4a7c15ull) & 1);
-    result.twig = mix(hash + 0x3c6ef372fe94f82aull) % 100 < 50;
-    result.resin = mix(hash + 0xdaa66d2c7ddf743full) % 100 < 50;
+    const auto season = TimeWeatherManager::Instance().State().season;
+    const unsigned twigChance = seasonal ? ResourceSeasonPercent(ResourceItem::Twig, season) / 2 : 50;
+    const unsigned resinChance = seasonal ? ResourceSeasonPercent(ResourceItem::Resin, season) / 2 : 50;
+    result.twig = mix(hash + 0x3c6ef372fe94f82aull) % 100 < twigChance;
+    result.resin = mix(hash + 0xdaa66d2c7ddf743full) % 100 < resinChance;
     return result;
 }
 } // namespace tutorial

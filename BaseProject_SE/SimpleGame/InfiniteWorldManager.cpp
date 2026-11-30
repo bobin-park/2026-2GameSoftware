@@ -215,7 +215,8 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                     continue;
                 }
             }
-            if (!IsResourceTile(seed, tileX, tileZ))
+            const bool seasonalSite = lakeSnailsEnabled && tileX % 2 != 0 && tileZ % 2 != 0;
+            if (!IsResourceTile(seed, tileX, tileZ) && !seasonalSite)
             {
                 continue;
             }
@@ -354,6 +355,31 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                 resource.harvest = HarvestableObject(item, position);
             }
         }
+    }
+    if (lakeSnailsEnabled && countLoad)
+    {
+        const auto season = TimeWeatherManager::Instance().State().season;
+        chunk.resources.erase(std::remove_if(chunk.resources.begin(), chunk.resources.end(),
+            [&](const StreamResource& resource)
+            {
+                if (changed.count(resource.id))
+                {
+                    return false;
+                }
+                const int slot = std::stoi(resource.id.substr(resource.id.find_last_of('/') + 1));
+                const int x = coordinate.x * TilesPerChunk + slot % TilesPerChunk;
+                const int z = coordinate.z * TilesPerChunk + slot / TilesPerChunk;
+                const bool baseline = IsResourceTile(seed, x, z);
+                const unsigned percent = ResourceSeasonPercent(resource.harvest.Item(), season);
+                const unsigned chance = baseline ? std::min(100u, percent) : percent - std::min(100u, percent);
+                return TileHash(seed ^ 0x60ba18u, x, z) % 100 >= chance ||
+                       (!baseline && !resource.harvest.Aquatic() &&
+                        chunk.lakeShape >= 0 && std::any_of(LakeOffsets(chunk.lakeShape).begin(),
+                            LakeOffsets(chunk.lakeShape).end(), [&](Vec3 offset)
+                            {
+                                return Distance(resource.harvest.position, chunk.lakeCenter + offset) < TileSize * .75f;
+                            }));
+            }), chunk.resources.end());
     }
     std::vector<Vec3> humanSites;
     for (Vec3 tile : chunk.tiles)
