@@ -2211,15 +2211,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     sprites.push_back(
                         {base, 14, right * .9f, 0, torchUp, 1, {1, 1, 1}, 0, player.footDepth + .0008f});
                 }
-                sprites.push_back({flame - up * .08f,
-                                   13,
-                                   right * .85f,
-                                   1,
-                                   up * .85f,
-                                   1,
-                                   {1, 1, 1},
-                                   0,
-                                   player.footDepth + .0012f});
+                environment.Queue(EnvironmentModel::TorchFlame, SceneMatrix::Identity(), flame, 1.25f);
                 if (fireCount < 17)
                 {
                     fireLights[fireCount++] = {{flame.x, flame.y, flame.z, torchLightRadius}};
@@ -2441,8 +2433,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     sprites.push_back(
                         {base, 14, right * .9f, 0, torchUp, 1, {1, 1, 1}, 0, footDepth + .0008f});
                 }
-                sprites.push_back(
-                    {flame - up * .08f, 13, right * .85f, 1, up * .85f, 1, {1, 1, 1}, 0, footDepth + .0012f});
+                environment.Queue(EnvironmentModel::TorchFlame, SceneMatrix::Identity(), flame, 1.f);
                 if (fireCount < 17)
                 {
                     fireLights[fireCount++] = {{flame.x, flame.y, flame.z, torchLightRadius}};
