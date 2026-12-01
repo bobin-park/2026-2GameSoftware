@@ -578,13 +578,12 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
         }
     }
 
-    auto marker = [&](Vec3 p, minimap::Icon icon, float size)
+    auto drawMarker = [&](Vec3 p, minimap::Rect rect, float size, GLuint texture)
     {
         ActorUIScope actor;
         if (!actor.Visible())
             return;
 
-        minimap::Rect rect = minimap::IconRect(icon);
         const float ratio = size / std::max(rect.width, rect.height);
         rect.width *= ratio;
         rect.height *= ratio;
@@ -597,14 +596,25 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
                      rect.height,
                      {1, 1, 1},
                      1,
-                     minimapMarkers,
+                     texture,
                      rect.u0,
                      rect.v0,
                      rect.u1,
                      rect.v1);
     };
 
-    // Dedicated art is not available for herbs/loot/seaweed: keep a small neutral resource pip.
+    auto marker = [&](Vec3 p, minimap::Icon icon, float size)
+    {
+        drawMarker(p, minimap::IconRect(icon), size, minimapMarkers);
+    };
+    auto resourceIcon = [&](Vec3 p, int index, float size = 13.f)
+    {
+        const float u = float((index % 4) * 64 + 16) / 256.f;
+        const float v = float((index / 4) * 64 + 16) / 128.f;
+        drawMarker(p, {0, 0, 32, 32, u, v, u + .125f, v + .25f}, size, minimapResourceMarkers);
+    };
+
+    // Keep a neutral resource pip for herbs and unmapped resource types.
     auto resourcePip = [&](Vec3 p)
     {
         ActorUIScope actor;
@@ -643,8 +653,25 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
         case ResourceItem::Stone:
             marker(resource.position, minimap::Icon::Stone, 11);
             break;
-        case ResourceItem::Banana:
+        case ResourceItem::PlantFiber:
+            resourceIcon(resource.position, 0);
+            break;
+        case ResourceItem::Mushroom:
+            resourceIcon(resource.position, 1);
+            break;
+        case ResourceItem::Clay:
+            resourceIcon(resource.position, 2);
+            break;
+        case ResourceItem::Seaweed:
+            resourceIcon(resource.position, 3);
+            break;
+        case ResourceItem::Snail:
+            resourceIcon(resource.position, 4);
+            break;
         case ResourceItem::Coconut:
+            resourceIcon(resource.position, 5);
+            break;
+        case ResourceItem::Banana:
             marker(resource.position, minimap::Icon::Fruit, 11);
             break;
         default:
@@ -692,6 +719,13 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
         marker(level.grizzly.Active() ? level.grizzly.position : GrizzlyBoss::Home(level.seed),
                level.grizzly.Active() ? minimap::Icon::Enemy : minimap::Icon::Goal,
                18);
+    }
+    for (const auto& facility : level.home.facilities)
+    {
+        if (facility.kind == FacilityKind::Campfire)
+        {
+            resourceIcon(facility.position, 6, 16.f);
+        }
     }
     marker(world.player, minimap::Icon::Player, 20);
     Art(minimapFrame, minimap::FrameX, minimap::FrameY, minimap::FrameWidth, minimap::FrameHeight);

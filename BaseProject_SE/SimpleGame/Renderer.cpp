@@ -190,6 +190,7 @@ void Renderer::Shutdown()
                            inventoryUI,
                            minimapFrame,
                            minimapMarkers,
+                           minimapResourceMarkers,
                            itemModelUI,
                            inventoryBarUI,
                            roastedCoconutUI,
@@ -199,7 +200,7 @@ void Renderer::Shutdown()
                            craftingCatalogIcon};
     glDeleteTextures(static_cast<GLsizei>(sizeof(uiTextures) / sizeof(*uiTextures)), uiTextures);
     environmentUI = inventoryUI = 0;
-    minimapFrame = minimapMarkers = 0;
+    minimapFrame = minimapMarkers = minimapResourceMarkers = 0;
     roastedCoconutUI = 0;
     itemModelUI = 0;
     inventoryBarUI = 0;
@@ -304,12 +305,13 @@ bool Renderer::Initialize(World&)
     minimapFrame = ui::LoadTexture(L"Assets\\UI\\Minimap\\frame-v1.png", true);
     minimapMarkers = ui::LoadTexture(L"Assets\\UI\\Minimap\\markers-small-v4.png", true, true);
     roastedCoconutUI = ui::LoadTexture(L"Assets\\Sprites\\Food\\roasted-coconut-v1.png", true);
+    minimapResourceMarkers = ui::LoadTexture(L"Assets\\UI\\Minimap\\resource-markers-v1.png", true);
     itemModelUI = ui::LoadTexture(L"Assets\\UI\\Items\\item-model-icons-v1.png", true);
     dialogueUI = ui::LoadTexture(L"Assets\\UI\\Dialogue\\speech-bubble-v1.png", true);
     inventoryProfileUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-tab-frame-v1.png", true);
     craftingUI = ui::LoadTexture(L"Assets\\UI\\Crafting\\crafting-ui-v1.png", true);
     craftingCatalogIcon = ui::LoadTexture(L"Assets\\UI\\Crafting\\catalog-book-v1.png", true);
-    if (!environmentUI || !inventoryUI || !minimapFrame || !minimapMarkers || !dialogueUI ||
+    if (!environmentUI || !inventoryUI || !minimapFrame || !minimapMarkers || !minimapResourceMarkers || !dialogueUI ||
         !inventoryProfileUI || !craftingUI || !craftingCatalogIcon ||
         !roastedCoconutUI || !itemModelUI || !inventoryBarUI)
     {

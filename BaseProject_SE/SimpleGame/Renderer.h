@@ -49,7 +49,7 @@ private:
     GLuint portraitFbo = 0, portraitColor = 0, portraitDepth = 0;
     bool portraitTargetAttempted = false, portraitVisible = false;
     double portraitTime = -1;
-    GLuint minimapFrame = 0, minimapMarkers = 0;
+    GLuint minimapFrame = 0, minimapMarkers = 0, minimapResourceMarkers = 0;
     GLuint roastedCoconutUI = 0;
     GLuint itemModelUI = 0;
     GLuint inventoryBarUI = 0;
