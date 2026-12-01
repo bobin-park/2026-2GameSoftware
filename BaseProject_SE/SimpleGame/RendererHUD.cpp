@@ -891,27 +891,14 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
               profileInk);
         Card(statsX, panel.y + 217, 205, 8, {.18f, .13f, .08f}, 1);
         Card(statsX, panel.y + 217, 205.f * stats.health / stats.MaxHealth(), 8, {.66f, .3f, .22f}, 1);
-        int requiredExperience = stats.RequiredExperience();
-        float xp = requiredExperience > 0
-                       ? std::max(0.f, std::min(1.f, float(stats.experience) / requiredExperience))
-                       : 1.f;
-        Card(statsX, panel.y + 244, 205, 8, {.18f, .13f, .08f}, 1);
-        Card(statsX, panel.y + 244, 205 * xp, 8, {.44f, .55f, .22f}, 1);
         Label(statsX,
-              panel.y + 239,
-              requiredExperience > 0
-                  ? "EXP " + std::to_string(stats.experience) + "/" + std::to_string(requiredExperience)
-                  : "최대 레벨 달성",
-              16,
-              profileInk);
-        Label(statsX,
-              panel.y + 267,
+              panel.y + 250,
               "포만 " + std::to_string(int(stats.survival.Fullness())) + " · 체온 " +
                   std::to_string(int(stats.Temperature())) + "°C",
               14,
               profileInk);
         Label(statsX,
-              panel.y + 290,
+              panel.y + 274,
               "공격력 " + std::to_string(stats.Attack()) + " / 방어 " + std::to_string(level.Defense()),
               16,
               profileInk);

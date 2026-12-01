@@ -42,8 +42,6 @@ monitoring::Snapshot Collect(const World& world)
         player.health = stats.health;
         player.maxHealth = stats.MaxHealth();
         player.level = stats.level;
-        player.experience = stats.experience;
-        player.requiredExperience = stats.RequiredExperience();
         player.attack = stats.Attack();
         player.defense = level->Defense();
         player.temperature = stats.Temperature();
@@ -161,7 +159,7 @@ monitoring::Snapshot Collect(const World& world)
                                    "피프에게 수락|약초 3곳 수집|피프에게 보고",
                                    "활성 의뢰 약초 " + std::to_string(level->errandActive ? herbs : 0) +
                                        "/3 · 완료 " + std::to_string(level->errandsCompleted) + "회",
-                                   "보고 시 EXP 80 / 금화 6 / 회복약 1 · 3회마다 부적 (한도 5)",
+                                   "보고 시 금화 6 / 회복약 1 · 3회마다 부적 (한도 5)",
                                    "FirstLevel::Interact",
                                    "반복 의뢰"});
         const int guardStage = level->guardCompleted          ? 4
@@ -180,7 +178,7 @@ monitoring::Snapshot Collect(const World& world)
              std::to_string(guardStage),
              "생활 의뢰 3회|피프 앞에서 F 수락|침입자 2명 처치|피프에게 E 보고|완료·보상 지급",
              "생활 의뢰 3회 이후 선택 가능",
-             "보고 시 EXP 80 / 금화 12 · 처치 보상 별도",
+             "보고 시 금화 12 · 처치 보상 별도",
              "FirstLevel::Interact / AcceptGuardMission",
              "일회성 의뢰"});
     }
@@ -220,7 +218,7 @@ monitoring::Snapshot Collect(const World& world)
                  : "새로운 이웃|꼬리·도구 채집|도구 제작|도구 채집|방한복|대화·선물|인간 교감·귀환|마무리",
              level->intro.Active() ? level->intro.Progress() : "전체 단계 완료",
              level->intro.survivalMode ? "기초 생존 제작/거점 접근 · 주민 보상은 별도"
-                                       : "채집 EXP/아이템 · 첫 대화 호감도 +5 · 선물 +5 · 자유 생활 해금",
+                                       : "채집 아이템 · 첫 대화 호감도 +5 · 선물 +5 · 자유 생활 해금",
              "StartingTutorial / FirstLevel",
              "새 게임 시작 시 자동 진행"});
         snapshot.story.push_back(

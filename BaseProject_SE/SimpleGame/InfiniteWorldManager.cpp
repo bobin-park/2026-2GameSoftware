@@ -1124,8 +1124,6 @@ bool InfiniteWorldManager::HitHuman(const std::string& id,
             npc->beeDeathRemaining = HumanNPC::BeeDeathSeconds;
         }
         actor->SetActive(false);
-        if (npc->role == HumanRole::Hunter)
-            stats.AddExperience(25);
     }
     changedHumans[id] = *npc;
     return true;

@@ -15,7 +15,6 @@ struct CookingErrand
 {
     CookingErrandStage stage = CookingErrandStage::Available;
     int issuer = -1;
-    static constexpr int ExperienceReward = 40;
     static constexpr int GoldReward = 8;
     static constexpr int AffectionReward = 15;
 

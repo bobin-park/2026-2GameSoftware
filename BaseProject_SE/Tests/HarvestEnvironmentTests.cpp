@@ -32,7 +32,7 @@ void TestHarvest()
     assert(fruit.ApplyHit(HitSource::Neck, 1, {9, 0, 9}, 999, stats, inventory) == HarvestResult::Miss);
     assert(fruit.ApplyHit(HitSource::Neck, 1, head, 14, stats, inventory) == HarvestResult::Collected);
     assert(fruit.ApplyHit(HitSource::Neck, 1, head, 14, stats, inventory) == HarvestResult::Miss);
-    assert(stats.totalExperience == 40 && inventory.Count(ResourceItem::Banana) == 1);
+    assert(stats.totalExperience == 0 && inventory.Count(ResourceItem::Banana) == 1);
     assert(fruit.ApplyHit(HitSource::Neck, 2, head, 14, stats, inventory) == HarvestResult::Miss);
     assert(fruit.ApplyHit(HitSource::Neck, 3, head, 999, stats, inventory) == HarvestResult::Miss);
 
@@ -134,7 +134,7 @@ void TestWorldHarvest()
     for (int i = 0; i < 40; ++i)
         world.Update(1.f / 60, input);
     assert(resource.Depleted() && level.inventory.Count(resource.Item()) == 1);
-    assert(level.stats.totalExperience == 40);
+    assert(level.stats.totalExperience == 0);
 }
 
 int main()

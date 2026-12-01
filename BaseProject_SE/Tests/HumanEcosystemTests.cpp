@@ -95,7 +95,7 @@ void TestStreamingMonsters()
     assert(
         manager
             .HitHuman(hunterId, hunter->position, hunter->position + Vec3{0, 1.3f, 0}, 2, 999, stats, scene));
-    assert(stats.totalExperience == 25);
+    assert(stats.totalExperience == 0);
     if (bee)
     {
         assert(hunter->beeDeathRemaining == HumanNPC::BeeDeathSeconds);
@@ -108,7 +108,7 @@ void TestStreamingMonsters()
     hunter = manager.FindHuman(hunterId);
     assert(hunter && hunter->health == 0 && !scene.IsActive(scene.Find(hunterId)->Id()));
     assert(!manager.HitHuman(hunterId, hunter->position, hunter->position, 3, 999, stats, scene));
-    assert(stats.totalExperience == 25);
+    assert(stats.totalExperience == 0);
 }
 
 void TestScorpionPersistence()
@@ -150,7 +150,7 @@ void TestScorpionPersistence()
     assert(npc->attackCooldown > 0 && !npc->moving);
     StatComponent stats;
     assert(manager.HitHuman(id, home, home + Vec3{0, .65f, 0}, 1, 999, stats, scene));
-    assert(stats.totalExperience == 25);
+    assert(stats.totalExperience == 0);
     Settle(manager, {2000, 0, 2000}, scene, root);
     assert(!scene.Find(id));
     Settle(manager, home, scene, root);
@@ -158,7 +158,7 @@ void TestScorpionPersistence()
     assert(npc && npc->species == MonsterSpecies::Scorpion && npc->health == 0);
     assert(!scene.IsActive(scene.Find(id)->Id()));
     assert(!manager.HitHuman(id, home, home + Vec3{0, .65f, 0}, 2, 999, stats, scene));
-    assert(stats.totalExperience == 25);
+    assert(stats.totalExperience == 0);
 }
 
 void TestPillbugRoll()

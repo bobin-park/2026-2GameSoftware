@@ -82,7 +82,7 @@ void TestCombatAndItems()
     assert(level.stats.kills == 0);
     for (int i = 0; i < 16; ++i)
         world.Update(1.f / 60, input);
-    assert(level.stats.kills == 1 && level.stats.totalExperience == 25);
+    assert(level.stats.kills == 1 && level.stats.totalExperience == 0);
     assert(level.loot.size() == 1);
 
     for (int i = 0; i < 600; ++i)
@@ -109,7 +109,7 @@ void TestCombatAndItems()
     unsigned int revision = world.sceneRevision;
     input.Key('n', true);
     world.Update(1.f / 60, input);
-    assert(level.seed == 8 && level.stats.totalExperience == 25);
+    assert(level.seed == 8 && level.stats.totalExperience == 0);
     assert(world.sceneRevision == revision + 1 && level.Connected());
 
     input.Clear();
@@ -187,7 +187,7 @@ void TestVillageMissions()
         assert(!level.errandActive && level.errandsCompleted == round + 1);
         assert(level.enemies.empty());
     }
-    assert(level.stats.totalExperience == 240 && level.stats.charms == 1);
+    assert(level.stats.totalExperience == 0 && level.stats.charms == 1);
     press('f');
     assert(level.guardActive && level.enemies.size() == 2);
     press('f');
@@ -200,7 +200,7 @@ void TestVillageMissions()
     }
     press('e');
     assert(level.guardCompleted && !level.guardActive && level.enemies.empty());
-    assert(level.stats.totalExperience == 320);
+    assert(level.stats.totalExperience == 0);
     press('f');
     assert(level.enemies.empty());
 }

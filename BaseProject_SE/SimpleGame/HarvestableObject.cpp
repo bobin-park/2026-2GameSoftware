@@ -1311,7 +1311,6 @@ HarvestResult HarvestableObject::ApplyHit(HitSource source,
             return HarvestResult::InventoryFull;
         fruitMask &= ~(1u << selected);
         --durability;
-        stats.AddExperience(40);
         Profiler::Add(PerfCounter::HarvestHits);
         Profiler::Add(PerfCounter::HarvestRewards);
         return HarvestResult::Collected;
@@ -1323,14 +1322,13 @@ HarvestResult HarvestableObject::ApplyHit(HitSource source,
         Profiler::Add(PerfCounter::HarvestHits);
         return HarvestResult::Damaged;
     }
-    // Reserve the whole reward before consuming the resource or awarding experience.
+    // Reserve the whole reward before consuming the resource.
     const int reward = item == ResourceItem::Wood ? woodReward : item == ResourceItem::Snail ? 1 : 2;
     if (!(item == ResourceItem::Wood && dropWood) && !inventory.Add(item, reward))
         return HarvestResult::InventoryFull;
     collectedReward = reward;
     durability = 0;
     inventory.WearTool(item);
-    stats.AddExperience(40);
     Profiler::Add(PerfCounter::HarvestHits);
     Profiler::Add(PerfCounter::HarvestRewards);
     return HarvestResult::Collected;

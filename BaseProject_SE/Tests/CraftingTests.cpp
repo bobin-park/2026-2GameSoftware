@@ -139,7 +139,7 @@ void TestToolGateAndEquipment()
     assert(rock.ApplyHit(HitSource::Neck, 1, head, 99, stats, inventory) == HarvestResult::ToolRequired);
     assert(SelectItem(inventory, ResourceItem::Pickaxe));
     assert(rock.ApplyHit(HitSource::Neck, 1, head, 99, stats, inventory) == HarvestResult::Collected);
-    assert(inventory.Count(ResourceItem::Stone) == 2 && stats.totalExperience == 40);
+    assert(inventory.Count(ResourceItem::Stone) == 2 && stats.totalExperience == 0);
     HarvestableObject tree(ResourceItem::Wood, head);
     assert(tree.ApplyHit(HitSource::Neck, 2, head, 99, stats, inventory) == HarvestResult::ToolRequired);
     SelectItem(inventory, ResourceItem::Axe);

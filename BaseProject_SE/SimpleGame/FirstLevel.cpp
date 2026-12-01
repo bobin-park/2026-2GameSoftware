@@ -1051,13 +1051,12 @@ bool FirstLevel::InteractCookingErrand(World& world)
     else if (cookingConfirmation != 2)
     {
         cookingConfirmation = 2;
-        Notify("소담에게 따뜻한 한 끼 1개 전달? E로 확정 / ESC 취소 · 과일쌈 제작법·친밀도·금화·경험치 보상");
+        Notify("소담에게 따뜻한 한 끼 1개 전달? E로 확정 / ESC 취소 · 과일쌈 제작법·친밀도·금화 보상");
     }
     else if (cookingErrand.Deliver(issuer, inventory))
     {
         cookingConfirmation = 0;
         stats.gold = std::min(1000000, stats.gold + CookingErrand::GoldReward);
-        stats.AddExperience(CookingErrand::ExperienceReward);
         auto& animal = animals[issuer];
         const int before = animal.affection;
         animal.affection = std::min(100, animal.affection + CookingErrand::AffectionReward);
@@ -1066,7 +1065,7 @@ bool FirstLevel::InteractCookingErrand(World& world)
         {
             stats.UnlockAnimalTrait(static_cast<unsigned>(animal.species));
         }
-        Notify("소담의 부탁 완료! 과일쌈 제작법 습득 · 친밀도 +15(최대 100) / 금화 +8 / 경험치 +40");
+        Notify("소담의 부탁 완료! 과일쌈 제작법 습득 · 친밀도 +15(최대 100) / 금화 +8");
     }
     notice += ConversationReward(issuer);
     noticeTimer = 8;
@@ -1630,9 +1629,8 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
             guardActive = false;
             guardCompleted = true;
             enemies.clear();
-            stats.AddExperience(80);
             stats.gold = std::min(1000000, stats.gold + 12);
-            Notify("피프: 숲길이 안전해졌어. 고마워! 경험치 +80 / 금화 +12");
+            Notify("피프: 숲길이 안전해졌어. 고마워! 금화 +12");
         }
         else if (!errandActive)
         {
@@ -1649,13 +1647,11 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
         {
             errandActive = false;
             ++errandsCompleted;
-            bool leveledUp = stats.AddExperience(80);
             stats.gold = std::min(1000000, stats.gold + 6);
             stats.potions = std::min(99, stats.potions + 1);
             if (errandsCompleted % 3 == 0)
                 stats.charms = std::min(5, stats.charms + 1);
-            Notify(leveledUp ? "피프: 고마워! 경험치 +80 / 레벨 상승! 능력치도 올랐어."
-                             : "피프: 고마워! 경험치 +80 / 금화 +6 / 회복약 +1");
+            Notify("피프: 고마워! 금화 +6 / 회복약 +1");
         }
         else
         {
@@ -1895,7 +1891,6 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
     }
     if (world.neckAction.Target().compare(0, 7, "stream/") == 0)
     {
-        int previousLevel = stats.level;
         int reward = 2;
         bool woodReward = false;
         ResourceItem struckItem = ResourceItem::Count;
@@ -1937,9 +1932,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                 }
             }
             Notify((woodReward ? "목재 " + std::to_string(reward) + "개 바닥 드롭 · E 회수"
-                               : "자원 +" + std::to_string(reward)) +
-                   " / 경험치 +40" +
-                   (stats.level > previousLevel ? " / 레벨 상승! 체력 회복" : " (Tab 가방)"));
+                               : "자원 +" + std::to_string(reward)) + " (Tab 가방)");
         }
         else if (result == HarvestResult::Damaged)
             Notify("자원 내구도가 감소했습니다. 다시 클릭해 채집하세요.");
@@ -1956,7 +1949,6 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
         if (world.neckAction.Target() != name || !world.ActorActive(name) ||
             !CanHarvest(resource, world.player, head))
             continue;
-        int previousLevel = stats.level;
         auto result = resource.ApplyHit(HitSource::Neck,
                                         world.neckAction.StrikeId(),
                                         head,
@@ -1983,8 +1975,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
             happyVisual = .9f;
             Notify(std::string(HarvestableObject::Name(resource.Item())) + " +" +
                    std::to_string(resource.RewardCount()) +
-                   (resource.Item() == ResourceItem::Wood ? "개 바닥 드롭 · E 회수" : "개 획득") +
-                   " / 경험치 +40" + (stats.level > previousLevel ? " / 레벨 상승! 체력 완전 회복" : ""));
+                   (resource.Item() == ResourceItem::Wood ? "개 바닥 드롭 · E 회수" : "개 획득"));
         }
         else if (result == HarvestResult::Damaged)
             Notify(std::string(HarvestableObject::Name(resource.Item())) + " 내구도 " +
@@ -2070,8 +2061,7 @@ bool FirstLevel::InteractBoss(World& world)
         if (inventory.Add(ResourceItem::WinterFur, 3))
         {
             grizzly.progress = 3;
-            stats.AddExperience(120);
-            Notify("거수의 겨울털 3개 · 경험치 120 획득. 강화 장비 제작은 후속 단계입니다.");
+            Notify("거수의 겨울털 3개 획득. 강화 장비 제작은 후속 단계입니다.");
         }
         else
         {
@@ -2207,8 +2197,6 @@ void FirstLevel::DefeatLevelEnemy(LevelEnemy& enemy)
 {
     enemy.beeDeathRemaining = HumanNPC::BeeDeathSeconds;
     ++stats.kills;
-    const int gained = 25 + (enemy.level - 1) * 5;
-    const bool leveledUp = stats.AddExperience(gained);
     LootBag bag;
     bag.instance = nextLootInstance++;
     bag.position = enemy.actor.position;
@@ -2225,8 +2213,7 @@ void FirstLevel::DefeatLevelEnemy(LevelEnemy& enemy)
     bag.charms = stats.kills % 3 == 0 ? 1 : 0;
     loot.push_back(std::move(bag));
     DropMonsterReward(MonsterSpecies::Bee, enemy.actor.position);
-    Notify(leveledUp ? "레벨 상승! 최대 체력·공격력·방어력이 증가했습니다."
-                     : "처치! 경험치 +" + std::to_string(gained) + " / E로 전리품 줍기");
+    Notify("처치! E로 전리품 줍기");
 }
 
 void FirstLevel::DropMonsterReward(MonsterSpecies species, Vec3 position)
@@ -3322,7 +3309,6 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                                  stats.HasAnimalTrait(2) ? 9.6f : 12.f,
                                                  [this](MonsterSpecies species, Vec3 position)
                                                  {
-                                                     stats.AddExperience(25);
                                                      DropMonsterReward(species, position);
                                                      Notify("독 피해로 몬스터 처치 · E로 전리품 줍기");
                                                  },

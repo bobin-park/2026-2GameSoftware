@@ -66,7 +66,7 @@ void TestStreamingAndPersistence()
     assert(manager.Harvest(id, from, head, 2, 14, stats, inventory, graph) == HarvestResult::Miss);
     assert(manager.Harvest(id, from, secondFruit, 3, 14, stats, inventory, graph) ==
            HarvestResult::Collected);
-    assert(inventory.Count(item) == 2 && stats.totalExperience == 80);
+    assert(inventory.Count(item) == 2 && stats.totalExperience == 0);
     Settle(manager, {1000, 0, 1000}, graph, root);
     Settle(manager, origin, graph, root);
     assert(graph.IsActive(graph.Find(id)->Id())); // Harvested fruit tree keeps its trunk/collider.
