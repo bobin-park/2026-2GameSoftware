@@ -1352,7 +1352,7 @@ void FirstLevel::UpdateResidents(World& world, float dt)
     }
 }
 
-std::string FirstLevel::ConversationReward(size_t resident)
+std::string FirstLevel::ConversationReward(size_t resident, std::string* rewardLine)
 {
     auto& animal = animals[resident];
     const auto& weather = TimeWeatherManager::Instance().State();
@@ -1360,21 +1360,71 @@ std::string FirstLevel::ConversationReward(size_t resident)
     ReactToAffectionGain(resident, gain);
     const char* cold = animal.IsCold(weather) ? " · 몸을 떨고 있다. 방한 의류가 필요해 보인다." : "";
     std::string reward;
-    if (animal.species == AnimalSpecies::Owl)
+    struct StageReward
     {
-        constexpr int thresholds[] = {25, 50, 100};
-        constexpr ResourceItem items[] = {ResourceItem::Wood, ResourceItem::OwlCloak, ResourceItem::NightLantern};
-        while (animal.rewardStage < 3 && animal.affection >= thresholds[animal.rewardStage])
+        ResourceItem item;
+        int count;
+    };
+    constexpr int thresholds[] = {25, 50, 100};
+    constexpr StageReward bear[] = {
+        {ResourceItem::Wood, 10}, {ResourceItem::HoneySkewer, 2}, {ResourceItem::WinterCoat, 1}
+    };
+    constexpr StageReward rabbit[] = {
+        {ResourceItem::PlantFiber, 10}, {ResourceItem::MushroomSoup, 2}, {ResourceItem::FiberBag, 1}
+    };
+    constexpr StageReward meerkat[] = {
+        {ResourceItem::Clay, 10}, {ResourceItem::CoconutTreat, 2}, {ResourceItem::Umbrella, 1}
+    };
+    constexpr StageReward owl[] = {
+        {ResourceItem::Wood, 10}, {ResourceItem::OwlCloak, 1}, {ResourceItem::NightLantern, 1}
+    };
+
+    const StageReward* stages = nullptr;
+    switch (animal.species)
+    {
+    case AnimalSpecies::Bear:
+        stages = bear;
+        break;
+    case AnimalSpecies::Rabbit:
+        stages = rabbit;
+        break;
+    case AnimalSpecies::Meerkat:
+        stages = meerkat;
+        break;
+    case AnimalSpecies::Owl:
+        stages = owl;
+        break;
+    default:
+        break;
+    }
+    bool receivedReward = false;
+    bool bagFull = false;
+    while (stages && animal.rewardStage < 3 && animal.affection >= thresholds[animal.rewardStage])
+    {
+        const auto& stage = stages[animal.rewardStage];
+        if (!inventory.Add(stage.item, stage.count))
         {
-            const auto item = items[animal.rewardStage];
-            const int count = item == ResourceItem::Wood ? 10 : 1;
-            if (!inventory.Add(item, count))
-            {
-                reward += " · 보상을 받으려면 가방에 공간을 비워 주세요.";
-                break;
-            }
-            ++animal.rewardStage;
-            reward += " · 보상: " + std::string(HarvestableObject::Name(item)) + " ×" + std::to_string(count);
+            bagFull = true;
+            reward += " · 선물을 주고 싶은데 공간이 없네. 자리가 생기면 다시 와!";
+            break;
+        }
+        ++animal.rewardStage;
+        receivedReward = true;
+        reward += " · 보상: " + std::string(HarvestableObject::Name(stage.item)) + " ×" + std::to_string(stage.count);
+    }
+    if (rewardLine)
+    {
+        if (receivedReward && bagFull)
+        {
+            *rewardLine = "선물이야! 나머지는 가방에 자리가 생기면 줄게.";
+        }
+        else if (receivedReward)
+        {
+            *rewardLine = "선물이야! 받아 줘.";
+        }
+        else if (bagFull)
+        {
+            *rewardLine = "선물을 주고 싶은데 공간이 없네. 자리가 생기면 다시 와!";
         }
     }
     return (gain > 0 ? " · 오늘의 대화: 호감도 +" + std::to_string(gain) +
@@ -1394,6 +1444,10 @@ void FirstLevel::ReactToAffectionGain(size_t resident, int gain)
 
 std::string FirstLevel::ResidentDialogueText() const
 {
+    if (dialogueLine == 3)
+    {
+        return rewardDialogue;
+    }
     if (dialogueLine == 0)
     {
         return dialogueResident >= 0 ? residents[dialogueResident].line : "안녕! 이 길에서 만나다니 반가워.";
@@ -1425,6 +1479,12 @@ bool FirstLevel::AdvanceResidentDialogue(World& world)
         dialogueVisitor.clear();
         return false;
     }
+    if (dialogueLine == 3)
+    {
+        dialogueResident = -1;
+        rewardDialogue.clear();
+        return true;
+    }
     if (++dialogueLine < 3)
     {
         return true;
@@ -1433,8 +1493,12 @@ bool FirstLevel::AdvanceResidentDialogue(World& world)
     if (dialogueResident >= 0)
     {
         const int resident = dialogueResident;
-        dialogueResident = -1;
-        auto reward = ConversationReward(resident);
+        rewardDialogue.clear();
+        auto reward = ConversationReward(resident, &rewardDialogue);
+        if (rewardDialogue.empty())
+        {
+            dialogueResident = -1;
+        }
         if (intro.Active() && intro.stage == 5)
         {
             intro.talked = true;

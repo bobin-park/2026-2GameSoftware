@@ -157,6 +157,7 @@ public:
     bool dislikedGiftReaction = false;
     int dialogueResident = -1;
     int dialogueLine = 0;
+    std::string rewardDialogue;
     Vec3 dialoguePosition{};
     std::string dialogueVisitor;
     std::string ResidentDialogueText() const;
@@ -301,7 +302,7 @@ private:
     void RemoveExpiredLoot();
     bool RecoverLoot(World& world);
     void Notify(const std::string& message);
-    std::string ConversationReward(size_t resident);
+    std::string ConversationReward(size_t resident, std::string* rewardLine = nullptr);
     void ReactToAffectionGain(size_t resident, int gain);
     void Interact(World& world, bool developerCompletion = false);
     void AcceptGuardMission(World& world);
