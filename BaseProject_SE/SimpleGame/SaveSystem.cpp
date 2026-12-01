@@ -198,7 +198,7 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
             << stats.health << ' ' << stats.gold << ' ' << stats.potions << ' ' << stats.charms << ' '
             << stats.kills << ' ' << stats.animalTraits << ' ' << stats.temperature << ' '
             << stats.pendingThermalDamage << ' ' << stats.survival.fullness << ' '
-            << stats.survival.pendingDamage << '\n';
+            << stats.survival.healthTickProgress << '\n';
         out << "inventory " << inventory.selected << ' ' << inventory.worn << ' '
             << inventory.protectionSeconds << ' ' << inventory.climateProtectionSeconds << '\n';
         out << "torch_clock " << inventory.torchSeconds << '\n';
@@ -486,8 +486,8 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         reader.Number(stats.temperature, 0, 45);
         reader.Number(stats.pendingThermalDamage, 0, 1);
         reader.Number(stats.survival.fullness, 0, 100);
-        reader.Number(stats.survival.pendingDamage, 0, 1);
-        Require(stats.pendingThermalDamage < 1 && stats.survival.pendingDamage < 1);
+        reader.Number(stats.survival.healthTickProgress, 0, 1);
+        Require(stats.pendingThermalDamage < 1 && stats.survival.healthTickProgress < 1);
         reader.Tag("inventory");
         auto& inventory = level.inventory;
         reader.Number(inventory.selected, -1, Inventory::Capacity - 1);

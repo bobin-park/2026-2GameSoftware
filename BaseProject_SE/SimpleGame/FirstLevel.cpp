@@ -3272,13 +3272,17 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                 inventory.ProtectsFromRain() || inventory.ClimateProtectionRemaining() > 0,
                                 inventory.Equipped(ResourceItem::OwlCloak));
     inventory.UpdateProtection(dt, weather.temperatureCelsius, !weather.isNight, weather.raining);
+    if (stats.health > 0 && !world.journal && humanInteractionTarget.empty())
+    {
+        MovePlayer(world, input, dt);
+    }
     int hungerDamage = 0;
     if (!intro.Active())
     {
         CpuScope survivalScope(CpuMetric::Survival);
-        hungerDamage = stats.survival.Update(dt, stats.health);
+        hungerDamage = stats.survival.Update(dt, stats.health, world.running, stats.MaxHealth());
         stats.health -= hungerDamage;
-        Profiler::Add(PerfCounter::HungerDamage, hungerDamage);
+        Profiler::Add(PerfCounter::HungerDamage, std::max(0, hungerDamage));
         Profiler::Set(PerfCounter::Fullness, static_cast<std::uint64_t>(stats.survival.Fullness() * 1000));
     }
     if (thermalDamage > 0 || hungerDamage > 0)
@@ -3292,8 +3296,6 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         input.Consume();
         return;
     }
-    if (!world.journal && humanInteractionTarget.empty())
-        MovePlayer(world, input, dt);
     UpdateResidents(world, dt);
     UpdateBoss(world, dt);
     if (stats.health <= 0)

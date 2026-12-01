@@ -82,8 +82,8 @@ void GiraffeController::Update(World& world, const Input& input, float dt)
     float distance = Distance(direction, {});
     if (distance < .001f)
         return;
-    // No fatigue or time-of-day multiplier. Shift is an explicit user speed choice.
-    float speed = input.sprintHeld ? world.movement.runSpeed : world.movement.walkSpeed;
+    const bool sprinting = input.sprintHeld && (!world.firstLevel || world.firstLevel->stats.survival.CanSprint());
+    float speed = sprinting ? world.movement.runSpeed : world.movement.walkSpeed;
     Vec3 step = direction * (std::min(distance, speed * std::max(0.f, dt)) / distance);
     Vec3 before = world.player, next = before;
     Vec3 look = keyboard ? direction : destination - world.player;
@@ -99,7 +99,7 @@ void GiraffeController::Update(World& world, const Input& input, float dt)
         world.player = next;
     float traveled = Distance(before, world.player);
     world.moving = traveled > .0001f;
-    world.running = world.moving && input.sprintHeld;
+    world.running = world.moving && sprinting;
     // Each half cycle alternates the landing foot.
     constexpr float halfCycle = 3.14159265f;
     const float previousPhase = world.movementPhase;
