@@ -24,7 +24,7 @@ void GameManager::Initialize(std::uint32_t seed)
     auto next = std::make_unique<World>();
     next->StartFirstLevel(seed);
     world = std::move(next);
-    TimeWeatherManager::Instance().Configure(TimeWeatherSettings{});
+    TimeWeatherManager::Instance().Configure(TimeWeatherSettings{}, seed);
 #ifndef NDEBUG
     // Explicit opt-in for manual prototype QA; normal games and loading are unchanged.
     char* bossPreview = nullptr;
@@ -114,7 +114,7 @@ bool GameManager::Load(std::string& error, const std::wstring& path)
         error = "저장 월드를 구성하지 못했습니다. 현재 게임은 유지됩니다.";
         return false;
     }
-    if (!TimeWeatherManager::Instance().Restore(settings, seconds))
+    if (!TimeWeatherManager::Instance().Restore(settings, seconds, next->firstLevel ? next->firstLevel->seed : 0))
     {
         error = "저장된 시간을 복원할 수 없습니다. 현재 게임은 유지됩니다.";
         return false;

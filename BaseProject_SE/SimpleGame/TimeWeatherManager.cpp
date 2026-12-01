@@ -3,6 +3,7 @@
 #include "Profiler.h"
 #include <algorithm>
 #include <cmath>
+#include <random>
 
 namespace tutorial
 {
@@ -22,18 +23,20 @@ TimeWeatherManager::TimeWeatherManager()
     Reset();
 }
 
-bool TimeWeatherManager::Configure(const TimeWeatherSettings& value)
+bool TimeWeatherManager::Configure(const TimeWeatherSettings& value, std::uint32_t seed)
 {
     if (!std::isfinite(value.secondsPerDay) || value.secondsPerDay < .01 || value.secondsPerDay > 86400 ||
         value.daysPerSeason == 0 || value.daysPerSeason > 365)
         return false;
     settings = value;
+    weatherSeed = seed;
     Reset();
     return true;
 }
 
 void TimeWeatherManager::Reset()
 {
+    BuildWeatherCalendar();
     yearSeconds = settings.secondsPerDay / 3; // First spring morning, 08:00.
     Refresh();
 }
@@ -48,27 +51,42 @@ void TimeWeatherManager::Update(double seconds)
     Refresh();
 }
 
+void TimeWeatherManager::BuildWeatherCalendar()
+{
+    const unsigned days = settings.daysPerSeason * 4;
+    weatherCalendar.assign(days, SeasonalWeather::Clear);
+    std::mt19937 random(weatherSeed ^ 0x29e1d483u);
+    for (unsigned day = 1; day + 1 < days;)
+    {
+        if (random() % 100 >= 30)
+        {
+            ++day;
+            continue;
+        }
+        const unsigned duration = 2 + random() % std::min(3u, days - day - 1);
+        const auto season = static_cast<Season>(day / settings.daysPerSeason);
+        const bool primary = random() % 100 < 75;
+        SeasonalWeather weather = SeasonalWeather::Rain;
+        switch (season)
+        {
+        case Season::Spring: weather = primary ? SeasonalWeather::YellowDust : SeasonalWeather::Rain; break;
+        case Season::Summer: weather = primary ? SeasonalWeather::Rain : SeasonalWeather::HeatWave; break;
+        case Season::Autumn: weather = primary ? SeasonalWeather::AutumnLeaves : SeasonalWeather::Rain; break;
+        case Season::Winter: weather = primary ? SeasonalWeather::Snow : SeasonalWeather::SevereCold; break;
+        }
+        std::fill_n(weatherCalendar.begin() + day, duration, weather);
+        day += duration + 1; // Leave one clear day between events.
+    }
+}
+
 void TimeWeatherManager::Refresh()
 {
     state.dayOfYear = static_cast<unsigned int>(yearSeconds / settings.secondsPerDay);
     state.hour = std::fmod(yearSeconds, settings.secondsPerDay) / settings.secondsPerDay * 24;
     unsigned int index = state.dayOfYear / settings.daysPerSeason;
     state.season = static_cast<Season>(index);
-    state.weather = static_cast<SeasonalWeather>(index);
-    const bool lightShowers = (state.season == Season::Spring || state.season == Season::Autumn) &&
-                              state.dayOfYear % 2 == 0;
-    const bool summerShowers = state.season == Season::Summer &&
-                               (state.dayOfYear % settings.daysPerSeason) % 2 == 0;
-    state.raining = (lightShowers || summerShowers) && state.hour >= 14 && state.hour < 17;
-    if (state.raining)
-    {
-        state.weather = SeasonalWeather::Rain;
-    }
-    if (state.season == Season::Winter && (state.dayOfYear % settings.daysPerSeason) % 2 == 0 &&
-        state.hour >= SnowStartHour && state.hour < SnowEndHour)
-    {
-        state.weather = SeasonalWeather::Snow;
-    }
+    state.weather = weatherCalendar[state.dayOfYear];
+    state.raining = state.weather == SeasonalWeather::Rain;
     state.isNight = state.hour < 6 || state.hour >= 18;
     float sun = static_cast<float>(std::sin((state.hour - 6) / 24 * 6.283185307));
     state.daylight = std::max(0.f, sun);
@@ -107,7 +125,7 @@ double TimeWeatherManager::CalendarSeconds() const
     return yearSeconds;
 }
 
-bool TimeWeatherManager::Restore(const TimeWeatherSettings& value, double seconds)
+bool TimeWeatherManager::Restore(const TimeWeatherSettings& value, double seconds, std::uint32_t seed)
 {
     if (!std::isfinite(value.secondsPerDay) || value.secondsPerDay < .01 || value.secondsPerDay > 86400 ||
         value.daysPerSeason == 0 || value.daysPerSeason > 365 || !std::isfinite(seconds) || seconds < 0 ||
@@ -116,6 +134,8 @@ bool TimeWeatherManager::Restore(const TimeWeatherSettings& value, double second
         return false;
     }
     settings = value;
+    weatherSeed = seed;
+    BuildWeatherCalendar();
     yearSeconds = seconds;
     Refresh();
     return true;
@@ -156,6 +176,8 @@ const char* TimeWeatherManager::WeatherName(SeasonalWeather value)
 {
     switch (value)
     {
+    case SeasonalWeather::Clear:
+        return "맑음";
     case SeasonalWeather::Snow:
         return "눈";
     case SeasonalWeather::Rain:

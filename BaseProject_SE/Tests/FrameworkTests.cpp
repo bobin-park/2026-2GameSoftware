@@ -16,11 +16,12 @@ void TestWeather()
     assert(&clock == &TimeWeatherManager::Instance());
     assert(clock.Configure({24, 1}));
     assert(clock.State().hour == 8 && clock.State().season == Season::Spring);
+    assert(clock.State().weather == SeasonalWeather::Clear && !clock.State().raining);
     clock.Update(10);
     assert(clock.State().isNight && clock.State().hour == 18);
     clock.Update(6);
     assert(clock.State().season == Season::Summer);
-    assert(clock.State().weather == SeasonalWeather::HeatWave);
+    assert(clock.State().dayOfYear == 1);
     clock.Update(24);
     assert(clock.State().season == Season::Autumn);
     clock.Update(24);

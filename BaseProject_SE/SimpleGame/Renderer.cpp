@@ -473,7 +473,7 @@ bool Renderer::ShowsYellowDust() const
     }
 #endif
     const auto& climate = TimeWeatherManager::Instance().State();
-    return climate.season == Season::Spring && climate.weather == SeasonalWeather::YellowDust && !climate.raining;
+    return climate.weather == SeasonalWeather::YellowDust;
 }
 
 bool Renderer::ShowsRain() const
@@ -554,13 +554,8 @@ void Renderer::Postprocess(const World& world, const float* matrix)
     glUniform1i(postDepthLocation, 2);
 
     // Keep rain on the world composite so the HUD stays clear.
-    const double edge = std::min(climate.hour - 14., 17. - climate.hour);
-    const float envelope = static_cast<float>(std::max(0., std::min(1., edge / .12)));
-    float rainStrength = ShowsRain() ? envelope * (climate.season == Season::Summer ? 1.f : .65f) : 0.f;
-    const double snowEdge = std::min(climate.hour - SnowStartHour, SnowEndHour - climate.hour);
-    float snowStrength = ShowsSnow()
-                                   ? static_cast<float>(std::max(0., std::min(1., snowEdge / .20)))
-                                   : 0.f;
+    float rainStrength = ShowsRain() ? (climate.season == Season::Summer ? 1.f : .65f) : 0.f;
+    float snowStrength = ShowsSnow() ? 1.f : 0.f;
 #ifndef NDEBUG
     if (weatherPreview != WeatherPreview::Automatic)
     {

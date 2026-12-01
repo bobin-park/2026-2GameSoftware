@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <vector>
 
 namespace tutorial
 {
@@ -17,7 +18,8 @@ enum class SeasonalWeather
     AutumnLeaves,
     SevereCold,
     Rain,
-    Snow
+    Snow,
+    Clear
 };
 
 struct TimeWeatherSettings
@@ -29,7 +31,7 @@ struct TimeWeatherSettings
 struct TimeWeatherState
 {
     Season season = Season::Spring;
-    SeasonalWeather weather = SeasonalWeather::YellowDust;
+    SeasonalWeather weather = SeasonalWeather::Clear;
     unsigned int dayOfYear = 0;
     double hour = 8;
     float temperatureCelsius = 18;
@@ -59,14 +61,14 @@ public:
     static TimeWeatherManager& Instance();
     TimeWeatherManager(const TimeWeatherManager&) = delete;
     TimeWeatherManager& operator=(const TimeWeatherManager&) = delete;
-    bool Configure(const TimeWeatherSettings& settings);
+    bool Configure(const TimeWeatherSettings& settings, std::uint32_t seed = 0);
     void Reset();
     void Update(double seconds);
     const TimeWeatherState& State() const;
     const TimeWeatherSettings& Settings() const;
     WeatherForecast Forecast() const;
     double CalendarSeconds() const;
-    bool Restore(const TimeWeatherSettings& value, double seconds);
+    bool Restore(const TimeWeatherSettings& value, double seconds, std::uint32_t seed = 0);
     static const char* SeasonName(Season season);
     static const char* WeatherName(SeasonalWeather weather);
     static const char* PreparationAdvice(Season season);
@@ -74,6 +76,9 @@ public:
 private:
     TimeWeatherManager();
     void Refresh();
+    void BuildWeatherCalendar();
+    std::uint32_t weatherSeed = 0;
+    std::vector<SeasonalWeather> weatherCalendar;
     TimeWeatherSettings settings;
     TimeWeatherState state;
     double yearSeconds = 0;
