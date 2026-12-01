@@ -129,6 +129,7 @@ public:
     void DropTreeMaterials(Vec3 position, const std::string& resourceId);
     Vec3 CellCenter(int index) const;
     Vec3 ObstaclePosition(int index) const;
+    bool IsTreeObstacle(int index) const;
     int CellIndex(Vec3 position) const;
     std::string Objective() const;
     Vec3 GuidePosition() const;

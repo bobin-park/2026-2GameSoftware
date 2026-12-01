@@ -679,8 +679,30 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
             break;
         }
     };
+    std::array<bool, FirstLevel::CellCount> fruitTreeCells{};
     for (const auto& resource : level.resources)
+    {
+        const int cell = level.CellIndex(resource.position);
+        if (resource.KeepsTree() && cell >= 0)
+        {
+            fruitTreeCells[cell] = true;
+        }
         resourceMarker(resource);
+    }
+    // The starting map also renders trees and rocks directly from its obstacle cells.
+    for (int cell = 0; cell < FirstLevel::CellCount; ++cell)
+    {
+        if (level.cells[cell] != 1 || fruitTreeCells[cell])
+        {
+            continue;
+        }
+        const auto* actor = world.scene.Find("cell/" + std::to_string(cell));
+        if (actor && world.scene.IsVisible(actor->Id()))
+        {
+            marker(world.scene.WorldPosition(actor->Id()),
+                   level.IsTreeObstacle(cell) ? minimap::Icon::Wood : minimap::Icon::Stone, 11);
+        }
+    }
     for (const auto& chunk : level.infiniteWorld.Chunks())
         for (const auto& resource : chunk.second.resources)
             resourceMarker(resource.harvest);

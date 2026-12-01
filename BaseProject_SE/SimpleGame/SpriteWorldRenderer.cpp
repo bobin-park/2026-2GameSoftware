@@ -1488,9 +1488,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 }
                 if (level.cells[i] == 1 && !fruitTreeCells[i])
                 {
-                    const bool tree = level.Terrain() >= WorldTerrain::BiomeScenery
-                                          ? level.groundBiomes[i] != Biome::Desert
-                                          : level.layers[i] == WorldLayer::Wilderness && i % 3 != 0;
+                    const bool tree = level.IsTreeObstacle(i);
                     sprite("cell/" + std::to_string(i), tree ? 10 : 11, tree ? 5.5f : 3.8f);
                 }
             }

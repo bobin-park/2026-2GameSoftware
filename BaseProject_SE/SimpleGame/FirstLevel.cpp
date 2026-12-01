@@ -48,6 +48,13 @@ int FirstLevel::CellIndex(Vec3 position) const
     return z * Side + x;
 }
 
+bool FirstLevel::IsTreeObstacle(int index) const
+{
+    return Terrain() >= WorldTerrain::BiomeScenery
+               ? groundBiomes[index] != Biome::Desert
+               : layers[index] == WorldLayer::Wilderness && index % 3 != 0;
+}
+
 Vec3 FirstLevel::ObstaclePosition(int index) const
 {
     return CellCenter(index) +
