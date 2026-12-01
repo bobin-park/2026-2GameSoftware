@@ -158,6 +158,83 @@ void EnvironmentPanel(GLuint texture, const TimeWeatherState& weather)
           ink);
 }
 
+void VitalsBadges(GLuint parchment, const PlayerStats& stats)
+{
+    const Color rim{.25f, .13f, .071f};
+    const auto ellipse = [](float x, float y, float rx, float ry, Color color)
+    {
+        constexpr int segments = 24;
+        for (int i = 0; i < segments; ++i)
+        {
+            const float a = i * 6.2831853f / segments;
+            const float b = (i + 1) * 6.2831853f / segments;
+            ui::Triangle(x, y, x + rx * std::cos(a), y + ry * std::sin(a),
+                         x + rx * std::cos(b), y + ry * std::sin(b), color);
+        }
+    };
+    const auto badge = [&](float y, float ratio, Color face, Color fill)
+    {
+        ParchmentFrame(parchment, 851, y - 12, 140, 24);
+        Card(860, y - 5, 122, 10, rim, 1.f);
+        const float filled = 120.f * std::max(0.f, std::min(1.f, ratio));
+        if (filled > 0.f)
+        {
+            Card(861, y - 4, filled, 8, fill, 1.f);
+        }
+        ellipse(829, y, 19, 19, rim);
+        ellipse(829, y, 16, 16, {.68f, .44f, .24f});
+        ellipse(829, y, 14, 14, face);
+    };
+
+    constexpr float fullnessX = 829.f, fullnessY = 188.f;
+    constexpr float healthX = 829.f, healthY = 231.f;
+    badge(fullnessY, static_cast<float>(stats.survival.Fullness() / 100.0),
+          {.96f, .77f, .30f}, {.95f, .69f, .20f});
+    badge(healthY, float(stats.health) / std::max(1, stats.MaxHealth()),
+          {.88f, .64f, .48f}, {.78f, .24f, .20f});
+    // Sweep the stomach from its upper inlet to the narrow outlet at the lower left.
+    const Vec3 outline[] = {{-3, -15, 0}, {3, -15, 0}, {3, -9, 0}, {10, -9, 0},
+                            {15, -4, 0}, {15, 4, 0}, {10, 11, 0}, {2, 14, 0},
+                            {-6, 12, 0}, {-10, 9, 0}, {-16, 10, 0}, {-16, 5, 0},
+                            {-10, 4, 0}, {-6, -1, 0}, {-4, -7, 0}};
+    const auto stomach = [&](float scale, Color color)
+    {
+        constexpr size_t count = sizeof(outline) / sizeof(outline[0]);
+        const auto triangle = [&](Vec3 a, Vec3 b)
+        {
+            ui::Triangle(fullnessX + scale * 2, fullnessY + scale * 3,
+                         fullnessX + scale * a.x, fullnessY + scale * a.y,
+                         fullnessX + scale * b.x, fullnessY + scale * b.y, color);
+        };
+        for (size_t i = 0; i < count; ++i)
+        {
+            const Vec3 point = outline[i];
+            const Vec3 from = (outline[(i + count - 1) % count] + point) * .5f;
+            const Vec3 to = (point + outline[(i + 1) % count]) * .5f;
+            Vec3 previous = from;
+            for (int step = 1; step <= 4; ++step)
+            {
+                const float t = step * .25f;
+                const float u = 1.f - t;
+                const Vec3 next = from * (u * u) + point * (2.f * u * t) + to * (t * t);
+                triangle(previous, next);
+                previous = next;
+            }
+        }
+    };
+    stomach(.78f, rim);
+    stomach(.65f, {.60f, .32f, .22f});
+    ellipse(fullnessX + 5, fullnessY - 2, 3, 1.6f, {.76f, .47f, .32f});
+    // Heart lobes meet at the upper notch and taper to a point.
+    ellipse(healthX - 4.5f, healthY - 3.f, 6.2f, 5.8f, rim);
+    ellipse(healthX + 4.5f, healthY - 3.f, 6.2f, 5.8f, rim);
+    ui::Triangle(healthX - 9.5f, healthY, healthX + 9.5f, healthY, healthX, healthY + 11.f, rim);
+    const Color heart{.76f, .19f, .17f};
+    ellipse(healthX - 4.5f, healthY - 3.f, 4.7f, 4.4f, heart);
+    ellipse(healthX + 4.5f, healthY - 3.f, 4.7f, 4.4f, heart);
+    ui::Triangle(healthX - 8.f, healthY - 1.f, healthX + 8.f, healthY - 1.f, healthX, healthY + 9.f, heart);
+    ellipse(healthX - 6.f, healthY - 4.5f, 1.8f, 1.2f, {.98f, .56f, .43f});
+}
 void ItemIcon(float x,
               float y,
               ResourceItem item,
@@ -749,6 +826,7 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
     Art(minimapFrame, minimap::FrameX, minimap::FrameY, minimap::FrameWidth, minimap::FrameHeight);
     const auto& weather = TimeWeatherManager::Instance().State();
     EnvironmentPanel(environmentUI, weather);
+    VitalsBadges(inventoryUI, stats);
     if (level.notebookOpen && !world.journal && !level.craftingOpen && !world.paused)
     {
         const Color ink{.22f, .15f, .10f};
