@@ -65,6 +65,7 @@ private:
     SceneSpace space = SceneSpace::World;
     std::uint64_t localRevision = 1;
     std::uint64_t* collisionRevision = nullptr;
+    std::size_t subtreeColliders = 0;
     mutable std::uint64_t cachedRevision = 0;
     mutable std::uint64_t parentRevision = 0;
     mutable std::uint64_t worldRevision = 0;
@@ -111,6 +112,7 @@ private:
         std::size_t examined = 0;
     };
 
+    void AdjustColliderAncestors(ActorId id, std::size_t count, bool adding);
     void RefreshCollisions() const;
     std::uint64_t collisionRevision = 1;
     mutable std::uint64_t cachedCollisionRevision = 0;

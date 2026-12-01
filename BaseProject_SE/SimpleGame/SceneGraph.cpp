@@ -129,7 +129,7 @@ void Actor::SetLocalTransform(const Transform& value)
         return;
     local = value;
     ++localRevision;
-    if (collisionRevision)
+    if (collisionRevision && subtreeColliders != 0)
         ++*collisionRevision;
 }
 
@@ -143,7 +143,7 @@ void Actor::SetActive(bool value)
     if (active == value)
         return;
     active = value;
-    if (collisionRevision)
+    if (collisionRevision && subtreeColliders != 0)
         ++*collisionRevision;
 }
 
@@ -170,7 +170,6 @@ Actor& SceneGraph::Create(const std::string& name, ActorId parent, SceneSpace sp
     removedNames.erase(name);
     actor->id = nextId++;
     actor->collisionRevision = &collisionRevision;
-    ++collisionRevision;
     ++revision;
     actor->name = name;
     actor->parent = parent;
@@ -222,16 +221,29 @@ bool SceneGraph::Reparent(ActorId child, ActorId parent)
     for (ActorId at = parent; at; at = Find(at)->Parent())
         if (at == child)
             return false;
+    if (actor->subtreeColliders != 0)
+    {
+        AdjustColliderAncestors(actor->parent, actor->subtreeColliders, false);
+        AdjustColliderAncestors(parent, actor->subtreeColliders, true);
+        ++collisionRevision;
+    }
     actor->parent = parent;
     ++actor->localRevision;
-    ++collisionRevision;
     return true;
 }
 
 void SceneGraph::Destroy(ActorId id, bool remember)
 {
-    if (!Find(id))
+    const Actor* root = Find(id);
+    if (!root)
+    {
         return;
+    }
+    if (root->subtreeColliders != 0)
+    {
+        AdjustColliderAncestors(root->parent, root->subtreeColliders, false);
+        ++collisionRevision;
+    }
 
     std::map<ActorId, std::vector<ActorId>> children;
     for (const auto& pair : actors)
@@ -263,7 +275,6 @@ void SceneGraph::Destroy(ActorId id, bool remember)
     }
 
     ++revision;
-    ++collisionRevision;
 }
 
 void SceneGraph::Clear()
@@ -400,8 +411,27 @@ void SceneGraph::SetCollider(ActorId actor, ActorCollider collider)
         found->second.halfZ == collider.halfZ && found->second.ellipse == collider.ellipse)
         return;
 
+    if (found == colliders.end())
+    {
+        AdjustColliderAncestors(actor, 1, true);
+    }
     colliders[actor] = collider;
     ++collisionRevision;
+}
+
+void SceneGraph::AdjustColliderAncestors(ActorId id, std::size_t count, bool adding)
+{
+    for (Actor* actor = Find(id); actor; actor = Find(actor->parent))
+    {
+        if (adding)
+        {
+            actor->subtreeColliders += count;
+        }
+        else
+        {
+            actor->subtreeColliders -= count;
+        }
+    }
 }
 
 void SceneGraph::RefreshCollisions() const

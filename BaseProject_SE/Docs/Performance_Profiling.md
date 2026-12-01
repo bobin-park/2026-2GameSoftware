@@ -18,6 +18,8 @@
 
 > 인벤토리 7+4 UI: 2172×724 PNG 1장을 초기화 시 로드하며 기존 UI 배칭·텍스처 업로드 계측을 재사용한다. 클릭과 렌더링은 공통 슬롯 좌표를 사용한다. 새 렌더 패스나 프레임별 로드는 없으며 Release 성능 비교는 미수행이다.
 
+> 외곽 이동 시 충돌 캐시를 무효화하는 Actor 변경을 충돌체가 있는 계층으로 제한한다. 동일 Release 설정, 시드, 이동 경로에서 collision_cache_rebuilds, cpu_collision_cache_ms, frame_interval_ms p95를 비교한다.
+
 # 렌더링 최적화와 지속적인 프로파일링
 
 > Scorpion 사막 몬스터: 4개 공유 자세 메시 160,512정점/10,914,816bytes, 기존 texture array의

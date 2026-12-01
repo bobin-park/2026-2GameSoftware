@@ -159,9 +159,17 @@ void TestCollisionCacheInvalidation()
     graph.SetCollider(box.Id(), {3, 1, true});
     assert(graph.Blocks({12, 0, 0}, 0));
     assert(!graph.Blocks({12.9f, 0, .9f}, 0));
-    assert(graph.Reparent(box.Id(), 0));
+    Actor& newRoot = graph.Create("new root");
+    assert(graph.Reparent(box.Id(), newRoot.Id()));
     assert(graph.Blocks({}));
     assert(!graph.Blocks({10, 0, 0}));
+    newRoot.SetActive(false);
+    assert(!graph.Blocks({}));
+    newRoot.SetActive(true);
+    assert(graph.Blocks({}));
+    assert(graph.Reparent(box.Id(), 0));
+    newRoot.SetActive(false);
+    assert(graph.Blocks({}));
 
     transform = {};
     transform.scale = {0, 1, 1};
