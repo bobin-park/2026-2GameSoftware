@@ -16,6 +16,9 @@ public:
     bool Initialize(World& world);
     void Resize(int width, int height);
     void Render(World& world);
+    enum class StartButton { None, NewGame, Continue, Sound, Quit, Count };
+    static StartButton StartButtonAt(float x, float y);
+    void RenderStartMenu(StartButton hovered, bool hasSave, bool soundEnabled, const std::string& error);
     bool ShowsYellowDust() const;
     bool ShowsRain() const;
     bool ShowsSnow() const;

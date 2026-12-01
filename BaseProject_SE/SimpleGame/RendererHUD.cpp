@@ -410,6 +410,85 @@ void FreshnessBar(const ItemSlot& slot, float ratio, float x, float y, float wid
 
 } // namespace
 
+namespace
+{
+constexpr float MenuButtonLeft = 452.f;
+constexpr float MenuButtonWidth = 376.f;
+constexpr float MenuButtonTop = 343.f;
+constexpr float MenuButtonHeight = 57.f;
+constexpr float MenuButtonStep = 74.f;
+}
+
+Renderer::StartButton Renderer::StartButtonAt(float x, float y)
+{
+    if (x < MenuButtonLeft || x >= MenuButtonLeft + MenuButtonWidth)
+    {
+        return StartButton::None;
+    }
+    for (int i = 0; i < static_cast<int>(StartButton::Count) - 1; ++i)
+    {
+        const float top = MenuButtonTop + i * MenuButtonStep;
+        if (y >= top && y < top + MenuButtonHeight)
+        {
+            return static_cast<StartButton>(i + 1);
+        }
+    }
+    return StartButton::None;
+}
+
+void Renderer::RenderStartMenu(StartButton hovered, bool hasSave, bool soundEnabled, const std::string& error)
+{
+    CpuScope scope(CpuMetric::UICollect);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, width, height);
+    glClearColor(.12f, .18f, .14f, 1.f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glUseProgram(0);
+    glActiveTexture(GL_TEXTURE0);
+
+    ui::Begin();
+    Card(294, 164, 728, 543, {.055f, .079f, .061f}, .36f);
+    DialoguePanel(275, 140, 730, 568, "");
+    Card(493, 283, 294, 2, {.55f, .34f, .19f}, .64f);
+
+    const auto centered = [](float y, const std::string& label, int size, Color color)
+    {
+        text::Draw(640.f - text::Measure(label, size) * .5f, y, label, color, size);
+    };
+    centered(250, "가시울", 57, {.33f, .18f, .09f});
+
+    const std::string labels[] = {"새 게임 시작", "이전 게임 이어하기", soundEnabled ? "소리 켜짐" : "소리 꺼짐", "게임 나가기"};
+    for (int i = 0; i < static_cast<int>(StartButton::Count) - 1; ++i)
+    {
+        const auto button = static_cast<StartButton>(i + 1);
+        const bool enabled = button != StartButton::Continue || hasSave;
+        const float top = MenuButtonTop + i * MenuButtonStep;
+        ParchmentFrame(inventoryUI, MenuButtonLeft, top, MenuButtonWidth, MenuButtonHeight);
+        if (!enabled || hovered == button)
+        {
+            const Color overlay = enabled ? Color{.89f, .57f, .17f} : Color{.30f, .27f, .23f};
+            Card(MenuButtonLeft + 9.f, top + 9.f, MenuButtonWidth - 18.f,
+                 MenuButtonHeight - 18.f, overlay, enabled ? .23f : .28f);
+        }
+        centered(top + 36, labels[i], 23, enabled ? Color{.28f, .15f, .075f} : Color{.45f, .39f, .32f});
+    }
+    if (!error.empty() || !hasSave)
+    {
+        const auto message = error.empty() ? std::string("이어할 저장 파일이 없습니다.") : error;
+        int size = 16;
+        while (size > 8 && text::Measure(message, size) > 650)
+        {
+            --size;
+        }
+        centered(664, message, size, {.39f, .19f, .13f});
+    }
+    ui::Flush();
+    glDisable(GL_BLEND);
+}
+
 void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
 {
     const FirstLevel& level = *world.firstLevel;
@@ -1275,14 +1354,11 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
         Label(775, 243, "메뉴", 21, {.97f, .8f, .46f});
         Label(775, 280, "ESC  계속하기", 18);
         Label(775, 324, "N  새 지도 (성장·아이템 유지)", 15);
-        Label(775, 366, "R  새 게임 (성장·달력·지도 초기화)", 15);
-        Label(775, 408, "T  첫 불빛 의뢰 재시작", 15);
-        Label(775, 432, "학습 완료 후 / 지도·성장 유지", 13);
-        Label(775, 466, "S  현재 게임 저장", 15);
-        Label(775, 496, "L  저장한 게임 불러오기", 15);
-        Label(775, 526, "Q  종료 (자동 저장 없음)", 15);
+        Label(775, 366, "S  현재 게임 저장", 15);
+        Label(775, 408, "L  시작 화면으로 (자동 저장 없음)", 15);
+        Label(775, 450, "Q  종료 (자동 저장 없음)", 15);
 #ifndef NDEBUG
-        Label(775, 556, "개발: K 의뢰 완료·재료 37개", 13);
+        Label(775, 492, "개발: K 의뢰 완료·재료 37개", 13);
 #endif
         if (level.noticeTimer > 0)
         {

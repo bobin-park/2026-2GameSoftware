@@ -3110,51 +3110,29 @@ void FirstLevel::Update(World& world, Input& input, float dt)
 
     if (world.paused)
     {
-        if (input.pressed['t'] && !intro.Active())
+        if (input.pressed['n'])
         {
-            StartWelcome(world);
-        }
-        if (input.pressed['r'] || input.pressed['n'])
-        {
-            bool restart = input.pressed['r'];
             const bool unrecovered = std::any_of(loot.begin(),
                                                  loot.end(),
                                                  [](const LootBag& bag)
                                                  {
                                                      return bag.deathDrop && !bag.Empty();
                                                  });
-            if (!restart && (!home.facilities.empty() || unrecovered))
+            if (!home.facilities.empty() || unrecovered)
             {
                 Notify(
-                    "설치된 거점 또는 미회수 사망 가방이 있습니다. 저장 후 이어하거나 R로 새로 시작하세요.");
+                    "설치된 거점 또는 미회수 사망 가방이 있습니다. 저장한 뒤 L로 시작 화면에 돌아갈 수 있습니다.");
                 input.Consume();
                 return;
-            }
-            if (restart)
-            {
-                stats = PlayerStats{};
-                cookingErrand = CookingErrand{};
-                intro = StartingTutorial::SurvivalStart();
-                TimeWeatherManager::Instance().Configure(TimeWeatherSettings{});
-                welcomeActive = welcomeResin = welcomeStone = welcomeRepaired = welcomeComplete = false;
-                animals.clear();
-                inventory = Inventory{};
-                inventory.UsePlayerLayout();
-                inventory.GiveStarterMaterials();
-                errandsCompleted = 0;
-                guardCompleted = false;
             }
             const float carriedElapsed = world.elapsed;
             Generate(seed + 1u);
             craftingOpen = false;
             inventoryPage = 0;
             Enter(world);
-            if (!restart)
-            {
-                world.elapsed = carriedElapsed;
-                inventory.SetFreshnessContext(world.elapsed,
-                                              TimeWeatherManager::Instance().Settings().secondsPerDay);
-            }
+            world.elapsed = carriedElapsed;
+            inventory.SetFreshnessContext(world.elapsed,
+                                          TimeWeatherManager::Instance().Settings().secondsPerDay);
             input.Clear();
         }
         input.Consume();

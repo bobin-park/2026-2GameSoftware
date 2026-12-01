@@ -18,6 +18,7 @@ but WITHOUT ANY WARRANTY.zz
 
 #include "TutorialWorld.h"
 #include "GameManager.h"
+#include "SaveSystem.h"
 #include "TimeWeatherManager.h"
 #include "FirstLevel.h"
 #include "Renderer.h"
@@ -41,6 +42,12 @@ using Clock = std::chrono::steady_clock;
 Clock::time_point previous;
 double accumulator = 0;
 bool closing = false;
+bool startMenuOpen = true;
+bool hasEnteredGame = false;
+bool audioInitialized = false;
+bool soundEnabled = true;
+bool hasSavedGame = false;
+std::string startMenuError;
 int clickX = 0, clickY = 0;
 int pointerX = 0, pointerY = 0, viewportWidth = 1280, viewportHeight = 800;
 bool pointerKnown = false;
@@ -73,7 +80,7 @@ bool musicSelected = false;
 void UpdateVillageMusic()
 {
     const bool night = tutorial::TimeWeatherManager::Instance().State().isNight;
-    if (musicDirectory.empty() || (musicSelected && selectedNightMusic == night))
+    if (!soundEnabled || musicDirectory.empty() || (musicSelected && selectedNightMusic == night))
     {
         return;
     }
@@ -179,9 +186,9 @@ void SetWeatherAudioActive(WeatherLoop& audio, bool active)
 
 void UpdateWeatherAudio()
 {
-    SetWeatherAudioActive(dustAudio, view && view->ShowsYellowDust());
-    SetWeatherAudioActive(snowAudio, view && view->ShowsSnow());
-    SetWeatherAudioActive(rainAudio, view && view->ShowsRain());
+    SetWeatherAudioActive(dustAudio, !startMenuOpen && soundEnabled && view && view->ShowsYellowDust());
+    SetWeatherAudioActive(snowAudio, !startMenuOpen && soundEnabled && view && view->ShowsSnow());
+    SetWeatherAudioActive(rainAudio, !startMenuOpen && soundEnabled && view && view->ShowsRain());
 }
 
 void CloseWeatherAudio(WeatherLoop& audio)
@@ -196,21 +203,32 @@ void CloseWeatherAudio(WeatherLoop& audio)
     audio.device = nullptr;
 }
 
-void StartGameAudio()
+std::wstring AudioDirectory()
 {
     wchar_t executable[32768];
     const DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
     if (length == 0 || length >= 32768)
     {
         std::cerr << "Cannot locate the executable for village music.\n";
-        return;
+        return {};
     }
 
     std::wstring track(executable, length);
     track.resize(track.find_last_of(L"\\/") + 1);
+    return track + L"Assets\\Audio\\";
+}
+
+void StartGameAudio()
+{
+    const auto& track = musicDirectory;
+    if (!soundEnabled || track.empty() || audioInitialized)
+    {
+        return;
+    }
+    audioInitialized = true;
     const auto openEffect = [&](SoundEffect& effect)
     {
-        const std::wstring command = L"open \"" + track + L"Assets\\Audio\\" + effect.filename
+        const std::wstring command = L"open \"" + track + effect.filename
                                      + L"\" type waveaudio alias " + effect.alias;
         effect.ready = mciSendStringW(command.c_str(), nullptr, 0, nullptr) == 0;
         if (!effect.ready)
@@ -230,20 +248,19 @@ void StartGameAudio()
     openEffect(playerFootstepEffect);
     openEffect(residentGreetingEffect);
 
-    if (!LoadWeatherAudio(dustAudio, track + L"Assets\\Audio\\yellow-dust.wav"))
+    if (!LoadWeatherAudio(dustAudio, track + L"yellow-dust.wav"))
     {
         std::cerr << "Cannot load yellow dust ambience.\n";
     }
-    if (!LoadWeatherAudio(rainAudio, track + L"Assets\\Audio\\rain-shower.wav"))
+    if (!LoadWeatherAudio(rainAudio, track + L"rain-shower.wav"))
     {
         std::cerr << "Cannot load rain ambience.\n";
     }
-    if (!LoadWeatherAudio(snowAudio, track + L"Assets\\Audio\\snowfall.wav"))
+    if (!LoadWeatherAudio(snowAudio, track + L"snowfall.wav"))
     {
         std::cerr << "Cannot load snowfall ambience.\n";
     }
     UpdateWeatherAudio();
-    musicDirectory = track + L"Assets\\Audio\\";
     UpdateVillageMusic();
 }
 
@@ -300,7 +317,7 @@ void Key(GLFWwindow*, int key, int, int action, int)
     if (action == GLFW_REPEAT)
         return;
 #ifndef NDEBUG
-    if (key == GLFW_KEY_F8 && action == GLFW_PRESS && view)
+    if (!startMenuOpen && key == GLFW_KEY_F8 && action == GLFW_PRESS && view)
     {
         glfwSetWindowTitle(window, view->CycleWeatherPreview());
         UpdateWeatherAudio();
@@ -361,7 +378,7 @@ void Mouse(GLFWwindow* handle, int button, int action, int)
 
 void Wheel(GLFWwindow*, double, double direction)
 {
-    if (world)
+    if (world && !startMenuOpen)
     {
         const float zoom = std::min(tutorial::World::MaximumViewZoom, world->zoom);
         world->zoom = std::max(tutorial::World::MinimumViewZoom,
@@ -379,7 +396,18 @@ void RenderScene(void)
         tutorial::GpuProfiler::Poll();
         {
             tutorial::CpuScope scope(tutorial::CpuMetric::Render);
-            view->Render(*world);
+            if (startMenuOpen)
+            {
+                const auto hovered = pointerKnown
+                    ? tutorial::Renderer::StartButtonAt(pointerX * 1280.f / viewportWidth,
+                                                        pointerY * 800.f / viewportHeight)
+                    : tutorial::Renderer::StartButton::None;
+                view->RenderStartMenu(hovered, hasSavedGame, soundEnabled, startMenuError);
+            }
+            else
+            {
+                view->Render(*world);
+            }
         }
         {
             tutorial::CpuScope scope(tutorial::CpuMetric::Present);
@@ -397,6 +425,51 @@ void Idle(void)
     auto now = Clock::now();
     double dt = std::chrono::duration<double>(now - previous).count();
     previous = now;
+
+    if (startMenuOpen)
+    {
+        if (input.moveClicked)
+        {
+            using Button = tutorial::Renderer::StartButton;
+            const auto button = tutorial::Renderer::StartButtonAt(clickX * 1280.f / viewportWidth,
+                                                                  clickY * 800.f / viewportHeight);
+            if (button == Button::Quit)
+            {
+                glfwSetWindowShouldClose(window, GLFW_TRUE);
+            }
+            else if (button == Button::Sound)
+            {
+                soundEnabled = !soundEnabled;
+                if (soundEnabled)
+                {
+                    UpdateVillageMusic();
+                }
+                else
+                {
+                    PlaySoundW(nullptr, nullptr, 0);
+                    musicSelected = false;
+                }
+            }
+            else if (button == Button::NewGame ||
+                     (button == Button::Continue && hasSavedGame &&
+                      tutorial::GameManager::Instance().Load(startMenuError)))
+            {
+                if (button == Button::NewGame && hasEnteredGame)
+                {
+                    tutorial::GameManager::Instance().Initialize();
+                }
+                world = &tutorial::GameManager::Instance().GetWorld();
+                hasEnteredGame = true;
+                startMenuOpen = false;
+                input.Clear();
+                StartGameAudio();
+                monitor.Update(*world);
+                accumulator = 0;
+            }
+        }
+        input.Consume();
+        return;
+    }
 
     accumulator += std::min(dt, .1);
     input.sprintHeld = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ||
@@ -430,6 +503,18 @@ void Idle(void)
                                                                             world->ViewZoom());
             }
         }
+        if (world->paused && input.pressed['l'])
+        {
+            const DWORD attributes = GetFileAttributesW(tutorial::SaveSystem::DefaultPath().c_str());
+            hasSavedGame = attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
+            startMenuError.clear();
+            startMenuOpen = true;
+            UpdateWeatherAudio();
+            mciSendStringW(L"stop all", nullptr, 0, nullptr);
+            input.Clear();
+            accumulator = 0;
+            return;
+        }
         tutorial::GameManager::Instance().Update(static_cast<float>(step), input);
         // Loading commits a new World only after complete validation.
         world = &tutorial::GameManager::Instance().GetWorld();
@@ -438,7 +523,7 @@ void Idle(void)
         if (world->firstLevel && world->firstLevel->playerHitSoundPending)
         {
             world->firstLevel->playerHitSoundPending = false;
-            if (playerHitEffect.ready)
+            if (soundEnabled && playerHitEffect.ready)
             {
                 mciSendStringW(L"play player_hit from 0", nullptr, 0, nullptr);
             }
@@ -446,7 +531,7 @@ void Idle(void)
         if (world->playerFootstepPending)
         {
             world->playerFootstepPending = false;
-            if (playerFootstepEffect.ready)
+            if (soundEnabled && playerFootstepEffect.ready)
             {
                 mciSendStringW(L"play player_footstep from 0", nullptr, 0, nullptr);
             }
@@ -454,7 +539,7 @@ void Idle(void)
         if (world->residentGreetingPending)
         {
             world->residentGreetingPending = false;
-            if (residentGreetingEffect.ready)
+            if (soundEnabled && residentGreetingEffect.ready)
             {
                 mciSendStringW(L"play resident_greeting from 0", nullptr, 0, nullptr);
             }
@@ -468,7 +553,7 @@ void Idle(void)
                 if (!*pending[i])
                     continue;
                 *pending[i] = false;
-                if (monsterEffects[i].ready)
+                if (soundEnabled && monsterEffects[i].ready)
                 {
                     const auto command = std::wstring(L"play ") + monsterEffects[i].alias + L" from 0";
                     mciSendStringW(command.c_str(), nullptr, 0, nullptr);
@@ -482,7 +567,7 @@ void Idle(void)
             const auto sound = world->firstLevel->pendingHarvestSound;
             world->firstLevel->pendingHarvestSound = HarvestSound::None;
             const auto& effect = effects[static_cast<int>(sound) - 1];
-            if (effect.ready)
+            if (soundEnabled && effect.ready)
             {
                 const std::wstring command = std::wstring(L"play ") + effect.alias + L" from 0";
                 mciSendStringW(command.c_str(), nullptr, 0, nullptr);
@@ -571,7 +656,10 @@ int main()
         return 1;
     }
     view->Resize(1280, 800);
-    StartGameAudio();
+    const DWORD saveAttributes = GetFileAttributesW(tutorial::SaveSystem::DefaultPath().c_str());
+    hasSavedGame = saveAttributes != INVALID_FILE_ATTRIBUTES && !(saveAttributes & FILE_ATTRIBUTE_DIRECTORY);
+    musicDirectory = AudioDirectory();
+    UpdateVillageMusic();
     try
     {
         monitor.Start();

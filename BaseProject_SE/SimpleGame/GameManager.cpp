@@ -64,16 +64,13 @@ void GameManager::Update(float seconds, Input& input)
 {
     if (!world || !std::isfinite(seconds) || seconds < 0)
         return;
-    if (world->paused && (input.pressed['s'] || input.pressed['l']))
+    if (world->paused && input.pressed['s'])
     {
-        const bool saving = input.pressed['s'];
         std::string message;
-        const bool success = saving ? Save(message) : Load(message);
+        const bool success = Save(message);
         if (world->firstLevel)
         {
-            world->firstLevel->notice = success ? (saving ? "저장 완료 · 이전 저장은 .bak에 보관됩니다."
-                                                          : "불러오기 완료 · ESC로 계속하세요.")
-                                                : message;
+            world->firstLevel->notice = success ? "저장 완료 · 이전 저장은 .bak에 보관됩니다." : message;
             world->firstLevel->noticeTimer = 8;
         }
         input.Clear();
