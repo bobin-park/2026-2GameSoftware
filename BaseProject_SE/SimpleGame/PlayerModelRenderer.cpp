@@ -75,12 +75,12 @@ void main()
         base=mix(base,texture(blinkMap,texcoord).rgb,faceBlend);
     vec3 n=normalize(worldNormal);
     float diffuse=max(dot(n,normalize(lightDirection)),0.);
-    vec3 lit=base*(.55+.45*diffuse)*mix(vec3(.48,.52,.65),vec3(1),daylight);
+    vec3 lit=base*(.55+.45*diffuse)*mix(vec3(.014,.017,.028),vec3(1),smoothstep(0.,.26,daylight));
     for(int i=0;i<fireCount;++i)
     {
         float radius=fireLights[i].w;
         float f=max(0.,1.-distance(worldPoint,fireLights[i].xyz)/abs(radius));
-        lit+=base*vec3(.65,.35,.10)*f*f*(1.-daylight*.7)*(radius<0.?3.:1.);
+        lit+=base*vec3(1.18,.82,.48)*f*f*(1.-daylight*.7)*(radius<0.?1.8:1.);
     }
     color=vec4(mix(pow(max(lit,vec3(0)),vec3(2.2)),vec3(1.,.025,.015),clamp(damageFlash,0.,1.)*.75),1);
 }

@@ -281,12 +281,12 @@ void main(){
   float grain=sin(worldPoint.x*7.1+sin(worldPoint.z*3.2))*sin(worldPoint.z*8.3);
   c.rgb*=.97+.025*grain;
  }
- if(!fire && (kind<14.5 || kind>15.5)){
-  vec3 illumination=mix(vec3(.48,.52,.65),vec3(1.),daylight);
+ if(!fire){
+  vec3 illumination=mix(vec3(.014,.017,.028),vec3(1.),smoothstep(0.,.26,daylight));
   for(int i=0;i<fireCount;++i){
    float radius=fireLights[i].w;
    float f=max(0.,1.-distance(worldPoint,fireLights[i].xyz)/abs(radius));
-   illumination+=vec3(.65,.35,.10)*f*f*(1.-daylight*.7)*(radius<0.?3.:1.);
+   illumination+=vec3(1.18,.82,.48)*f*f*(1.-daylight*.7)*(radius<0.?1.8:1.);
   }
   c.rgb*=illumination;
  }
@@ -1403,7 +1403,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     if (actor && world.scene.IsVisible(actor->Id()))
                     {
                         const Vec3 p = world.scene.WorldPosition(actor->Id());
-                        if (fireCount < 17)
+                        if (fireCount < static_cast<int>(fireLights.size()) - 1 && visible(p, 7.f))
                         {
                             fireLights[fireCount++] = {{p.x, p.y + .8f, p.z, 7.f}};
                         }
@@ -2212,7 +2212,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         {base, 14, right * .9f, 0, torchUp, 1, {1, 1, 1}, 0, player.footDepth + .0008f});
                 }
                 environment.Queue(EnvironmentModel::TorchFlame, SceneMatrix::Identity(), flame, 1.25f);
-                if (fireCount < 17)
+                if (fireCount < static_cast<int>(fireLights.size()))
                 {
                     fireLights[fireCount++] = {{flame.x, flame.y, flame.z, torchLightRadius}};
                 }
@@ -2434,7 +2434,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         {base, 14, right * .9f, 0, torchUp, 1, {1, 1, 1}, 0, footDepth + .0008f});
                 }
                 environment.Queue(EnvironmentModel::TorchFlame, SceneMatrix::Identity(), flame, 1.f);
-                if (fireCount < 17)
+                if (fireCount < static_cast<int>(fireLights.size()))
                 {
                     fireLights[fireCount++] = {{flame.x, flame.y, flame.z, torchLightRadius}};
                 }

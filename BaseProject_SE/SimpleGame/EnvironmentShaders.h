@@ -232,12 +232,12 @@ void main()
     }
     vec3 light=normalize(lightDirection);
     float diffuse=max(dot(normal,light),0.);
-    vec3 lit=surfaceColor*(.55+.45*diffuse)*mix(vec3(.48,.52,.65),vec3(1),daylight);
+    vec3 lit=surfaceColor*(.55+.45*diffuse)*mix(vec3(.014,.017,.028),vec3(1),smoothstep(0.,.26,daylight));
     for(int i=0;i<fireCount;++i)
     {
         float radius=fireLights[i].w;
         float falloff=max(0.,1.-distance(fireWorldPoint,fireLights[i].xyz)/abs(radius));
-        lit+=surfaceColor*vec3(.65,.35,.10)*falloff*falloff*(1.-daylight*.7)*(radius<0.?3.:1.);
+        lit+=surfaceColor*vec3(1.18,.82,.48)*falloff*falloff*(1.-daylight*.7)*(radius<0.?1.8:1.);
     }
     // Keep the existing display-to-linear approximation; neutral texture means preserve the palette.
     vec3 linearColor=pow(max(lit,vec3(0)),vec3(2.2))*modulation;

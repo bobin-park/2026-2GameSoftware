@@ -352,7 +352,10 @@ void Renderer::Render(World& world)
     Camera(matrix, world.camera, world.ViewZoom(), float(width) / height);
     glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo);
     glViewport(0, 0, width, height);
-    glClearColor(.42f, .45f, .25f, 1);
+    const float daylight = TimeWeatherManager::Instance().State().daylight;
+    const float twilight = std::max(0.f, std::min(1.f, daylight / .26f));
+    const float skyLight = twilight * twilight * (3.f - 2.f * twilight);
+    glClearColor(.42f * skyLight, .45f * skyLight, .25f * skyLight, 1);
     glDepthMask(GL_TRUE);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     spriteWorld.Render(world, matrix);
