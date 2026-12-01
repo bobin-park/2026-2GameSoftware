@@ -1125,7 +1125,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                               blendEdge && !water ? float(terrainEdge(center, world.firstLevel->seed)) : 0.f});
         };
         const float wingPhase = world.time * 10.f;
-        auto bee = [&](Vec3 position, float yaw, int health, float cooldown, float deathRemaining)
+        auto bee = [&](Vec3 position, float yaw, int health, float cooldown, float deathRemaining, float hitFlash)
         {
             if (health <= 0 && deathRemaining <= 0)
             {
@@ -1191,7 +1191,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 position = position + Vec3{std::sin(yaw), 0, std::cos(yaw)} * lunge;
             }
             Profiler::Add(PerfCounter::InstancesVisible);
-            environment.Queue(model, SceneMatrix::FromTransform(pose), position, 1.485f, {1, 1, 1});
+            environment.Queue(model, SceneMatrix::FromTransform(pose), position, 1.485f, hitFlash > 0.f ? Color{1.7f, .15f, .15f} : Color{1, 1, 1});
         };
         auto sprite = [&](const std::string& name,
                           int cell,
@@ -1624,7 +1624,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         if (human.health <= 0 || world.ActorActive(human.id))
                         {
                             bee(human.position, human.yaw, human.health, human.attackCooldown,
-                                human.beeDeathRemaining);
+                                human.beeDeathRemaining, human.hitFlash);
                         }
                         continue;
                     }
@@ -1681,7 +1681,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                             // The mesh is grounded on disk. Rotate around its center in world space.
                             position = position - matrix.Point({0, PillbugAttack::Radius, 0});
                         }
-                        environment.Queue(pose, matrix, position, scale, {1, 1, 1});
+                        environment.Queue(pose, matrix, position, scale, human.hitFlash > 0.f ? Color{1.7f, .15f, .15f} : Color{1, 1, 1});
                         continue;
                     }
                     if (human.health > 0)
@@ -1715,7 +1715,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         {
                             model = EnvironmentModel::ScorpionRecover;
                         }
-                        sprite(human.id, 0, 2.5f, 0, 0, {}, -1, {1, 1, 1}, model);
+                        sprite(human.id, 0, 2.5f, 0, 0, {}, -1, human.hitFlash > 0.f ? Color{1.7f, .15f, .15f} : Color{1, 1, 1}, model);
                     }
                 }
             }
@@ -1785,7 +1785,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         const float alpha = boss.stage == GrizzlyStage::Defeated
                                                 ? std::min(1.f, boss.deathVisualRemaining / .25f)
                                                 : 1.f;
-                        const Color tint = boss.hitVisualRemaining > 0 ? Color{1, .78f, .7f}
+                        const Color tint = boss.hitVisualRemaining > 0 ? Color{1.7f, .2f, .2f}
                                            : boss.phaseTwo             ? Color{1, .90f, .85f}
                                                                        : Color{1, 1, 1};
                         sprites.push_back(
@@ -1824,7 +1824,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 if (enemy.health <= 0 || world.ActorActive(id))
                 {
                     bee(enemy.actor.position, enemy.actor.yaw, enemy.health, enemy.attackCooldown,
-                        enemy.beeDeathRemaining);
+                        enemy.beeDeathRemaining, enemy.hitFlash);
                 }
             }
             for (const auto& bag : level.loot)

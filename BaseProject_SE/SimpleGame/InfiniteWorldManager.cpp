@@ -424,6 +424,7 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                                                      : MonsterSpecies::Bee;
         const int maxHealth = MonsterHealth(npc.species);
         npc.health = saved == changedHumans.end() ? maxHealth : std::min(npc.health, maxHealth);
+        npc.hitFlash = 0.f;
         npc.pillbug = {};
         npc.venom = {};
         npc.beeDeathRemaining = 0;
@@ -762,6 +763,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
         for (auto& npc : chunk.second.humans)
         {
             npc.moving = false;
+            npc.hitFlash = std::max(0.f, npc.hitFlash - seconds);
             if (npc.role == HumanRole::Civilian)
             {
                 AnimalNPC resident;
@@ -797,7 +799,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 }
                 changedHumans[npc.id] = npc;
             }
-            if (npc.id == dialogueResidentId || Distance(player, npc.position) > 48)
+            if (npc.hitFlash > 0.f || npc.id == dialogueResidentId || Distance(player, npc.position) > 48)
             {
                 continue;
             }
@@ -1076,6 +1078,9 @@ bool InfiniteWorldManager::HitHuman(const std::string& id,
         return false;
     npc->lastStrike = strike;
     npc->health = std::max(0, npc->health - damage);
+    npc->hitFlash = HumanNPC::HitStunSeconds;
+    npc->attackCooldown = 0.f;
+    npc->pillbug = {};
     if (applyVenom && npc->role == HumanRole::Hunter && npc->health > 0)
     {
         npc->venom.Apply();

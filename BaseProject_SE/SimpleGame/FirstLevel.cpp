@@ -2114,7 +2114,8 @@ void FirstLevel::Attack(World& world, Vec3 head)
         Profiler::Add(PerfCounter::NeckHits);
         int damage = std::max(1, stats.Attack() - enemy.level);
         enemy.health = std::max(0, enemy.health - damage);
-        enemy.hitFlash = .16f;
+        enemy.hitFlash = HumanNPC::HitStunSeconds;
+        enemy.attackCooldown = 0.f;
         Notify("적에게 " + std::to_string(damage) + " 피해");
         if (enemy.health != 0)
         {
@@ -2364,6 +2365,11 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
                 DefeatLevelEnemy(enemy);
                 continue;
             }
+        }
+
+        if (enemy.hitFlash > 0.f)
+        {
+            continue;
         }
 
         float distance = Distance(world.player, enemy.actor.position);

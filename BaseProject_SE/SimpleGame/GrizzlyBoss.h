@@ -180,6 +180,10 @@ public:
         {
             return 0;
         }
+        if (hitVisualRemaining > 0.f)
+        {
+            return 0;
+        }
         // The normal caller uses fixed updates. Bound work on unexpected long frames.
         const float dt = std::min(seconds, .25f);
         timer -= dt;
