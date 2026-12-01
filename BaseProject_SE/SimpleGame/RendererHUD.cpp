@@ -631,13 +631,9 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
                 resourcePip(level.herbSites[i]);
     for (const auto& bag : level.loot)
     {
-        if (bag.deathDrop)
+        if (bag.showDeathMarker)
         {
             marker(bag.position, minimap::Icon::Goal, 16);
-        }
-        else
-        {
-            resourcePip(bag.position);
         }
     }
     auto resourceMarker = [&](const HarvestableObject& resource)

@@ -48,6 +48,7 @@ struct LootBag
     int charms = 0;
     float remainingTime = 120;
     bool deathDrop = false;
+    bool showDeathMarker = false;
     bool harvestDrop = false;
     Inventory contents;
 

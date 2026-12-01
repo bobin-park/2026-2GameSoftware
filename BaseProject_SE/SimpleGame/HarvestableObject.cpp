@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "TimeWeatherManager.h"
 #include "HarvestableObject.h"
 #include "Profiler.h"
 #include <algorithm>
@@ -1169,6 +1170,42 @@ void HarvestableObject::SetFruitCount(unsigned count)
 unsigned HarvestableObject::FruitCount() const
 {
     return KeepsTree() ? fruitCount : 0;
+}
+
+void HarvestableObject::ScheduleFruitRegrowth(double now, unsigned variation)
+{
+    if (!KeepsTree() || fruitReadyAt > 0)
+    {
+        return;
+    }
+    const auto& clock = TimeWeatherManager::Instance();
+    const unsigned days = 3 + variation % 3 + (clock.State().season == Season::Autumn ? 2 : 0);
+    fruitReadyAt = now + days * clock.Settings().secondsPerDay;
+}
+
+void HarvestableObject::ClearFruit()
+{
+    if (KeepsTree())
+    {
+        fruitMask = 0;
+        durability = 0;
+    }
+}
+
+bool HarvestableObject::RefreshFruit(double now)
+{
+    if (!KeepsTree() || fruitMask == (1u << fruitCount) - 1)
+    {
+        return false;
+    }
+    ScheduleFruitRegrowth(now, static_cast<unsigned>(lastStrike));
+    if (now < fruitReadyAt || TimeWeatherManager::Instance().State().season == Season::Winter)
+    {
+        return false;
+    }
+    SetFruitCount(fruitCount);
+    fruitReadyAt = 0;
+    return true;
 }
 
 bool HarvestableObject::FruitAvailable(unsigned index) const

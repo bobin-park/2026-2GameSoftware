@@ -2,6 +2,7 @@
 #include "HarvestableObject.h"
 #include "SceneGraph.h"
 #include "HumanNPC.h"
+#include "TimeWeatherManager.h"
 #include <functional>
 #include <map>
 #include <string>
@@ -73,7 +74,8 @@ public:
         tutorialGuidance = enabled;
     }
 
-    void Update(Vec3 player, SceneGraph& scene, ActorId root);
+    void Update(Vec3 player, SceneGraph& scene, ActorId root,
+                Season season = TimeWeatherManager::Instance().State().season);
     bool Loaded(Vec3 position) const;
     bool CanWalk(Vec3 position) const;
     bool CanPlaceFacility(Vec3 position, bool restoring) const;
@@ -87,7 +89,9 @@ public:
                           Inventory& inventory,
                           SceneGraph& scene,
                           bool dropWood = false,
-                          ResourceItem* struckItem = nullptr);
+                          ResourceItem* struckItem = nullptr,
+                          double now = 0);
+    void RefreshFruit(double now);
     const std::map<ChunkCoordinate, WorldChunk>& Chunks() const;
     int UpdateHumans(float seconds,
                      Vec3 player,
@@ -130,7 +134,7 @@ private:
     bool lakesEnabled = false;
     bool variedLakesEnabled = false;
     bool tutorialGuidance = false;
-    WorldChunk Generate(ChunkCoordinate coordinate, bool countLoad = true) const;
+    WorldChunk Generate(ChunkCoordinate coordinate, bool countLoad, Season season = Season::Spring) const;
     void Attach(WorldChunk& chunk, SceneGraph& scene, ActorId root);
     std::uint32_t seed = 0;
     Vec3 previousPlayer;

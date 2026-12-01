@@ -332,6 +332,21 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         {
             out << ' ' << animal.rewardStage;
         }
+        out << "\ndeath_markers " << level.loot.size();
+        for (const auto& bag : level.loot)
+        {
+            out << ' ' << (bag.showDeathMarker ? 1 : 0);
+        }
+        out << "\nfruit_regrowth " << level.resources.size();
+        for (const auto& resource : level.resources)
+        {
+            out << ' ' << resource.fruitReadyAt;
+        }
+        out << ' ' << level.infiniteWorld.changed.size();
+        for (const auto& entry : level.infiniteWorld.changed)
+        {
+            out << ' ' << entry.second.fruitReadyAt;
+        }
         out << "\nend\n";
         const std::string payload = out.str();
         Require(payload.size() < MaximumBytes - 128);
@@ -881,6 +896,35 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             }
             endTag = reader.Text();
         }
+        if (endTag == "death_markers")
+        {
+            reader.Number(count, double(level.loot.size()), double(level.loot.size()));
+            for (auto& bag : level.loot)
+            {
+                reader.Flag(bag.showDeathMarker);
+                Require(!bag.showDeathMarker || bag.deathDrop);
+            }
+            endTag = reader.Text();
+        }
+        if (endTag == "fruit_regrowth")
+        {
+            const auto readRegrowth = [&](HarvestableObject& resource)
+            {
+                reader.Number(resource.fruitReadyAt, 0, double(next->elapsed) + 7 * savedSettings.secondsPerDay + 1);
+                Require(resource.fruitReadyAt == 0 || resource.KeepsTree());
+            };
+            reader.Number(count, double(level.resources.size()), double(level.resources.size()));
+            for (auto& resource : level.resources)
+            {
+                readRegrowth(resource);
+            }
+            reader.Number(count, double(level.infiniteWorld.changed.size()), double(level.infiniteWorld.changed.size()));
+            for (auto& entry : level.infiniteWorld.changed)
+            {
+                readRegrowth(entry.second);
+            }
+            endTag = reader.Text();
+        }
         Require(endTag == "end");
         input >> std::ws;
         Require(input.eof());
@@ -937,7 +981,9 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         next->SynchronizeScene(false);
         const Actor* root = next->scene.Find("actors");
         Require(root != nullptr);
-        level.infiniteWorld.Update(next->player, next->scene, root->Id());
+        const auto season = static_cast<Season>(unsigned(savedSeconds / savedSettings.secondsPerDay) /
+                                                savedSettings.daysPerSeason);
+        level.infiniteWorld.Update(next->player, next->scene, root->Id(), season);
         level.UseScene(nullptr);
         Require(level.CanWalk(next->player));
         level.UseScene(&next->scene);

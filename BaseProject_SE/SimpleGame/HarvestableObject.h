@@ -372,6 +372,9 @@ public:
 
     void SetFruitCount(unsigned count);
     unsigned FruitCount() const;
+    void ScheduleFruitRegrowth(double now, unsigned variation);
+    bool RefreshFruit(double now);
+    void ClearFruit();
     bool FruitAvailable(unsigned index) const;
     Vec3 FruitPosition(unsigned index) const;
     int RewardCount() const;
@@ -403,6 +406,7 @@ private:
     std::uint64_t lastStrike = 0;
     unsigned fruitCount = 1;
     unsigned fruitMask = 1;
+    double fruitReadyAt = 0;
     int collectedReward = 2;
 };
 } // namespace tutorial

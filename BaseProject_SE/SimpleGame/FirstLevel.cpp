@@ -1908,7 +1908,8 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                             inventory,
                                             world.scene,
                                             true,
-                                            &struckItem);
+                                            &struckItem,
+                                            world.elapsed);
         if (result == HarvestResult::Damaged || result == HarvestResult::Collected)
         {
             pendingHarvestSound = SoundForHarvest(struckItem, result);
@@ -1970,6 +1971,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
         }
         if (result == HarvestResult::Collected)
         {
+            resource.ScheduleFruitRegrowth(world.elapsed, static_cast<unsigned>(world.neckAction.StrikeId() ^ seed));
             if (resource.Item() == ResourceItem::Wood)
             {
                 DropTreeMaterials(world.player, name);
@@ -2256,6 +2258,7 @@ void FirstLevel::BeginDeath(World& world)
     grizzly.Reset(seed);
     LootBag bag;
     bag.position = world.player;
+    bag.showDeathMarker = true;
     bag.deathDrop = true;
     bag.remainingTime = 0;
     bag.gold = stats.gold;
@@ -3191,6 +3194,11 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     infiniteWorld.SetTutorialGuidance(!intro.survivalMode && intro.Active());
     world.time += dt;
     world.elapsed += dt;
+    for (auto& resource : resources)
+    {
+        resource.RefreshFruit(world.elapsed);
+    }
+    infiniteWorld.RefreshFruit(world.elapsed);
     {
         CpuScope fuel(CpuMetric::HomeBase);
         for (auto& facility : home.facilities)

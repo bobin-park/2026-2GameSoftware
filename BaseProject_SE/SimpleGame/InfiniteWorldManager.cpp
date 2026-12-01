@@ -188,7 +188,7 @@ Color InfiniteWorldManager::GroundColor(std::uint32_t seed, ChunkCoordinate coor
     }
 }
 
-WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool countLoad) const
+WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool countLoad, Season season) const
 {
     CpuScope scope(CpuMetric::StreamGenerate);
     WorldChunk chunk;
@@ -354,12 +354,15 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                     position = position + ResourceOffset(seed, x, z, resourceScatter);
                 }
                 resource.harvest = HarvestableObject(item, position);
+                if (countLoad && season == Season::Winter)
+                {
+                    resource.harvest.ClearFruit();
+                }
             }
         }
     }
     if (lakeSnailsEnabled && countLoad)
     {
-        const auto season = TimeWeatherManager::Instance().State().season;
         chunk.resources.erase(std::remove_if(chunk.resources.begin(), chunk.resources.end(),
             [&](const StreamResource& resource)
             {
@@ -521,7 +524,7 @@ void InfiniteWorldManager::Attach(WorldChunk& chunk, SceneGraph& scene, ActorId 
     }
 }
 
-void InfiniteWorldManager::Update(Vec3 player, SceneGraph& scene, ActorId root)
+void InfiniteWorldManager::Update(Vec3 player, SceneGraph& scene, ActorId root, Season season)
 {
     CpuScope scope(CpuMetric::StreamUpdate);
     if (!std::isfinite(player.x) || !std::isfinite(player.z))
@@ -568,7 +571,7 @@ void InfiniteWorldManager::Update(Vec3 player, SceneGraph& scene, ActorId root)
     // Bound generation and Actor attachment work, not just the number of resident chunks.
     for (size_t i = 0; i < std::min<size_t>(2, missing.size()); ++i)
     {
-        auto inserted = active.emplace(missing[i], Generate(missing[i]));
+        auto inserted = active.emplace(missing[i], Generate(missing[i], true, season));
         Attach(inserted.first->second, scene, root);
     }
     Profiler::Set(PerfCounter::StreamChunks, active.size());
@@ -690,7 +693,7 @@ HarvestResult InfiniteWorldManager::Harvest(const std::string& id,
                                             Inventory& inventory,
                                             SceneGraph& scene,
                                             bool dropWood,
-                                            ResourceItem* struckItem)
+                                            ResourceItem* struckItem, double now)
 {
     for (auto& entry : active)
         for (auto& resource : entry.second.resources)
@@ -712,6 +715,10 @@ HarvestResult InfiniteWorldManager::Harvest(const std::string& id,
                 {
                     *struckItem = resource.harvest.Item();
                 }
+                if (result == HarvestResult::Collected)
+                {
+                    resource.harvest.ScheduleFruitRegrowth(now, static_cast<unsigned>(strike ^ seed));
+                }
                 changed.erase(id);
                 changed.emplace(id, resource.harvest);
                 if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())
@@ -720,6 +727,24 @@ HarvestResult InfiniteWorldManager::Harvest(const std::string& id,
             return result;
         }
     return HarvestResult::Miss;
+}
+
+void InfiniteWorldManager::RefreshFruit(double now)
+{
+    for (auto& chunk : active)
+    {
+        for (auto& resource : chunk.second.resources)
+        {
+            if (resource.harvest.RefreshFruit(now))
+            {
+                const auto saved = changed.find(resource.id);
+                if (saved != changed.end())
+                {
+                    saved->second = resource.harvest;
+                }
+            }
+        }
+    }
 }
 
 const std::map<ChunkCoordinate, WorldChunk>& InfiniteWorldManager::Chunks() const
