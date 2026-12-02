@@ -527,6 +527,17 @@ void Renderer::RenderStartMenu(StartButton hovered, bool hasSave, bool soundEnab
     glActiveTexture(GL_TEXTURE0);
 
     ui::Begin();
+    if (startMenuBackground != 0 && width > 0 && height > 0)
+    {
+        constexpr float canvasWidth = 1280.f;
+        constexpr float canvasHeight = 800.f;
+        constexpr float imageAspect = 1672.f / 941.f;
+        const float viewportAspect = static_cast<float>(width) / height;
+        const float cropX = (1.f - std::min(1.f, viewportAspect / imageAspect)) * .5f;
+        const float cropY = (1.f - std::min(1.f, imageAspect / viewportAspect)) * .5f;
+        Art(startMenuBackground, 0, 0, canvasWidth, canvasHeight, cropX, cropY, 1.f - cropX, 1.f - cropY);
+    }
+
     Card(294, 164, 728, 543, {.055f, .079f, .061f}, .36f);
     DialoguePanel(275, 140, 730, 568, "");
     Card(493, 283, 294, 2, {.55f, .34f, .19f}, .64f);

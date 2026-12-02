@@ -46,6 +46,7 @@ private:
 
     SpriteWorldRenderer spriteWorld;
     GLuint environmentUI = 0, inventoryUI = 0;
+    GLuint startMenuBackground = 0;
     GLuint portraitFbo = 0, portraitColor = 0, portraitDepth = 0;
     bool portraitTargetAttempted = false, portraitVisible = false;
     double portraitTime = -1;

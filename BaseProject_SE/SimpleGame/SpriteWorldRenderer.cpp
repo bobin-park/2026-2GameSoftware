@@ -197,14 +197,43 @@ void main(){
    if(y<.70 && edge<width*.57) c=vec4(1.,.88,.36,1.);
    if(y<.37 && edge<width*.28) c=vec4(1.,.97,.72,1.);
   }else{
-  float frame=mod(clockTime*4.,16.);
-  int a=int(floor(frame)),b=(a+1)%16;
-  vec2 local=vec2(uv.x,1.-uv.y);
-  local=clamp(local,vec2(.004),vec2(.996));
-  vec2 qa=(vec2(a%4,a/4)+local)/4.;
-  vec2 qb=(vec2(b%4,b/4)+local)/4.;
-  c*=mix(texture(fireSheet,qa),texture(fireSheet,qb),fract(frame));
-  if(c.a<.01) discard;
+   // Anchor the base of the volume bake and let the upper flame sway.
+   vec2 source = vec2(uv.x, uv.y * 1.45);
+   float phase = crop;
+   float time = clockTime + phase;
+   float lean = .032 * sin(time * 4.2 + source.y * 3.5) + .016 * sin(time * 7.1 - source.y * 5.);
+   source.x -= lean * source.y;
+   float frame = mod(time * 6., 16.);
+   int a = int(floor(frame));
+   int b = (a + 1) % 16;
+   vec2 local = clamp(vec2(source.x, 1. - source.y), vec2(.004), vec2(.996));
+   vec4 first = texture(fireSheet, (vec2(a % 4, a / 4) + local) / 4.);
+   vec4 next = texture(fireSheet, (vec2(b % 4, b / 4) + local) / 4.);
+   // Interpolate alpha-weighted colors to keep thin wisps from darkening between frames.
+   float flameAlpha = mix(first.a, next.a, fract(frame));
+   vec3 flame = mix(first.rgb * first.a, next.rgb * next.a, fract(frame)) / max(flameAlpha, .001);
+   flameAlpha *= (1. - smoothstep(.94, 1., source.y)) * smoothstep(0., .07, source.x) *
+                 (1. - smoothstep(.93, 1., source.x));
+
+   float emberAlpha = 0.;
+   float pixelSize = min(.028, max(fwidth(uv.x), fwidth(uv.y)) * .65);
+   for (int i = 0; i < 3; ++i)
+   {
+    float lane = float(i);
+    float cycle = time * (.74 + lane * .14) + lane * .37;
+    float age = fract(cycle);
+    float seed = fract(sin(floor(cycle) * 17.31 + lane * 43.27 + phase) * 4375.91);
+    vec2 position = vec2(.5 + (seed - .5) * (.22 + .47 * age) + .035 * sin(age * 6. + lane),
+                         .32 + age * (.50 + seed * .11));
+    float distanceToEmber = length((uv - position) * vec2(1., 1.3));
+    float coverage = 1. - smoothstep(.004, .012 + pixelSize, distanceToEmber);
+    emberAlpha = max(emberAlpha, coverage * smoothstep(0., .15, age) *
+                     (1. - smoothstep(.48, 1., age)) * .75);
+   }
+   float opacity = flameAlpha + emberAlpha * (1. - flameAlpha);
+   if (opacity < .01) discard;
+   vec3 ember = vec3(1., .73, .32);
+   c = vec4((flame * flameAlpha + ember * emberAlpha * (1. - flameAlpha)) / opacity, opacity);
   }
  }else if(kind>13.5){
   c*=texture(torchSheet,vec2(uv.x,1.-uv.y));
@@ -1413,10 +1442,10 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                                13,
                                                right * (facility.clayPot ? 1.5f : 2.3f),
                                                0,
-                                               up * (facility.clayPot ? .85f : 2.3f),
+                                               up * (facility.clayPot ? .85f : 2.3f) * 1.45f,
                                                1,
                                                {1, 1, 1},
-                                               0,
+                                               p.x * .31f + p.z * .21f,
                                                SpriteFootDepth(p) + .002f});
                         }
                     }

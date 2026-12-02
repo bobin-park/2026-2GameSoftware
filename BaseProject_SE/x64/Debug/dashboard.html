@@ -123,7 +123,6 @@
             <h2>플레이어 상태</h2>
             <p id="playerStats">상태 수신 대기</p>
             <label>HP <span id="hpText">—</span><meter id="hp" min="0" max="1" value="0"></meter></label>
-            <label>경험치 <span id="xpText">—</span><meter id="xp" min="0" max="1" value="0"></meter></label>
             <p>체온 · <span id="temperatureText">—</span></p>
             <div class="thermal" id="thermal" role="img" aria-label="체온 미확인"><div id="temperatureBar"></div></div>
             <p id="playerPosition">좌표 미확인</p>
@@ -515,9 +514,6 @@ function renderPlayer()
     $("hpText").textContent = stats ? `${stats.hp} / ${stats.max_hp}` : "—";
     $("hp").max = stats?.max_hp || 1;
     $("hp").value = stats?.hp || 0;
-    $("xpText").textContent = stats ? (stats.required_exp === 0 ? "최대 레벨" : `${stats.exp} / ${stats.required_exp}`) : "—";
-    $("xp").max = stats?.required_exp || 1;
-    $("xp").value = stats?.exp || 0;
     const temperature = stats?.temperature_celsius;
     const label = !stats ? "미제공" : temperature <= 10 ? "저온 위험" : temperature >= 40 ? "고온 위험" : "적정";
     $("temperatureText").textContent = label;
