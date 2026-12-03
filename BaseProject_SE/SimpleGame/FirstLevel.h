@@ -222,11 +222,21 @@ public:
     };
     bool playerHitSoundPending = false;
     bool questCompleteSoundPending = false;
-    bool beeAttackSoundPending = false;
-    bool scorpionAttackSoundPending = false;
-    bool pillbugRollSoundPending = false;
-    bool pillbugImpactSoundPending = false;
     bool itemMadeSoundPending = false;
+    enum class MonsterSound : size_t
+    {
+        Bee,
+        Scorpion,
+        PillbugRoll,
+        PillbugImpact,
+        Count
+    };
+    struct MonsterSoundCue
+    {
+        bool pending = false;
+        Vec3 position;
+    };
+    std::array<MonsterSoundCue, static_cast<size_t>(MonsterSound::Count)> monsterSounds{};
     Vec3 harvestSoundPosition;
     HarvestSound pendingHarvestSound = HarvestSound::None;
     StartingTutorial intro = StartingTutorial::SurvivalStart();

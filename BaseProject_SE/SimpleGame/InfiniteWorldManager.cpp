@@ -867,7 +867,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                                        SceneGraph& scene,
                                        float vision,
                                        const std::function<void(MonsterSpecies, Vec3)>& onVenomKill,
-                                       const std::function<void(MonsterSpecies, bool)>& onAttack,
+                                       const std::function<void(MonsterSpecies, bool, Vec3)>& onAttack,
                                        const std::string& dialogueResidentId)
 {
     CpuScope scope(CpuMetric::HumanAI);
@@ -978,7 +978,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                         attack.remaining = PillbugAttack::RollSeconds;
                         if (onAttack)
                         {
-                            onAttack(npc.species, true);
+                            onAttack(npc.species, true, npc.position);
                         }
                         Profiler::Add(PerfCounter::HumanAttacks);
                     }
@@ -1008,7 +1008,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                             attack.landedHit = true;
                             if (onAttack)
                             {
-                                onAttack(npc.species, false);
+                                onAttack(npc.species, false, npc.position);
                             }
                         }
                     }
@@ -1092,7 +1092,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
             {
                 if (onAttack)
                 {
-                    onAttack(npc.species, false);
+                    onAttack(npc.species, false, npc.position);
                 }
                 damage += MonsterDamageForTime(MonsterAttackDamage(npc.species), night);
                 Profiler::Add(PerfCounter::HumanAttacks);
@@ -1102,7 +1102,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
             {
                 if (onAttack)
                 {
-                    onAttack(npc.species, false);
+                    onAttack(npc.species, false, npc.position);
                 }
                 const Vec3 offset = player - npc.position;
                 const float distance = Distance(player, npc.position);

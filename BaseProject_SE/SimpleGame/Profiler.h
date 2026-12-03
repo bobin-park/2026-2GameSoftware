@@ -64,6 +64,7 @@ enum class CpuMetric
     SkeletonImport,
     AnimationSample,
     BossUpdate,
+    AudioEffects,
     Count
 };
 

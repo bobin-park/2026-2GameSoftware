@@ -30,6 +30,7 @@ but WITHOUT ANY WARRANTY.zz
 #include <algorithm>
 #include <memory>
 #include <exception>
+#include <cstring>
 
 namespace
 {
@@ -54,31 +55,63 @@ int clickX = 0, clickY = 0;
 int pointerX = 0, pointerY = 0, viewportWidth = 1280, viewportHeight = 800;
 bool pointerKnown = false;
 
+struct WaveAudio
+{
+    HWAVEOUT device = nullptr;
+    WAVEHDR header{};
+    std::vector<char> samples;
+    bool playing = false;
+};
+
 struct SoundEffect
 {
     const wchar_t* filename;
-    const wchar_t* alias;
-    bool ready;
+    float targetRms;
+    WaveAudio audio;
+    std::vector<std::int16_t> normalizedSamples;
 };
 
-SoundEffect playerHitEffect{L"player-hit.wav", L"player_hit", false};
-SoundEffect playerFootstepEffect{L"player-footstep.wav", L"player_footstep", false};
-SoundEffect residentGreetingEffect{L"resident-greeting.wav", L"resident_greeting", false};
-SoundEffect questCompleteEffect{L"quest-complete.wav", L"quest_complete", false};
-SoundEffect monsterEffects[] = {{L"bee-attack.wav", L"bee_attack", false},
-                               {L"scorpion-sting.wav", L"scorpion_sting", false},
-                               {L"pillbug-roll.wav", L"pillbug_roll", false},
-                               {L"pillbug-impact.wav", L"pillbug_impact", false}};
+SoundEffect playerHitEffect{L"player-hit.wav", .18f};
+SoundEffect playerFootstepEffect{L"player-footstep.wav", .12f};
+SoundEffect residentGreetingEffect{L"resident-greeting.wav", .13f};
+SoundEffect questCompleteEffect{L"quest-complete.wav", .17f};
+SoundEffect itemMadeEffect{L"item-made.wav", .15f};
+SoundEffect monsterEffects[] = {{L"bee-attack.wav", .16f},
+                               {L"scorpion-sting.wav", .16f},
+                               {L"pillbug-roll.wav", .16f},
+                               {L"pillbug-impact.wav", .16f}};
 
-SoundEffect effects[] = {{L"harvest.wav", L"harvest_fx", false},
-                         {L"stone-hit.wav", L"stone_hit", false},
-                         {L"stone-break.wav", L"stone_break", false},
-                         {L"wood-chop.wav", L"wood_chop", false},
-                         {L"wood-split.wav", L"wood_split", false},
-                         {L"carrot-pull.wav", L"carrot_pull", false},
-                         {L"bucket-fill.wav", L"bucket_fill", false},
-                         {L"furniture-place.wav", L"furniture_place", false},
-                         {L"tile-place.wav", L"tile_place", false}};
+SoundEffect effects[] = {{L"harvest.wav", .15f},
+                         {L"stone-hit.wav", .15f},
+                         {L"stone-break.wav", .15f},
+                         {L"wood-chop.wav", .15f},
+                         {L"wood-split.wav", .15f},
+                         {L"carrot-pull.wav", .15f},
+                         {L"bucket-fill.wav", .15f},
+                         {L"furniture-place.wav", .15f},
+                         {L"tile-place.wav", .15f}};
+static_assert(sizeof(effects) / sizeof(*effects) ==
+              static_cast<size_t>(tutorial::FirstLevel::HarvestSound::TilePlace), "Harvest sound order");
+static_assert(sizeof(monsterEffects) / sizeof(*monsterEffects) ==
+              static_cast<size_t>(tutorial::FirstLevel::MonsterSound::Count), "Monster sound order");
+
+template<class Visitor>
+void VisitSoundEffects(Visitor visit)
+{
+    for (auto& effect : effects)
+    {
+        visit(effect);
+    }
+    for (auto& effect : monsterEffects)
+    {
+        visit(effect);
+    }
+    for (auto* effect : {&playerHitEffect, &playerFootstepEffect, &residentGreetingEffect,
+                         &questCompleteEffect, &itemMadeEffect})
+    {
+        visit(*effect);
+    }
+}
 
 std::wstring musicDirectory;
 bool selectedNightMusic = false;
@@ -100,19 +133,11 @@ void UpdateVillageMusic()
     }
 }
 
-struct WeatherLoop
-{
-    HWAVEOUT device = nullptr;
-    WAVEHDR header{};
-    std::vector<char> samples;
-    bool playing = false;
-};
+WaveAudio rainAudio;
+WaveAudio snowAudio;
+WaveAudio dustAudio;
 
-WeatherLoop rainAudio;
-WeatherLoop snowAudio;
-WeatherLoop dustAudio;
-
-bool LoadWeatherAudio(WeatherLoop& audio, std::wstring path)
+bool LoadWaveAudio(WaveAudio& audio, std::wstring path, bool loop, SoundEffect* effect = nullptr)
 {
     HMMIO file = mmioOpenW(&path[0], nullptr, MMIO_READ | MMIO_ALLOCBUF);
     if (!file)
@@ -135,7 +160,7 @@ bool LoadWeatherAudio(WeatherLoop& audio, std::wstring path)
                        mmioAscend(file, &formatChunk, 0) == 0 &&
                        mmioDescend(file, &dataChunk, &riff, MMIO_FINDCHUNK) == 0 &&
                        dataChunk.cksize > 0 && dataChunk.cksize <= 8u * 1024u * 1024u;
-    if (valid)
+    if (valid && (!effect || (pcm.wBitsPerSample == 16 && dataChunk.cksize % sizeof(std::int16_t) == 0)))
     {
         audio.samples.resize(dataChunk.cksize);
         if (mmioRead(file, audio.samples.data(), static_cast<LONG>(audio.samples.size())) !=
@@ -159,18 +184,73 @@ bool LoadWeatherAudio(WeatherLoop& audio, std::wstring path)
     }
     audio.header.lpData = audio.samples.data();
     audio.header.dwBufferLength = static_cast<DWORD>(audio.samples.size());
-    audio.header.dwFlags = WHDR_BEGINLOOP | WHDR_ENDLOOP;
-    audio.header.dwLoops = MAXDWORD;
+    if (loop)
+    {
+        audio.header.dwFlags = WHDR_BEGINLOOP | WHDR_ENDLOOP;
+        audio.header.dwLoops = MAXDWORD;
+    }
     if (waveOutPrepareHeader(audio.device, &audio.header, sizeof(audio.header)) != MMSYSERR_NOERROR)
     {
         waveOutClose(audio.device);
         audio.device = nullptr;
         return false;
     }
+    if (effect)
+    {
+        auto& samples = effect->normalizedSamples;
+        samples.resize(audio.samples.size() / sizeof(std::int16_t));
+        std::memcpy(samples.data(), audio.samples.data(), audio.samples.size());
+        // Use the loudest 20 ms window so trailing silence does not inflate the gain.
+        const size_t windowSamples = std::max<size_t>(1, pcm.wf.nSamplesPerSec / 50 * pcm.wf.nChannels);
+        float peak = 0.f;
+        double loudest = 0.;
+        for (size_t start = 0; start < samples.size(); start += windowSamples)
+        {
+            const size_t end = std::min(start + windowSamples, samples.size());
+            double energy = 0.;
+            for (size_t i = start; i < end; ++i)
+            {
+                const float value = samples[i] / 32768.f;
+                peak = std::max(peak, std::abs(value));
+                energy += value * value;
+            }
+            loudest = std::max(loudest, energy / (end - start));
+        }
+        if (peak > 0.f)
+        {
+            const float gain = std::min({2.5f, effect->targetRms / float(std::sqrt(loudest)), .55f / peak});
+            for (auto& sample : samples)
+            {
+                sample = static_cast<std::int16_t>(std::lround(sample * gain));
+            }
+        }
+    }
     return true;
 }
 
-void SetWeatherAudioActive(WeatherLoop& audio, bool active)
+void PlayEffect(SoundEffect& effect, float distance = 0.f)
+{
+    if (!soundEnabled || !effect.audio.device || distance >= 18.f)
+    {
+        return;
+    }
+    tutorial::CpuScope scope(tutorial::CpuMetric::AudioEffects);
+    auto& audio = effect.audio;
+    const float progress = std::max(0.f, (distance - 2.5f) / (18.f - 2.5f));
+    const float gain = (1.f - progress) * (1.f - progress) * (1.f + 2.f * progress);
+    if ((audio.header.dwFlags & WHDR_INQUEUE) && waveOutReset(audio.device) != MMSYSERR_NOERROR)
+    {
+        return;
+    }
+    for (size_t i = 0; i < effect.normalizedSamples.size(); ++i)
+    {
+        const auto sample = static_cast<std::int16_t>(std::lround(effect.normalizedSamples[i] * gain));
+        std::memcpy(audio.samples.data() + i * sizeof(sample), &sample, sizeof(sample));
+    }
+    waveOutWrite(audio.device, &audio.header, sizeof(audio.header));
+}
+
+void SetWeatherAudioActive(WaveAudio& audio, bool active)
 {
     if (!audio.device || audio.playing == active)
     {
@@ -198,7 +278,7 @@ void UpdateWeatherAudio()
     SetWeatherAudioActive(rainAudio, !startMenuOpen && soundEnabled && view && view->ShowsRain());
 }
 
-void CloseWeatherAudio(WeatherLoop& audio)
+void CloseWaveAudio(WaveAudio& audio)
 {
     if (!audio.device)
     {
@@ -233,38 +313,23 @@ void StartGameAudio()
         return;
     }
     audioInitialized = true;
-    const auto openEffect = [&](SoundEffect& effect)
+    VisitSoundEffects([&](SoundEffect& effect)
     {
-        const std::wstring command = L"open \"" + track + effect.filename
-                                     + L"\" type waveaudio alias " + effect.alias;
-        effect.ready = mciSendStringW(command.c_str(), nullptr, 0, nullptr) == 0;
-        if (!effect.ready)
+        if (!LoadWaveAudio(effect.audio, track + effect.filename, false, &effect))
         {
             std::wcerr << L"Cannot open sound effect: " << effect.filename << L'\n';
         }
-    };
-    for (auto& effect : effects)
-    {
-        openEffect(effect);
-    }
-    for (auto& effect : monsterEffects)
-    {
-        openEffect(effect);
-    }
-    openEffect(playerHitEffect);
-    openEffect(playerFootstepEffect);
-    openEffect(residentGreetingEffect);
-    openEffect(questCompleteEffect);
+    });
 
-    if (!LoadWeatherAudio(dustAudio, track + L"yellow-dust.wav"))
+    if (!LoadWaveAudio(dustAudio, track + L"yellow-dust.wav", true))
     {
         std::cerr << "Cannot load yellow dust ambience.\n";
     }
-    if (!LoadWeatherAudio(rainAudio, track + L"rain-shower.wav"))
+    if (!LoadWaveAudio(rainAudio, track + L"rain-shower.wav", true))
     {
         std::cerr << "Cannot load rain ambience.\n";
     }
-    if (!LoadWeatherAudio(snowAudio, track + L"snowfall.wav"))
+    if (!LoadWaveAudio(snowAudio, track + L"snowfall.wav", true))
     {
         std::cerr << "Cannot load snowfall ambience.\n";
     }
@@ -275,39 +340,10 @@ void StartGameAudio()
 void Close()
 {
     closing = true;
-    for (const auto& effect : effects)
-    {
-        if (effect.ready)
-        {
-            mciSendStringW((std::wstring(L"close ") + effect.alias).c_str(), nullptr, 0, nullptr);
-        }
-    }
-    if (residentGreetingEffect.ready)
-    {
-        mciSendStringW(L"close resident_greeting", nullptr, 0, nullptr);
-    }
-    for (const auto& effect : monsterEffects)
-    {
-        if (effect.ready)
-        {
-            mciSendStringW((std::wstring(L"close ") + effect.alias).c_str(), nullptr, 0, nullptr);
-        }
-    }
-    if (playerHitEffect.ready)
-    {
-        mciSendStringW(L"close player_hit", nullptr, 0, nullptr);
-    }
-    if (playerFootstepEffect.ready)
-    {
-        mciSendStringW(L"close player_footstep", nullptr, 0, nullptr);
-    }
-    if (questCompleteEffect.ready)
-    {
-        mciSendStringW(L"close quest_complete", nullptr, 0, nullptr);
-    }
-    CloseWeatherAudio(dustAudio);
-    CloseWeatherAudio(rainAudio);
-    CloseWeatherAudio(snowAudio);
+    VisitSoundEffects([](SoundEffect& effect) { CloseWaveAudio(effect.audio); });
+    CloseWaveAudio(dustAudio);
+    CloseWaveAudio(rainAudio);
+    CloseWaveAudio(snowAudio);
     PlaySoundW(nullptr, nullptr, 0);
     monitor.Stop();
     if (view)
@@ -533,7 +569,13 @@ void Idle(void)
             startMenuError.clear();
             startMenuOpen = true;
             UpdateWeatherAudio();
-            mciSendStringW(L"stop all", nullptr, 0, nullptr);
+            VisitSoundEffects([](SoundEffect& effect)
+            {
+                if (effect.audio.device && (effect.audio.header.dwFlags & WHDR_INQUEUE))
+                {
+                    waveOutReset(effect.audio.device);
+                }
+            });
             input.Clear();
             accumulator = 0;
             return;
@@ -546,48 +588,37 @@ void Idle(void)
         if (world->firstLevel && world->firstLevel->playerHitSoundPending)
         {
             world->firstLevel->playerHitSoundPending = false;
-            if (soundEnabled && playerHitEffect.ready)
-            {
-                mciSendStringW(L"play player_hit from 0", nullptr, 0, nullptr);
-            }
+            PlayEffect(playerHitEffect);
         }
         if (world->playerFootstepPending)
         {
             world->playerFootstepPending = false;
-            if (soundEnabled && playerFootstepEffect.ready)
-            {
-                mciSendStringW(L"play player_footstep from 0", nullptr, 0, nullptr);
-            }
+            PlayEffect(playerFootstepEffect);
         }
         if (world->residentGreetingPending)
         {
             world->residentGreetingPending = false;
-            if (soundEnabled && residentGreetingEffect.ready)
-            {
-                mciSendStringW(L"play resident_greeting from 0", nullptr, 0, nullptr);
-            }
+            PlayEffect(residentGreetingEffect);
         }
         if (auto* level = world->firstLevel.get())
         {
             if (level->questCompleteSoundPending)
             {
                 level->questCompleteSoundPending = false;
-                if (soundEnabled && questCompleteEffect.ready)
-                {
-                    mciSendStringW(L"play quest_complete from 0", nullptr, 0, nullptr);
-                }
+                PlayEffect(questCompleteEffect);
             }
-            bool* pending[] = {&level->beeAttackSoundPending, &level->scorpionAttackSoundPending,
-                               &level->pillbugRollSoundPending, &level->pillbugImpactSoundPending};
-            for (size_t i = 0; i < sizeof(monsterEffects) / sizeof(monsterEffects[0]); ++i)
+            if (level->itemMadeSoundPending)
             {
-                if (!*pending[i])
-                    continue;
-                *pending[i] = false;
-                if (soundEnabled && monsterEffects[i].ready)
+                level->itemMadeSoundPending = false;
+                PlayEffect(itemMadeEffect);
+            }
+            for (size_t i = 0; i < level->monsterSounds.size(); ++i)
+            {
+                auto& cue = level->monsterSounds[i];
+                if (cue.pending)
                 {
-                    const auto command = std::wstring(L"play ") + monsterEffects[i].alias + L" from 0";
-                    mciSendStringW(command.c_str(), nullptr, 0, nullptr);
+                    cue.pending = false;
+                    PlayEffect(monsterEffects[i], tutorial::Distance(world->player, cue.position));
                 }
             }
         }
@@ -597,12 +628,8 @@ void Idle(void)
         {
             const auto sound = world->firstLevel->pendingHarvestSound;
             world->firstLevel->pendingHarvestSound = HarvestSound::None;
-            const auto& effect = effects[static_cast<int>(sound) - 1];
-            if (soundEnabled && effect.ready)
-            {
-                const std::wstring command = std::wstring(L"play ") + effect.alias + L" from 0";
-                mciSendStringW(command.c_str(), nullptr, 0, nullptr);
-            }
+            auto& effect = effects[static_cast<int>(sound) - 1];
+            PlayEffect(effect, tutorial::Distance(world->player, world->firstLevel->harvestSoundPosition));
         }
         accumulator -= step;
     }

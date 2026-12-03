@@ -4581,16 +4581,20 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                                      DropMonsterReward(species, position);
                                                      Notify("독 피해로 몬스터 처치 · E로 전리품 줍기");
                                                  },
-                                                 [this](MonsterSpecies species, bool rolling)
+                                                 [this, &world](MonsterSpecies species, bool rolling, Vec3 position)
                                                  {
-                                                     if (species == MonsterSpecies::Bee)
-                                                         beeAttackSoundPending = true;
-                                                     else if (species == MonsterSpecies::Scorpion)
-                                                         scorpionAttackSoundPending = true;
-                                                     else if (rolling)
-                                                         pillbugRollSoundPending = true;
-                                                     else
-                                                         pillbugImpactSoundPending = true;
+                                                     const auto sound = species == MonsterSpecies::Bee
+                                                                            ? MonsterSound::Bee
+                                                                        : species == MonsterSpecies::Scorpion
+                                                                            ? MonsterSound::Scorpion
+                                                                        : rolling ? MonsterSound::PillbugRoll
+                                                                                  : MonsterSound::PillbugImpact;
+                                                     auto& cue = monsterSounds[static_cast<size_t>(sound)];
+                                                     if (!cue.pending || Distance(position, world.player) <
+                                                                             Distance(cue.position, world.player))
+                                                     {
+                                                         cue = {true, position};
+                                                     }
                                                  }, dialogueVisitor);
     if (humanDamage > 0 && invulnerability <= 0)
     {
