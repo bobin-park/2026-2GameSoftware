@@ -42,6 +42,13 @@ constexpr int MonsterAttackDamage(MonsterSpecies species)
                                                 : 10;
 }
 
+constexpr int NightMonsterDamagePercent = 125;
+
+constexpr int MonsterDamageForTime(int damage, bool isNight)
+{
+    return isNight ? (damage * NightMonsterDamagePercent + 50) / 100 : damage;
+}
+
 struct MonsterVenom
 {
     float remaining = 0;

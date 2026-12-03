@@ -873,6 +873,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
     CpuScope scope(CpuMetric::HumanAI);
     if (!std::isfinite(seconds) || seconds <= 0)
         return 0;
+    const bool night = TimeWeatherManager::Instance().State().isNight;
     int damage = 0, routes = 2, count = 0, simulated = 0;
     bool playerInDanger = playerAlive && OutsideVillageMap(player);
     for (auto& chunk : active)
@@ -1003,7 +1004,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                         if (playerInDanger && !attack.landedHit && Distance(next, player) <= 1.15f &&
                             ClearHumanPath(next, player, scene))
                         {
-                            damage += MonsterAttackDamage(npc.species);
+                            damage += MonsterDamageForTime(MonsterAttackDamage(npc.species), night);
                             attack.landedHit = true;
                             if (onAttack)
                             {
@@ -1093,7 +1094,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 {
                     onAttack(npc.species, false);
                 }
-                damage += MonsterAttackDamage(npc.species);
+                damage += MonsterDamageForTime(MonsterAttackDamage(npc.species), night);
                 Profiler::Add(PerfCounter::HumanAttacks);
             }
             if (scorpion && previousCooldown > HumanNPC::ScorpionImpact &&
@@ -1108,7 +1109,7 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 const float forward = offset.x * std::sin(npc.yaw) + offset.z * std::cos(npc.yaw);
                 if (distance <= 1.8f && (distance < .3f || forward >= .65f * distance))
                 {
-                    damage += MonsterAttackDamage(npc.species);
+                    damage += MonsterDamageForTime(MonsterAttackDamage(npc.species), night);
                     Profiler::Add(PerfCounter::HumanAttacks);
                 }
             }

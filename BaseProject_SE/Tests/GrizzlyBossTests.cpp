@@ -6,6 +6,15 @@
 
 using namespace tutorial;
 
+static_assert(MonsterDamageForTime(MonsterAttackDamage(MonsterSpecies::Bee), false) == 6,
+              "Daytime damage remains at baseline");
+static_assert(MonsterDamageForTime(MonsterAttackDamage(MonsterSpecies::Bee), true) == 8,
+              "Nighttime bee damage rounds 7.5 to 8");
+static_assert(MonsterDamageForTime(MonsterAttackDamage(MonsterSpecies::Pillbug), true) == 10,
+              "Nighttime pillbug damage increases by 25 percent");
+static_assert(MonsterDamageForTime(MonsterAttackDamage(MonsterSpecies::Scorpion), true) == 13,
+              "Nighttime scorpion damage rounds 12.5 to 13");
+
 void TestPatterns()
 {
     GrizzlyBoss boss;

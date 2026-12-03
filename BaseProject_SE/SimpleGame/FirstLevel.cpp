@@ -2822,7 +2822,8 @@ void FirstLevel::UpdateBoss(World& world, float seconds)
         Profiler::Add(PerfCounter::BossImpacts);
         if (invulnerability <= 0 && ClearSegment(grizzly.ImpactCenter(), world.player))
         {
-            stats.health = std::max(0, stats.health - std::max(1, requested - Defense()));
+            const int attack = MonsterDamageForTime(requested, TimeWeatherManager::Instance().State().isNight);
+            stats.health = std::max(0, stats.health - std::max(1, attack - Defense()));
             playerHitSoundPending = true;
             invulnerability = .55f;
             hurtVisual = .25f;
@@ -3178,7 +3179,9 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
             chase && invulnerability <= 0 && Distance(world.player, enemy.actor.position) <= 2.15f &&
             ClearSegment(enemy.actor.position, world.player))
         {
-            stats.health = std::max(0, stats.health - std::max(1, 8 + enemy.level * 2 - Defense()));
+            const int attack = MonsterDamageForTime(8 + enemy.level * 2,
+                                                    TimeWeatherManager::Instance().State().isNight);
+            stats.health = std::max(0, stats.health - std::max(1, attack - Defense()));
             playerHitSoundPending = true;
             invulnerability = .55f;
             hurtVisual = .25f;
