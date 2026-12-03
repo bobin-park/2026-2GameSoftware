@@ -197,7 +197,6 @@ void Renderer::Shutdown()
                            roastedCoconutUI,
                            dialogueUI,
                            inventoryProfileUI,
-                           craftingUI,
                            craftingCatalogIcon};
     glDeleteTextures(static_cast<GLsizei>(sizeof(uiTextures) / sizeof(*uiTextures)), uiTextures);
     environmentUI = inventoryUI = 0;
@@ -208,7 +207,6 @@ void Renderer::Shutdown()
     inventoryBarUI = 0;
     dialogueUI = 0;
     inventoryProfileUI = 0;
-    craftingUI = 0;
     craftingCatalogIcon = 0;
     ui::Shutdown();
     text::Shutdown();
@@ -312,10 +310,9 @@ bool Renderer::Initialize(World&)
     itemModelUI = ui::LoadTexture(L"Assets\\UI\\Items\\item-model-icons-v1.png", true);
     dialogueUI = ui::LoadTexture(L"Assets\\UI\\Dialogue\\speech-bubble-v1.png", true);
     inventoryProfileUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-tab-frame-v1.png", true);
-    craftingUI = ui::LoadTexture(L"Assets\\UI\\Crafting\\crafting-ui-v1.png", true);
     craftingCatalogIcon = ui::LoadTexture(L"Assets\\UI\\Crafting\\catalog-book-v1.png", true);
     if (!environmentUI || !inventoryUI || !minimapFrame || !minimapMarkers || !minimapResourceMarkers || !dialogueUI ||
-        !inventoryProfileUI || !craftingUI || !craftingCatalogIcon ||
+        !inventoryProfileUI || !craftingCatalogIcon ||
         !roastedCoconutUI || !itemModelUI || !inventoryBarUI)
     {
         Shutdown();

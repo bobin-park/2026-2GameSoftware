@@ -56,7 +56,6 @@ private:
     GLuint inventoryBarUI = 0;
     GLuint dialogueUI = 0;
     GLuint inventoryProfileUI = 0;
-    GLuint craftingUI = 0;
     GLuint craftingCatalogIcon = 0;
     bool ready = false;
     GLuint vao = 0, postProgram = 0, blurProgram = 0;
