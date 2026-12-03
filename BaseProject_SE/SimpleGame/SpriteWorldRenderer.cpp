@@ -79,7 +79,8 @@ uniform vec4 biomeRects[12];
 uniform vec4 tailRects[6];
 uniform vec4 walkRects[72];
 uniform vec4 atlasRects[16];
-uniform float clockTime, daylight;
+uniform float clockTime, daylight, groundSaturation;
+uniform vec3 nightObserver;
 out vec4 color;
 float terrainHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float terrainNoise(vec2 p){
@@ -283,6 +284,8 @@ void main(){
   float earthMix=tile>=3. ? smoothstep(.47,.82,broad)*.70 : 0.;
   c.rgb=terrainLighting(c.rgb,groundGain,earthMix);
   if(crop>0.) c.rgb=blendTerrainEdge(c.rgb,worldPoint.xz,shift,int(crop),groundGain,earthMix);
+  float luminance=dot(c.rgb,vec3(.299,.587,.114));
+  c.rgb=mix(vec3(luminance),c.rgb,groundSaturation);
  }else if(kind>10.5){
   vec2 q=abs(uv-vec2(.5));
   float edge=max(q.x,q.y);
@@ -327,7 +330,14 @@ void main(){
   c.rgb*=.97+.025*grain;
  }
  if(!fire){
-  vec3 illumination=mix(vec3(.014,.017,.028),vec3(1.),smoothstep(0.,.26,daylight));
+  float day=smoothstep(0.,.26,daylight);
+  vec3 illumination=vec3(1.);
+  if(day<1.){
+   vec2 offset=worldPoint.xz-nightObserver.xz;
+   float nearby=1.-smoothstep(4.,42.25,dot(offset,offset));
+   vec3 moonlight=mix(vec3(.043,.063,.102),vec3(.25,.31,.42),nearby);
+   illumination=mix(moonlight,vec3(1.),day);
+  }
   for(int i=0;i<fireCount;++i){
    float radius=fireLights[i].w;
    float f=max(0.,1.-distance(worldPoint,fireLights[i].xyz)/abs(radius));
@@ -338,6 +348,22 @@ void main(){
  color=vec4(pow(max(c.rgb,vec3(0)),vec3(2.2)),c.a);
 }
 )";
+
+float SeasonalGroundSaturation(const TimeWeatherState& climate, unsigned daysPerSeason)
+{
+    constexpr float saturation[] = {1.f, .87f, .66f, .41f, 1.f};
+    const unsigned season = static_cast<unsigned>(climate.season);
+    const double day = climate.dayOfYear % daysPerSeason + climate.hour / 24.0;
+    float progress = static_cast<float>(day / daysPerSeason);
+    if (climate.season == Season::Winter)
+    {
+        // Keep the ground subdued through most of winter, then let color return toward spring.
+        progress = std::max(0.f, (progress - .65f) / .35f);
+    }
+    progress = std::min(1.f, progress);
+    const float blend = progress * progress * (3.f - 2.f * progress);
+    return saturation[season] + (saturation[season + 1] - saturation[season]) * blend;
+}
 
 GLuint Compile(GLenum type, const char* source)
 {
@@ -908,6 +934,8 @@ bool SpriteWorldRenderer::Initialize()
     glUniform4fv(glGetUniformLocation(program, "homeRects[0]"), 2, homeRects);
     glActiveTexture(GL_TEXTURE0);
     lightLocation = glGetUniformLocation(program, "daylight");
+    groundSaturationLocation = glGetUniformLocation(program, "groundSaturation");
+    nightObserverLocation = glGetUniformLocation(program, "nightObserver");
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "atlas"), 0);
     // Half-texel inset avoids linear filtering sampling the adjacent region.
@@ -2609,6 +2637,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     glUniformMatrix4fv(matrixLocation, 1, GL_FALSE, matrix);
     glUniform1f(timeLocation, world.time);
     glUniform1f(lightLocation, climate.daylight);
+    glUniform3f(nightObserverLocation, world.player.x, world.player.y, world.player.z);
+    const auto daysPerSeason = TimeWeatherManager::Instance().Settings().daysPerSeason;
+    glUniform1f(groundSaturationLocation, SeasonalGroundSaturation(climate, daysPerSeason));
     glActiveTexture(GL_TEXTURE9);
     glBindTexture(GL_TEXTURE_2D, fireAtlas);
     glActiveTexture(GL_TEXTURE10);
@@ -2647,7 +2678,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     // Scenery writes a fresh depth layer; 2D characters/items test against real 3D volumes.
     glDepthMask(GL_TRUE);
     glClear(GL_DEPTH_BUFFER_BIT);
-    environment.Render(matrix, sun.toSun, climate.daylight, world.time);
+    environment.Render(matrix, sun.toSun, climate.daylight, world.time, world.player);
     Profiler::Set(PerfCounter::PlayerModelVertices, 0);
     Profiler::Set(PerfCounter::PlayerModelTextureBytes, 0);
     if (player3DVisible)

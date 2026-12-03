@@ -75,7 +75,9 @@ void main()
         base=mix(base,texture(blinkMap,texcoord).rgb,faceBlend);
     vec3 n=normalize(worldNormal);
     float diffuse=max(dot(n,normalize(lightDirection)),0.);
-    vec3 lit=base*(.55+.45*diffuse)*mix(vec3(.014,.017,.028),vec3(1),smoothstep(0.,.26,daylight));
+    float day=smoothstep(0.,.26,daylight);
+    vec3 ambient=mix(vec3(.34,.39,.49),vec3(1.),day);
+    vec3 lit=base*mix(.72+.28*diffuse,.55+.45*diffuse,day)*ambient;
     for(int i=0;i<fireCount;++i)
     {
         float radius=fireLights[i].w;

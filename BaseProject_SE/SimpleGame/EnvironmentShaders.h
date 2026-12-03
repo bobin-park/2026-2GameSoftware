@@ -108,6 +108,7 @@ uniform vec4 fireLights[17];
 uniform vec3 lightDirection;
 uniform vec3 viewDirection;
 uniform float daylight;
+uniform vec3 nightObserver;
 uniform int materialsReady;
 uniform int autumnLeaves;
 uniform sampler2DArray colorRoughness;
@@ -279,7 +280,16 @@ void main()
     }
     vec3 light=normalize(lightDirection);
     float diffuse=max(dot(normal,light),0.);
-    vec3 lit=surfaceColor*(.55+.45*diffuse)*mix(vec3(.014,.017,.028),vec3(1),smoothstep(0.,.26,daylight));
+    float day=smoothstep(0.,.26,daylight);
+    vec3 ambient=vec3(1.);
+    if(day<1.)
+    {
+        vec2 offset=fireWorldPoint.xz-nightObserver.xz;
+        float nearby=1.-smoothstep(4.,42.25,dot(offset,offset));
+        vec3 moonlight=mix(vec3(.043,.063,.102),vec3(.25,.31,.42),nearby);
+        ambient=mix(moonlight,vec3(1.),day);
+    }
+    vec3 lit=surfaceColor*(.55+.45*diffuse)*ambient;
     for(int i=0;i<fireCount;++i)
     {
         float radius=fireLights[i].w;

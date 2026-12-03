@@ -1872,6 +1872,7 @@ bool Environment3D::Initialize()
     matrixLocation = glGetUniformLocation(program, "viewProjection");
     lightLocation = glGetUniformLocation(program, "lightDirection");
     daylightLocation = glGetUniformLocation(program, "daylight");
+    nightObserverLocation = glGetUniformLocation(program, "nightObserver");
     windLocation = glGetUniformLocation(program, "windSeconds");
     viewDirectionLocation = glGetUniformLocation(program, "viewDirection");
     materialsReadyLocation = glGetUniformLocation(program, "materialsReady");
@@ -2134,7 +2135,7 @@ void Environment3D::QueueShelfItem(EnvironmentModel kind, const SceneMatrix& mat
     Queue(kind, matrix, matrix.Point(offset), scale);
 }
 
-void Environment3D::Render(const float* matrix, Vec3 light, float daylight, float seconds)
+void Environment3D::Render(const float* matrix, Vec3 light, float daylight, float seconds, Vec3 nightObserver)
 {
     glUseProgram(program);
     glUniform1i(fireCountLocation, fireCount);
@@ -2143,6 +2144,7 @@ void Environment3D::Render(const float* matrix, Vec3 light, float daylight, floa
     glUniformMatrix4fv(matrixLocation, 1, GL_FALSE, matrix);
     glUniform3f(lightLocation, light.x, light.y, light.z);
     glUniform1f(daylightLocation, daylight);
+    glUniform3f(nightObserverLocation, nightObserver.x, nightObserver.y, nightObserver.z);
     glUniform1f(windLocation, std::isfinite(seconds) ? std::fmod(std::max(0.f, seconds), 4096.f) : 0.f);
     glBindBufferBase(GL_UNIFORM_BUFFER, 3, boneBuffer);
     glUniform1i(skinLocation, 0);

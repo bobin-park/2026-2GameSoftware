@@ -435,7 +435,7 @@ public:
                float scale,
                Color tint = {1, 1, 1},
                bool preview = false, float walkPhase = 0.f, float walkHip = 0.f);
-    void Render(const float* viewProjection, Vec3 light, float daylight, float seconds);
+    void Render(const float* viewProjection, Vec3 light, float daylight, float seconds, Vec3 nightObserver);
     void QueueShelfItem(EnvironmentModel kind, const SceneMatrix& matrix, float height);
     void SetLake(const LakeGeometry::Cells& cells, std::uint32_t seed, const SceneMatrix& transform);
     void SetFireLights(const std::array<std::array<float, 4>, 17>& lights, int count);
@@ -474,6 +474,7 @@ private:
     GLint matrixLocation = -1, lightLocation = -1, daylightLocation = -1;
     GLint windLocation = -1;
     GLint viewDirectionLocation = -1, materialsReadyLocation = -1, materialParamsLocation = -1;
+    GLint nightObserverLocation = -1;
     GLuint materialTextures[2]{};
     std::uint64_t materialTextureBytes = 0;
     std::uint32_t materialLayers = 0;
