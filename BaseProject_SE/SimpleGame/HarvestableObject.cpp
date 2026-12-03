@@ -17,6 +17,8 @@ double Inventory::ShelfLifeDays(ResourceItem item)
         return 6;
     case ResourceItem::Mushroom:
     case ResourceItem::MushroomSoup:
+    case ResourceItem::NightFlowerTea:
+    case ResourceItem::HoneyNightFlowerTea:
     case ResourceItem::BananaSkewer:
     case ResourceItem::HoneySkewer:
     case ResourceItem::Seaweed:
@@ -81,6 +83,7 @@ int Inventory::StackLimit(ResourceItem item)
                    item == ResourceItem::GardenKit || item == ResourceItem::CampfireKit ||
                    item == ResourceItem::DryingRackKit || item == ResourceItem::FiberBag ||
                    item == ResourceItem::ClayPot || item == ResourceItem::FieldNotebook ||
+                   item == ResourceItem::Bucket || item == ResourceItem::WaterBucket ||
                    item == ResourceItem::VenomSpear || item == ResourceItem::ShellVest || item == ResourceItem::OwlCloak || item == ResourceItem::NightLantern
                ? 1
                : 64;
@@ -126,6 +129,8 @@ int Inventory::MaxDurability(ResourceItem item)
     {
     case ResourceItem::Torch:
         return 120;
+    case ResourceItem::ResinTorch:
+        return 240;
     case ResourceItem::Pickaxe:
     case ResourceItem::Axe:
         return 64;
@@ -193,9 +198,11 @@ bool Inventory::Add(ResourceItem item, int count)
 int Inventory::EquipmentCategory(ResourceItem item)
 {
     if (item == ResourceItem::Axe || item == ResourceItem::Pickaxe || item == ResourceItem::ClayPot ||
-        item == ResourceItem::FieldNotebook || item == ResourceItem::VenomSpear)
+        item == ResourceItem::FieldNotebook || item == ResourceItem::VenomSpear || item == ResourceItem::Bucket ||
+        item == ResourceItem::WaterBucket)
         return 0;
-    if (item == ResourceItem::Torch || item == ResourceItem::NightLantern || item == ResourceItem::Umbrella)
+    if (item == ResourceItem::Torch || item == ResourceItem::ResinTorch ||
+        item == ResourceItem::NightLantern || item == ResourceItem::Umbrella)
         return 1;
     if (item == ResourceItem::FiberBag)
         return 2;
@@ -208,6 +215,37 @@ int Inventory::EquipmentCategory(ResourceItem item)
 ResourceItem Inventory::Tool() const
 {
     return playerLayout ? At(EquipmentIndex(0)).item : Selected();
+}
+
+bool Inventory::FillBucket()
+{
+    const int slot = playerLayout ? EquipmentIndex(0) : SelectedIndex();
+    if (slot < 0 || slot >= Capacity || items[slot].item != ResourceItem::Bucket || items[slot].count != 1)
+    {
+        return false;
+    }
+    items[slot].item = ResourceItem::WaterBucket;
+    return true;
+}
+
+bool Inventory::UseBucketWater()
+{
+    auto& tool = items[EquipmentIndex(0)];
+    if (playerLayout && tool.item == ResourceItem::WaterBucket && tool.count == 1)
+    {
+        tool.item = ResourceItem::Bucket;
+        return true;
+    }
+    for (int index = 0; index < OrdinaryCapacity(); ++index)
+    {
+        auto& slot = items[index];
+        if (slot.item == ResourceItem::WaterBucket && slot.count == 1)
+        {
+            slot.item = ResourceItem::Bucket;
+            return true;
+        }
+    }
+    return false;
 }
 
 bool Inventory::BagCanBeRemoved() const
@@ -276,7 +314,7 @@ Inventory Inventory::UsePlayerLayout(bool legacy)
         const int category = EquipmentCategory(slot.item);
         const bool equipped = category == 3 || slot.item == ResourceItem::Umbrella ? i == worn
                               : category == 2 ? next.At(EquipmentIndex(2)).count == 0
-                              : slot.item == ResourceItem::Torch
+                              : (slot.item == ResourceItem::Torch || slot.item == ResourceItem::ResinTorch)
                                   ? i == selected && At(worn).item != ResourceItem::Umbrella
                                   : i == selected;
         if (category >= 0 && equipped)
@@ -745,7 +783,7 @@ bool Inventory::TransferSlotTo(int index, Inventory& destination, int destinatio
 
 void Inventory::UpdateTorch(float seconds)
 {
-    if (!Equipped(ResourceItem::Torch) || !std::isfinite(seconds) || seconds <= 0)
+    if (!HasBurningTorch() || !std::isfinite(seconds) || seconds <= 0)
     {
         return;
     }
@@ -1241,6 +1279,43 @@ bool HarvestableObject::Depleted() const
     return durability == 0;
 }
 
+namespace
+{
+unsigned HarvestNight(const TimeWeatherManager& clock)
+{
+    const auto& time = clock.State();
+    const unsigned days = 4 * clock.Settings().daysPerSeason;
+    return (time.dayOfYear + days - (time.hour < 6 ? 1 : 0)) % days;
+}
+}
+
+bool HarvestableObject::Nocturnal() const
+{
+    return item == ResourceItem::Snail || item == ResourceItem::NightFlower;
+}
+
+bool HarvestableObject::AvailableToHarvest() const
+{
+    return !Depleted() && (!Nocturnal() || TimeWeatherManager::Instance().State().isNight);
+}
+
+bool HarvestableObject::RefreshNocturnal()
+{
+    if (!Nocturnal() || !Depleted())
+    {
+        return false;
+    }
+
+    const auto& clock = TimeWeatherManager::Instance();
+    if (!clock.State().isNight || fruitReadyAt == -double(HarvestNight(clock) + 1))
+    {
+        return false;
+    }
+    durability = 1;
+    fruitReadyAt = 0;
+    return true;
+}
+
 bool HarvestableObject::Aquatic() const
 {
     return item == ResourceItem::Seaweed || item == ResourceItem::Snail;
@@ -1278,7 +1353,7 @@ HarvestResult HarvestableObject::ApplyHit(HitSource source,
     {
         return HarvestResult::Miss;
     }
-    if (source != HitSource::Neck || strike == 0 || strike == lastStrike || Depleted() || damage <= 0 ||
+    if (source != HitSource::Neck || strike == 0 || strike == lastStrike || !AvailableToHarvest() || damage <= 0 ||
         !InNeckRange(head))
         return HarvestResult::Miss;
     if (!inventory.CanHarvest(item))
@@ -1323,11 +1398,15 @@ HarvestResult HarvestableObject::ApplyHit(HitSource source,
         return HarvestResult::Damaged;
     }
     // Reserve the whole reward before consuming the resource.
-    const int reward = item == ResourceItem::Wood ? woodReward : item == ResourceItem::Snail ? 1 : 2;
+    const int reward = item == ResourceItem::Wood ? woodReward : Nocturnal() ? 1 : 2;
     if (!(item == ResourceItem::Wood && dropWood) && !inventory.Add(item, reward))
         return HarvestResult::InventoryFull;
     collectedReward = reward;
     durability = 0;
+    if (Nocturnal())
+    {
+        fruitReadyAt = -double(HarvestNight(TimeWeatherManager::Instance()) + 1);
+    }
     inventory.WearTool(item);
     Profiler::Add(PerfCounter::HarvestHits);
     Profiler::Add(PerfCounter::HarvestRewards);
@@ -1338,6 +1417,36 @@ const char* HarvestableObject::Name(ResourceItem value)
 {
     switch (value)
     {
+    case ResourceItem::WoodTile:
+        return "나무 타일";
+    case ResourceItem::MarbleTile:
+        return "대리석 타일";
+    case ResourceItem::StoneTile:
+        return "석재 타일";
+    case ResourceItem::WoodFence:
+        return "나무 울타리";
+    case ResourceItem::StoneFence:
+        return "돌 울타리";
+    case ResourceItem::WovenFence:
+        return "엮은 울타리";
+    case ResourceItem::Bed:
+        return "침대";
+    case ResourceItem::Tent:
+        return "텐트";
+    case ResourceItem::NightFlowerTea:
+        return "밤꽃차";
+    case ResourceItem::HoneyNightFlowerTea:
+        return "꿀 밤꽃차";
+    case ResourceItem::ResinTorch:
+        return "수지 횃불";
+    case ResourceItem::WaterBucket:
+        return "물이 든 양동이";
+    case ResourceItem::Bucket:
+        return "양동이";
+    case ResourceItem::SleepingBag:
+        return "침낭";
+    case ResourceItem::NightFlower:
+        return "밤꽃";
     case ResourceItem::PlantFiber:
         return "식물 섬유";
     case ResourceItem::Twig:

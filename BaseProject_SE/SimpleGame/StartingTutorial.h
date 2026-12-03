@@ -5,6 +5,39 @@
 
 namespace tutorial
 {
+enum class BaseTutorialStage
+{
+    Disabled,
+    Tools,
+    Meal,
+    NightExploration,
+    Greeting,
+    Complete
+};
+
+struct BaseTutorial
+{
+    BaseTutorialStage stage = BaseTutorialStage::Disabled;
+    bool axe = false;
+    bool pickaxe = false;
+    bool wood = false;
+    bool stone = false;
+    bool roasted = false;
+    bool ate = false;
+    bool exploredHarvest = false;
+    int fruitChoice = 0;
+
+    bool ChoosingFruit() const
+    {
+        return stage == BaseTutorialStage::Tools && axe && pickaxe;
+    }
+
+    bool Active() const
+    {
+        return stage >= BaseTutorialStage::Tools && stage < BaseTutorialStage::Complete;
+    }
+};
+
 // Session-owned mission state. Dr. Park is narration only, never a world Actor.
 class StartingTutorial
 {

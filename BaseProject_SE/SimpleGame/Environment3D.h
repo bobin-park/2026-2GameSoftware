@@ -118,6 +118,20 @@ enum class EnvironmentModel
     ResidentMeerkatCold,
     TorchFlame,
     ResidentOwl,
+    TravelHatch,
+    NightFlower,
+    DecorWoodTile,
+    DecorMarbleTile,
+    DecorStoneTile,
+    DecorWoodFence,
+    DecorStoneFence,
+    DecorWovenFence,
+    DecorBed,
+    DecorTent,
+    DecorSleepingBag,
+    Bucket,
+    WaterBucket,
+    NightFlowerTea,
     Count
 };
 
@@ -166,8 +180,22 @@ inline bool HeldItemUsesLeftHand(ResourceItem item)
 
 inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
 {
+    if (item >= ResourceItem::WoodTile && item <= ResourceItem::SleepingBag)
+    {
+        return static_cast<EnvironmentModel>(int(EnvironmentModel::DecorWoodTile) +
+                                             int(item) - int(ResourceItem::WoodTile));
+    }
     switch (item)
     {
+    case ResourceItem::Bucket:
+        return EnvironmentModel::Bucket;
+    case ResourceItem::WaterBucket:
+        return EnvironmentModel::WaterBucket;
+    case ResourceItem::NightFlower:
+        return EnvironmentModel::NightFlower;
+    case ResourceItem::NightFlowerTea:
+    case ResourceItem::HoneyNightFlowerTea:
+        return EnvironmentModel::NightFlowerTea;
     case ResourceItem::Banana:
     case ResourceItem::RoastedBanana:
         return EnvironmentModel::BananaFruit;
@@ -212,6 +240,15 @@ inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
 // Ground drops use item identity, never the legacy loot sprite cell.
 inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
 {
+    if (item == ResourceItem::Bucket || item == ResourceItem::WaterBucket ||
+        item == ResourceItem::NightFlowerTea || item == ResourceItem::HoneyNightFlowerTea)
+    {
+        return EnvironmentModelForHeldItem(item);
+    }
+    if (item >= ResourceItem::WoodTile && item <= ResourceItem::SleepingBag)
+    {
+        return EnvironmentModelForHeldItem(item);
+    }
     switch (item)
     {
     case ResourceItem::Wood:
@@ -231,6 +268,7 @@ inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
         return EnvironmentModel::Pickaxe;
     case ResourceItem::NightLantern:
     case ResourceItem::Torch:
+    case ResourceItem::ResinTorch:
         return EnvironmentModel::Torch;
     case ResourceItem::PlantFiber:
     case ResourceItem::ClimateHerb:
@@ -274,6 +312,10 @@ inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
 
 inline EnvironmentModel EnvironmentModelForHarvest(ResourceItem item)
 {
+    if (item == ResourceItem::NightFlower)
+    {
+        return EnvironmentModel::NightFlower;
+    }
     if (item == ResourceItem::Snail)
     {
         return EnvironmentModel::HeldSnail;

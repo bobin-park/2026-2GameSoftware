@@ -3,6 +3,7 @@
 #include "InfiniteWorldManager.h"
 #include "TimeWeatherManager.h"
 #include <algorithm>
+#include <vector>
 
 namespace tutorial
 {
@@ -17,6 +18,14 @@ enum class AnimalSpecies
     Meerkat
 };
 
+enum class ResidentSchedule
+{
+    Uninitialized,
+    Outdoors,
+    Returning,
+    Indoors
+};
+
 struct AnimalNPC
 {
     AnimalSpecies species = AnimalSpecies::Rabbit;
@@ -25,6 +34,7 @@ struct AnimalNPC
     int rewardStage = 0;
     int lastConversationDay = -1;
     bool hasHabitat = true;
+    bool visitingBase = false;
     Vec3 wanderGoal{};
     std::uint32_t wanderSeed = 1;
     bool hasWanderGoal = false;
@@ -32,6 +42,10 @@ struct AnimalNPC
     float wanderWait = 0.f;
     float heading = 0.f;
     float walkPhase = 0.f;
+    ResidentSchedule schedule = ResidentSchedule::Uninitialized;
+    std::vector<Vec3> returnRoute;
+    int returnHouse = -1;
+    Vec3 activityOrigin{};
 
     int RewardConversation(unsigned day, StatComponent& stats)
     {

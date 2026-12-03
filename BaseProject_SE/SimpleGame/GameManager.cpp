@@ -56,8 +56,12 @@ void GameManager::Initialize(std::uint32_t seed)
         level.notice = "[개발자 보스 시험] 겨울/굴 근처 시작 · 표식에서 E 두 번 · 클릭으로 공격";
         level.noticeTimer = 12;
         world->SynchronizeScene(false);
+        return;
     }
 #endif
+    world->firstLevel->EnableBaseCamp();
+    world->firstLevel->StartBaseTutorial();
+    world->player = world->camera = FirstLevel::BaseCampCenter();
 }
 
 void GameManager::Update(float seconds, Input& input)
@@ -79,7 +83,25 @@ void GameManager::Update(float seconds, Input& input)
     bool wasPaused = world->paused;
     world->Update(seconds, input);
     if (!wasPaused && !world->paused && (!world->firstLevel || !world->firstLevel->intro.speaking))
-        TimeWeatherManager::Instance().Update(seconds);
+    {
+        auto& clock = TimeWeatherManager::Instance();
+        const auto stage = world->firstLevel ? world->firstLevel->baseTutorial.stage
+                                            : BaseTutorialStage::Disabled;
+        if (stage == BaseTutorialStage::NightExploration || stage == BaseTutorialStage::Greeting)
+        {
+            const double hour = stage == BaseTutorialStage::NightExploration ? 20.0 : 8.0;
+            const double difference = hour - clock.State().hour;
+            if (std::abs(difference) > .00001)
+            {
+                const double forward = difference < 0 ? difference + 24.0 : difference;
+                clock.Update(forward * clock.Settings().secondsPerDay / 24.0);
+            }
+        }
+        else
+        {
+            clock.Update(seconds);
+        }
+    }
 }
 
 bool GameManager::Save(std::string& error, const std::wstring& path)

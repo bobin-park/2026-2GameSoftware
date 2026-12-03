@@ -118,6 +118,7 @@ void InfiniteWorldManager::Reset(std::uint32_t value,
     changed.clear();
     changedHumans.clear();
     previousPlayer = direction = {};
+    checkedNocturnalRegrowth = false;
 }
 
 const std::vector<Vec3>& InfiniteWorldManager::LakeOffsets(int shape)
@@ -385,6 +386,38 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                             }));
             }), chunk.resources.end());
     }
+    if (lakeSnailsEnabled && chunk.biome == Biome::Grassland)
+    {
+        constexpr int sites = 16;
+        const unsigned first = TileHash(seed ^ 0x9b32du, coordinate.x, coordinate.z) % sites;
+        for (int offset = 0; offset < sites; ++offset)
+        {
+            const int slot = (first + offset) % sites;
+            const int localX = 2 * (slot % 4);
+            const int localZ = 2 * (slot / 4);
+            Vec3 point{-48.f + (coordinate.x * TilesPerChunk + localX) * TileSize,
+                       0.f, -48.f + (coordinate.z * TilesPerChunk + localZ) * TileSize};
+            if (!OutsideVillageMap(point) || GrizzlyBoss::Reserved(seed, point) ||
+                (chunk.lakeRadius > 0 && Distance(point, chunk.lakeCenter) <= chunk.lakeRadius + 1.f))
+            {
+                continue;
+            }
+            if (chunk.lakeShape >= 0)
+            {
+                const auto& lake = LakeOffsets(chunk.lakeShape);
+                if (std::any_of(lake.begin(), lake.end(), [&](Vec3 offset)
+                    { return Distance(point, chunk.lakeCenter + offset) < TileSize * .75f; }))
+                {
+                    continue;
+                }
+            }
+            const auto id = chunk.id + "/resource/" + std::to_string(localZ * TilesPerChunk + localX);
+            const auto saved = changed.find(id);
+            chunk.resources.push_back({id, BasicResourceKind::Tree,
+                saved == changed.end() ? HarvestableObject(ResourceItem::NightFlower, point) : saved->second});
+            break;
+        }
+    }
     std::vector<Vec3> humanSites;
     for (Vec3 tile : chunk.tiles)
         if ((std::abs(tile.x) >= 58 || std::abs(tile.z) >= 58) &&
@@ -513,8 +546,11 @@ void InfiniteWorldManager::Attach(WorldChunk& chunk, SceneGraph& scene, ActorId 
         {
             actor = &scene.Ensure(resource.id, parent.Id());
             scene.SetWorldPosition(actor->Id(), resource.harvest.position);
-            if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())
+            if (resource.harvest.Depleted() && !resource.harvest.KeepsTree() &&
+                !resource.harvest.Nocturnal())
+            {
                 actor->SetActive(false);
+            }
             if (resource.harvest.BlocksMovement())
             {
                 scene.SetCollider(actor->Id(), {.65f, .65f, true});
@@ -522,6 +558,21 @@ void InfiniteWorldManager::Attach(WorldChunk& chunk, SceneGraph& scene, ActorId 
         }
         resource.harvest.position = scene.WorldPosition(actor->Id());
     }
+}
+
+void InfiniteWorldManager::Suspend(SceneGraph& scene)
+{
+    for (const auto& entry : active)
+    {
+        if (const Actor* actor = scene.Find(entry.second.id))
+        {
+            scene.Destroy(actor->Id(), false);
+        }
+        Profiler::Add(PerfCounter::StreamUnloaded);
+    }
+    active.clear();
+    previousPlayer = {};
+    direction = {};
 }
 
 void InfiniteWorldManager::Update(Vec3 player, SceneGraph& scene, ActorId root, Season season)
@@ -634,6 +685,28 @@ bool InfiniteWorldManager::CanPlaceFacility(Vec3 position, bool restoring) const
     return true;
 }
 
+bool InfiniteWorldManager::IsLakeWater(Vec3 position) const
+{
+    const auto it = active.find(Coordinate(position));
+    if (it == active.end())
+    {
+        return false;
+    }
+    const auto& chunk = it->second;
+    if (chunk.lakeShape >= 0)
+    {
+        for (const Vec3 offset : LakeOffsets(chunk.lakeShape))
+        {
+            const Vec3 delta = position - (chunk.lakeCenter + offset);
+            if (std::abs(delta.x) <= TileSize * .5f && std::abs(delta.z) <= TileSize * .5f)
+            {
+                return true;
+            }
+        }
+    }
+    return chunk.lakeRadius > 0 && Distance(position, chunk.lakeCenter) <= chunk.lakeRadius;
+}
+
 bool InfiniteWorldManager::CanWalk(Vec3 p) const
 {
     if (!Loaded(p))
@@ -667,7 +740,7 @@ bool InfiniteWorldManager::CanHarvest(const StreamResource& resource,
                                       const SceneGraph& scene) const
 {
     const Actor* actor = scene.Find(resource.id);
-    if (!actor || !scene.IsActive(actor->Id()) || resource.harvest.Depleted() ||
+    if (!actor || !scene.IsActive(actor->Id()) || !resource.harvest.AvailableToHarvest() ||
         !resource.harvest.InNeckRange(head))
         return false;
     // Check up to the near side of the target collider; the target itself must not block its hit.
@@ -721,8 +794,11 @@ HarvestResult InfiniteWorldManager::Harvest(const std::string& id,
                 }
                 changed.erase(id);
                 changed.emplace(id, resource.harvest);
-                if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())
+                if (resource.harvest.Depleted() && !resource.harvest.KeepsTree() &&
+                    !resource.harvest.Nocturnal())
+                {
                     scene.Find(id)->SetActive(false);
+                }
             }
             return result;
         }
@@ -731,11 +807,26 @@ HarvestResult InfiniteWorldManager::Harvest(const std::string& id,
 
 void InfiniteWorldManager::RefreshFruit(double now)
 {
+    const auto& time = TimeWeatherManager::Instance().State();
+    if (!time.isNight)
+    {
+        checkedNocturnalRegrowth = false;
+    }
+    else if (!checkedNocturnalRegrowth || nocturnalRegrowthDay != time.dayOfYear)
+    {
+        // Keep offloaded sites current across calendar wrap without scanning save data every frame.
+        for (auto& entry : changed)
+        {
+            entry.second.RefreshNocturnal();
+        }
+        checkedNocturnalRegrowth = true;
+        nocturnalRegrowthDay = time.dayOfYear;
+    }
     for (auto& chunk : active)
     {
         for (auto& resource : chunk.second.resources)
         {
-            if (resource.harvest.RefreshFruit(now))
+            if (resource.harvest.RefreshFruit(now) || resource.harvest.RefreshNocturnal())
             {
                 const auto saved = changed.find(resource.id);
                 if (saved != changed.end())

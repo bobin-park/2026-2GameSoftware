@@ -76,8 +76,10 @@ public:
 
     void Update(Vec3 player, SceneGraph& scene, ActorId root,
                 Season season = TimeWeatherManager::Instance().State().season);
+    void Suspend(SceneGraph& scene);
     bool Loaded(Vec3 position) const;
     bool CanWalk(Vec3 position) const;
+    bool IsLakeWater(Vec3 position) const;
     bool CanPlaceFacility(Vec3 position, bool restoring) const;
     bool CanHarvest(const StreamResource& resource, Vec3 from, Vec3 head, const SceneGraph& scene) const;
     HarvestResult Harvest(const std::string& id,
@@ -137,6 +139,8 @@ private:
     WorldChunk Generate(ChunkCoordinate coordinate, bool countLoad, Season season = Season::Spring) const;
     void Attach(WorldChunk& chunk, SceneGraph& scene, ActorId root);
     std::uint32_t seed = 0;
+    unsigned nocturnalRegrowthDay = 0;
+    bool checkedNocturnalRegrowth = false;
     Vec3 previousPlayer;
     Vec3 direction;
     std::map<ChunkCoordinate, WorldChunk> active;

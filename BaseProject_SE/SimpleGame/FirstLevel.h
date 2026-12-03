@@ -68,6 +68,10 @@ struct InventoryUILayout
     static constexpr int CraftPageHeight = 76, RecipesPerPage = 5;
     static constexpr int CraftPageTop = 800 - CraftPageHeight - 12;
     static constexpr int CatalogButtonLeft = 48, CatalogButtonWidth = 76;
+    static constexpr int ReturnLeft = 1136, ReturnTop = 711, ReturnSize = 76;
+    static constexpr int ShopBuyLeft = 394, ShopBuyWidth = 107, ShopBuyHeight = 36;
+    static constexpr int ShopTabLeft = 102, ShopTabTop = 305, ShopTabWidth = 108, ShopTabHeight = 34;
+    static constexpr int ShopExpandTop = 225, ShopItemTop = 357, ShopItemStep = 73;
     static constexpr int DetailLeft = 166, DetailTop = 220, DetailWidth = 300, DetailHeight = 370;
     static constexpr int MakeLeft = 216, MakeTop = 516, MakeWidth = 200, MakeHeight = 34;
     static constexpr int CatalogLeft = CatalogButtonLeft, CatalogTop = 90, CatalogWidth = 510, CatalogHeight = 592;
@@ -84,6 +88,14 @@ struct InventoryUILayout
 
     static constexpr int GridLeft = 513, GridTop = 241, GridCell = 99;
     static constexpr int GridColumns = 6, GridRows = 4;
+};
+
+using BaseShopCost = std::array<CraftIngredient, 3>;
+
+struct BaseShopItem
+{
+    ResourceItem kit;
+    BaseShopCost cost;
 };
 
 class FirstLevel
@@ -120,6 +132,25 @@ public:
     }
 
     void Enter(World& world);
+    void EnableBaseCamp();
+    void StartBaseTutorial();
+    bool ResidentOnSchedule(const AnimalNPC& animal, const TimeWeatherState& time) const;
+    BaseTutorial baseTutorial;
+    bool HasBaseCamp() const;
+    bool InBaseCamp(Vec3 position) const;
+    bool NearTravelHatch(Vec3 position) const;
+    bool CanFillBucket(Vec3 position) const;
+    bool CanUseReturnButton(const World& world) const;
+    bool CanUseHomeButton(const World& world) const;
+    float CurrentBaseCampHalfSize() const;
+    const BaseShopCost* BaseExpansionCost() const;
+    static const std::array<BaseShopItem, 3>& BaseShopItems(int category);
+    int baseShopCategory = 0;
+    bool baseShopOpen = false;
+    Vec3 TravelHatch(Vec3 position) const;
+    static Vec3 BaseCampCenter();
+    static constexpr float BaseCampHalfSize = 12.f;
+    static constexpr int BaseCampResourceCount = 4;
     void Update(World& world, Input& input, float dt);
     void HandleInventoryInput(World& world, Input& input);
     bool CanWalk(Vec3 position) const;
@@ -165,6 +196,7 @@ public:
     std::string ResidentDialogueText() const;
     bool ResidentDialogueAnchor(const World& world, Vec3& anchor) const;
     bool AdvanceResidentDialogue(World& world);
+    bool ResidentInvitationPending() const;
     float conversationGestureRemaining = 0.f;
     std::array<Vec3, 3> herbSites{};
     std::array<bool, 3> herbsCollected{};
@@ -183,6 +215,7 @@ public:
         WoodSplit
     };
     bool playerHitSoundPending = false;
+    bool questCompleteSoundPending = false;
     bool beeAttackSoundPending = false;
     bool scorpionAttackSoundPending = false;
     bool pillbugRollSoundPending = false;
@@ -207,7 +240,8 @@ public:
     Vec3 placementPosition;
     bool placementValid = false;
     std::uint64_t openStorage = 0;
-    bool CanPlaceFacility(Vec3 position, Vec3 player, bool restoring = false) const;
+    bool CanPlaceFacility(Vec3 position, Vec3 player, bool restoring = false,
+                          ResourceItem decoration = ResourceItem::Count) const;
     bool PlaceFacility(World& world, Vec3 position);
     bool NearFacility(Vec3 position, FacilityKind kind) const;
     bool NearCookingHeat(Vec3 position) const;
@@ -232,6 +266,12 @@ public:
         if (index < 0 || index >= int(CraftingSystem::Recipes().size()))
         {
             return false;
+        }
+        if (baseTutorial.stage == BaseTutorialStage::Tools)
+        {
+            const ResourceItem item = CraftingSystem::Recipes()[index].output;
+            return (item == ResourceItem::Axe && !baseTutorial.axe) ||
+                   (item == ResourceItem::Pickaxe && !baseTutorial.pickaxe);
         }
         if (intro.survivalMode)
         {
@@ -288,6 +328,19 @@ private:
     bool TryGiftToResident(World& world, int slot, Vec3 cursor);
     WorldManager worldManager;
     const SceneGraph* collisionScene = nullptr;
+    bool baseCampEnabled = false;
+    int baseExpansion = 0;
+    static constexpr int MaximumBaseExpansion = 2;
+    void HandleBaseShopInput(World& world, Input& input);
+    bool TravelThroughHatch(World& world, bool shortcut = false);
+    void TravelBetweenRegions(World& world, bool leavingBase);
+    static constexpr int InvitationDialogueLine = 4;
+    bool declinedInvitation = false;
+    bool CanInviteResident(size_t index) const;
+    bool FindBaseVisitorPosition(size_t index, Vec3& position) const;
+    void ResolveResidentInvitation(World& world, bool accepted);
+    void RecordBaseTutorialHarvest(ResourceItem item, Vec3 position);
+    void CompleteBaseGreeting(int gain);
     std::uint64_t nextLootInstance = 1;
     float invulnerability = 0;
 
@@ -308,6 +361,8 @@ private:
     void ReactToAffectionGain(size_t resident, int gain);
     void Interact(World& world, bool developerCompletion = false);
     void AcceptGuardMission(World& world);
+    std::vector<Vec3> ResidentRoute(Vec3 from, Vec3 destination) const;
+    Vec3 OwlDeparture(Vec3 home) const;
     void UpdateResidents(World& world, float dt);
 };
 } // namespace tutorial

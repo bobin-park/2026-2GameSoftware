@@ -79,6 +79,26 @@ void Art(GLuint texture,
         ui::Quad(x, y, width, height, {1, 1, 1}, 1, texture, u0, v0, u1, v1);
 }
 
+void ReturnHomeIcon(float x, float y)
+{
+    ActorUIScope actor;
+    if (!actor.Visible())
+    {
+        return;
+    }
+
+    const Color outline{.26f, .13f, .07f};
+    ui::Quad(x + 20, y + 32, 36, 25, outline);
+    ui::Quad(x + 23, y + 32, 30, 22, {.80f, .59f, .34f});
+    ui::Quad(x + 33, y + 41, 11, 15, outline);
+    ui::Quad(x + 35, y + 43, 7, 11, {.50f, .29f, .14f});
+    ui::Quad(x + 25, y + 38, 6, 7, {.97f, .80f, .45f});
+    ui::Quad(x + 46, y + 17, 9, 15, outline);
+    ui::Triangle(x + 13, y + 35, x + 38, y + 15, x + 63, y + 35, outline);
+    ui::Triangle(x + 19, y + 33, x + 38, y + 18, x + 57, y + 33, {.65f, .29f, .14f});
+    ui::Quad(x + 16, y + 55, 44, 3, outline);
+}
+
 void ParchmentFrame(GLuint texture, float x, float y, float width, float height)
 {
     // Reuse the inventory slot artwork without stretching its inked corners.
@@ -282,7 +302,7 @@ void ItemIcon(float x,
         ui::Quad(x, y, 34 * iconScale, 34 * iconScale, {1, 1, 1}, alpha, roastedCoconut);
         return;
     }
-    if (IsFacilityKit(item) && item != ResourceItem::GardenKit && item != ResourceItem::CampfireKit &&
+    if (!IsBaseDecor(item) && IsFacilityKit(item) && item != ResourceItem::GardenKit && item != ResourceItem::CampfireKit &&
         item != ResourceItem::DryingRackKit && homeTexture)
     {
         const auto region = HomeSpriteRegion(item == ResourceItem::StorageKit ? 0 : 1);
@@ -328,6 +348,101 @@ void ItemIcon(float x,
     Color metal{.65f, .75f, .78f}, wood{.65f, .4f, .2f}, cream{.9f, .83f, .65f};
     switch (item)
     {
+    case ResourceItem::WoodTile:
+    case ResourceItem::MarbleTile:
+    case ResourceItem::StoneTile:
+    {
+        const Color face = item == ResourceItem::WoodTile ? wood
+                           : item == ResourceItem::MarbleTile ? cream
+                                                             : Color{.48f, .50f, .47f};
+        rect(4, 5, 26, 25, {.29f, .23f, .18f});
+        rect(5, 6, 24, 22, face);
+        if (item == ResourceItem::MarbleTile)
+        {
+            rect(6, 13, 13, 1, {.63f, .60f, .54f});
+            rect(17, 14, 10, 1, {.63f, .60f, .54f});
+        }
+        else
+        {
+            rect(12, 6, 1, 22, {.30f, .25f, .21f});
+            rect(21, 6, 1, 22, {.30f, .25f, .21f});
+            if (item == ResourceItem::StoneTile)
+            {
+                rect(5, 16, 24, 1, {.30f, .25f, .21f});
+            }
+        }
+        break;
+    }
+    case ResourceItem::WoodFence:
+    case ResourceItem::StoneFence:
+    case ResourceItem::WovenFence:
+    {
+        const Color post = item == ResourceItem::StoneFence ? Color{.40f, .39f, .36f} : wood;
+        rect(4, 5, 5, 25, post);
+        rect(25, 5, 5, 25, post);
+        for (int y = 9; y < 26; y += item == ResourceItem::WoodFence ? 11 : 5)
+        {
+            rect(8, float(y), 18, 3, post);
+        }
+        break;
+    }
+    case ResourceItem::Bed:
+        rect(3, 10, 4, 17, wood);
+        rect(5, 20, 26, 5, wood);
+        rect(8, 15, 22, 6, {.37f, .52f, .47f});
+        rect(8, 14, 7, 6, cream);
+        rect(7, 25, 3, 5, wood);
+        rect(26, 25, 3, 5, wood);
+        break;
+    case ResourceItem::Tent:
+        for (int row = 0; row < 10; ++row)
+        {
+            rect(16.f - row * 1.4f, 7.f + row * 2.f, 2.f + row * 2.8f, 2.f, wood);
+            if (row > 4)
+            {
+                rect(16.f - (row - 4) * .5f, 7.f + row * 2.f, 2.f + row - 4, 2.f, {.32f, .22f, .14f});
+            }
+        }
+        break;
+    case ResourceItem::SleepingBag:
+        rect(9, 4, 16, 27, {.31f, .39f, .25f});
+        rect(11, 6, 12, 6, cream);
+        rect(11, 13, 12, 16, {.50f, .58f, .35f});
+        rect(11, 20, 12, 1, {.34f, .43f, .29f});
+        break;
+    case ResourceItem::Bucket:
+    case ResourceItem::WaterBucket:
+        rect(7, 12, 20, 7, {.29f, .19f, .13f});
+        if (item == ResourceItem::WaterBucket)
+        {
+            rect(9, 15, 16, 4, {.32f, .65f, .70f});
+            rect(12, 15, 7, 1, {.58f, .79f, .79f});
+        }
+        rect(9, 18, 16, 13, wood);
+        rect(11, 6, 2, 6, metal);
+        rect(21, 6, 2, 6, metal);
+        rect(12, 4, 10, 2, metal);
+        rect(8, 13, 18, 2, metal);
+        rect(9, 25, 16, 2, metal);
+        rect(15, 18, 1, 7, {.44f, .28f, .14f});
+        break;
+    case ResourceItem::NightFlowerTea:
+    case ResourceItem::HoneyNightFlowerTea:
+        rect(24, 13, 6, 10, {.36f, .47f, .52f});
+        rect(25, 15, 3, 5, cream);
+        rect(7, 11, 18, 15, {.40f, .56f, .60f});
+        rect(8, 10, 16, 5, {.45f, .30f, .62f});
+        rect(14, 11, 4, 2, item == ResourceItem::HoneyNightFlowerTea
+                                ? Color{.98f, .65f, .23f} : Color{.73f, .57f, .84f});
+        rect(6, 26, 21, 3, {.29f, .42f, .49f});
+        break;
+    case ResourceItem::NightFlower:
+        rect(15, 14, 4, 16, {.16f, .40f, .25f});
+        rect(10, 21, 8, 4, {.20f, .49f, .30f});
+        rect(7, 9, 20, 8, {.40f, .42f, .79f});
+        rect(11, 5, 12, 16, {.54f, .54f, .91f});
+        rect(14, 10, 6, 6, {.97f, .73f, .29f});
+        break;
     case ResourceItem::PlantFiber:
         rect(7, 8, 4, 23, {.35f, .48f, .16f});
         rect(15, 2, 4, 29, {.55f, .64f, .22f});
@@ -397,8 +512,10 @@ void ItemIcon(float x,
         rect(20, 16, 3, 8, {.32f, .18f, .10f});
         break;
     case ResourceItem::Torch:
+    case ResourceItem::ResinTorch:
         rect(14, 12, 6, 22, wood);
-        rect(10, 9, 14, 10, {.65f, .51f, .28f});
+        rect(10, 9, 14, 10, item == ResourceItem::ResinTorch
+                                ? Color{.79f, .37f, .10f} : Color{.65f, .51f, .28f});
         rect(11, 3, 12, 9, {1, .37f, .04f});
         rect(15, 0, 5, 11, {1, .8f, .26f});
         break;
@@ -625,7 +742,11 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
                                 -FirstLevel::HalfSize + (firstZ + z + .5f) * FirstLevel::CellSize};
                     Color color{.09f, .13f, .12f}; // Unloaded terrain stays unknown.
                     int index = level.CellIndex(center);
-                    if (index >= 0)
+                    if (level.InBaseCamp(world.player) && level.InBaseCamp(center))
+                    {
+                        color = {.49f, .58f, .34f};
+                    }
+                    else if (index >= 0)
                     {
                         const int cell = level.cells[index];
                         color = level.SharesBiome() && cell <= 1 ? level.groundColors[index]
@@ -726,8 +847,10 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
     }
     auto resourceMarker = [&](const HarvestableObject& resource)
     {
-        if (resource.Depleted())
+        if (!resource.AvailableToHarvest())
+        {
             return;
+        }
 
         switch (resource.Item())
         {
@@ -812,6 +935,11 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
                minimap::Icon::Goal,
                16);
     }
+    if (level.baseTutorial.stage == BaseTutorialStage::NightExploration ||
+        (level.baseTutorial.stage == BaseTutorialStage::Greeting && level.InBaseCamp(world.player)))
+    {
+        marker(level.TravelHatch(world.player), minimap::Icon::Goal, 16);
+    }
     // Fixed upright portrait, drawn last so resources cannot cover the player.
     const int cook = level.CookingResidentIndex();
     if (!level.intro.Active() && (!level.welcomeActive || level.welcomeComplete) &&
@@ -837,6 +965,90 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
     Art(minimapFrame, minimap::FrameX, minimap::FrameY, minimap::FrameWidth, minimap::FrameHeight);
     const auto& weather = TimeWeatherManager::Instance().State();
     EnvironmentPanel(environmentUI, weather);
+    if (level.baseTutorial.Active() && !world.paused)
+    {
+        const auto& tutorial = level.baseTutorial;
+        const char* title = "";
+        const char* detail = "";
+        switch (tutorial.stage)
+        {
+        case BaseTutorialStage::Tools:
+            title = "1/4  첫 도구 만들기";
+            detail = tutorial.ChoosingFruit() ? "보상 선택   [1] 바나나 1개   [2] 코코넛 1개"
+                     : tutorial.axe          ? "왼쪽 아래 제작 도감에서 곡괭이를 만드세요."
+                     : tutorial.pickaxe      ? "왼쪽 아래 제작 도감에서 도끼를 만드세요."
+                                             : "왼쪽 아래 제작 도감에서 도끼와 곡괭이를 만드세요.";
+            break;
+        case BaseTutorialStage::Meal:
+            title = "2/4  첫 끼니 만들기";
+            if (tutorial.ate)
+            {
+                detail = "가방에 한 칸을 비우면 횃불 보상을 받습니다.";
+            }
+            else if (tutorial.roasted)
+            {
+                detail = "구운 과일을 선택하고 E로 먹으세요.";
+            }
+            else if (!tutorial.wood || !tutorial.stone)
+            {
+                detail = "도끼로 나무를 베고 목재를 E로 회수 · 곡괭이로 돌 채집";
+            }
+            else
+            {
+                detail = tutorial.fruitChoice == 1
+                             ? "모닥불 제작·설치 → 바나나를 선택하고 모닥불 앞에서 Shift+E"
+                             : "모닥불 제작·설치 → 코코넛을 선택하고 모닥불 앞에서 Shift+E";
+            }
+            break;
+        case BaseTutorialStage::NightExploration:
+            title = "3/4  횃불을 들고 밤 탐사";
+            detail = level.InBaseCamp(world.player) ? "밤이 되었어요. 횃불을 장착하고 H 또는 바닥 문에서 E."
+                     : tutorial.exploredHarvest    ? "채집 완료 · 오른쪽 아래 집 버튼 또는 바닥 문에서 귀환."
+                                                   : "버섯·점토·식물 섬유 등 자원 하나 채집 · 횃불 권장";
+            break;
+        case BaseTutorialStage::Greeting:
+            title = "4/4  주민과 첫 인사";
+            detail = level.InBaseCamp(world.player)
+                         ? "아침이 되었어요. H 또는 바닥 문에서 E로 탐사지역에 가세요."
+                         : "주민 가까이에서 E로 말 걸기 · E로 대화를 끝내 호감도 얻기";
+            break;
+        default:
+            break;
+        }
+        constexpr float frameLeft = 24.f;
+        constexpr float frameTop = 8.f;
+        constexpr float frameWidth = 590.f;
+        constexpr float frameHeight = InventoryUILayout::CatalogTop - frameTop - 4.f;
+        constexpr float inset = 44.f;
+        constexpr float textWidth = frameWidth - 2.f * inset;
+        constexpr int detailSize = 15;
+        const Color ink{.34f, .20f, .10f};
+        ParchmentFrame(inventoryUI, frameLeft, frameTop, frameWidth, frameHeight);
+        Label(frameLeft + inset, frameTop + 26.f, title, 21, {.30f, .16f, .075f});
+
+        const std::string message(detail);
+        std::size_t split = message.size();
+        if (text::Measure(message, detailSize) > textWidth)
+        {
+            split = message.rfind(' ');
+            while (split != std::string::npos &&
+                   text::Measure(message.substr(0, split), detailSize) > textWidth)
+            {
+                split = split > 0 ? message.rfind(' ', split - 1) : std::string::npos;
+            }
+        }
+        const std::string lines[] = {message.substr(0, split),
+                                     split < message.size() ? message.substr(split + 1) : ""};
+        for (int line = 0; line < 2 && !lines[line].empty(); ++line)
+        {
+            int size = detailSize;
+            while (size > 1 && text::Measure(lines[line], size) > textWidth)
+            {
+                --size;
+            }
+            Label(frameLeft + inset, frameTop + 47.f + 16.f * line, lines[line], size, ink);
+        }
+    }
     VitalsBadges(inventoryUI, stats);
     if (level.notebookOpen && !world.journal && !level.craftingOpen && !world.paused)
     {
@@ -1010,12 +1222,16 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
         {
             --fontSize;
         }
-        const float bubbleWidth = float(text::Measure(line, fontSize)) + 54.f;
+        const bool inviting = level.ResidentInvitationPending();
+        const float bubbleWidth = float(text::Measure(line, fontSize)) + (inviting ? 24.f : 54.f);
         const float left = std::max(8.f, std::min(1272.f - bubbleWidth, x - bubbleWidth * .5f));
         const float top = std::max(8.f, std::min(750.f, y - 45.f));
         Card(left, top, bubbleWidth, 34, {.97f, .93f, .82f});
         Label(left + 10, top + 22, line, fontSize, {.22f, .15f, .10f});
-        Label(left + bubbleWidth - 29, top + 22, "E", 13, {.38f, .23f, .1f});
+        if (!inviting)
+        {
+            Label(left + bubbleWidth - 29, top + 22, "E", 13, {.38f, .23f, .1f});
+        }
         const float tip = std::max(left + 8.f, std::min(left + bubbleWidth - 8.f, x));
         glColor3f(.97f, .93f, .82f);
         glBegin(GL_TRIANGLES);
@@ -1075,6 +1291,101 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
             Label(390, 450, "교감 중에도 시간과 사냥꾼은 멈추지 않습니다.", 16);
         }
     }
+    if (level.CanUseHomeButton(world))
+    {
+        constexpr float x = InventoryUILayout::ReturnLeft;
+        constexpr float y = InventoryUILayout::ReturnTop;
+        constexpr float size = InventoryUILayout::ReturnSize;
+        ParchmentFrame(inventoryUI, x, y, size, size);
+        ReturnHomeIcon(x, y - 3.f);
+        const bool atBase = level.InBaseCamp(world.player);
+        Label(x + 22.f, y + 65.f, atBase ? "꾸미기" : "귀환", 14, {.29f, .16f, .075f});
+    }
+
+    if (level.baseShopOpen && level.CanUseHomeButton(world))
+    {
+        constexpr float left = InventoryUILayout::CatalogContentLeft;
+        const Color ink{.25f, .15f, .08f};
+        const Color subdued{.48f, .35f, .24f};
+        DialoguePanel(InventoryUILayout::CatalogLeft, InventoryUILayout::CatalogTop,
+                      InventoryUILayout::CatalogWidth, InventoryUILayout::CatalogHeight, "");
+        Label(left, 159, "거점 마을 상점", 24, ink);
+        Label(left + 270.f, 157, "바깥 클릭 / Esc 닫기", 13, subdued);
+        Label(left, 192, "보유 / 필요 재료", 16, subdued);
+
+        const auto drawCost = [&](const BaseShopCost& cost, float start, float baseline)
+        {
+            bool ready = true;
+            for (size_t index = 0; index < cost.size(); ++index)
+            {
+                const auto& ingredient = cost[index];
+                if (ingredient.count <= 0)
+                {
+                    continue;
+                }
+                const int count = level.inventory.Count(ingredient.item);
+                const bool enough = count >= ingredient.count;
+                ready = ready && enough;
+                const auto label = std::string(HarvestableObject::Name(ingredient.item)) + " " +
+                                   std::to_string(count) + "/" + std::to_string(ingredient.count);
+                Label(start + 121.f * (index % 2), baseline + 17.f * (index / 2),
+                      label, 14, enough ? ink : Color{.63f, .20f, .13f});
+            }
+            return ready;
+        };
+
+        const auto buyButton = [&](int top, const char* label, bool ready)
+        {
+            constexpr float buttonLeft = InventoryUILayout::ShopBuyLeft;
+            constexpr float buttonWidth = InventoryUILayout::ShopBuyWidth;
+            ParchmentFrame(inventoryUI, buttonLeft, float(top), buttonWidth, InventoryUILayout::ShopBuyHeight);
+            const Color color = ready ? ink : subdued;
+            const float labelX = buttonLeft + (buttonWidth - text::Measure(label, 15)) * .5f;
+            Label(labelX, float(top + 24), label, 15, color);
+        };
+
+        const int side = static_cast<int>(2.f * level.CurrentBaseCampHalfSize());
+        const auto* expansion = level.BaseExpansionCost();
+        Label(left, 224, "거점 부지 확장", 20, ink);
+        const std::string size = std::to_string(side) + " × " + std::to_string(side);
+        const std::string nextSize = std::to_string(side + 8) + " × " + std::to_string(side + 8);
+        Label(left, 244, expansion ? size + " → " + nextSize : size, 15, subdued);
+        const bool ready = expansion && drawCost(*expansion, left, 266);
+        buyButton(InventoryUILayout::ShopExpandTop, expansion ? "확장" : "최대", ready);
+
+        Card(left, 297, 400, 2, {.55f, .34f, .19f}, .65f);
+        const char* categories[] = {"바닥", "울타리", "가구"};
+        for (int category = 0; category < 3; ++category)
+        {
+            const float x = float(InventoryUILayout::ShopTabLeft + category * InventoryUILayout::ShopTabWidth);
+            const float y = float(InventoryUILayout::ShopTabTop);
+            ParchmentFrame(inventoryUI, x, y, InventoryUILayout::ShopTabWidth - 6, InventoryUILayout::ShopTabHeight);
+            const bool selected = category == level.baseShopCategory;
+            if (selected)
+            {
+                Card(x + 9, y + 25, InventoryUILayout::ShopTabWidth - 24, 2, {.62f, .33f, .13f});
+            }
+            Label(x + 18, y + 22, categories[category], 17, selected ? ink : subdued);
+        }
+        const auto& items = FirstLevel::BaseShopItems(level.baseShopCategory);
+        for (size_t index = 0; index < items.size(); ++index)
+        {
+            const auto& item = items[index];
+            const int top = InventoryUILayout::ShopItemTop + static_cast<int>(index) * InventoryUILayout::ShopItemStep;
+            ParchmentFrame(inventoryUI, left, float(top - 5), 46, 46);
+            ItemIcon(left + 6.f, float(top + 1), item.kit, true, minimapMarkers, 1.f,
+                     spriteWorld.HomeTexture(), roastedCoconutUI, itemModelUI);
+            Label(left + 59.f, float(top + 12), HarvestableObject::Name(item.kit), 18, ink);
+            const bool enough = drawCost(item.cost, left + 59.f, float(top + 34));
+            buyButton(top, "교환", enough);
+        }
+        Label(left, 588, "교환한 물품은 가방에서 선택해 거점에 설치합니다.", 15, subdued);
+        if (level.noticeTimer > 0)
+        {
+            Label(left, 633, level.notice, 14, ink);
+        }
+    }
+
     if (!world.paused && !world.journal && !level.openStorage)
     {
         const Color ink{.25f, .15f, .08f};
@@ -1374,7 +1685,16 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
             }
         }
     }
-    if (!world.paused && !level.intro.Active() && !level.openStorage)
+    if (!world.paused && !world.journal && !level.openStorage && !level.intro.speaking &&
+        level.NearTravelHatch(world.player))
+    {
+        Label(InventoryBarLayout::Left + 16,
+              InventoryBarLayout::Top - 10,
+              level.InBaseCamp(world.player) ? "E 바닥 문 열기 / H 탐사지역으로" : "E 바닥 문 열기 · 거점 마을로",
+              15,
+              {1, .88f, .57f});
+    }
+    else if (!world.paused && !level.intro.Active() && !level.openStorage)
     {
         if (IsFacilityKit(level.pendingPlacement))
         {
@@ -1408,6 +1728,11 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
         else if (level.NearFacility(world.player, FacilityKind::Cooking))
         {
             Label(220, 582, "E 조리대 사용", 15, {1, .88f, .57f});
+        }
+        else if (!world.journal && !level.craftingOpen && !level.baseShopOpen && level.CanFillBucket(world.player))
+        {
+            Label(InventoryBarLayout::Left + 16, InventoryBarLayout::Top - 10,
+                  "E 양동이에 호숫물 담기", 15, {1, .88f, .57f});
         }
     }
 

@@ -135,6 +135,22 @@ vec3 blendTerrainEdge(vec3 base,vec2 point,vec2 seedShift,int mask,float groundG
 void main(){
  vec4 c=shade;
  bool fire=kind>12.5 && kind<13.5;
+ if(kind==18.){
+  float light=0.;
+  for(int i=0;i<fireCount;++i){
+   if(fireLights[i].w<0.){
+    float strength=1.-distance(worldPoint,fireLights[i].xyz)/abs(fireLights[i].w);
+    light=max(light,smoothstep(.15,.65,strength));
+   }
+  }
+  vec2 p=abs(uv-.5)*2.;
+  float arms=min(max(p.x*5.,p.y),max(p.x,p.y*5.));
+  float pulse=.48+.52*pow(.5+.5*sin(clockTime*4.+crop),4.);
+  float alpha=(1.-smoothstep(.1,.9,arms))*pulse*light;
+  if(alpha<.02) discard;
+  color=vec4(.68,.91,1.,alpha);
+  return;
+ }
  if(kind==17.){
   vec2 p=2.*uv-1.;
   float d;
@@ -1153,6 +1169,17 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                               water ? Color{1, 1, 1} : color,
                               blendEdge && !water ? float(terrainEdge(center, world.firstLevel->seed)) : 0.f});
         };
+        const auto snailGlint = [&](const HarvestableObject& resource)
+        {
+            if (resource.Item() != ResourceItem::Snail || !world.firstLevel->inventory.HasTailLight() ||
+                Distance(resource.position, world.player) > 14.f || !visible(resource.position, 1.f))
+            {
+                return;
+            }
+            const Vec3 point = resource.position + Vec3{0.f, .58f, 0.f};
+            sprites.push_back({point, 18.f, right * .52f, 0.f, up * .52f, 1.f, {1, 1, 1},
+                               resource.position.x + resource.position.z, SpriteFootDepth(point)});
+        };
         const float wingPhase = world.time * 10.f;
         auto bee = [&](Vec3 position, float yaw, int health, float cooldown, float deathRemaining, float hitFlash)
         {
@@ -1368,7 +1395,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             Profiler::Set(PerfCounter::Residents, level.residents.size());
             Profiler::Set(PerfCounter::Enemies, level.enemies.size());
             Profiler::Set(PerfCounter::Loot, level.loot.size());
-            const auto facilitySprite = [&](const std::string& name, int kind, bool preview)
+            const auto facilitySprite = [&](const std::string& name, int kind, bool preview,
+                                            ResourceItem decoration = ResourceItem::Count)
             {
                 const Actor* actor = world.scene.Find(name);
                 if (!actor || !world.scene.IsVisible(actor->Id()))
@@ -1376,7 +1404,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     return;
                 }
                 const Vec3 p = world.scene.WorldPosition(actor->Id());
-                const auto model = kind == 4   ? EnvironmentModel::DryingRack
+                const auto model = IsBaseDecor(decoration) ? EnvironmentModelForHeldItem(decoration)
+                                   : kind == 4   ? EnvironmentModel::DryingRack
                                    : kind == 3 ? EnvironmentModel::Campfire
                                    : kind == 0 ? EnvironmentModel::Chest
                                    : kind == 1 ? EnvironmentModel::Cooking
@@ -1388,7 +1417,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             };
             for (const auto& facility : level.home.facilities)
             {
-                facilitySprite(facility.ActorName(level.seed), int(facility.kind), false);
+                facilitySprite(facility.ActorName(level.seed), int(facility.kind), false, facility.decoration);
                 if (facility.kind == FacilityKind::Campfire && facility.clayPot)
                 {
                     const Actor* actor = world.scene.Find(facility.ActorName(level.seed));
@@ -1472,7 +1501,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                : level.pendingPlacement == ResourceItem::GardenKit     ? 2
                                : level.pendingPlacement == ResourceItem::CampfireKit   ? 3
                                                                                        : 1,
-                               true);
+                               true,
+                               level.pendingPlacement);
             }
             const Actor* sceneryRoot = world.scene.Find("scenery");
             Actor& terrain = world.scene.Ensure("sprite_terrain", sceneryRoot->Id());
@@ -1480,6 +1510,22 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             if (world.scene.IsVisible(terrain.Id()))
             {
                 environment.SetLake(level.cells, level.seed, terrainMatrix);
+            }
+            if (level.HasBaseCamp())
+            {
+                sprite("travel/hatch", 0, 1.f, 0, 0, {}, -1, {1, 1, 1}, EnvironmentModel::TravelHatch);
+            }
+            if (level.InBaseCamp(world.player))
+            {
+                const Vec3 center = FirstLevel::BaseCampCenter();
+                const float half = level.CurrentBaseCampHalfSize();
+                for (float z = -half + 2.f; z < half; z += 4.f)
+                {
+                    for (float x = -half + 2.f; x < half; x += 4.f)
+                    {
+                        tile(center + Vec3{x, 0, z}, {.49f, .58f, .34f}, false, &terrainMatrix, 1);
+                    }
+                }
             }
             // A fruit tree replaces its underlying obstacle visual, not its collider or resource ID.
             std::array<bool, FirstLevel::CellCount> fruitTreeCells{};
@@ -1524,8 +1570,12 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             for (size_t i = 0; i < level.resources.size(); ++i)
             {
                 const auto& resource = level.resources[i];
-                if (resource.Depleted() && !resource.KeepsTree())
+                if (level.InBaseCamp(resource.position) != level.InBaseCamp(world.player) ||
+                    (!resource.AvailableToHarvest() && !resource.KeepsTree()))
+                {
                     continue;
+                }
+                snailGlint(resource);
                 const auto item = resource.Item();
                 sprite("resource/" + std::to_string(i),
                        0,
@@ -1584,8 +1634,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 }
                 for (const auto& resource : chunk.resources)
                 {
-                    if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())
+                    if (!resource.harvest.AvailableToHarvest() && !resource.harvest.KeepsTree())
+                    {
                         continue;
+                    }
+                    snailGlint(resource.harvest);
                     bool rock = resource.kind == BasicResourceKind::Rock;
                     const int biome = static_cast<int>(chunk.biome);
                     // Species follows the existing harvest item; individual fruit slots remain unchanged.
@@ -2336,7 +2389,10 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                            : model == EnvironmentModel::FoodSkewer ||
                                                  model == EnvironmentModel::HoneySkewer ? .75f
                                                                                          : .55f;
-                        const Vec3 offset = pot ? Vec3{-.50f, .01f, 0} : Vec3{0, .02f, 0};
+                        const Vec3 offset = pot ? Vec3{-.50f, .01f, 0}
+                                           : item == ResourceItem::Bucket || item == ResourceItem::WaterBucket
+                                               ? Vec3{0, -.55f, 0}
+                                                                                : Vec3{0, .02f, 0};
                         const Color tint = item == ResourceItem::RoastedBanana    ? Color{.73f, .55f, .30f}
                                            : item == ResourceItem::RoastedCoconut ? Color{.8f, .65f, .45f}
                                                                                   : Color{1, 1, 1};

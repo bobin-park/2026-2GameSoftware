@@ -13,7 +13,8 @@ enum class FacilityKind
     Cooking,
     Garden,
     Campfire,
-    DryingRack
+    DryingRack,
+    Decoration
 };
 
 struct HomeFacility
@@ -22,6 +23,7 @@ struct HomeFacility
     std::uint64_t id = 0;
     FacilityKind kind = FacilityKind::Storage;
     Vec3 position;
+    ResourceItem decoration = ResourceItem::Count;
     Inventory storage;
     ResourceItem crop = ResourceItem::Count;
     double readyAt = 0;
@@ -166,16 +168,32 @@ struct HomeFacility
     }
 };
 
+inline bool IsBaseDecor(ResourceItem item)
+{
+    return item >= ResourceItem::WoodTile && item <= ResourceItem::SleepingBag;
+}
+
+inline bool IsFloorDecor(ResourceItem item)
+{
+    return item >= ResourceItem::WoodTile && item <= ResourceItem::StoneTile;
+}
+
+inline bool IsFenceDecor(ResourceItem item)
+{
+    return item >= ResourceItem::WoodFence && item <= ResourceItem::WovenFence;
+}
+
 inline bool IsFacilityKit(ResourceItem item)
 {
-    return item == ResourceItem::StorageKit || item == ResourceItem::CookingKit ||
+    return IsBaseDecor(item) || item == ResourceItem::StorageKit || item == ResourceItem::CookingKit ||
            item == ResourceItem::GardenKit || item == ResourceItem::CampfireKit ||
            item == ResourceItem::DryingRackKit;
 }
 
 struct HomeBase
 {
-    static constexpr int MaximumFacilities = 16;
+    static constexpr int MaximumUtilityFacilities = 16;
+    static constexpr int MaximumFacilities = 128;
     std::vector<HomeFacility> facilities;
     std::uint64_t nextId = 1;
 

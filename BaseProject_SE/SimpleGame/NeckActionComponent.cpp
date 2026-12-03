@@ -131,7 +131,7 @@ void NeckActionComponent::ApplyPose(SceneGraph& graph, ActorId player) const
     if (TailGathering())
     {
         Vec3 rest = graph.WorldPosition(head.Id());
-        // Peak contact is exactly the rendered tail tip's world-space destination.
+        // All targeted gathering modes use the same world-space contact at the peak.
         graph.SetWorldPosition(head.Id(), rest + (gatherPoint - rest) * Amount());
     }
 }

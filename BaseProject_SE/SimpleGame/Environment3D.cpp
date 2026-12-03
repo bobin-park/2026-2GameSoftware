@@ -280,7 +280,10 @@ bool Environment3D::Import(EnvironmentModel kind)
         importedVertices += data.vertices.size();
         return true;
     }
-    const wchar_t* asset = kind == EnvironmentModel::Campfire        ? L"campfire.sgmesh"
+    const wchar_t* asset = kind == EnvironmentModel::NightFlowerTea  ? L"night-flower-tea.sgmesh"
+                           : kind == EnvironmentModel::NightFlower     ? L"night-flower.sgmesh"
+                           : kind == EnvironmentModel::TravelHatch    ? L"travel-hatch.sgmesh"
+                           : kind == EnvironmentModel::Campfire      ? L"campfire.sgmesh"
                            : kind == EnvironmentModel::BeeWingUp     ? L"bee-wing-up.sgmesh"
                            : kind == EnvironmentModel::BeeWingDown   ? L"bee-wing-down.sgmesh"
                            : kind == EnvironmentModel::BeeSting      ? L"bee-sting.sgmesh"
@@ -326,6 +329,17 @@ bool Environment3D::Import(EnvironmentModel kind)
                            : kind == EnvironmentModel::HeldNotebook  ? L"field-notebook.sgmesh"
                            : kind == EnvironmentModel::BananaTree    ? L"banana.sgmesh"
                            : kind == EnvironmentModel::PalmTree      ? L"palm.sgmesh"
+                           : kind == EnvironmentModel::Bucket         ? L"bucket.sgmesh"
+                           : kind == EnvironmentModel::WaterBucket    ? L"water-bucket.sgmesh"
+                           : kind == EnvironmentModel::DecorWoodTile  ? L"decor-wood-tile.sgmesh"
+                           : kind == EnvironmentModel::DecorMarbleTile ? L"decor-marble-tile.sgmesh"
+                           : kind == EnvironmentModel::DecorStoneTile ? L"decor-stone-tile.sgmesh"
+                           : kind == EnvironmentModel::DecorWoodFence ? L"decor-wood-fence.sgmesh"
+                           : kind == EnvironmentModel::DecorStoneFence ? L"decor-stone-fence.sgmesh"
+                           : kind == EnvironmentModel::DecorWovenFence ? L"decor-woven-fence.sgmesh"
+                           : kind == EnvironmentModel::DecorBed       ? L"decor-bed.sgmesh"
+                           : kind == EnvironmentModel::DecorTent      ? L"decor-tent.sgmesh"
+                           : kind == EnvironmentModel::DecorSleepingBag ? L"decor-sleeping-bag.sgmesh"
                            : kind == EnvironmentModel::Tree          ? L"broadleaf.sgmesh"
                            : kind == EnvironmentModel::Rock          ? L"moss_rock.sgmesh"
                                                                      : nullptr;
@@ -340,7 +354,10 @@ bool Environment3D::Import(EnvironmentModel kind)
     {
         const auto directory = AssetDirectory(version);
         const bool face = kind >= EnvironmentModel::ResidentBearSmile && kind <= EnvironmentModel::ResidentMeerkatSmile;
-        const auto bounds = face ? EnvironmentMesh::Bounds::Face : kind >= EnvironmentModel::ResidentBear
+        const bool resident = (kind >= EnvironmentModel::ResidentBear &&
+                               kind <= EnvironmentModel::ResidentMeerkatCold) ||
+                              kind == EnvironmentModel::ResidentOwl;
+        const auto bounds = face ? EnvironmentMesh::Bounds::Face : resident
                             ? EnvironmentMesh::Bounds::Resident : EnvironmentMesh::Bounds::GroundProp;
         if (!directory.empty() && EnvironmentMesh::Load(directory + asset, data, error, bounds))
         {
@@ -374,6 +391,20 @@ bool Environment3D::Import(EnvironmentModel kind)
         else
         {
             std::cerr << "environment_skin_fallback reason=" << error << '\n';
+        }
+    }
+    if (kind == EnvironmentModel::NightFlower)
+    {
+        for (size_t index = 0; index < data.vertices.size(); index += 3)
+        {
+            const Color color = data.vertices[index].color;
+            if (color.b > color.g * 1.12f || (color.r > .80f && color.g > .60f && color.b < color.g))
+            {
+                for (size_t corner = 0; corner < 3; ++corner)
+                {
+                    data.vertices[index + corner].material = -4.f;
+                }
+            }
         }
     }
     if ((kind >= EnvironmentModel::ResidentBear && kind <= EnvironmentModel::ResidentMeerkatCold) || kind == EnvironmentModel::ResidentOwl)
@@ -517,6 +548,544 @@ bool Environment3D::Initialize()
             }
             break;
         }
+        case EnvironmentModel::Bucket:
+        case EnvironmentModel::WaterBucket:
+        {
+            const bool filled = EnvironmentModel(model) == EnvironmentModel::WaterBucket;
+            constexpr int sides = 16;
+            constexpr float pi = 3.14159265f;
+            const Color staveColors[] = {{.53f, .31f, .15f}, {.59f, .36f, .18f}, {.55f, .33f, .17f}};
+            const Color inside{.35f, .21f, .11f};
+            const Color iron{.34f, .36f, .35f};
+            const auto ring = [&](int side, float radius, float y)
+            {
+                const float angle = 2.f * pi * side / sides;
+                return Vec3{radius * std::cos(angle), y, radius * std::sin(angle)};
+            };
+            const auto strip = [&](int side, float lowerRadius, float low, float upperRadius, float high,
+                                   Color color, bool reverse)
+            {
+                const Vec3 a = ring(side, lowerRadius, low);
+                const Vec3 b = ring(side + 1, lowerRadius, low);
+                const Vec3 c = ring(side + 1, upperRadius, high);
+                const Vec3 d = ring(side, upperRadius, high);
+                if (reverse)
+                {
+                    Triangle(a, b, c, color);
+                    Triangle(a, c, d, color);
+                }
+                else
+                {
+                    Triangle(a, d, c, color);
+                    Triangle(a, c, b, color);
+                }
+            };
+            for (int side = 0; side < sides; ++side)
+            {
+                strip(side, .29f, 0, .37f, .60f, staveColors[side % 3], false);
+                strip(side, .246f, .07f, .322f, .60f, inside, true);
+                strip(side, .37f, .60f, .322f, .60f, {.68f, .46f, .24f}, false);
+                strip(side, .316f, .12f, .323f, .175f, iron, false);
+                strip(side, .358f, .44f, .366f, .50f, iron, false);
+                Triangle({0, .07f, 0}, ring(side + 1, .246f, .07f), ring(side, .246f, .07f), inside);
+                Triangle({0, 0, 0}, ring(side, .29f, 0), ring(side + 1, .29f, 0), inside);
+                if (filled)
+                {
+                    constexpr float waterHeight = .51f;
+                    const Color water = side % 4 == 0 ? Color{.33f, .64f, .67f} : Color{.27f, .56f, .61f};
+                    Triangle({0, waterHeight, 0}, ring(side + 1, .310f, waterHeight),
+                             ring(side, .310f, waterHeight), water);
+                }
+            }
+
+            for (float x : {-.373f, .373f})
+            {
+                Box({x, .52f, 0}, {.058f, .14f, .115f}, iron);
+                Box({x * 1.10f, .545f, 0}, {.028f, .049f, .05f}, {.52f, .51f, .43f});
+            }
+            const auto handle = [&](int segment, int side)
+            {
+                const float angle = pi * segment / sides;
+                const float around = 2.f * pi * side / 8;
+                const float width = segment >= 6 && segment <= 10 ? .036f : .018f;
+                const float radius = .392f + width * std::cos(around);
+                return Vec3{radius * std::cos(angle), .55f + radius * std::sin(angle),
+                            width * std::sin(around)};
+            };
+            for (int segment = 0; segment < sides; ++segment)
+            {
+                const Color color = segment >= 6 && segment < 10 ? Color{.42f, .24f, .13f} : iron;
+                for (int side = 0; side < 8; ++side)
+                {
+                    const Vec3 a = handle(segment, side);
+                    const Vec3 b = handle(segment + 1, side);
+                    const Vec3 c = handle(segment + 1, side + 1);
+                    const Vec3 d = handle(segment, side + 1);
+                    Triangle(a, b, c, color);
+                    Triangle(a, c, d, color);
+                }
+            }
+            break;
+        }
+        case EnvironmentModel::NightFlowerTea:
+            Box({0, .12f, 0}, {.44f, .24f, .40f}, {.27f, .39f, .44f});
+            Box({0, .245f, 0}, {.37f, .02f, .33f}, {.36f, .22f, .58f});
+            Box({.265f, .14f, 0}, {.12f, .10f, .10f}, {.27f, .39f, .44f});
+            break;
+        case EnvironmentModel::DecorWoodTile:
+        case EnvironmentModel::DecorMarbleTile:
+        case EnvironmentModel::DecorStoneTile:
+        {
+            const auto slab = [&](float x, float z, float width, float depth, float bevel, Color color)
+            {
+                Box({x, .04f, z}, {width, .08f, depth},
+                    {color.r * .76f, color.g * .76f, color.b * .76f});
+                const Vec3 corners[] = {{-1, 0, -1}, {-1, 0, 1}, {1, 0, 1}, {1, 0, -1}};
+                const auto point = [&](int index, float inset, float y)
+                {
+                    return Vec3{x + corners[index].x * (width * .5f - inset), y,
+                                z + corners[index].z * (depth * .5f - inset)};
+                };
+                for (int edge = 0; edge < 4; ++edge)
+                {
+                    const int next = (edge + 1) % 4;
+                    const Vec3 a = point(edge, 0, .08f);
+                    const Vec3 b = point(next, 0, .08f);
+                    const Vec3 c = point(next, bevel, .10f);
+                    const Vec3 d = point(edge, bevel, .10f);
+                    const Color edgeColor{color.r * .90f, color.g * .90f, color.b * .90f};
+                    Triangle(a, b, c, edgeColor);
+                    Triangle(a, c, d, edgeColor);
+                    Triangle({x, .10f, z}, d, c, color);
+                }
+            };
+            const auto streak = [&](Vec3 a, Vec3 b, float width, Color color)
+            {
+                const Vec3 axis = b - a;
+                const float length = std::sqrt(axis.x * axis.x + axis.z * axis.z);
+                const Vec3 side{axis.z * width / length, 0, -axis.x * width / length};
+                Triangle(a - side, b + side, a + side, color);
+                Triangle(a - side, b - side, b + side, color);
+            };
+
+            if (EnvironmentModel(model) == EnvironmentModel::DecorWoodTile)
+            {
+                Box({0, .023f, 0}, {2, .046f, 2}, {.28f, .16f, .085f});
+                for (int plank = 0; plank < 4; ++plank)
+                {
+                    const float x = (plank - 1.5f) * .5f;
+                    const float shade = .027f * float((plank * 2) % 3);
+                    const float seam = plank % 2 == 0 ? -.34f : .41f;
+                    slab(x, (seam - 1.f) * .5f, .49f, seam + .99f, .013f,
+                         {.62f + shade, .38f + shade, .20f + shade});
+                    slab(x, (seam + 1.f) * .5f, .49f, .99f - seam, .013f,
+                         {.58f + shade, .35f + shade, .18f + shade});
+                    for (int line = -2; line <= 2; ++line)
+                    {
+                        const float start = x + line * .076f;
+                        const float shift = .025f * (line % 3);
+                        const Color grain{.48f + shade, .275f + shade, .134f + shade};
+                        streak({start, .102f, -.94f}, {start + shift, .102f, seam - .03f}, .009f, grain);
+                        streak({start - shift, .102f, seam + .03f}, {start + shift, .102f, .94f}, .007f, grain);
+                    }
+                }
+            }
+            else if (EnvironmentModel(model) == EnvironmentModel::DecorMarbleTile)
+            {
+                slab(0, 0, 1.992f, 1.992f, .023f, {.88f, .87f, .82f});
+                const Vec3 veins[] = {{-.94f, .102f, -.69f}, {-.65f, .102f, -.47f},
+                                      {-.42f, .102f, -.49f}, {-.16f, .102f, -.19f},
+                                      {.16f, .102f, -.08f}, {.37f, .102f, .23f},
+                                      {.60f, .102f, .29f}, {.94f, .102f, .67f}};
+                for (int index = 1; index < 8; ++index)
+                {
+                    streak(veins[index - 1], veins[index], index % 2 ? .030f : .044f, {.73f, .74f, .72f});
+                    const Vec3 lift{0, .001f, 0};
+                    streak(veins[index - 1] + lift, veins[index] + lift, .009f, {.57f, .60f, .61f});
+                }
+                streak(veins[3], {.28f, .102f, -.40f}, .015f, {.69f, .71f, .71f});
+                streak({.28f, .102f, -.40f}, {.62f, .102f, -.45f}, .011f, {.75f, .76f, .73f});
+                streak(veins[5], {.27f, .102f, .80f}, .012f, {.71f, .73f, .72f});
+            }
+            else
+            {
+                Box({0, .025f, 0}, {2, .05f, 2}, {.26f, .28f, .27f});
+                const Color palette[] = {{.50f, .53f, .51f}, {.43f, .49f, .50f}, {.57f, .56f, .51f}};
+                for (int row = 0; row < 3; ++row)
+                {
+                    const float z = (row - 1) * .666f;
+                    const float split = row % 2 == 0 ? -.22f : .27f;
+                    slab((split - 1.f) * .5f, z, .979f + split, .644f, .03f, palette[row]);
+                    slab((split + 1.f) * .5f, z, .979f - split, .644f, .03f, palette[(row + 2) % 3]);
+                    streak({-.78f, .102f, z + .19f}, {-.51f, .102f, z + .05f}, .009f, {.38f, .41f, .39f});
+                    streak({.63f, .102f, z - .16f}, {.84f, .102f, z - .05f}, .008f, {.37f, .41f, .41f});
+                }
+            }
+            break;
+        }
+        case EnvironmentModel::DecorWoodFence:
+        case EnvironmentModel::DecorWovenFence:
+        case EnvironmentModel::DecorStoneFence:
+        {
+            const auto block = [&](Vec3 center, Vec3 size, float bevel, Color color)
+            {
+                const Vec3 half = size * .5f;
+                const Vec3 corners[] = {{-1, 0, -1}, {-1, 0, 1}, {1, 0, 1}, {1, 0, -1}};
+                const auto point = [&](int index, float y, float inset)
+                {
+                    return center + Vec3{corners[index].x * (half.x - inset), y,
+                                         corners[index].z * (half.z - inset)};
+                };
+                Box(center, {size.x, size.y - 2.f * bevel, size.z}, color);
+                for (int edge = 0; edge < 4; ++edge)
+                {
+                    const int next = (edge + 1) % 4;
+                    const Vec3 a = point(edge, half.y - bevel, 0);
+                    const Vec3 b = point(next, half.y - bevel, 0);
+                    const Vec3 c = point(next, half.y, bevel);
+                    const Vec3 d = point(edge, half.y, bevel);
+                    Triangle(a, b, c, color);
+                    Triangle(a, c, d, color);
+                    Triangle(center + Vec3{0, half.y, 0}, d, c, color);
+
+                    const Vec3 e = point(edge, -half.y + bevel, 0);
+                    const Vec3 f = point(next, -half.y + bevel, 0);
+                    const Vec3 g = point(next, -half.y, bevel);
+                    const Vec3 h = point(edge, -half.y, bevel);
+                    Triangle(e, g, f, color);
+                    Triangle(e, h, g, color);
+                    Triangle(center - Vec3{0, half.y, 0}, g, h, color);
+                }
+            };
+            const auto kind = EnvironmentModel(model);
+            if (kind == EnvironmentModel::DecorStoneFence)
+            {
+                Box({0, .35f, 0}, {1.98f, .70f, .27f}, {.26f, .27f, .26f});
+                const float courses[][5] = {{-.99f, -.53f, .02f, .51f, .99f},
+                                            {-.99f, -.71f, -.22f, .34f, .99f},
+                                            {-.99f, -.40f, .13f, .62f, .99f}};
+                const Color stone[] = {{.49f, .50f, .47f}, {.57f, .56f, .51f}, {.43f, .47f, .47f}};
+                for (int row = 0; row < 3; ++row)
+                {
+                    for (int i = 0; i < 4; ++i)
+                    {
+                        const float left = courses[row][i];
+                        const float right = courses[row][i + 1];
+                        const float z = .009f * ((row + i) % 3 - 1);
+                        block({(left + right) * .5f, .119f + row * .231f, z},
+                              {right - left - .017f, .220f, .34f}, .027f, stone[(row + 2 * i) % 3]);
+                    }
+                }
+                for (float x : {-.75f, -.25f, .25f, .75f})
+                {
+                    block({x, .743f, 0}, {.49f, .082f, .36f}, .017f, {.62f, .60f, .54f});
+                }
+            }
+            else
+            {
+                const bool woven = kind == EnvironmentModel::DecorWovenFence;
+                const Color post{.43f, .27f, .15f};
+                for (float x : {-.91f, .91f})
+                {
+                    block({x, .457f, 0}, {.174f, .914f, .214f}, .024f, post);
+                    block({x, .912f, 0}, {.218f, .09f, .258f}, .024f, {.59f, .40f, .22f});
+                }
+                if (!woven)
+                {
+                    for (float y : {.29f, .65f})
+                    {
+                        block({0, y, 0}, {1.78f, .138f, .14f}, .018f, {.59f, .37f, .18f});
+                        for (float x : {-.85f, .85f})
+                        {
+                            for (float side : {-1.f, 1.f})
+                            {
+                                block({x, y, side * .108f}, {.059f, .052f, .025f}, .007f,
+                                      {.32f, .20f, .103f});
+                            }
+                        }
+                        for (float side : {-1.f, 1.f})
+                        {
+                            Box({-.25f, y + .023f, side * .071f}, {.50f, .008f, .004f},
+                                {.46f, .28f, .13f});
+                            Box({.36f, y - .024f, side * .071f}, {.40f, .007f, .004f},
+                                {.69f, .47f, .25f});
+                        }
+                    }
+                }
+                else
+                {
+                    for (int stake = -3; stake <= 3; ++stake)
+                    {
+                        block({stake * .225f, .448f, 0}, {.052f, .80f, .077f}, .014f, post);
+                    }
+                    constexpr int sections = 16;
+                    constexpr int sides = 4;
+                    const auto point = [&](int section, int side, int row)
+                    {
+                        const float angle = 6.2831853f * side / sides;
+                        const float x = -.88f + 1.76f * section / sections;
+                        const float y = .19f + row * .112f + .009f * std::sin(x * 7.f + row);
+                        const float z = .065f * std::cos(x * 13.9626f + row * 3.14159265f);
+                        return Vec3{x, y + .035f * std::cos(angle), z + .029f * std::sin(angle)};
+                    };
+                    for (int row = 0; row < 6; ++row)
+                    {
+                        const float tone = .036f * (row % 3);
+                        const Color willow{.66f + tone, .46f + tone, .25f + tone};
+                        for (int section = 0; section < sections; ++section)
+                        {
+                            for (int side = 0; side < sides; ++side)
+                            {
+                                const Vec3 a = point(section, side, row);
+                                const Vec3 b = point(section + 1, side, row);
+                                const Vec3 c = point(section + 1, side + 1, row);
+                                const Vec3 d = point(section, side + 1, row);
+                                Triangle(a, d, c, willow);
+                                Triangle(a, c, b, willow);
+                            }
+                        }
+                    }
+                }
+            }
+            break;
+        }
+        case EnvironmentModel::DecorBed:
+        {
+            const Color walnut{.46f, .27f, .15f};
+            const Color trim{.61f, .38f, .22f};
+            const auto cushion = [&](Vec3 center, Vec3 size, Color color)
+            {
+                const Vec3 outline[] = {{-.74f, 0, -1}, {-1, 0, -.74f}, {-1, 0, .74f}, {-.74f, 0, 1},
+                                        {.74f, 0, 1}, {1, 0, .74f}, {1, 0, -.74f}, {.74f, 0, -1}};
+                constexpr float height[] = {-.50f, -.28f, .22f, .46f};
+                constexpr float radius[] = {.82f, 1.f, .98f, .76f};
+                const auto point = [&](int ring, int index)
+                {
+                    return center + Vec3{outline[index].x * size.x * .5f * radius[ring],
+                                         size.y * height[ring],
+                                         outline[index].z * size.z * .5f * radius[ring]};
+                };
+                for (int edge = 0; edge < 8; ++edge)
+                {
+                    const int next = (edge + 1) % 8;
+                    for (int ring = 0; ring < 3; ++ring)
+                    {
+                        const Vec3 a = point(ring, edge);
+                        const Vec3 b = point(ring, next);
+                        const Vec3 c = point(ring + 1, next);
+                        const Vec3 d = point(ring + 1, edge);
+                        Triangle(a, b, c, color);
+                        Triangle(a, c, d, color);
+                    }
+                    Triangle(center + Vec3{0, size.y * height[3], 0}, point(3, edge), point(3, next), color);
+                    Triangle(center + Vec3{0, size.y * height[0], 0}, point(0, next), point(0, edge), color);
+                }
+            };
+
+            for (float x : {-.53f, .53f})
+            {
+                Box({x, .47f, -.83f}, {.128f, .94f, .14f}, walnut);
+                Box({x, .22f, .81f}, {.138f, .44f, .15f}, walnut);
+                Box({x, .94f, -.83f}, {.174f, .071f, .18f}, trim);
+                Box({x, .31f, 0}, {.115f, .15f, 1.74f}, walnut);
+                Box({x, .384f, 0}, {.132f, .036f, 1.75f}, trim);
+            }
+            Box({0, .323f, .82f}, {1.16f, .162f, .142f}, walnut);
+            Box({0, .409f, .82f}, {1.19f, .044f, .156f}, trim);
+            Box({0, .689f, -.84f}, {1.01f, .36f, .105f}, walnut);
+            Box({0, .871f, -.84f}, {1.10f, .069f, .137f}, trim);
+            for (int board = -2; board <= 2; ++board)
+            {
+                const float tone = .022f * ((board + 4) % 3);
+                Box({board * .177f, .692f, -.778f}, {.160f, .25f, .027f},
+                    {.51f + tone, .30f + tone, .168f + tone});
+            }
+
+            cushion({0, .467f, -.008f}, {1.10f, .16f, 1.64f}, {.83f, .76f, .62f});
+            cushion({0, .59f, -.571f}, {.73f, .143f, .375f}, {.95f, .88f, .72f});
+            cushion({0, .552f, .225f}, {1.15f, .116f, 1.22f}, {.31f, .53f, .48f});
+            const Color quilt[] = {{.37f, .60f, .52f}, {.31f, .53f, .49f}, {.43f, .63f, .55f}};
+            for (int row = 0; row < 3; ++row)
+            {
+                for (int column = -1; column <= 1; ++column)
+                {
+                    cushion({column * .30f, .605f, -.151f + row * .285f}, {.294f, .047f, .278f},
+                            quilt[(row + column + 3) % 3]);
+                }
+            }
+            cushion({0, .616f, -.294f}, {1.03f, .086f, .16f}, {.68f, .74f, .56f});
+            break;
+        }
+        case EnvironmentModel::DecorTent:
+        {
+            const auto quad = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color)
+            {
+                Triangle(a, b, c, color);
+                Triangle(a, c, d, color);
+            };
+            const auto cord = [&](Vec3 start, Vec3 end, float radius, Color color)
+            {
+                const Vec3 axis = end - start;
+                const float length = std::sqrt(axis.x * axis.x + axis.y * axis.y);
+                const Vec3 across{axis.y * radius / length, -axis.x * radius / length, 0};
+                const Vec3 depth{0, 0, radius};
+                const Vec3 ring[] = {across, depth, across * -1.f, depth * -1.f};
+                for (int side = 0; side < 4; ++side)
+                {
+                    const Vec3 a = ring[side];
+                    const Vec3 b = ring[(side + 1) % 4];
+                    quad(start + a, end + a, end + b, start + b, color);
+                }
+            };
+
+            const Color canvas[] = {{.64f, .54f, .34f}, {.69f, .59f, .38f}, {.66f, .56f, .36f}};
+            const Color seam{.47f, .39f, .24f};
+            const Color rope{.76f, .66f, .44f};
+            const Color wood{.46f, .29f, .16f};
+            const Vec3 left[] = {{-.77f, .075f, .86f}, {-.71f, .105f, .36f}, {-.72f, .096f, -.33f},
+                                 {-.77f, .075f, -.86f}};
+            const Vec3 right[] = {{.77f, .075f, .86f}, {.73f, .095f, .36f}, {.71f, .113f, -.33f},
+                                  {.77f, .075f, -.86f}};
+            const Vec3 ridge[] = {{0, 1.17f, .86f}, {0, 1.13f, .36f}, {0, 1.125f, -.33f},
+                                  {0, 1.17f, -.86f}};
+            Box({0, .037f, 0}, {1.52f, .055f, 1.73f}, {.32f, .30f, .20f});
+            for (int panel = 0; panel < 3; ++panel)
+            {
+                quad(left[panel], ridge[panel], ridge[panel + 1], left[panel + 1], canvas[panel]);
+                quad(right[panel], right[panel + 1], ridge[panel + 1], ridge[panel], canvas[2 - panel]);
+            }
+            Triangle(left[3], ridge[3], right[3], {.50f, .44f, .30f});
+            Box({0, 1.13f, 0}, {.045f, .048f, 1.87f}, wood);
+
+            const Vec3 doorLeft{-.365f, .07f, .866f};
+            const Vec3 doorRight{.365f, .07f, .866f};
+            const Vec3 doorTop{0, .93f, .878f};
+            const Vec3 apex{0, 1.17f, .867f};
+            const Vec3 foldLeft{-.39f, .55f, .908f};
+            const Vec3 foldRight{.42f, .52f, .903f};
+            Triangle(left[0], doorLeft, foldLeft, {.55f, .46f, .30f});
+            Triangle(doorLeft, doorTop, foldLeft, {.73f, .63f, .42f});
+            Triangle(left[0], foldLeft, apex, {.66f, .55f, .35f});
+            Triangle(foldLeft, doorTop, apex, {.75f, .65f, .45f});
+            Triangle(doorRight, right[0], foldRight, {.60f, .50f, .32f});
+            Triangle(doorTop, doorRight, foldRight, {.70f, .60f, .40f});
+            Triangle(foldRight, right[0], apex, {.65f, .54f, .35f});
+            Triangle(doorTop, foldRight, apex, {.74f, .62f, .41f});
+
+            // Set the lining back from the opening so the doorway reads in world space.
+            Triangle({-.58f, .066f, .15f}, {.58f, .066f, .15f}, {0, .97f, .15f}, {.19f, .17f, .115f});
+            cord(doorLeft, doorTop, .022f, seam);
+            cord(doorRight, doorTop, .022f, seam);
+            cord({-.015f, .93f, .89f}, {-.015f, 1.165f, .89f}, .017f, rope);
+            for (float side : {-1.f, 1.f})
+            {
+                for (float z : {-.81f, .81f})
+                {
+                    const Vec3 stake{side * .921f, .065f, z * 1.13f};
+                    cord({side * .554f, .39f, z}, stake, .012f, rope);
+                    cord({stake.x + side * .025f, .015f, stake.z}, stake + Vec3{0, .063f, 0}, .022f, wood);
+                }
+            }
+            break;
+        }
+        case EnvironmentModel::DecorSleepingBag:
+        {
+            const auto quad = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color)
+            {
+                Triangle(a, b, c, color);
+                Triangle(a, c, d, color);
+            };
+            constexpr float pi = 3.14159265f;
+            constexpr int arcs = 8;
+            struct BagSection
+            {
+                float z;
+                float width;
+                float fill;
+            };
+            const BagSection body[] = {
+                {-.475f, .404f, .108f}, {-.417f, .427f, .157f}, {-.31f, .421f, .168f},
+                {-.246f, .411f, .137f}, {-.155f, .410f, .183f}, {-.028f, .399f, .175f},
+                {.05f, .386f, .146f}, {.153f, .391f, .184f}, {.252f, .373f, .173f},
+                {.344f, .359f, .145f}, {.441f, .355f, .176f}, {.548f, .339f, .170f},
+                {.612f, .328f, .143f}, {.713f, .306f, .163f}, {.798f, .255f, .132f},
+                {.848f, .178f, .054f}};
+            const auto point = [&](int row, int side)
+            {
+                const auto& section = body[row];
+                const float angle = pi * side / arcs;
+                return Vec3{-section.width * std::cos(angle), .063f + section.fill * std::sin(angle),
+                            section.z};
+            };
+            const Color fabric[] = {{.45f, .57f, .35f}, {.49f, .61f, .39f}, {.42f, .54f, .32f}};
+            const Color binding{.25f, .34f, .23f};
+            constexpr int last = int(sizeof(body) / sizeof(body[0])) - 1;
+            for (int row = 0; row < last; ++row)
+            {
+                for (int side = 0; side < arcs; ++side)
+                {
+                    const Color tone = side == 0 || side == arcs - 1 ? binding : fabric[(row / 3) % 3];
+                    quad(point(row, side), point(row + 1, side), point(row + 1, side + 1),
+                         point(row, side + 1), tone);
+                }
+                const Vec3 tapeA = point(row, 6) + Vec3{0, .005f, 0};
+                const Vec3 tapeB = point(row + 1, 6) + Vec3{0, .005f, 0};
+                quad(tapeA - Vec3{.012f, 0, 0}, tapeB - Vec3{.012f, 0, 0},
+                     tapeB + Vec3{.012f, 0, 0}, tapeA + Vec3{.012f, 0, 0}, {.66f, .59f, .36f});
+            }
+            for (int side = 0; side < arcs; ++side)
+            {
+                Triangle({0, .063f, body[last].z}, point(last, side + 1), point(last, side), binding);
+                Triangle({0, .063f, body[0].z}, point(0, side), point(0, side + 1), binding);
+            }
+            quad(point(0, 0), point(0, arcs), point(last, arcs), point(last, 0), binding);
+            const Vec3 pull = point(1, 6) + Vec3{0, .010f, 0};
+            Box(pull, {.039f, .018f, .061f}, {.72f, .64f, .42f});
+
+            // The opening is recessed and surrounded by a padded U-shaped hood.
+            constexpr float hoodCenter = -.474f;
+            constexpr int hoodSteps = 16;
+            const auto hoodPoint = [&](int step, float width, float depth, float y)
+            {
+                const float angle = pi * step / hoodSteps;
+                return Vec3{-width * std::cos(angle), y, hoodCenter - depth * std::sin(angle)};
+            };
+            for (int step = 0; step < hoodSteps; ++step)
+            {
+                const Vec3 innerA = hoodPoint(step, .281f, .288f, .086f);
+                const Vec3 innerB = hoodPoint(step + 1, .281f, .288f, .086f);
+                const Vec3 ridgeA = hoodPoint(step, .346f, .370f, .158f);
+                const Vec3 ridgeB = hoodPoint(step + 1, .346f, .370f, .158f);
+                const Vec3 rimA = hoodPoint(step, .427f, .418f, .061f);
+                const Vec3 rimB = hoodPoint(step + 1, .427f, .418f, .061f);
+                Triangle({0, .086f, hoodCenter}, innerB, innerA, {.79f, .73f, .52f});
+                quad(innerA, innerB, ridgeB, ridgeA, {.73f, .66f, .44f});
+                quad(ridgeA, ridgeB, rimB, rimA, {.36f, .47f, .29f});
+                const Vec3 drop{0, -.054f, 0};
+                quad(rimA, rimB, rimB + drop, rimA + drop, binding);
+                Triangle({0, .007f, hoodCenter}, rimA + drop, rimB + drop, binding);
+            }
+            break;
+        }
+        case EnvironmentModel::TravelHatch:
+            Box({0, .055f, 0}, {2.4f, .11f, 2.65f}, {.26f, .15f, .08f});
+            for (int plank = -2; plank <= 2; ++plank)
+            {
+                const float color = .035f * float((plank + 2) % 3);
+                Box({plank * .43f, .13f, 0}, {.41f, .08f, 2.36f},
+                    {.44f + color, .25f + color, .12f + color});
+            }
+            for (float z : {-1.05f, 1.05f})
+            {
+                Box({0, .195f, z}, {2.21f, .055f, .16f}, {.22f, .13f, .075f});
+            }
+            Box({0, .205f, -.72f}, {.48f, .075f, .20f}, {.25f, .26f, .24f});
+            Box({0, .29f, -.72f}, {.35f, .078f, .075f}, {.70f, .53f, .28f});
+            for (float x : {-.15f, .15f})
+            {
+                Box({x, .245f, -.72f}, {.07f, .10f, .075f}, {.48f, .36f, .19f});
+            }
+            break;
         case EnvironmentModel::House:
             Box({0, .27f, 0}, {.7f, .54f, .62f}, cream);
             // A gabled volume roof, not a camera-facing card.
@@ -551,11 +1120,13 @@ bool Environment3D::Initialize()
         case EnvironmentModel::Tree:
         case EnvironmentModel::BananaTree:
         case EnvironmentModel::PalmTree:
+        {
             Box({0, .34f, 0}, {.09f, .68f, .1f}, wood);
             Crown({0, .73f, 0}, {.32f, .29f, .30f}, leaf);
             Crown({-.18f, .61f, .04f}, {.23f, .22f, .23f}, {.38f, .45f, .12f});
             Crown({.19f, .64f, -.04f}, {.23f, .24f, .23f}, {.5f, .56f, .19f});
             break;
+        }
         case EnvironmentModel::LowTree:
             Box({0, .34f, 0}, {.08f, .68f, .08f}, wood);
             Crown({0, .70f, 0}, {.38f, .30f, .35f}, leaf);

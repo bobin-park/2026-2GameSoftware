@@ -13,6 +13,12 @@ namespace tutorial
 constexpr float FirstLevel::CellSize;
 constexpr float FirstLevel::HalfSize;
 
+namespace
+{
+const Vec3 houseApproachOffset{0.f, 0.f, 2.65f};
+const Vec3 houseDoorOffset{0.f, 0.f, 1.72f};
+}
+
 int PlayerStats::Attack() const
 {
     return StatComponent::Attack() + charms * 2;
@@ -66,19 +72,227 @@ bool FirstLevel::Connected() const
     return WorldManager::Connected(cells);
 }
 
+Vec3 FirstLevel::BaseCampCenter()
+{
+    return {8192.f, 0.f, 8192.f};
+}
+
+bool FirstLevel::HasBaseCamp() const
+{
+    return baseCampEnabled;
+}
+
+bool FirstLevel::InBaseCamp(Vec3 position) const
+{
+    const Vec3 offset = position - BaseCampCenter();
+    return baseCampEnabled && std::abs(offset.x) <= CurrentBaseCampHalfSize() &&
+           std::abs(offset.z) <= CurrentBaseCampHalfSize();
+}
+
+void FirstLevel::EnableBaseCamp()
+{
+    if (baseCampEnabled)
+    {
+        return;
+    }
+    baseCampEnabled = true;
+    const Vec3 center = BaseCampCenter();
+    resources.emplace_back(ResourceItem::Wood, center + Vec3{-6.f, 0.f, 5.f});
+    resources.emplace_back(ResourceItem::Banana, center + Vec3{0.f, 0.f, 8.f});
+    resources.emplace_back(ResourceItem::Coconut, center + Vec3{6.f, 0.f, 5.f});
+    resources.emplace_back(ResourceItem::Stone, center + Vec3{6.f, 0.f, -4.f});
+}
+
+void FirstLevel::StartBaseTutorial()
+{
+    baseTutorial = {};
+    baseTutorial.stage = BaseTutorialStage::Tools;
+    // Two of each remain after making both tools. The first tree and rock supply the rest.
+    inventory.Add(ResourceItem::Wood, 2);
+    inventory.Add(ResourceItem::Stone, 2);
+}
+
+bool FirstLevel::ResidentOnSchedule(const AnimalNPC& animal, const TimeWeatherState& time) const
+{
+    return animal.Active(time) ||
+           (baseTutorial.stage == BaseTutorialStage::Greeting && animal.species == AnimalSpecies::Rabbit);
+}
+
+void FirstLevel::RecordBaseTutorialHarvest(ResourceItem item, Vec3 position)
+{
+    if (baseTutorial.stage == BaseTutorialStage::Meal && InBaseCamp(position))
+    {
+        baseTutorial.wood = baseTutorial.wood || item == ResourceItem::Wood;
+        baseTutorial.stone = baseTutorial.stone || item == ResourceItem::Stone;
+    }
+    if (baseTutorial.stage == BaseTutorialStage::NightExploration && !InBaseCamp(position) &&
+        (item == ResourceItem::Banana || item == ResourceItem::Coconut || item == ResourceItem::Seaweed ||
+         item == ResourceItem::Wood || item == ResourceItem::Stone || item == ResourceItem::Snail ||
+         item == ResourceItem::Mushroom || item == ResourceItem::Clay || item == ResourceItem::PlantFiber ||
+         item == ResourceItem::NightFlower))
+    {
+        baseTutorial.exploredHarvest = true;
+    }
+}
+
+void FirstLevel::CompleteBaseGreeting(int gain)
+{
+    if (gain > 0 && baseTutorial.stage == BaseTutorialStage::Greeting)
+    {
+        baseTutorial.stage = BaseTutorialStage::Complete;
+        questCompleteSoundPending = true;
+        Profiler::Add(PerfCounter::TutorialTransitions);
+    }
+}
+
+Vec3 FirstLevel::TravelHatch(Vec3 position) const
+{
+    return (InBaseCamp(position) ? BaseCampCenter() : Vec3{}) + Vec3{0.f, 0.f, -2.5f};
+}
+
+bool FirstLevel::NearTravelHatch(Vec3 position) const
+{
+    return baseCampEnabled && Distance(position, TravelHatch(position)) <= 2.8f;
+}
+
+float FirstLevel::CurrentBaseCampHalfSize() const
+{
+    return BaseCampHalfSize + 4.f * baseExpansion;
+}
+
+const BaseShopCost* FirstLevel::BaseExpansionCost() const
+{
+    static const BaseShopCost costs[MaximumBaseExpansion] = {
+        {{{ResourceItem::Wood, 6}, {ResourceItem::Stone, 4}, {ResourceItem::Rope, 1}}},
+        {{{ResourceItem::CoconutTreat, 1}, {ResourceItem::VenomSac, 2}, {ResourceItem::PillbugShell, 1}}},
+    };
+    return baseExpansion < MaximumBaseExpansion ? &costs[baseExpansion] : nullptr;
+}
+
+const std::array<BaseShopItem, 3>& FirstLevel::BaseShopItems(int category)
+{
+    static const std::array<BaseShopItem, 3> items[] = {
+        {{
+            {ResourceItem::WoodTile, {{{ResourceItem::Wood, 2}}}},
+            {ResourceItem::MarbleTile, {{{ResourceItem::Stone, 3}, {ResourceItem::Clay, 1}}}},
+            {ResourceItem::StoneTile, {{{ResourceItem::Stone, 2}}}},
+        }},
+        {{
+            {ResourceItem::WoodFence, {{{ResourceItem::Wood, 2}, {ResourceItem::Twig, 1}}}},
+            {ResourceItem::StoneFence, {{{ResourceItem::Stone, 4}}}},
+            {ResourceItem::WovenFence, {{{ResourceItem::Twig, 3}, {ResourceItem::PlantFiber, 2}}}},
+        }},
+        {{
+            {ResourceItem::Bed, {{{ResourceItem::Wood, 5}, {ResourceItem::PlantFiber, 6}, {ResourceItem::Rope, 2}}}},
+            {ResourceItem::Tent, {{{ResourceItem::Twig, 5}, {ResourceItem::PlantFiber, 8}, {ResourceItem::Rope, 2}}}},
+            {ResourceItem::SleepingBag, {{{ResourceItem::PlantFiber, 6}, {ResourceItem::Rope, 1}}}},
+        }},
+    };
+    return items[category];
+}
+
+bool FirstLevel::CanUseReturnButton(const World& world) const
+{
+    return !InBaseCamp(world.player) && CanUseHomeButton(world);
+}
+
+bool FirstLevel::CanUseHomeButton(const World& world) const
+{
+    return HasBaseCamp() && !world.paused && !world.journal &&
+           world.dialogue.empty() && dialogueResident < 0 && dialogueVisitor.empty() &&
+           humanInteractionTarget.empty() && !openStorage && !intro.speaking &&
+           deathTimer <= 0 && stats.health > 0;
+}
+
+bool FirstLevel::TravelThroughHatch(World& world, bool shortcut)
+{
+    const bool leavingBase = InBaseCamp(world.player);
+    if (shortcut ? !leavingBase : !NearTravelHatch(world.player))
+    {
+        return false;
+    }
+
+    if (leavingBase && (baseTutorial.stage == BaseTutorialStage::Tools ||
+                        baseTutorial.stage == BaseTutorialStage::Meal))
+    {
+        Notify("도구와 첫 끼니를 준비하고 횃불을 받은 뒤 탐사를 나가세요.");
+        return true;
+    }
+    TravelBetweenRegions(world, leavingBase);
+    return true;
+}
+
+void FirstLevel::TravelBetweenRegions(World& world, bool leavingBase)
+{
+    if (!leavingBase)
+    {
+        infiniteWorld.Suspend(world.scene);
+    }
+    world.player = world.camera = leavingBase ? Vec3{} : BaseCampCenter();
+    world.giraffe.Cancel();
+    world.neckAction.Reset();
+    world.moving = world.running = false;
+    pendingPlacement = ResourceItem::Count;
+    dragSlot = -1;
+    craftingOpen = false;
+    baseShopOpen = false;
+    notebookOpen = false;
+    if (!leavingBase && baseTutorial.stage == BaseTutorialStage::NightExploration &&
+        baseTutorial.exploredHarvest)
+    {
+        baseTutorial.stage = BaseTutorialStage::Greeting;
+        questCompleteSoundPending = true;
+        Profiler::Add(PerfCounter::TutorialTransitions);
+        Notify("아침이 되었습니다. 다시 탐사지역으로 나가 주민과 대화해 보세요.");
+    }
+    else if (leavingBase && baseTutorial.stage == BaseTutorialStage::NightExploration)
+    {
+        Notify("밤이 되었습니다. 횃불을 장착하세요. 밤에는 몬스터의 공격이 더 강해집니다.");
+    }
+    else
+    {
+        Notify(leavingBase ? "탐사지역에 도착했습니다." : "거점 마을에 도착했습니다.");
+    }
+}
+
 bool FirstLevel::CanWalk(Vec3 p) const
 {
     if (!std::isfinite(p.x) || !std::isfinite(p.z))
         return false;
     for (const auto& facility : home.facilities)
     {
-        if (Distance(p, facility.position) < 1.5f)
+        const Vec3 offset = p - facility.position;
+        const bool blocked = IsFenceDecor(facility.decoration)
+                                 ? std::abs(offset.x) < 1.12f && std::abs(offset.z) < .32f
+                                 : Distance(p, facility.position) < 1.5f;
+        if (!IsFloorDecor(facility.decoration) && blocked)
         {
             const Actor* actor = collisionScene ? collisionScene->Find(facility.ActorName(seed)) : nullptr;
             if (!collisionScene || !actor || collisionScene->IsActive(actor->Id()))
             {
                 return false;
             }
+        }
+    }
+    if (baseCampEnabled)
+    {
+        const Vec3 offset = p - BaseCampCenter();
+        if (std::abs(offset.x) <= CurrentBaseCampHalfSize() + 8.f && std::abs(offset.z) <= CurrentBaseCampHalfSize() + 8.f)
+        {
+            constexpr float bodyRadius = .4f;
+            if (std::abs(offset.x) > CurrentBaseCampHalfSize() - bodyRadius ||
+                std::abs(offset.z) > CurrentBaseCampHalfSize() - bodyRadius)
+            {
+                return false;
+            }
+            if (collisionScene)
+            {
+                return !collisionScene->Blocks(p);
+            }
+            return std::none_of(resources.begin(), resources.end(), [&](const auto& resource)
+            {
+                return resource.BlocksMovement() && Distance(p, resource.position) < 1.05f;
+            });
         }
     }
     bool outside = InfiniteWorldManager::OutsideVillageMap(p);
@@ -474,6 +688,27 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
             }
         }
     }
+    if (Terrain() == WorldTerrain::CampsiteOnly)
+    {
+        int placed = 0;
+        for (int offset = 0; offset < CellCount && placed < 4; ++offset)
+        {
+            const int cell = int((seed % CellCount + offset * 37u + 269u) % CellCount);
+            const Vec3 point = CellCenter(cell);
+            if (cells[cell] != 0 || groundBiomes[cell] != Biome::Grassland || Distance(point, {}) < 8.f)
+            {
+                continue;
+            }
+            if (std::any_of(resources.begin(), resources.end(), [&](const auto& resource)
+                { return CellIndex(resource.position) == cell; }))
+            {
+                continue;
+            }
+            resources.emplace_back(ResourceItem::NightFlower, point);
+            ++placed;
+        }
+    }
+
     houses.clear();
     for (int cell : generated.houseCells)
         houses.push_back({CellCenter(cell), 3.8f, 3.8f, 3.2f, {.65f, .38f, .26f}});
@@ -520,6 +755,7 @@ void FirstLevel::Enter(World& world)
     world.speaker.clear();
     ++world.sceneRevision;
     attackVisual = hurtVisual = deathTimer = 0;
+    questCompleteSoundPending = false;
     happyVisual = 0;
     surpriseVisual = 0;
     invulnerability = 2.f;
@@ -555,6 +791,9 @@ void FirstLevel::Enter(World& world)
         animal.wanderSeed = seed ^ (static_cast<std::uint32_t>(i + 1) * 2654435761u);
         animal.hasWanderGoal = animal.walking = false;
         animal.walkPhase = 0.f;
+        animal.schedule = ResidentSchedule::Uninitialized;
+        animal.returnRoute.clear();
+        animal.returnHouse = -1;
         animal.wanderWait = .12f * static_cast<float>(i);
         animal.species = static_cast<AnimalSpecies>(residents[i].species);
         Biome residentBiome{};
@@ -664,7 +903,7 @@ void FirstLevel::Enter(World& world)
                           : "시작 튜토리얼 완료 — 자유롭게 생활하거나 피프의 선택 의뢰를 받아 보세요.");
 }
 
-bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring) const
+bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring, ResourceItem decoration) const
 {
     CpuScope scope(CpuMetric::HomeBase);
     if (!std::isfinite(position.x) || !std::isfinite(position.z) || std::abs(position.x) > 1000000 ||
@@ -672,10 +911,24 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring) co
     {
         return false;
     }
+    const bool floor = IsFloorDecor(decoration);
+    if (IsBaseDecor(decoration) && !InBaseCamp(position))
+    {
+        return false;
+    }
     const int cell = CellIndex(position);
     const bool outside = InfiniteWorldManager::OutsideVillageMap(position);
     if ((!outside && (cell < 0 || cells[cell] != 0)) || position.y != 0 ||
         home.facilities.size() >= HomeBase::MaximumFacilities)
+    {
+        return false;
+    }
+    if (!IsBaseDecor(decoration) &&
+        std::count_if(home.facilities.begin(), home.facilities.end(),
+                      [](const HomeFacility& facility)
+                      {
+                          return facility.kind != FacilityKind::Decoration;
+                      }) >= HomeBase::MaximumUtilityFacilities)
     {
         return false;
     }
@@ -704,9 +957,24 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring) co
     }
     for (const auto& facility : home.facilities)
     {
-        if (Distance(position, facility.position) < 2.2f)
+        if (floor != IsFloorDecor(facility.decoration))
+        {
+            continue;
+        }
+        const bool adjacent = floor || (IsFenceDecor(decoration) && IsFenceDecor(facility.decoration));
+        if (Distance(position, facility.position) < (adjacent ? 1.95f : 2.2f))
         {
             return false;
+        }
+    }
+    if (InBaseCamp(position) && !restoring)
+    {
+        for (size_t index = 0; index < residents.size(); ++index)
+        {
+            if (animals[index].visitingBase && Distance(position, residents[index].position) < 1.6f)
+            {
+                return false;
+            }
         }
     }
     // Check the footprint against blocked ground tiles, including along the map edge.
@@ -719,6 +987,20 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring) co
             {
                 return false;
             }
+        }
+    }
+    if (baseCampEnabled)
+    {
+        if (Distance(position, TravelHatch(position)) < 3.6f ||
+            Distance(position, InBaseCamp(position) ? BaseCampCenter() : Vec3{}) < 2.1f)
+        {
+            return false;
+        }
+        const Vec3 offset = position - BaseCampCenter();
+        if (std::abs(offset.x) <= CurrentBaseCampHalfSize() + 8.f && std::abs(offset.z) <= CurrentBaseCampHalfSize() + 8.f)
+        {
+            return std::abs(offset.x) <= CurrentBaseCampHalfSize() - 1.5f &&
+                   std::abs(offset.z) <= CurrentBaseCampHalfSize() - 1.5f;
         }
     }
     return infiniteWorld.CanPlaceFacility(position, restoring);
@@ -737,9 +1019,10 @@ bool FirstLevel::PlaceFacility(World& world, Vec3 position)
         Notify("텃밭은 최대 2개까지 설치할 수 있습니다. 꾸러미는 소비하지 않습니다.");
         return false;
     }
-    if (!IsFacilityKit(kit) || inventory.Selected() != kit || !CanPlaceFacility(position, world.player))
+    if (!IsFacilityKit(kit) || inventory.Selected() != kit || !CanPlaceFacility(position, world.player, false, kit))
     {
-        Notify("설치 불가 · 호수나 채집물, 기존 시설과 겹치지 않는 빈 땅을 선택하세요.");
+        Notify(IsBaseDecor(kit) ? "설치 불가 · 거점 안에서 설치 가능한 위치를 선택하세요."
+                                 : "설치 불가 · 호수나 채집물, 기존 시설과 겹치지 않는 빈 땅을 선택하세요.");
         return false;
     }
     Inventory next = inventory;
@@ -749,7 +1032,9 @@ bool FirstLevel::PlaceFacility(World& world, Vec3 position)
     }
     HomeFacility facility;
     facility.id = home.nextId;
-    facility.kind = kit == ResourceItem::StorageKit      ? FacilityKind::Storage
+    facility.decoration = IsBaseDecor(kit) ? kit : ResourceItem::Count;
+    facility.kind = IsBaseDecor(kit) ? FacilityKind::Decoration
+                    : kit == ResourceItem::StorageKit      ? FacilityKind::Storage
                     : kit == ResourceItem::CampfireKit   ? FacilityKind::Campfire
                     : kit == ResourceItem::DryingRackKit ? FacilityKind::DryingRack
                     : kit == ResourceItem::GardenKit     ? FacilityKind::Garden
@@ -765,7 +1050,7 @@ bool FirstLevel::PlaceFacility(World& world, Vec3 position)
     pendingPlacement = ResourceItem::Count;
     world.giraffe.Cancel();
     world.neckAction.Reset();
-    Notify("설치 완료 · 가까이 다가가 E로 사용하세요.");
+    Notify(IsBaseDecor(kit) ? "꾸미기 물품을 설치했습니다." : "설치 완료 · 가까이 다가가 E로 사용하세요.");
     return true;
 }
 
@@ -779,7 +1064,11 @@ bool FirstLevel::EatSelectedFood()
         return false;
     }
     CpuScope scope(CpuMetric::Interaction);
-    if (stats.health >= stats.MaxHealth() && stats.survival.Fullness() >= 100)
+    const ResourceItem meal = baseTutorial.fruitChoice == 1 ? ResourceItem::RoastedBanana
+                                                           : ResourceItem::RoastedCoconut;
+    const bool tutorialMeal = baseTutorial.stage == BaseTutorialStage::Meal && baseTutorial.roasted &&
+                              !baseTutorial.ate && item == meal;
+    if (!tutorialMeal && stats.health >= stats.MaxHealth() && stats.survival.Fullness() >= 100)
     {
         Notify("체력과 포만감이 가득 차 있습니다. 음식은 소모하지 않습니다.");
         return true;
@@ -791,6 +1080,10 @@ bool FirstLevel::EatSelectedFood()
     const int recovery = nutrition.health + (stats.HasAnimalTrait(0) ? 4 : 0);
     stats.health = std::min(stats.MaxHealth(), stats.health + recovery);
     stats.survival.Feed(nutrition.fullness);
+    if (tutorialMeal)
+    {
+        baseTutorial.ate = true;
+    }
     Notify(std::string(HarvestableObject::Name(item)) +
            (freshness <= 0      ? " 섭취 / 오래된 음식 · 기본 회복 효과 50%"
             : freshness <= .25f ? " 섭취 / 오래된 음식 · 기본 회복 효과 75%"
@@ -876,7 +1169,8 @@ bool FirstLevel::InteractFacility(World& world)
         const float distance = Distance(world.player, facility.position);
         const Vec3 approach =
             facility.position + (world.player - facility.position) * (1.6f / std::max(.01f, distance));
-        if (distance > nearestDistance || !world.ActorActive(facility.ActorName(seed)) ||
+        if (facility.kind == FacilityKind::Decoration || distance > nearestDistance ||
+            !world.ActorActive(facility.ActorName(seed)) ||
             !ClearSegment(world.player, approach))
         {
             continue;
@@ -910,7 +1204,14 @@ bool FirstLevel::InteractFacility(World& world)
             }
             if (inventory.Selected() == ResourceItem::Banana || inventory.Selected() == ResourceItem::Coconut)
             {
+                const ResourceItem fruit = inventory.Selected();
                 const bool roasted = facility.Roast(inventory);
+                if (roasted && baseTutorial.stage == BaseTutorialStage::Meal &&
+                    baseTutorial.wood && baseTutorial.stone && InBaseCamp(facility.position) &&
+                    fruit == (baseTutorial.fruitChoice == 1 ? ResourceItem::Banana : ResourceItem::Coconut))
+                {
+                    baseTutorial.roasted = true;
+                }
                 if (roasted)
                 {
                     happyVisual = .9f;
@@ -1055,6 +1356,7 @@ bool FirstLevel::InteractCookingErrand(World& world)
     }
     else if (cookingErrand.Deliver(issuer, inventory))
     {
+        questCompleteSoundPending = true;
         cookingConfirmation = 0;
         stats.gold = std::min(1000000, stats.gold + CookingErrand::GoldReward);
         auto& animal = animals[issuer];
@@ -1277,10 +1579,115 @@ std::string FirstLevel::Objective() const
     return "시작 튜토리얼 완료 · 자유 생활 / 피프 E 반복 의뢰 / F 선택 숲길 의뢰";
 }
 
+std::vector<Vec3> FirstLevel::ResidentRoute(Vec3 from, Vec3 destination) const
+{
+    if (!CanWalk(destination))
+    {
+        return {};
+    }
+    if (ClearSegment(from, destination))
+    {
+        return {destination};
+    }
+
+    const int start = CellIndex(from);
+    const int finish = CellIndex(destination);
+    if (start < 0 || finish < 0 || !ClearSegment(from, CellCenter(start)) ||
+        !ClearSegment(CellCenter(finish), destination))
+    {
+        return {};
+    }
+
+    std::array<int, CellCount> parent;
+    parent.fill(-1);
+    parent[start] = start;
+    std::queue<int> open;
+    open.push(start);
+    while (!open.empty() && parent[finish] < 0)
+    {
+        const int cell = open.front();
+        open.pop();
+        const int x = cell % Side;
+        const int z = cell / Side;
+        const int neighbors[] = {x > 0 ? cell - 1 : -1, x + 1 < Side ? cell + 1 : -1,
+                                 z > 0 ? cell - Side : -1, z + 1 < Side ? cell + Side : -1};
+        for (int next : neighbors)
+        {
+            if (next >= 0 && parent[next] < 0 && cells[next] != 2 && cells[next] != 3 &&
+                ClearSegment(CellCenter(cell), CellCenter(next)))
+            {
+                parent[next] = cell;
+                open.push(next);
+            }
+        }
+    }
+    if (parent[finish] < 0)
+    {
+        return {};
+    }
+
+    std::vector<Vec3> route{destination};
+    for (int cell = finish; cell != start; cell = parent[cell])
+    {
+        route.push_back(CellCenter(cell));
+    }
+    route.push_back(CellCenter(start));
+    return route;
+}
+
+Vec3 FirstLevel::OwlDeparture(Vec3 home) const
+{
+    Vec3 departure = home;
+    float nearest = std::numeric_limits<float>::max();
+    const auto consider = [&](Vec3 point)
+    {
+        const int cell = CellIndex(point);
+        const float distance = Distance(point, home);
+        if (distance < nearest && cell >= 0 && groundBiomes[cell] == Biome::Forest &&
+            cells[cell] == 0 && CanWalk(point))
+        {
+            departure = point;
+            nearest = distance;
+        }
+    };
+
+    const Vec3 offsets[] = {{0.f, 0.f, 1.7f}, {0.f, 0.f, -1.7f}, {1.7f, 0.f, 0.f}, {-1.7f, 0.f, 0.f}};
+    const auto considerTree = [&](Vec3 tree)
+    {
+        if (Distance(tree, home) < nearest + 1.7f)
+        {
+            for (Vec3 offset : offsets)
+            {
+                consider(tree + offset);
+            }
+        }
+    };
+    for (const auto& resource : resources)
+    {
+        if (resource.KeepsTree() || (resource.Item() == ResourceItem::Wood && !resource.Depleted()))
+        {
+            considerTree(resource.position);
+        }
+    }
+    for (int cell = 0; cell < CellCount; ++cell)
+    {
+        if (cells[cell] == 1 && IsTreeObstacle(cell))
+        {
+            considerTree(ObstaclePosition(cell));
+        }
+    }
+    for (const auto& house : houses)
+    {
+        consider(house.position + houseApproachOffset);
+    }
+    return departure;
+}
+
 void FirstLevel::UpdateResidents(World& world, float dt)
 {
     CpuScope scope(CpuMetric::Residents);
-    const int day = static_cast<int>(TimeWeatherManager::Instance().State().dayOfYear);
+    const auto& climate = TimeWeatherManager::Instance().State();
+    const int day = static_cast<int>(climate.dayOfYear);
     for (auto& animal : animals)
     {
         if (animal.lastConversationDay != day)
@@ -1290,11 +1697,138 @@ void FirstLevel::UpdateResidents(World& world, float dt)
     }
     for (size_t i = 0; i < residents.size(); ++i)
     {
-        if (!world.ActorActive("resident/" + std::to_string(i)))
-            continue;
+        const auto name = "resident/" + std::to_string(i);
         auto& resident = residents[i];
         auto& animal = animals[i];
         animal.walking = false;
+        if (!animal.visitingBase && Terrain() == WorldTerrain::CampsiteOnly && animal.hasHabitat &&
+            !world.scene.WasDestroyed(name))
+        {
+            const bool talking = dialogueResident == static_cast<int>(i);
+            const bool scheduled = ResidentOnSchedule(animal, climate);
+            if (!scheduled && animal.schedule == ResidentSchedule::Uninitialized)
+            {
+                animal.schedule = ResidentSchedule::Indoors;
+            }
+            if (scheduled && animal.schedule != ResidentSchedule::Outdoors)
+            {
+                const int house = animal.returnHouse;
+                const bool leavingHouse = animal.schedule == ResidentSchedule::Indoors && house >= 0;
+                bool usedDoor = false;
+                if (leavingHouse)
+                {
+                    const Vec3 exit = houses[house].position + houseApproachOffset;
+                    const int cell = CellIndex(exit);
+                    Biome preferred{};
+                    usedDoor = cell >= 0 && CanWalk(exit) &&
+                               (!animal.PreferredBiome(preferred) || groundBiomes[cell] == preferred);
+                    resident.position = usedDoor ? exit : resident.home;
+                    animal.heading = 0.f;
+                }
+                if (animal.species == AnimalSpecies::Owl && animal.schedule != ResidentSchedule::Returning &&
+                    !usedDoor)
+                {
+                    resident.position = OwlDeparture(resident.home);
+                }
+                animal.activityOrigin = leavingHouse || animal.species == AnimalSpecies::Owl
+                                            ? resident.position : resident.home;
+                animal.schedule = ResidentSchedule::Outdoors;
+                animal.returnRoute.clear();
+                animal.returnHouse = -1;
+                animal.hasWanderGoal = false;
+            }
+            if (!scheduled && !talking && animal.schedule == ResidentSchedule::Outdoors)
+            {
+                animal.hasWanderGoal = false;
+                animal.returnHouse = -1;
+                float nearest = std::numeric_limits<float>::max();
+                for (size_t house = 0; house < houses.size(); ++house)
+                {
+                    if (!world.ActorActive("house/" + std::to_string(house)))
+                    {
+                        continue;
+                    }
+
+                    // The house mesh door faces +Z. Stop outside the collider before stepping into the doorway.
+                    const Vec3 approach = houses[house].position + houseApproachOffset;
+                    const float distance = Distance(resident.position, approach);
+                    if (distance >= nearest)
+                    {
+                        continue;
+                    }
+                    auto route = ResidentRoute(resident.position, approach);
+                    if (!route.empty())
+                    {
+                        animal.returnRoute = std::move(route);
+                        animal.returnHouse = static_cast<int>(house);
+                        nearest = distance;
+                    }
+                }
+                if (animal.returnHouse >= 0)
+                {
+                    const Vec3 door = houses[animal.returnHouse].position + houseDoorOffset;
+                    animal.returnRoute.insert(animal.returnRoute.begin(), door);
+                }
+                else
+                {
+                    animal.returnRoute = ResidentRoute(resident.position, resident.home);
+                }
+                animal.schedule = animal.returnRoute.empty() ? ResidentSchedule::Indoors
+                                                             : ResidentSchedule::Returning;
+            }
+            if (animal.schedule == ResidentSchedule::Returning && !talking)
+            {
+                const Vec3 target = animal.returnRoute.back();
+                const Vec3 delta = target - resident.position;
+                const float remaining = Distance(target, resident.position);
+                const float stride = std::min(remaining, dt * 2.4f);
+                const Vec3 next = resident.position + delta * (stride / std::max(.0001f, remaining));
+                const bool entering = animal.returnHouse >= 0 && animal.returnRoute.size() == 1;
+                if (entering || ClearSegment(resident.position, next))
+                {
+                    resident.position = next;
+                    if (stride > 0.f)
+                    {
+                        animal.heading = std::atan2(delta.x, delta.z);
+                        animal.walking = true;
+                        animal.walkPhase = std::fmod(animal.walkPhase + stride * 4.8f, 6.2831853f);
+                    }
+                    if (remaining <= stride)
+                    {
+                        animal.returnRoute.pop_back();
+                    }
+                }
+                else
+                {
+                    const bool hasHouse = animal.returnHouse >= 0;
+                    const Vec3 destination = hasHouse ? houses[animal.returnHouse].position + houseApproachOffset
+                                                      : resident.home;
+                    animal.returnRoute = ResidentRoute(resident.position, destination);
+                    if (hasHouse && !animal.returnRoute.empty())
+                    {
+                        const Vec3 door = houses[animal.returnHouse].position + houseDoorOffset;
+                        animal.returnRoute.insert(animal.returnRoute.begin(), door);
+                    }
+                    else
+                    {
+                        animal.returnHouse = -1;
+                    }
+                }
+                if (animal.returnRoute.empty())
+                {
+                    animal.schedule = ResidentSchedule::Indoors;
+                }
+                continue;
+            }
+            if (!scheduled)
+            {
+                continue;
+            }
+        }
+        if (!world.ActorActive(name))
+        {
+            continue;
+        }
         if (!resident.wander || dialogueResident == static_cast<int>(i) || Distance(world.player, resident.position) < 2.3f ||
             (speakingResident == static_cast<int>(i) && conversationGestureRemaining > 0))
         {
@@ -1302,8 +1836,14 @@ void FirstLevel::UpdateResidents(World& world, float dt)
         }
         Biome habitat{};
         const bool restricted = Terrain() == WorldTerrain::CampsiteOnly && animal.PreferredBiome(habitat);
+        const Vec3 origin = animal.visitingBase ? BaseCampCenter()
+                            : Terrain() == WorldTerrain::CampsiteOnly ? animal.activityOrigin : resident.home;
         const auto valid = [&](Vec3 point)
         {
+            if (animal.visitingBase)
+            {
+                return InBaseCamp(point) && CanWalk(point);
+            }
             const int cell = CellIndex(point);
             return cell >= 0 && (!restricted || groundBiomes[cell] == habitat) && cells[cell] == 0 &&
                    CanWalk(point);
@@ -1321,7 +1861,7 @@ void FirstLevel::UpdateResidents(World& world, float dt)
                 const float direction = angle(random);
                 const Vec3 offset = Vec3{std::sin(direction), 0, std::cos(direction)} * range(random);
                 const Vec3 goal = resident.position + offset;
-                if (Distance(goal, resident.home) > 22.f || !valid(goal))
+                if (Distance(goal, origin) > 22.f || !valid(goal))
                     continue;
                 const int steps = static_cast<int>(std::ceil(Distance(goal, resident.position) / .4f));
                 bool clear = true;
@@ -1363,6 +1903,8 @@ std::string FirstLevel::ConversationReward(size_t resident, std::string* rewardL
     auto& animal = animals[resident];
     const auto& weather = TimeWeatherManager::Instance().State();
     const int gain = animal.RewardConversation(weather.dayOfYear, stats);
+    const bool completesTutorial = gain > 0 && baseTutorial.stage == BaseTutorialStage::Greeting;
+    CompleteBaseGreeting(gain);
     ReactToAffectionGain(resident, gain);
     const char* cold = animal.IsCold(weather) ? " · 몸을 떨고 있다. 방한 의류가 필요해 보인다." : "";
     std::string reward;
@@ -1435,7 +1977,8 @@ std::string FirstLevel::ConversationReward(size_t resident, std::string* rewardL
     }
     return (gain > 0 ? " · 오늘의 대화: 호감도 +" + std::to_string(gain) +
                           " (" + std::to_string(animal.affection) + "/100)" + cold
-                    : cold) + reward;
+                    : cold) + reward +
+           (completesTutorial ? " · 시작 안내 완료! 이제 자유롭게 탐험하세요." : "");
 }
 
 void FirstLevel::ReactToAffectionGain(size_t resident, int gain)
@@ -1448,8 +1991,95 @@ void FirstLevel::ReactToAffectionGain(size_t resident, int gain)
     }
 }
 
+bool FirstLevel::CanInviteResident(size_t index) const
+{
+    return HasBaseCamp() && !animals[index].visitingBase && animals[index].affection >= 99;
+}
+
+bool FirstLevel::ResidentInvitationPending() const
+{
+    return dialogueResident >= 0 && dialogueLine == InvitationDialogueLine;
+}
+
+bool FirstLevel::FindBaseVisitorPosition(size_t index, Vec3& position) const
+{
+    const Vec3 center = BaseCampCenter();
+    constexpr size_t side = 5;
+    for (size_t offset = 0; offset < side * side; ++offset)
+    {
+        const size_t slot = (index * 7 + offset) % (side * side);
+        const Vec3 candidate = center + Vec3{4.f * (static_cast<int>(slot % side) - 2), 0.f,
+                                            4.f * (static_cast<int>(slot / side) - 2)};
+        if (Distance(candidate, center) < 2.5f || NearTravelHatch(candidate) || !CanWalk(candidate))
+        {
+            continue;
+        }
+
+        bool occupied = false;
+        for (size_t other = 0; other < animals.size(); ++other)
+        {
+            if (other != index && animals[other].visitingBase &&
+                Distance(candidate, residents[other].position) < 2.f)
+            {
+                occupied = true;
+                break;
+            }
+        }
+        if (!occupied)
+        {
+            position = candidate;
+            return true;
+        }
+    }
+    return false;
+}
+
+void FirstLevel::ResolveResidentInvitation(World& world, bool accepted)
+{
+    const size_t index = static_cast<size_t>(dialogueResident);
+    auto& resident = residents[index];
+    auto& animal = animals[index];
+    if (!CanInviteResident(index) || Distance(world.player, resident.position) >= 3.f ||
+        !ClearSegment(world.player, resident.position))
+    {
+        dialogueResident = -1;
+        Notify("주민에게 가까이 다가가 다시 말을 걸어 주세요.");
+        return;
+    }
+    if (!accepted)
+    {
+        declinedInvitation = true;
+        dialogueLine = 0;
+        Notify("좋아, 다음에 놀러 갈게!");
+        return;
+    }
+
+    Vec3 position;
+    if (!FindBaseVisitorPosition(index, position))
+    {
+        Notify("거점에 돌아다닐 공간이 부족해요. 시설을 옮긴 뒤 다시 초대해 주세요.");
+        return;
+    }
+
+    animal.visitingBase = true;
+    animal.hasWanderGoal = false;
+    animal.walking = false;
+    animal.wanderWait = .6f;
+    animal.returnRoute.clear();
+    animal.returnHouse = -1;
+    resident.position = position;
+    resident.wander = true;
+    dialogueResident = -1;
+    rewardDialogue.clear();
+    Notify("고마워! 거점 마을에서 보자.");
+}
+
 std::string FirstLevel::ResidentDialogueText() const
 {
+    if (ResidentInvitationPending())
+    {
+        return "너희 거점 마을에 놀러 가도 될까?  [1] 수락  [2] 거절";
+    }
     if (dialogueLine == 3)
     {
         return rewardDialogue;
@@ -1485,10 +2115,21 @@ bool FirstLevel::AdvanceResidentDialogue(World& world)
         dialogueVisitor.clear();
         return false;
     }
+    if (ResidentInvitationPending())
+    {
+        return true;
+    }
     if (dialogueLine == 3)
     {
-        dialogueResident = -1;
         rewardDialogue.clear();
+        if (dialogueResident >= 0 && !declinedInvitation && CanInviteResident(dialogueResident))
+        {
+            dialogueLine = InvitationDialogueLine;
+        }
+        else
+        {
+            dialogueResident = -1;
+        }
         return true;
     }
     if (++dialogueLine < 3)
@@ -1503,7 +2144,14 @@ bool FirstLevel::AdvanceResidentDialogue(World& world)
         auto reward = ConversationReward(resident, &rewardDialogue);
         if (rewardDialogue.empty())
         {
-            dialogueResident = -1;
+            if (!declinedInvitation && CanInviteResident(resident))
+            {
+                dialogueLine = InvitationDialogueLine;
+            }
+            else
+            {
+                dialogueResident = -1;
+            }
         }
         if (intro.Active() && intro.stage == 5)
         {
@@ -1519,10 +2167,42 @@ bool FirstLevel::AdvanceResidentDialogue(World& world)
     }
     else
     {
+        const auto* visitor = infiniteWorld.FindHuman(dialogueVisitor);
+        const int previousAmity = visitor ? visitor->amity : 0;
         Notify(infiniteWorld.InteractHuman(dialogueVisitor, world.player, inventory, world.scene));
+        if (visitor)
+        {
+            CompleteBaseGreeting(visitor->amity - previousAmity);
+        }
         dialogueVisitor.clear();
     }
     return true;
+}
+
+bool FirstLevel::CanFillBucket(Vec3 position) const
+{
+    if (inventory.Tool() != ResourceItem::Bucket || InBaseCamp(position))
+    {
+        return false;
+    }
+
+    static const Vec3 directions[] = {{1, 0, 0}, {0, 0, 1}, {-1, 0, 0}, {0, 0, -1},
+                                   {.7071f, 0, .7071f}, {-.7071f, 0, .7071f},
+                                   {-.7071f, 0, -.7071f}, {.7071f, 0, -.7071f}};
+    for (const Vec3 direction : directions)
+    {
+        for (float reach : {.5f, 1.f, 1.5f, 2.f})
+        {
+            const Vec3 target = position + direction * reach;
+            const int cell = CellIndex(target);
+            const bool water = cell >= 0 ? cells[cell] == 2 : infiniteWorld.IsLakeWater(target);
+            if (water && ClearSegment(position, position + direction * std::max(0.f, reach - .7f)))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 void FirstLevel::Interact(World& world, bool developerCompletion)
@@ -1536,6 +2216,13 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
         return;
     }
     CpuScope scope(CpuMetric::Interaction);
+    if (!developerCompletion && CanFillBucket(world.player) && inventory.FillBucket())
+    {
+        world.giraffe.Cancel();
+        world.neckAction.Reset();
+        Notify("양동이에 호숫물을 담았습니다.");
+        return;
+    }
     if (intro.Active())
     {
         if (intro.stage == 6)
@@ -1592,6 +2279,7 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
         else if (welcomeRepaired && Distance(world.player, {}) < 2.5f && ClearSegment(world.player, {}))
         {
             welcomeComplete = true;
+            questCompleteSoundPending = true;
             world.friendships = std::max(world.friendships, 2);
             world.finishedTime = world.elapsed;
             Notify(
@@ -1628,6 +2316,7 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
         {
             guardActive = false;
             guardCompleted = true;
+            questCompleteSoundPending = !developerCompletion;
             enemies.clear();
             stats.gold = std::min(1000000, stats.gold + 12);
             Notify("피프: 숲길이 안전해졌어. 고마워! 금화 +12");
@@ -1647,6 +2336,7 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
         {
             errandActive = false;
             ++errandsCompleted;
+            questCompleteSoundPending = !developerCompletion;
             stats.gold = std::min(1000000, stats.gold + 6);
             stats.potions = std::min(99, stats.potions + 1);
             if (errandsCompleted % 3 == 0)
@@ -1674,7 +2364,8 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
             world.residentGreetingPending = true;
             dialogueResident = static_cast<int>(residentIndex);
             dialoguePosition = resident.position;
-            dialogueLine = 0;
+            declinedInvitation = false;
+            dialogueLine = CanInviteResident(residentIndex) ? InvitationDialogueLine : 0;
             world.giraffe.Cancel();
             world.neckAction.Reset();
             return;
@@ -1778,8 +2469,12 @@ void FirstLevel::MovePlayer(World& world, const Input& input, float dt)
 
 bool FirstLevel::CanHarvest(const HarvestableObject& resource, Vec3 from, Vec3 head) const
 {
-    if (resource.Depleted() || !resource.InNeckRange(head))
+    if (!resource.AvailableToHarvest() || !resource.InNeckRange(head))
         return false;
+    if (InBaseCamp(from))
+    {
+        return InBaseCamp(resource.position) && Distance(from, resource.position) <= 5.f;
+    }
     const int targetCell = CellIndex(resource.position);
     int steps = std::max(1, int(std::ceil(Distance(from, resource.position) / .2f)));
     for (int step = 0; step <= steps; ++step)
@@ -1927,6 +2622,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                         else
                         {
                             intro.Gathered(resource.harvest.Item(), reward);
+                            RecordBaseTutorialHarvest(resource.harvest.Item(), resource.harvest.position);
                         }
                     }
                 }
@@ -1971,6 +2667,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
             else
             {
                 intro.Gathered(resource.Item(), resource.RewardCount());
+                RecordBaseTutorialHarvest(resource.Item(), resource.position);
             }
             happyVisual = .9f;
             Notify(std::string(HarvestableObject::Name(resource.Item())) + " +" +
@@ -2263,6 +2960,7 @@ void FirstLevel::BeginDeath(World& world)
     surpriseVisual = 0;
     humanInteractionTarget.clear();
     craftingOpen = craftingCatalog = false;
+    baseShopOpen = false;
     world.journal = false;
     openStorage = 0;
     pendingPlacement = ResourceItem::Count;
@@ -2360,7 +3058,12 @@ bool FirstLevel::RecoverLoot(World& world)
                 recovered = bag.contents.TransferSlotTo(i, inventory) || recovered;
                 if (bag.harvestDrop)
                 {
-                    intro.Gathered(ResourceItem::Wood, inventory.Count(ResourceItem::Wood) - beforeWood);
+                    const int wood = inventory.Count(ResourceItem::Wood) - beforeWood;
+                    intro.Gathered(ResourceItem::Wood, wood);
+                    if (wood > 0)
+                    {
+                        RecordBaseTutorialHarvest(ResourceItem::Wood, bag.position);
+                    }
                 }
             }
             const auto retrieve = [&](int& target, int& source, int maximum)
@@ -2592,6 +3295,9 @@ void FirstLevel::HandleInventoryDrag(World& world, Input& input)
     const bool overUI =
         InventoryBarLayout::BarBounds().Contains(dragUIX, dragUIY) || inside(650, 0, 630, 181) ||
         inside(1020, 181, 260, 99) ||
+        (CanUseHomeButton(world) &&
+         inside(InventoryUILayout::ReturnLeft, InventoryUILayout::ReturnTop,
+                InventoryUILayout::ReturnSize, InventoryUILayout::ReturnSize)) ||
         (!world.journal && !world.paused && !openStorage &&
          inside(InventoryUILayout::CatalogButtonLeft,
                 InventoryUILayout::CraftPageTop,
@@ -2615,8 +3321,172 @@ void FirstLevel::HandleInventoryDrag(World& world, Input& input)
     }
 }
 
+void FirstLevel::HandleBaseShopInput(World& world, Input& input)
+{
+    if (!InBaseCamp(world.player) || input.pressed[27] || input.pressed['c'])
+    {
+        baseShopOpen = false;
+    }
+    else if (input.moveClicked && input.pointerValid)
+    {
+        const auto inside = [&](int left, int top, int width, int height)
+        {
+            return InventoryUILayout::Contains(input.clickUIX, input.clickUIY, left, top, width, height);
+        };
+        const auto buyAt = [&](int top)
+        {
+            return inside(InventoryUILayout::ShopBuyLeft, top,
+                          InventoryUILayout::ShopBuyWidth, InventoryUILayout::ShopBuyHeight);
+        };
+        const auto pay = [](Inventory& bag, const BaseShopCost& cost)
+        {
+            for (const auto& ingredient : cost)
+            {
+                if (ingredient.count > 0 && !bag.Remove(ingredient.item, ingredient.count))
+                {
+                    return false;
+                }
+            }
+            return true;
+        };
+        if (!inside(InventoryUILayout::CatalogLeft, InventoryUILayout::CatalogTop,
+                    InventoryUILayout::CatalogWidth, InventoryUILayout::CatalogHeight))
+        {
+            baseShopOpen = false;
+        }
+        else if (buyAt(InventoryUILayout::ShopExpandTop))
+        {
+            const auto* cost = BaseExpansionCost();
+            Inventory next = inventory;
+            if (!cost)
+            {
+                Notify("거점이 최대 크기로 확장되었습니다.");
+            }
+            else if (!pay(next, *cost))
+            {
+                Notify("거점을 확장할 재료가 부족합니다.");
+            }
+            else
+            {
+                inventory = next;
+                ++baseExpansion;
+                Notify("거점 부지가 넓어졌습니다.");
+            }
+        }
+        else
+        {
+            for (int category = 0; category < 3; ++category)
+            {
+                const int left = InventoryUILayout::ShopTabLeft + category * InventoryUILayout::ShopTabWidth;
+                if (inside(left, InventoryUILayout::ShopTabTop, InventoryUILayout::ShopTabWidth - 6,
+                           InventoryUILayout::ShopTabHeight))
+                {
+                    baseShopCategory = category;
+                }
+            }
+            const auto& items = BaseShopItems(baseShopCategory);
+            for (size_t index = 0; index < items.size(); ++index)
+            {
+                if (!buyAt(InventoryUILayout::ShopItemTop + static_cast<int>(index) * InventoryUILayout::ShopItemStep))
+                {
+                    continue;
+                }
+                const auto& item = items[index];
+                Inventory next = inventory;
+                if (!pay(next, item.cost))
+                {
+                    Notify("교환할 재료가 부족합니다.");
+                }
+                else if (!next.Add(item.kit, 1))
+                {
+                    Notify("가방에 빈 칸을 만든 뒤 다시 구매하세요.");
+                }
+                else
+                {
+                    inventory = next;
+                    Notify("구매 완료 · 인벤토리에서 선택한 뒤 바닥에 설치하세요.");
+                }
+                break;
+            }
+        }
+    }
+
+    world.giraffe.Cancel();
+    input.Clear();
+}
+
 void FirstLevel::HandleInventoryInput(World& world, Input& input)
 {
+    if (baseShopOpen)
+    {
+        HandleBaseShopInput(world, input);
+        return;
+    }
+
+    if (craftingOpen && craftingCatalog && input.moveClicked && input.pointerValid &&
+        !InventoryUILayout::Contains(input.clickUIX, input.clickUIY, InventoryUILayout::CatalogLeft,
+                                     InventoryUILayout::CatalogTop, InventoryUILayout::CatalogWidth,
+                                     InventoryUILayout::CatalogHeight))
+    {
+        craftingOpen = false;
+        selectedRecipe = -1;
+        world.giraffe.Cancel();
+        world.neckAction.Reset();
+        input.moveClicked = false;
+        return;
+    }
+
+
+    if (dragSlot < 0 && input.moveClicked && input.pointerValid && CanUseHomeButton(world) &&
+        InventoryUILayout::Contains(input.clickUIX, input.clickUIY, InventoryUILayout::ReturnLeft,
+                                    InventoryUILayout::ReturnTop, InventoryUILayout::ReturnSize,
+                                    InventoryUILayout::ReturnSize))
+    {
+        if (InBaseCamp(world.player))
+        {
+            baseShopOpen = true;
+            craftingOpen = false;
+            notebookOpen = false;
+            pendingPlacement = ResourceItem::Count;
+            noticeTimer = 0;
+            world.giraffe.Cancel();
+            world.neckAction.Reset();
+            input.Clear();
+        }
+        else
+        {
+            TravelBetweenRegions(world, false);
+            input.Consume();
+        }
+        return;
+    }
+
+    if (ResidentInvitationPending() && !world.journal && !craftingOpen &&
+        (input.pressed['1'] || input.pressed['2']))
+    {
+        const bool accepted = input.pressed['1'];
+        input.pressed['1'] = input.pressed['2'] = false;
+        ResolveResidentInvitation(world, accepted);
+        return;
+    }
+    if (baseTutorial.ChoosingFruit() && (input.pressed['1'] || input.pressed['2']))
+    {
+        const int choice = input.pressed['1'] ? 1 : 2;
+        input.pressed['1'] = input.pressed['2'] = false;
+        if (inventory.Add(choice == 1 ? ResourceItem::Banana : ResourceItem::Coconut, 1))
+        {
+            baseTutorial.fruitChoice = choice;
+            baseTutorial.stage = BaseTutorialStage::Meal;
+            questCompleteSoundPending = true;
+            Profiler::Add(PerfCounter::TutorialTransitions);
+            Notify("선택한 과일을 받았습니다. 도끼와 곡괭이로 모닥불 재료를 모으세요.");
+        }
+        else
+        {
+            Notify("가방 공간을 확보한 뒤 1 또는 2를 눌러 보상을 받으세요.");
+        }
+        return;
+    }
     HandleInventoryDrag(world, input);
     if (dragSlot >= 0)
     {
@@ -2918,7 +3788,13 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
                                                        NearInstalledPot(world.player));
             if (crafted)
             {
-                intro.Crafted(CraftingSystem::Recipes()[craftRequest].output);
+                const ResourceItem craftedItem = CraftingSystem::Recipes()[craftRequest].output;
+                intro.Crafted(craftedItem);
+                if (baseTutorial.stage == BaseTutorialStage::Tools && InBaseCamp(world.player))
+                {
+                    baseTutorial.axe = baseTutorial.axe || craftedItem == ResourceItem::Axe;
+                    baseTutorial.pickaxe = baseTutorial.pickaxe || craftedItem == ResourceItem::Pickaxe;
+                }
                 happyVisual = .9f;
             }
             Notify(crafted ? std::string(
@@ -2962,7 +3838,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             world.journal = false;
             continue;
         }
-        if (item == ResourceItem::Torch)
+        if (item == ResourceItem::Torch || item == ResourceItem::ResinTorch)
         {
             world.neckAction.Reset();
             Notify("꼬리로 횃불 들기 · 장착 중 연료 소모 / 횃불 칸을 다시 눌러 해제하세요.");
@@ -2975,7 +3851,8 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             craftingOpen = world.journal = false;
             world.giraffe.Cancel();
             world.neckAction.Reset();
-            Notify("설치 미리보기 · 빈 땅 클릭 / ESC 취소 · 최대 16개");
+            Notify(IsBaseDecor(item) ? "거점 설치 미리보기 · 왼쪽 클릭 / ESC 취소"
+                                     : "설치 미리보기 · 빈 땅 클릭 / ESC 취소");
             continue;
         }
         if (item == ResourceItem::ClimateHerb && inventory.UseClimateHerb())
@@ -3019,7 +3896,13 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         else if (input.pointerValid)
         {
             placementPosition = {input.cursorWorld.x, 0, input.cursorWorld.z};
-            placementValid = CanPlaceFacility(placementPosition, world.player);
+            if (IsFloorDecor(pendingPlacement) || IsFenceDecor(pendingPlacement))
+            {
+                const Vec3 center = BaseCampCenter();
+                placementPosition.x = center.x + 2.f * std::round((placementPosition.x - center.x) / 2.f);
+                placementPosition.z = center.z + 2.f * std::round((placementPosition.z - center.z) / 2.f);
+            }
+            placementValid = CanPlaceFacility(placementPosition, world.player, false, pendingPlacement);
             if (pendingPlacement == ResourceItem::GardenKit)
             {
                 placementValid =
@@ -3115,18 +3998,27 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                                  {
                                                      return bag.deathDrop && !bag.Empty();
                                                  });
-            if (!home.facilities.empty() || unrecovered)
+            const bool hasVisitors = std::any_of(animals.begin(), animals.end(),
+                                                [](const AnimalNPC& animal) { return animal.visitingBase; });
+            if (!home.facilities.empty() || unrecovered || hasVisitors || baseExpansion > 0)
             {
                 Notify(
-                    "설치된 거점 또는 미회수 사망 가방이 있습니다. 저장한 뒤 L로 시작 화면에 돌아갈 수 있습니다.");
+                    "설치된 시설, 초대한 주민 또는 미회수 가방이 있습니다. 저장한 뒤 L로 시작 화면에 돌아갈 수 있습니다.");
                 input.Consume();
                 return;
             }
             const float carriedElapsed = world.elapsed;
+            const bool restoreBase = baseCampEnabled;
+            baseCampEnabled = false;
             Generate(seed + 1u);
             craftingOpen = false;
             inventoryPage = 0;
             Enter(world);
+            if (restoreBase)
+            {
+                EnableBaseCamp();
+                world.player = world.camera = BaseCampCenter();
+            }
             world.elapsed = carriedElapsed;
             inventory.SetFreshnessContext(world.elapsed,
                                           TimeWeatherManager::Instance().Settings().secondsPerDay);
@@ -3142,7 +4034,8 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     surpriseVisual = std::max(0.f, surpriseVisual - dt);
     happyVisual = std::max(0.f, happyVisual - dt);
     BeginDeath(world);
-    if (deathTimer <= 0 && intro.Active() && (intro.speaking || input.pressed['h']))
+    if (deathTimer <= 0 && intro.Active() &&
+        (intro.speaking || (input.pressed['h'] && !InBaseCamp(world.player))))
     {
         CpuScope tutorialScope(CpuMetric::StartingTutorial);
         intro.speaking = true;
@@ -3178,19 +4071,33 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         input.Consume();
         return;
     }
+    if (baseTutorial.stage == BaseTutorialStage::Meal && baseTutorial.ate && deathTimer <= 0 &&
+        inventory.Add(ResourceItem::Torch, 1))
+    {
+        baseTutorial.stage = BaseTutorialStage::NightExploration;
+        questCompleteSoundPending = true;
+        Profiler::Add(PerfCounter::TutorialTransitions);
+        Notify("횃불을 받았습니다. 밤이 되었으니 횃불을 준비하고 바닥 문으로 나가세요.");
+    }
     infiniteWorld.SetTutorialGuidance(!intro.survivalMode && intro.Active());
     world.time += dt;
     world.elapsed += dt;
     for (auto& resource : resources)
     {
         resource.RefreshFruit(world.elapsed);
+        resource.RefreshNocturnal();
     }
     infiniteWorld.RefreshFruit(world.elapsed);
     {
         CpuScope fuel(CpuMetric::HomeBase);
         for (auto& facility : home.facilities)
         {
-            facility.Burn(dt);
+            const bool tutorialFire = baseTutorial.stage == BaseTutorialStage::Meal && !baseTutorial.roasted &&
+                                      facility.kind == FacilityKind::Campfire && InBaseCamp(facility.position);
+            if (!tutorialFire)
+            {
+                facility.Burn(dt);
+            }
         }
         if (stats.health > 0 && deathTimer <= 0)
         {
@@ -3217,7 +4124,11 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         deathTimer -= dt;
         if (deathTimer <= 0)
         {
-            world.player = world.camera = {};
+            world.player = world.camera = baseCampEnabled ? BaseCampCenter() : Vec3{};
+            if (baseCampEnabled)
+            {
+                infiniteWorld.Suspend(world.scene);
+            }
             stats.health = stats.MaxHealth();
             stats.ResetTemperature();
             stats.survival.Reset();
@@ -3410,14 +4321,19 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         return;
     }
 #endif
+    if (input.pressed['h'] && dialogueResident < 0 && dialogueVisitor.empty() && !openStorage &&
+        TravelThroughHatch(world, true))
+    {
+        input.Consume();
+        return;
+    }
+
     if (input.pressed['f'])
         AcceptGuardMission(world);
 
-
-
     if (input.pressed['e'])
     {
-        if (!AdvanceResidentDialogue(world) &&
+        if (!AdvanceResidentDialogue(world) && !TravelThroughHatch(world) &&
             (cookingConfirmation || input.sprintHeld || !EatSelectedFood()) && !RecoverLoot(world))
         {
             Interact(world);

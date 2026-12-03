@@ -239,6 +239,10 @@ void main()
         float falloff=max(0.,1.-distance(fireWorldPoint,fireLights[i].xyz)/abs(radius));
         lit+=surfaceColor*vec3(1.18,.82,.48)*falloff*falloff*(1.-daylight*.7)*(radius<0.?1.8:1.);
     }
+    if (materialLayer == -4)
+    {
+        lit += surfaceColor * .52 * (1. - smoothstep(0., .26, daylight));
+    }
     // Keep the existing display-to-linear approximation; neutral texture means preserve the palette.
     vec3 linearColor=pow(max(lit,vec3(0)),vec3(2.2))*modulation;
     vec3 halfVector=light+normalize(viewDirection);

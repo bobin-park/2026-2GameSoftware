@@ -135,9 +135,13 @@ void World::SynchronizeScene(bool readBack)
             auto& animal = firstLevel->animals[i];
             if (Actor* actor = scene.Find(name))
             {
-                const bool active = animal.hasHabitat &&
+                const bool active = animal.visitingBase || (animal.hasHabitat &&
                     (firstLevel->Terrain() != WorldTerrain::CampsiteOnly ||
-                     animal.Active(TimeWeatherManager::Instance().State()) || firstLevel->dialogueResident == static_cast<int>(i));
+                     animal.schedule == ResidentSchedule::Outdoors ||
+                     animal.schedule == ResidentSchedule::Returning ||
+                     (animal.schedule == ResidentSchedule::Uninitialized && species != AnimalSpecies::Owl &&
+                      firstLevel->ResidentOnSchedule(animal, TimeWeatherManager::Instance().State())) ||
+                     firstLevel->dialogueResident == static_cast<int>(i)));
                 actor->SetActive(active);
             }
         }
@@ -173,7 +177,8 @@ void World::SynchronizeScene(bool readBack)
         std::set<std::string> liveLoot;
         for (auto& bag : firstLevel->loot)
         {
-            if (InfiniteWorldManager::OutsideVillageMap(bag.position) &&
+            if (!firstLevel->InBaseCamp(bag.position) &&
+                InfiniteWorldManager::OutsideVillageMap(bag.position) &&
                 !firstLevel->infiniteWorld.Loaded(bag.position))
             {
                 continue;
@@ -195,6 +200,12 @@ void World::SynchronizeScene(bool readBack)
             }
         }
         sceneLoot = std::move(liveLoot);
+        if (firstLevel->HasBaseCamp())
+        {
+            const Vec3 position = firstLevel->TravelHatch(player);
+            const Actor& hatch = scene.Ensure("travel/hatch", scenery, position);
+            scene.SetWorldPosition(hatch.Id(), position);
+        }
         std::array<bool, FirstLevel::CellCount> fruitTreeCells{};
         for (size_t i = 0; i < firstLevel->resources.size(); ++i)
         {
@@ -211,7 +222,7 @@ void World::SynchronizeScene(bool readBack)
             {
                 scene.SetCollider(actor->Id(), {.65f, .65f, true});
             }
-            if (actor && resource.Depleted() && !resource.KeepsTree())
+            if (actor && resource.Depleted() && !resource.KeepsTree() && !resource.Nocturnal())
             {
                 actor->SetActive(false);
             }
@@ -220,9 +231,10 @@ void World::SynchronizeScene(bool readBack)
         {
             const auto name = facility.ActorName(firstLevel->seed);
             bind(name, facility.position, scenery);
-            if (auto* actor = scene.Find(name))
+            auto* actor = scene.Find(name);
+            if (actor && !IsFloorDecor(facility.decoration))
             {
-                scene.SetCollider(actor->Id(), {1.1f, 1.1f, true});
+                scene.SetCollider(actor->Id(), {1.1f, IsFenceDecor(facility.decoration) ? .18f : 1.1f, true});
             }
         }
         if (const auto* effects = scene.Find("effects"))
@@ -296,7 +308,7 @@ void World::Update(float dt, Input& input)
     CpuScope scope(CpuMetric::Update);
     Profiler::Add(PerfCounter::Updates);
     SynchronizeScene(true);
-    if (firstLevel && scene.Find("actors"))
+    if (firstLevel && !firstLevel->InBaseCamp(player) && scene.Find("actors"))
         firstLevel->infiniteWorld.Update(player, scene, scene.Find("actors")->Id());
     if (!scene.Find("world") || !scene.Find("actors") || !scene.Find("scenery"))
     {
@@ -371,7 +383,7 @@ void World::Update(float dt, Input& input)
                                  NeckAction::Attack);
             for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
                 for (const auto& resource : chunk.second.resources)
-                    if (!resource.harvest.Depleted())
+                    if (resource.harvest.AvailableToHarvest())
                     {
                         if (resource.harvest.KeepsTree())
                         {
@@ -386,7 +398,7 @@ void World::Update(float dt, Input& input)
                             consider(resource.id, resource.harvest.position, 1.8f, NeckAction::Gather);
                     }
             for (size_t i = 0; i < firstLevel->resources.size(); ++i)
-                if (!firstLevel->resources[i].Depleted())
+                if (firstLevel->resources[i].AvailableToHarvest())
                 {
                     const auto& resource = firstLevel->resources[i];
                     if (resource.KeepsTree())
@@ -440,10 +452,9 @@ void World::Update(float dt, Input& input)
             bool tailInReach = true;
             if (tailGather)
             {
-                // Bounded reach in 3D; never allow clicks anywhere in the streamed world.
+                // The gathering pose keeps the tail in place when it carries a light.
                 const Vec3 delta = target - player;
-                tailInReach = (!firstLevel || !firstLevel->inventory.HasTailLight()) &&
-                              ActorActive("player/tail") &&
+                tailInReach = ActorActive("player/tail") &&
                               std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z) <= 5.f;
                 head = target;
             }
