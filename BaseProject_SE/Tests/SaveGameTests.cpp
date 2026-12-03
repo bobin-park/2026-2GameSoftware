@@ -535,8 +535,491 @@ void TestFileTransactions()
     assert(RemoveDirectoryW(folder.c_str()));
 }
 
+void TestBaseCampTravel()
+{
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    auto& world = game.GetWorld();
+    auto& level = *world.firstLevel;
+    assert(level.InBaseCamp(world.player));
+    assert(!level.CanUseReturnButton(world));
+    level.baseTutorial = {};
+    assert(level.home.facilities.size() == 1);
+    assert(world.CanWalk(world.player));
+    assert(!world.CanWalk(world.player + Vec3{FirstLevel::BaseCampHalfSize, 0, 0}));
+
+    const auto firstBaseResource = level.resources.size() - FirstLevel::BaseCampResourceCount;
+    const ResourceItem expected[] = {ResourceItem::Wood, ResourceItem::Banana, ResourceItem::Coconut, ResourceItem::Stone};
+    for (int i = 0; i < FirstLevel::BaseCampResourceCount; ++i)
+    {
+        const auto& resource = level.resources[firstBaseResource + i];
+        assert(level.InBaseCamp(resource.position) && resource.Item() == expected[i]);
+        assert(!world.CanWalk(resource.position));
+    }
+    level.resources[firstBaseResource + 1].ClearFruit();
+    level.intro.stage = 8;
+
+    Input input{};
+    world.player = level.TravelHatch(world.player);
+    input.pressed['e'] = true;
+    world.Update(1.f / 60.f, input);
+    assert(!level.InBaseCamp(world.player));
+    assert(Distance(world.player, Vec3{}) == 0.f);
+    world.Update(1.f / 60.f, input);
+    assert(!level.infiniteWorld.Chunks().empty());
+
+    world.player = level.TravelHatch(world.player);
+    input.pressed['e'] = true;
+    world.Update(1.f / 60.f, input);
+    assert(level.InBaseCamp(world.player));
+    assert(level.infiniteWorld.Chunks().empty());
+
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    auto loaded = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(loaded && loaded->firstLevel->InBaseCamp(loaded->player));
+    assert(loaded->firstLevel->resources[firstBaseResource + 1].Depleted());
+    assert(loaded->firstLevel->infiniteWorld.Chunks().empty());
+    game.Shutdown();
+}
+
+void TestBaseTutorial()
+{
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    auto& world = game.GetWorld();
+    auto& level = *world.firstLevel;
+    auto& tutorial = level.baseTutorial;
+    auto& clock = TimeWeatherManager::Instance();
+    Input input{};
+    const auto press = [&](char key)
+    {
+        input.pressed[key] = true;
+        game.Update(1.f / 60.f, input);
+    };
+    const auto craft = [&](int recipe)
+    {
+        level.craftingOpen = level.craftingCatalog = true;
+        level.selectedRecipe = recipe;
+        input.pointerValid = true;
+        input.moveClicked = true;
+        input.clickUIX = InventoryUILayout::CatalogMakeLeft + 2;
+        input.clickUIY = InventoryUILayout::CatalogMakeTop + 2;
+        game.Update(1.f / 60.f, input);
+    };
+    const auto select = [&](ResourceItem item)
+    {
+        for (int slot = 0; slot < level.inventory.OrdinaryCapacity(); ++slot)
+        {
+            if (level.inventory.At(slot).item == item)
+            {
+                return level.inventory.Select(slot / 8, slot % 8);
+            }
+        }
+        return false;
+    };
+
+    assert(tutorial.stage == BaseTutorialStage::Tools);
+    press('e');
+    press('h');
+    assert(level.InBaseCamp(world.player));
+    craft(0);
+    craft(1);
+    assert(tutorial.ChoosingFruit());
+    press('2');
+    assert(tutorial.stage == BaseTutorialStage::Meal && level.inventory.Count(ResourceItem::Coconut) == 1);
+    assert(level.questCompleteSoundPending);
+    level.questCompleteSoundPending = false;
+
+    const auto first = level.resources.size() - FirstLevel::BaseCampResourceCount;
+    const auto gather = [&](size_t index)
+    {
+        auto& resource = level.resources[index];
+        world.player = resource.position + Vec3{0, 0, -2.5f};
+        world.SynchronizeScene(false);
+        const std::string target = "resource/" + std::to_string(index);
+        for (int attempt = 0; attempt < 12 && !resource.Depleted(); ++attempt)
+        {
+            world.neckAction.Reset();
+            assert(world.neckAction.StartTailGather(0, target, resource.position, true));
+            level.ResolveNeckHit(world, resource.position, NeckAction::Gather);
+        }
+        world.neckAction.Reset();
+        assert(resource.Depleted());
+    };
+
+    assert(select(ResourceItem::Axe));
+    gather(first);
+    press('e');
+    assert(tutorial.wood);
+    assert(select(ResourceItem::Pickaxe));
+    gather(first + 3);
+    assert(tutorial.stone);
+
+    size_t campfireRecipe = 0;
+    while (CraftingSystem::Recipes()[campfireRecipe].output != ResourceItem::CampfireKit)
+    {
+        ++campfireRecipe;
+    }
+    craft(int(campfireRecipe));
+    assert(select(ResourceItem::CampfireKit));
+    level.pendingPlacement = ResourceItem::CampfireKit;
+    const Vec3 fire = FirstLevel::BaseCampCenter() + Vec3{-4.f, 0, 0};
+    world.player = FirstLevel::BaseCampCenter();
+    assert(level.PlaceFacility(world, fire));
+    assert(select(ResourceItem::Coconut));
+    world.player = fire + Vec3{2, 0, 0};
+    input.sprintHeld = true;
+    press('e');
+    input.sprintHeld = false;
+    assert(tutorial.roasted);
+    assert(select(ResourceItem::RoastedCoconut));
+    press('e');
+    game.Update(1.f / 60.f, input);
+    assert(tutorial.stage == BaseTutorialStage::NightExploration);
+    assert(level.inventory.Count(ResourceItem::Torch) == 1);
+    assert(level.questCompleteSoundPending);
+    level.questCompleteSoundPending = false;
+    assert(select(ResourceItem::Torch) && level.inventory.HasTailLight());
+    assert(clock.State().isNight && std::abs(clock.State().hour - 20.0) < .001);
+    const double night = clock.CalendarSeconds();
+    world.player = level.TravelHatch(world.player);
+    press('e');
+    assert(!level.InBaseCamp(world.player) && clock.CalendarSeconds() == night);
+    world.player = level.TravelHatch(world.player);
+    press('e');
+    assert(level.InBaseCamp(world.player) && tutorial.stage == BaseTutorialStage::NightExploration);
+    assert(!level.questCompleteSoundPending);
+    world.player = FirstLevel::BaseCampCenter() + Vec3{0, 0, 5.f};
+    assert(!level.NearTravelHatch(world.player));
+    press('h');
+    assert(!level.InBaseCamp(world.player) && clock.CalendarSeconds() == night);
+
+    const size_t tutorialResources = level.resources.size();
+    const ResourceItem items[] = {ResourceItem::Mushroom, ResourceItem::Clay, ResourceItem::PlantFiber};
+    size_t placed = 0;
+    for (int cell = 0; cell < FirstLevel::CellCount && placed < 3; ++cell)
+    {
+        const Vec3 position = level.CellCenter(cell);
+        HarvestableObject resource(items[placed], position);
+        const Vec3 approach = position + Vec3{0, 0, -2.5f};
+        if (level.cells[cell] == 0 && world.CanWalk(position) && world.CanWalk(approach) &&
+            level.CanHarvest(resource, approach, position))
+        {
+            level.resources.push_back(resource);
+            ++placed;
+        }
+    }
+    assert(placed == 3);
+    for (size_t index = tutorialResources; index < level.resources.size(); ++index)
+    {
+        auto& resource = level.resources[index];
+        world.player = resource.position + Vec3{0, 0, -2.5f};
+        world.SynchronizeScene(false);
+        tutorial.exploredHarvest = false;
+        input.moveClicked = input.pointerValid = true;
+        input.clickUIX = 800.f;
+        input.clickUIY = 400.f;
+        input.moveTarget = resource.position;
+        game.Update(1.f / 60.f, input);
+        assert(world.neckAction.Busy());
+        for (int frame = 0; frame < 40; ++frame)
+        {
+            game.Update(1.f / 60.f, input);
+        }
+        assert(resource.Depleted() && tutorial.exploredHarvest);
+        assert(level.inventory.HasTailLight());
+    }
+    while (level.resources.size() > tutorialResources)
+    {
+        level.resources.pop_back();
+    }
+
+    assert(!level.NearTravelHatch(world.player));
+    assert(level.CanUseReturnButton(world));
+    input.moveClicked = input.pointerValid = true;
+    input.clickUIX = InventoryUILayout::ReturnLeft + InventoryUILayout::ReturnSize / 2;
+    input.clickUIY = InventoryUILayout::ReturnTop + InventoryUILayout::ReturnSize / 2;
+    game.Update(1.f / 60.f, input);
+    assert(level.InBaseCamp(world.player) && !level.CanUseReturnButton(world));
+    assert(tutorial.stage == BaseTutorialStage::Greeting && !clock.State().isNight);
+    assert(level.questCompleteSoundPending);
+    level.questCompleteSoundPending = false;
+    assert(std::abs(clock.State().hour - 8.0) < .001);
+
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double saved = 0;
+    auto loaded = SaveSystem::Decode(bytes, settings, saved, error);
+    assert(loaded && loaded->firstLevel->baseTutorial.stage == BaseTutorialStage::Greeting);
+    assert(loaded->firstLevel->baseTutorial.fruitChoice == 2 && saved == clock.CalendarSeconds());
+
+    world.player = FirstLevel::BaseCampCenter() + Vec3{0, 0, 5.f};
+    press('h');
+    assert(!level.InBaseCamp(world.player) && clock.CalendarSeconds() == saved);
+    world.SynchronizeScene(false);
+    size_t resident = level.residents.size();
+    for (size_t i = 0; i < level.residents.size(); ++i)
+    {
+        const Vec3 position = level.residents[i].position;
+        if (world.ActorActive("resident/" + std::to_string(i)) && world.CanWalk(position) &&
+            !level.NearTravelHatch(position))
+        {
+            resident = i;
+            world.player = position;
+            break;
+        }
+    }
+    assert(resident < level.residents.size());
+    const int affection = level.animals[resident].affection;
+    for (int line = 0; line < 4 && tutorial.stage == BaseTutorialStage::Greeting; ++line)
+    {
+        press('e');
+    }
+    assert(tutorial.stage == BaseTutorialStage::Complete);
+    assert(level.questCompleteSoundPending);
+    assert(level.animals[resident].affection > affection);
+    assert(clock.CalendarSeconds() > saved);
+    game.Shutdown();
+}
+
+void TestResidentInvitation()
+{
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    auto& world = game.GetWorld();
+    auto& level = *world.firstLevel;
+    level.baseTutorial = {};
+    world.player = world.camera = {};
+    world.SynchronizeScene(false);
+
+    size_t target = level.residents.size();
+    for (size_t i = 0; i < level.residents.size(); ++i)
+    {
+        const Vec3 position = level.residents[i].position;
+        if (world.ActorActive("resident/" + std::to_string(i)) && world.CanWalk(position) &&
+            !level.NearTravelHatch(position))
+        {
+            target = i;
+            world.player = position;
+            break;
+        }
+    }
+    assert(target < level.residents.size());
+    Input input{};
+    const auto press = [&](unsigned char key)
+    {
+        input.pressed[key] = true;
+        game.Update(1.f / 60.f, input);
+    };
+
+    auto& animal = level.animals[target];
+    auto& resident = level.residents[target];
+    animal.affection = 98;
+    press('e');
+    assert(level.dialogueResident == int(target) && !level.ResidentInvitationPending());
+    press(27);
+
+    animal.affection = 99;
+    const Vec3 explorationPosition = resident.position;
+    press('e');
+    assert(level.ResidentInvitationPending());
+    press('2');
+    assert(!animal.visitingBase && !level.ResidentInvitationPending());
+    assert(Distance(resident.position, explorationPosition) == 0.f);
+    for (int line = 0; line < 4 && level.dialogueResident >= 0; ++line)
+    {
+        press('e');
+    }
+    assert(animal.affection == 100 && !level.ResidentInvitationPending());
+
+    press('e');
+    assert(level.ResidentInvitationPending());
+    press('1');
+    assert(animal.visitingBase && level.InBaseCamp(resident.position) && !level.ResidentInvitationPending());
+
+    world.player = level.TravelHatch(world.player);
+    press('e');
+    assert(level.InBaseCamp(world.player));
+    const Vec3 arrival = resident.position;
+    for (int frame = 0; frame < 240; ++frame)
+    {
+        game.Update(1.f / 60.f, input);
+    }
+    assert(level.InBaseCamp(resident.position) && Distance(arrival, resident.position) > .1f);
+
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double saved = 0;
+    auto loaded = SaveSystem::Decode(bytes, settings, saved, error);
+    assert(loaded && loaded->firstLevel->animals[target].visitingBase);
+    assert(loaded->firstLevel->residents[target].wander);
+    assert(Distance(loaded->firstLevel->residents[target].position, resident.position) == 0.f);
+    game.Shutdown();
+}
+
+void TestBaseShop()
+{
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    auto& world = game.GetWorld();
+    auto& level = *world.firstLevel;
+    level.stats.gold = 40;
+    assert(level.inventory.Add(ResourceItem::Wood, 5));
+    const int startingWood = level.inventory.Count(ResourceItem::Wood);
+    Input input{};
+    const auto click = [&](float x, float y)
+    {
+        input.moveClicked = input.pointerValid = true;
+        input.clickUIX = x;
+        input.clickUIY = y;
+        game.Update(1.f / 60.f, input);
+    };
+    click(InventoryUILayout::ReturnLeft + 5, InventoryUILayout::ReturnTop + 5);
+    assert(level.baseShopOpen);
+    click(InventoryUILayout::ShopBuyLeft + 5, InventoryUILayout::ShopExpandTop + 5);
+    assert(level.CurrentBaseCampHalfSize() == 12.f);
+    assert(level.inventory.Count(ResourceItem::Wood) == startingWood);
+    assert(level.inventory.Add(ResourceItem::Rope, 2));
+    click(InventoryUILayout::ShopBuyLeft + 5, InventoryUILayout::ShopExpandTop + 5);
+    assert(level.CurrentBaseCampHalfSize() == 16.f && level.stats.gold == 40);
+    assert(level.inventory.Count(ResourceItem::Wood) == startingWood - 6);
+    click(InventoryUILayout::ShopBuyLeft + 5, InventoryUILayout::ShopExpandTop + 5);
+    assert(level.CurrentBaseCampHalfSize() == 16.f);
+    click(InventoryUILayout::ShopBuyLeft + 5, InventoryUILayout::ShopItemTop + 5);
+    assert(level.inventory.Count(ResourceItem::WoodTile) == 1 && level.stats.gold == 40);
+    assert(level.inventory.Count(ResourceItem::Wood) == startingWood - 8);
+    assert(level.inventory.Count(ResourceItem::Rope) == 1);
+
+    click(InventoryUILayout::ShopTabLeft + InventoryUILayout::ShopTabWidth + 5,
+          InventoryUILayout::ShopTabTop + 5);
+    assert(level.baseShopCategory == 1);
+    assert(level.inventory.Add(ResourceItem::Twig, 1));
+    click(InventoryUILayout::ShopBuyLeft + 5, InventoryUILayout::ShopItemTop + 5);
+    assert(level.inventory.Count(ResourceItem::WoodFence) == 1);
+
+    click(InventoryUILayout::ShopTabLeft + 2 * InventoryUILayout::ShopTabWidth + 5,
+          InventoryUILayout::ShopTabTop + 5);
+    assert(level.baseShopCategory == 2);
+    click(InventoryUILayout::ShopBuyLeft + 5, InventoryUILayout::ShopItemTop + 5);
+    assert(level.inventory.Count(ResourceItem::Bed) == 0);
+    assert(level.inventory.Count(ResourceItem::Rope) == 1);
+    assert(level.inventory.Remove(ResourceItem::Rope, 1));
+    assert(level.inventory.Add(ResourceItem::CoconutTreat, 1));
+    assert(level.inventory.Add(ResourceItem::VenomSac, 2));
+    assert(level.inventory.Add(ResourceItem::PillbugShell, 1));
+    click(InventoryUILayout::ShopBuyLeft + 5, InventoryUILayout::ShopExpandTop + 5);
+    assert(level.CurrentBaseCampHalfSize() == 20.f && level.stats.gold == 40);
+    assert(level.inventory.Count(ResourceItem::CoconutTreat) == 0);
+    assert(level.inventory.Count(ResourceItem::VenomSac) == 0);
+    assert(level.inventory.Count(ResourceItem::PillbugShell) == 0);
+    click(990, 500);
+    assert(!level.baseShopOpen && !input.moveClicked);
+    const Vec3 newGround = FirstLevel::BaseCampCenter() + Vec3{18, 0, 0};
+    assert(world.CanWalk(newGround));
+    world.player = newGround - Vec3{3, 0, 0};
+    for (int slot = 0; slot < level.inventory.OrdinaryCapacity(); ++slot)
+    {
+        if (level.inventory.At(slot).item == ResourceItem::WoodTile)
+        {
+            assert(level.inventory.Select(0, slot));
+            break;
+        }
+    }
+    level.pendingPlacement = ResourceItem::WoodTile;
+    input.cursorWorld = newGround;
+    click(990, 500);
+    assert(level.inventory.Count(ResourceItem::WoodTile) == 0);
+    assert(level.home.facilities.back().decoration == ResourceItem::WoodTile);
+    assert(world.CanWalk(newGround));
+    world.player = newGround;
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double saved = 0;
+    auto loaded = SaveSystem::Decode(bytes, settings, saved, error);
+    assert(loaded && loaded->firstLevel->CurrentBaseCampHalfSize() == 20.f);
+    assert(loaded->firstLevel->inventory.Count(ResourceItem::WoodFence) == 1);
+    assert(loaded->firstLevel->home.facilities.back().decoration == ResourceItem::WoodTile);
+    assert(Distance(loaded->firstLevel->home.facilities.back().position, newGround) == 0.f);
+    assert(loaded->CanWalk(newGround));
+    game.Shutdown();
+}
+
+void TestWaterBucket()
+{
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    auto& world = game.GetWorld();
+    auto& level = *world.firstLevel;
+    assert(level.inventory.Add(ResourceItem::Bucket, 1));
+    for (int slot = 0; slot < level.inventory.OrdinaryCapacity(); ++slot)
+    {
+        if (level.inventory.At(slot).item == ResourceItem::Bucket)
+        {
+            assert(level.inventory.Select(0, slot));
+            break;
+        }
+    }
+    assert(level.inventory.Tool() == ResourceItem::Bucket);
+    assert(!level.CanFillBucket(FirstLevel::BaseCampCenter()));
+
+    bool found = false;
+    for (int cell = 0; cell < FirstLevel::CellCount && !found; ++cell)
+    {
+        if (level.cells[cell] != 2)
+        {
+            continue;
+        }
+        const Vec3 center = level.CellCenter(cell);
+        for (const Vec3 direction : {Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}})
+        {
+            const Vec3 bank = center + direction * (FirstLevel::CellSize * .5f + 1.f);
+            if (world.CanWalk(bank) && level.CanFillBucket(bank))
+            {
+                world.player = bank;
+                found = true;
+                break;
+            }
+        }
+    }
+    assert(found);
+    Input input{};
+    input.pressed['e'] = true;
+    game.Update(1.f / 60.f, input);
+    assert(level.inventory.Tool() == ResourceItem::WaterBucket);
+    assert(!level.inventory.FillBucket());
+
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double saved = 0;
+    auto loaded = SaveSystem::Decode(bytes, settings, saved, error);
+    assert(loaded && loaded->firstLevel->inventory.Tool() == ResourceItem::WaterBucket);
+    game.Shutdown();
+}
+
 int main(int argc, char** argv)
 {
+    if (argc > 1 && std::string(argv[1]) == "--water-bucket-only")
+    {
+        TestWaterBucket();
+        std::puts("PASS: shore interaction and water bucket save round trip.");
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--base-camp-only")
+    {
+        TestBaseCampTravel();
+        TestBaseTutorial();
+        TestResidentInvitation();
+        TestBaseShop();
+        std::puts("PASS: base camp travel, tutorial, resident invitations and save round trip.");
+        return 0;
+    }
     TestRoundTrip();
     TestTutorialAndFruit();
     TestStreamRecords();
@@ -547,6 +1030,11 @@ int main(int argc, char** argv)
     TestCookingErrand();
     TestVersionFiveFreshnessMigration();
     TestFreshnessAcrossMapRegeneration();
+    TestBaseCampTravel();
+    TestBaseTutorial();
+    TestResidentInvitation();
+    TestBaseShop();
+    TestWaterBucket();
     if (argc > 1 && std::string(argv[1]) == "--memory-only")
     {
         std::puts("PASS: in-memory save/restore/migration cases; disk transaction test not run.");
