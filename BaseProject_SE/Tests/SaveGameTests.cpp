@@ -549,14 +549,17 @@ void TestBaseCampTravel()
     assert(!world.CanWalk(world.player + Vec3{FirstLevel::BaseCampHalfSize, 0, 0}));
 
     const auto firstBaseResource = level.resources.size() - FirstLevel::BaseCampResourceCount;
-    const ResourceItem expected[] = {ResourceItem::Wood, ResourceItem::Banana, ResourceItem::Coconut, ResourceItem::Stone};
+    const ResourceItem expected[] = {ResourceItem::Wood, ResourceItem::Stone};
     for (int i = 0; i < FirstLevel::BaseCampResourceCount; ++i)
     {
         const auto& resource = level.resources[firstBaseResource + i];
         assert(level.InBaseCamp(resource.position) && resource.Item() == expected[i]);
         assert(!world.CanWalk(resource.position));
     }
-    level.resources[firstBaseResource + 1].ClearFruit();
+    Inventory tool;
+    assert(tool.Add(ResourceItem::Axe, 1) && tool.Select(0, 0));
+    auto& tree = level.resources[firstBaseResource];
+    assert(tree.ApplyHit(HitSource::Neck, 1, tree.position, 1, level.stats, tool) == HarvestResult::Damaged);
     level.intro.stage = 8;
 
     Input input{};
@@ -580,10 +583,58 @@ void TestBaseCampTravel()
     double seconds = 0;
     auto loaded = SaveSystem::Decode(bytes, settings, seconds, error);
     assert(loaded && loaded->firstLevel->InBaseCamp(loaded->player));
-    assert(loaded->firstLevel->resources[firstBaseResource + 1].Depleted());
+    assert(loaded->firstLevel->resources.size() == firstBaseResource + FirstLevel::BaseCampResourceCount);
+    assert(loaded->firstLevel->resources[firstBaseResource].Durability() == level.resources[firstBaseResource].Durability());
     assert(loaded->firstLevel->infiniteWorld.Chunks().empty());
+
+    // Recreate the v44 resource tail in the original order and keep its payload checksum.
+    const Vec3 center = FirstLevel::BaseCampCenter();
+    const auto beforeStone = level.resources.begin() + firstBaseResource + 1;
+    level.resources.insert(beforeStone,
+                           {HarvestableObject(ResourceItem::Banana, center + Vec3{0.f, 0.f, 8.f}),
+                            HarvestableObject(ResourceItem::Coconut, center + Vec3{6.f, 0.f, 5.f})});
+    assert(SaveSystem::Encode(world, bytes, error));
+    const auto version = bytes.find(' ') + 1;
+    bytes.replace(version, bytes.find(' ', version) - version, "44");
+    auto migrated = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(migrated && migrated->firstLevel->resources.size() == firstBaseResource + FirstLevel::BaseCampResourceCount);
+    const auto& migratedResources = migrated->firstLevel->resources;
+    assert(migratedResources[firstBaseResource].Item() == ResourceItem::Wood &&
+           migratedResources[firstBaseResource].Durability() == level.resources[firstBaseResource].Durability());
+    assert(migratedResources.back().Item() == ResourceItem::Stone);
+    assert(migrated->CanWalk(center + Vec3{0.f, 0.f, 8.f}));
+    assert(migrated->CanWalk(center + Vec3{6.f, 0.f, 5.f}));
     game.Shutdown();
 }
+
+#ifndef NDEBUG
+void TestTutorialSkip()
+{
+    auto& game = GameManager::Instance();
+    for (auto stage : {BaseTutorialStage::Tools, BaseTutorialStage::NightExploration})
+    {
+        game.Initialize(42);
+        auto& world = game.GetWorld();
+        auto& level = *world.firstLevel;
+        level.baseTutorial.stage = stage;
+        level.baseTutorial.fruitChoice = stage == BaseTutorialStage::Tools ? 0 : 2;
+        const int wood = level.inventory.Count(ResourceItem::Wood);
+        Input input{};
+        input.Key('k', true);
+        game.Update(1.f / 60.f, input);
+        assert(level.baseTutorial.stage == BaseTutorialStage::Complete && !level.intro.Active());
+        assert(level.inventory.Count(ResourceItem::Wood) == wood);
+        std::string bytes, error;
+        assert(SaveSystem::Encode(world, bytes, error));
+        TimeWeatherSettings settings;
+        double saved = 0;
+        auto loaded = SaveSystem::Decode(bytes, settings, saved, error);
+        assert(loaded && loaded->firstLevel->baseTutorial.stage == BaseTutorialStage::Complete);
+        assert(loaded->firstLevel->baseTutorial.fruitChoice == level.baseTutorial.fruitChoice);
+        game.Shutdown();
+    }
+}
+#endif
 
 void TestBaseTutorial()
 {
@@ -626,7 +677,10 @@ void TestBaseTutorial()
     press('h');
     assert(level.InBaseCamp(world.player));
     craft(0);
+    assert(level.itemMadeSoundPending);
+    level.itemMadeSoundPending = false;
     craft(1);
+    assert(level.itemMadeSoundPending);
     assert(tutorial.ChoosingFruit());
     press('2');
     assert(tutorial.stage == BaseTutorialStage::Meal && level.inventory.Count(ResourceItem::Coconut) == 1);
@@ -655,7 +709,7 @@ void TestBaseTutorial()
     press('e');
     assert(tutorial.wood);
     assert(select(ResourceItem::Pickaxe));
-    gather(first + 3);
+    gather(first + 1);
     assert(tutorial.stone);
 
     size_t campfireRecipe = 0;
@@ -892,6 +946,7 @@ void TestBaseShop()
     assert(level.CurrentBaseCampHalfSize() == 16.f);
     click(InventoryUILayout::ShopBuyLeft + 5, InventoryUILayout::ShopItemTop + 5);
     assert(level.inventory.Count(ResourceItem::WoodTile) == 1 && level.stats.gold == 40);
+    assert(level.itemMadeSoundPending);
     assert(level.inventory.Count(ResourceItem::Wood) == startingWood - 8);
     assert(level.inventory.Count(ResourceItem::Rope) == 1);
 
@@ -905,7 +960,9 @@ void TestBaseShop()
     click(InventoryUILayout::ShopTabLeft + 2 * InventoryUILayout::ShopTabWidth + 5,
           InventoryUILayout::ShopTabTop + 5);
     assert(level.baseShopCategory == 2);
+    level.itemMadeSoundPending = false;
     click(InventoryUILayout::ShopBuyLeft + 5, InventoryUILayout::ShopItemTop + 5);
+    assert(!level.itemMadeSoundPending);
     assert(level.inventory.Count(ResourceItem::Bed) == 0);
     assert(level.inventory.Count(ResourceItem::Rope) == 1);
     assert(level.inventory.Remove(ResourceItem::Rope, 1));
@@ -931,7 +988,7 @@ void TestBaseShop()
         }
     }
     level.pendingPlacement = ResourceItem::WoodTile;
-    input.cursorWorld = newGround;
+    input.cursorWorld = input.moveTarget = newGround;
     click(990, 500);
     assert(level.inventory.Count(ResourceItem::WoodTile) == 0);
     assert(level.home.facilities.back().decoration == ResourceItem::WoodTile);
@@ -947,6 +1004,357 @@ void TestBaseShop()
     assert(loaded->firstLevel->home.facilities.back().decoration == ResourceItem::WoodTile);
     assert(Distance(loaded->firstLevel->home.facilities.back().position, newGround) == 0.f);
     assert(loaded->CanWalk(newGround));
+    game.Shutdown();
+}
+
+void TestPlanter()
+{
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    auto& world = game.GetWorld();
+    auto& level = *world.firstLevel;
+    auto& inventory = level.inventory;
+    assert(inventory.Add(ResourceItem::Stone, 3));
+    assert(inventory.Add(ResourceItem::Clay, 3));
+    assert(inventory.Add(ResourceItem::Snail, 1));
+    assert(inventory.Add(ResourceItem::Wood, 4));
+    assert(inventory.Add(ResourceItem::Twig, 2));
+    const auto click = [&](int x, int y)
+    {
+        Input input{};
+        input.moveClicked = input.pointerValid = true;
+        input.clickUIX = x;
+        input.clickUIY = y;
+        game.Update(1.f / 60.f, input);
+    };
+    const int fourthProduct = InventoryUILayout::ShopItemTop + InventoryUILayout::ShopItemStep * 3 + 5;
+    click(InventoryUILayout::ReturnLeft + 5, InventoryUILayout::ReturnTop + 5);
+    click(InventoryUILayout::ShopBuyLeft + 5, fourthProduct);
+    assert(inventory.Count(ResourceItem::MosaicTile) == 1);
+    click(InventoryUILayout::ShopTabLeft + InventoryUILayout::ShopTabWidth * 2 + 5, InventoryUILayout::ShopTabTop + 5);
+    click(InventoryUILayout::ShopBuyLeft + 5, fourthProduct);
+    assert(inventory.Count(ResourceItem::FlowerPot) == 1);
+    click(InventoryUILayout::ShopBuyLeft + 5, fourthProduct + InventoryUILayout::ShopItemStep);
+    assert(inventory.Count(ResourceItem::WoodenShelf) == 1 && inventory.Count(ResourceItem::Twig) == 0);
+    click(990, 500);
+
+    const auto select = [&](ResourceItem item)
+    {
+        for (int slot = 0; slot < inventory.OrdinaryCapacity(); ++slot)
+        {
+            if (inventory.At(slot).item == item)
+            {
+                assert(inventory.Select(slot / 8, slot % 8));
+                return;
+            }
+        }
+        assert(false);
+    };
+    const Vec3 shelfSite = FirstLevel::BaseCampCenter() + Vec3{-8, 0, -6};
+    world.player = shelfSite + Vec3{0, 0, 2.5f};
+    select(ResourceItem::WoodenShelf);
+    level.pendingPlacement = ResourceItem::WoodenShelf;
+    Input rotate{};
+    rotate.pointerValid = true;
+    rotate.cursorWorld = shelfSite;
+    rotate.pressed['r'] = true;
+    level.HandleInventoryInput(world, rotate);
+    assert(level.placementQuarterTurns == 1);
+    assert(level.PlaceFacility(world, shelfSite));
+    assert(level.pendingHarvestSound == FirstLevel::HarvestSound::FurniturePlace);
+    const auto shelfId = level.home.facilities.back().id;
+    assert(level.home.Find(shelfId)->quarterTurns == 1);
+    assert(!world.CanWalk(shelfSite + Vec3{0, 0, .70f}));
+    assert(world.CanWalk(shelfSite + Vec3{.70f, 0, 0}));
+    world.SynchronizeScene(false);
+    assert(inventory.Add(ResourceItem::Banana, 2));
+    select(ResourceItem::Banana);
+    Input display{};
+    display.pressed['e'] = true;
+    game.Update(1.f / 60.f, display);
+    assert(level.home.Find(shelfId)->storage.At(0).item == ResourceItem::Banana);
+    assert(level.home.Find(shelfId)->storage.At(0).count == 1);
+    assert(inventory.Count(ResourceItem::Banana) == 1);
+
+    const Vec3 site = FirstLevel::BaseCampCenter() + Vec3{8, 0, -8};
+    world.player = site + Vec3{0, 0, 2.5f};
+    for (const auto item : {ResourceItem::MosaicTile, ResourceItem::FlowerPot})
+    {
+        select(item);
+        level.pendingPlacement = item;
+        assert(level.PlaceFacility(world, site));
+        if (item == ResourceItem::MosaicTile)
+        {
+            assert(world.CanWalk(site));
+        }
+    }
+    world.SynchronizeScene(false);
+    assert(inventory.Add(ResourceItem::NightFlower, 1));
+    select(ResourceItem::NightFlower);
+    Input use{};
+    use.pressed['e'] = true;
+    game.Update(1.f / 60.f, use);
+    const auto id = level.home.facilities.back().id;
+    assert(level.home.Find(id)->flower == ResourceItem::NightFlower);
+    assert(inventory.Count(ResourceItem::NightFlower) == 0);
+
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    auto restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored && restored->firstLevel->home.Find(id)->flower == ResourceItem::NightFlower);
+    const auto* shelf = restored->firstLevel->home.Find(shelfId);
+    assert(shelf && shelf->decoration == ResourceItem::WoodenShelf && Distance(shelf->position, shelfSite) == 0);
+    assert(shelf->quarterTurns == 1);
+    assert(shelf->storage.At(0).item == ResourceItem::Banana && shelf->storage.At(0).count == 1);
+    world.player = shelfSite + Vec3{0, 0, 2.5f};
+    inventory.Deselect();
+    display.pressed['e'] = true;
+    game.Update(1.f / 60.f, display);
+    assert(level.home.Find(shelfId)->storage.At(0).count == 0);
+    assert(inventory.Count(ResourceItem::Banana) == 2);
+    world.player = site + Vec3{0, 0, 2.5f};
+
+    inventory.Deselect();
+    use.pressed['e'] = true;
+    game.Update(1.f / 60.f, use);
+    assert(level.home.Find(id)->flower == ResourceItem::Count);
+    assert(inventory.Count(ResourceItem::NightFlower) == 1);
+    select(ResourceItem::NightFlower);
+    use.pressed['e'] = true;
+    game.Update(1.f / 60.f, use);
+    assert(inventory.Add(ResourceItem::Axe, 1));
+    select(ResourceItem::Axe);
+    const std::string actorName = level.home.Find(id)->ActorName(level.seed);
+    Input dismantle{};
+    dismantle.moveClicked = dismantle.pointerValid = true;
+    dismantle.clickUIX = 800;
+    dismantle.clickUIY = 450;
+    dismantle.moveTarget = dismantle.cursorWorld = site;
+    game.Update(.25f, dismantle);
+    assert(!level.home.Find(id) && !world.scene.Find(actorName));
+    assert(world.CanWalk(site));
+    assert(level.loot.back().contents.Count(ResourceItem::FlowerPot) == 1);
+    assert(level.loot.back().contents.Count(ResourceItem::NightFlower) == 1);
+    assert(inventory.At(Inventory::EquipmentIndex(0)).durability == Inventory::MaxDurability(ResourceItem::Axe) - 1);
+    game.Shutdown();
+}
+
+void TestNewFloorTiles()
+{
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    auto& world = game.GetWorld();
+    auto& level = *world.firstLevel;
+    auto& inventory = level.inventory;
+    assert(inventory.Add(ResourceItem::Clay, 3));
+    assert(inventory.Add(ResourceItem::Snail, 1));
+    assert(inventory.Add(ResourceItem::Seaweed, 1));
+    const auto click = [&](int x, int y)
+    {
+        Input input{};
+        input.moveClicked = input.pointerValid = true;
+        input.clickUIX = x;
+        input.clickUIY = y;
+        game.Update(1.f / 60.f, input);
+    };
+    click(InventoryUILayout::ReturnLeft + 5, InventoryUILayout::ReturnTop + 5);
+    for (int row : {4, 5})
+    {
+        click(InventoryUILayout::ShopBuyLeft + 5,
+              InventoryUILayout::ShopItemTop + InventoryUILayout::ShopItemStep * row + 5);
+    }
+    assert(inventory.Count(ResourceItem::Clay) == 0);
+    assert(inventory.Count(ResourceItem::Snail) == 0 && inventory.Count(ResourceItem::Seaweed) == 0);
+    click(990, 500);
+
+    const Vec3 center = FirstLevel::BaseCampCenter();
+    const Vec3 positions[] = {center + Vec3{6, 0, -8}, center + Vec3{8, 0, -8}};
+    world.player = center + Vec3{7, 0, -10};
+    const ResourceItem tiles[] = {ResourceItem::ShellInlayTile, ResourceItem::TealGlazedTile};
+    for (int index = 0; index < 2; ++index)
+    {
+        const auto item = tiles[index];
+        assert(inventory.Count(item) == 1);
+        for (int slot = 0; slot < inventory.OrdinaryCapacity(); ++slot)
+        {
+            if (inventory.At(slot).item == item)
+            {
+                assert(inventory.Select(slot / 8, slot % 8));
+                break;
+            }
+        }
+        level.pendingPlacement = item;
+        assert(level.PlaceFacility(world, positions[index]) && world.CanWalk(positions[index]));
+        assert(level.pendingHarvestSound == FirstLevel::HarvestSound::TilePlace);
+    }
+
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    auto restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored);
+    const auto& facilities = restored->firstLevel->home.facilities;
+    assert(facilities.size() >= 2);
+    for (int index = 0; index < 2; ++index)
+    {
+        const auto& tile = facilities[facilities.size() - 2 + index];
+        assert(tile.decoration == tiles[index] && Distance(tile.position, positions[index]) == 0.f);
+        assert(restored->CanWalk(positions[index]));
+    }
+    world.SynchronizeScene(false);
+    assert(inventory.Add(ResourceItem::Pickaxe, 1));
+    for (int slot = 0; slot < inventory.OrdinaryCapacity(); ++slot)
+    {
+        if (inventory.At(slot).item == ResourceItem::Pickaxe)
+        {
+            assert(inventory.Select(slot / 8, slot % 8));
+            break;
+        }
+    }
+    const auto id = level.home.facilities.back().id;
+    assert(!level.CanDismantleFacility(*level.home.Find(id), center));
+    Input dismantle{};
+    dismantle.moveClicked = dismantle.pointerValid = true;
+    dismantle.clickUIX = 800;
+    dismantle.clickUIY = 450;
+    dismantle.moveTarget = dismantle.cursorWorld = positions[1];
+    game.Update(.25f, dismantle);
+    assert(!level.home.Find(id) && world.CanWalk(positions[1]));
+    assert(level.loot.back().contents.Count(ResourceItem::TealGlazedTile) == 1);
+    assert(SaveSystem::Encode(world, bytes, error));
+    restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored && !restored->firstLevel->home.Find(id));
+    assert(restored->firstLevel->loot.back().contents.Count(ResourceItem::TealGlazedTile) == 1);
+
+    assert(inventory.Add(ResourceItem::WoodTile, 2));
+    for (int slot = 0; slot < inventory.OrdinaryCapacity(); ++slot)
+    {
+        if (inventory.At(slot).item == ResourceItem::WoodTile)
+        {
+            assert(inventory.Select(slot / 8, slot % 8));
+            break;
+        }
+    }
+    level.pendingPlacement = ResourceItem::WoodTile;
+    Input place{};
+    place.moveClicked = place.pointerValid = true;
+    place.clickUIX = 800;
+    place.clickUIY = 450;
+    place.cursorWorld = positions[0];
+    place.moveTarget = positions[1];
+    level.HandleInventoryInput(world, place);
+    assert(level.home.facilities.back().decoration == ResourceItem::WoodTile);
+    assert(Distance(level.home.facilities.back().position, positions[1]) == 0.f);
+    assert(level.pendingPlacement == ResourceItem::WoodTile && inventory.Count(ResourceItem::WoodTile) == 1);
+
+    place.moveClicked = true;
+    level.HandleInventoryInput(world, place);
+    assert(!level.placementValid && inventory.Count(ResourceItem::WoodTile) == 1);
+
+    Input cancel{};
+    cancel.pressed[27] = true;
+    level.HandleInventoryInput(world, cancel);
+    assert(level.pendingPlacement == ResourceItem::Count && !level.placementPreviewVisible);
+    game.Shutdown();
+}
+
+void TestWoodenGate()
+{
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    auto& world = game.GetWorld();
+    auto& level = *world.firstLevel;
+    assert(level.inventory.Add(ResourceItem::Wood, 3));
+    assert(level.inventory.Add(ResourceItem::Twig, 1));
+    assert(level.inventory.Add(ResourceItem::Rope, 1));
+    const auto click = [&](int x, int y)
+    {
+        Input input{};
+        input.moveClicked = input.pointerValid = true;
+        input.clickUIX = x;
+        input.clickUIY = y;
+        game.Update(1.f / 60.f, input);
+    };
+    click(InventoryUILayout::ReturnLeft + 5, InventoryUILayout::ReturnTop + 5);
+    click(InventoryUILayout::ShopTabLeft + InventoryUILayout::ShopTabWidth + 5, InventoryUILayout::ShopTabTop + 5);
+    click(InventoryUILayout::ShopBuyLeft + 5, InventoryUILayout::ShopItemTop + 3 * InventoryUILayout::ShopItemStep + 5);
+    assert(level.inventory.Count(ResourceItem::WoodenGate) == 1);
+    click(990, 500);
+
+    for (int slot = 0; slot < level.inventory.OrdinaryCapacity(); ++slot)
+    {
+        if (level.inventory.At(slot).item == ResourceItem::WoodenGate)
+        {
+            assert(level.inventory.Select(slot / 8, slot % 8));
+            break;
+        }
+    }
+    const Vec3 site = FirstLevel::BaseCampCenter() + Vec3{-8, 0, -6};
+    world.player = site + Vec3{0, 0, -2};
+    level.pendingPlacement = ResourceItem::WoodenGate;
+    assert(level.PlaceFacility(world, site));
+    const auto id = level.home.facilities.back().id;
+    assert(!world.CanWalk(site));
+    world.SynchronizeScene(false);
+    Input use{};
+    use.pressed['e'] = true;
+    game.Update(1.f / 60.f, use);
+    assert(level.home.Find(id)->gateOpen && world.CanWalk(site));
+    assert(!world.CanWalk(site + Vec3{-.76f, 0, .9f}));
+
+    world.player = site;
+    use.pressed['e'] = true;
+    game.Update(1.f / 60.f, use);
+    assert(level.home.Find(id)->gateOpen);
+    world.player = site + Vec3{0, 0, 2.f};
+    use.pressed['e'] = true;
+    game.Update(1.f / 60.f, use);
+    assert(!level.home.Find(id)->gateOpen && !world.CanWalk(site));
+    use.pressed['e'] = true;
+    game.Update(1.f / 60.f, use);
+    assert(level.home.Find(id)->gateOpen);
+
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    auto restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored && restored->firstLevel->home.Find(id)->gateOpen && restored->CanWalk(site));
+    game.Shutdown();
+}
+
+void TestCarrotPull()
+{
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    auto& world = game.GetWorld();
+    auto& level = *world.firstLevel;
+    const auto carrot = std::find_if(level.resources.begin(), level.resources.end(), [](const HarvestableObject& item)
+    {
+        return item.Item() == ResourceItem::Carrot;
+    });
+    assert(carrot != level.resources.end());
+    assert(level.groundBiomes[level.CellIndex(carrot->position)] == Biome::Grassland);
+    world.player = carrot->position + Vec3{0, 0, 1.4f};
+    world.SynchronizeScene(false);
+    Input click{};
+    click.moveClicked = click.pointerValid = true;
+    click.clickUIX = 800;
+    click.clickUIY = 500;
+    click.moveTarget = click.cursorWorld = carrot->position;
+    game.Update(.25f, click);
+    assert(carrot->Depleted());
+    assert(level.inventory.Count(ResourceItem::Carrot) == 1);
+    assert(level.pendingHarvestSound == FirstLevel::HarvestSound::CarrotPull);
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double saved = 0;
+    auto loaded = SaveSystem::Decode(bytes, settings, saved, error);
+    assert(loaded && loaded->firstLevel->inventory.Count(ResourceItem::Carrot) == 1);
     game.Shutdown();
 }
 
@@ -992,6 +1400,7 @@ void TestWaterBucket()
     input.pressed['e'] = true;
     game.Update(1.f / 60.f, input);
     assert(level.inventory.Tool() == ResourceItem::WaterBucket);
+    assert(level.pendingHarvestSound == FirstLevel::HarvestSound::BucketFill);
     assert(!level.inventory.FillBucket());
 
     std::string bytes, error;
@@ -1003,17 +1412,367 @@ void TestWaterBucket()
     game.Shutdown();
 }
 
+void TestLowCabinet()
+{
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    auto& world = game.GetWorld();
+    auto& level = *world.firstLevel;
+    auto& inventory = level.inventory;
+    assert(inventory.Add(ResourceItem::Wood, 6));
+    assert(inventory.Add(ResourceItem::Twig, 2));
+
+    const auto click = [&](int x, int y)
+    {
+        Input input{};
+        input.moveClicked = input.pointerValid = true;
+        input.clickUIX = x;
+        input.clickUIY = y;
+        game.Update(1.f / 60.f, input);
+    };
+    click(InventoryUILayout::ReturnLeft + 5, InventoryUILayout::ReturnTop + 5);
+    click(InventoryUILayout::ShopTabLeft + InventoryUILayout::ShopTabWidth * 2 + 5,
+          InventoryUILayout::ShopTabTop + 5);
+    click(InventoryUILayout::ShopBuyLeft + 5,
+          InventoryUILayout::ShopItemTop + InventoryUILayout::ShopItemStep * 5 + 5);
+    assert(inventory.Count(ResourceItem::LowCabinet) == 1);
+    click(990, 500);
+
+    const Vec3 site = FirstLevel::BaseCampCenter() + Vec3{6, 0, -8};
+    world.player = site + Vec3{0, 0, 2.5f};
+    for (int slot = 0; slot < inventory.OrdinaryCapacity(); ++slot)
+    {
+        if (inventory.At(slot).item == ResourceItem::LowCabinet)
+        {
+            assert(inventory.Select(slot / 8, slot % 8));
+            break;
+        }
+    }
+    level.pendingPlacement = ResourceItem::LowCabinet;
+    level.placementQuarterTurns = 1;
+    assert(level.PlaceFacility(world, site));
+    const auto id = level.home.facilities.back().id;
+    assert(level.home.Find(id)->HasStorage());
+    assert(!world.CanWalk(site));
+    world.SynchronizeScene(false);
+
+    Input use{};
+    use.pressed['e'] = true;
+    game.Update(1.f / 60.f, use);
+    assert(level.openStorage == id);
+
+    assert(inventory.Add(ResourceItem::Banana, 2));
+    for (int slot = 0; slot < inventory.OrdinaryCapacity(); ++slot)
+    {
+        if (inventory.At(slot).item == ResourceItem::Banana)
+        {
+            click(StorageUILayout::BagLeft + slot % 6 * StorageUILayout::Cell + 4,
+                  StorageUILayout::GridTop + slot / 6 * StorageUILayout::Cell + 4);
+            break;
+        }
+    }
+    assert(inventory.Count(ResourceItem::Banana) == 0);
+    assert(level.home.Find(id)->storage.Count(ResourceItem::Banana) == 2);
+
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    auto restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored && restored->firstLevel->home.Find(id));
+    const auto* cabinet = restored->firstLevel->home.Find(id);
+    assert(cabinet->decoration == ResourceItem::LowCabinet && cabinet->quarterTurns == 1);
+    assert(cabinet->storage.Count(ResourceItem::Banana) == 2);
+    click(StorageUILayout::ChestLeft + 4, StorageUILayout::GridTop + 4);
+    assert(inventory.Count(ResourceItem::Banana) == 2);
+    game.Shutdown();
+}
+
+void TestDiningTables()
+{
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    auto& world = game.GetWorld();
+    auto& level = *world.firstLevel;
+    auto& inventory = level.inventory;
+    assert(inventory.Add(ResourceItem::Wood, 16));
+    assert(inventory.Add(ResourceItem::Twig, 3));
+    assert(inventory.Add(ResourceItem::MarbleTile, 2));
+    assert(inventory.Add(ResourceItem::ShellInlayTile, 2));
+    const auto click = [&](int x, int y)
+    {
+        Input input{};
+        input.moveClicked = input.pointerValid = true;
+        input.clickUIX = x;
+        input.clickUIY = y;
+        game.Update(1.f / 60.f, input);
+    };
+    click(InventoryUILayout::ReturnLeft + 5, InventoryUILayout::ReturnTop + 5);
+    click(InventoryUILayout::ShopTabLeft + InventoryUILayout::ShopTabWidth * 3 + 5,
+          InventoryUILayout::ShopTabTop + 5);
+    for (int row = 0; row < 4; ++row)
+    {
+        click(InventoryUILayout::ShopBuyLeft + 5,
+              InventoryUILayout::ShopItemTop + InventoryUILayout::ShopItemStep * row + 5);
+    }
+    assert(inventory.Count(ResourceItem::MarbleTile) == 0 && inventory.Count(ResourceItem::ShellInlayTile) == 0);
+    click(990, 500);
+
+    const ResourceItem models[] = {ResourceItem::WoodDiningTable, ResourceItem::MarbleDiningTable,
+                                   ResourceItem::PearlDiningTable};
+    const Vec3 center = FirstLevel::BaseCampCenter();
+    std::uint64_t ids[3]{};
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto item = models[i];
+        assert(inventory.Count(item) == 1);
+        for (int slot = 0; slot < inventory.OrdinaryCapacity(); ++slot)
+        {
+            if (inventory.At(slot).item == item)
+            {
+                assert(inventory.Select(slot / 8, slot % 8));
+                break;
+            }
+        }
+        Vec3 site;
+        bool found = false;
+        for (int z = -8; z <= 8 && !found; z += 2)
+        {
+            for (int x = -8; x <= 8; x += 2)
+            {
+                site = center + Vec3{float(x), 0, float(z)};
+                const Vec3 approach = site + Vec3{0, 0, 2.5f};
+                if (world.CanWalk(approach) && level.CanPlaceFacility(site, approach, false, item))
+                {
+                    world.player = approach;
+                    found = true;
+                    break;
+                }
+            }
+        }
+        assert(found);
+        level.pendingPlacement = item;
+        level.placementQuarterTurns = i;
+        assert(level.PlaceFacility(world, site));
+        assert(!world.CanWalk(site));
+        ids[i] = level.home.facilities.back().id;
+    }
+
+    assert(inventory.Count(ResourceItem::WoodenChair) == 1);
+    for (int slot = 0; slot < inventory.OrdinaryCapacity(); ++slot)
+    {
+        if (inventory.At(slot).item == ResourceItem::WoodenChair)
+        {
+            assert(inventory.Select(slot / 8, slot % 8));
+            break;
+        }
+    }
+    Vec3 chairSite;
+    bool adjacent = false;
+    for (const auto id : ids)
+    {
+        const Vec3 tableSite = level.home.Find(id)->position;
+        for (const Vec3 offset : {Vec3{1.52f, 0, 0}, Vec3{-1.52f, 0, 0}, Vec3{0, 0, 1.52f}, Vec3{0, 0, -1.52f}})
+        {
+            const Vec3 approach = tableSite + offset * 2.2f;
+            assert(!level.CanPlaceFacility(tableSite, approach, false, ResourceItem::WoodenChair));
+            if (world.CanWalk(approach) &&
+                level.CanPlaceFacility(tableSite + offset, approach, false, ResourceItem::WoodenChair))
+            {
+                chairSite = tableSite + offset;
+                world.player = approach;
+                adjacent = true;
+                break;
+            }
+        }
+        if (adjacent)
+        {
+            break;
+        }
+    }
+    assert(adjacent);
+    level.pendingPlacement = ResourceItem::WoodenChair;
+    level.placementQuarterTurns = 2;
+    assert(level.PlaceFacility(world, chairSite) && !world.CanWalk(chairSite));
+    const auto chairId = level.home.facilities.back().id;
+
+    std::string bytes, error;
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    assert(SaveSystem::Encode(world, bytes, error));
+    auto restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored);
+    const auto* chair = restored->firstLevel->home.Find(chairId);
+    assert(chair && chair->decoration == ResourceItem::WoodenChair && chair->quarterTurns == 2);
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto* table = restored->firstLevel->home.Find(ids[i]);
+        assert(table && table->decoration == models[i] && table->quarterTurns == i);
+    }
+    game.Shutdown();
+}
+
+void TestSofas()
+{
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    auto& world = game.GetWorld();
+    auto& level = *world.firstLevel;
+    auto& inventory = level.inventory;
+    assert(inventory.Add(ResourceItem::Wood, 19));
+    assert(inventory.Add(ResourceItem::PlantFiber, 14));
+    assert(inventory.Add(ResourceItem::Twig, 4));
+    const auto click = [&](int x, int y)
+    {
+        Input input{};
+        input.moveClicked = input.pointerValid = true;
+        input.clickUIX = x;
+        input.clickUIY = y;
+        game.Update(1.f / 60.f, input);
+    };
+    click(InventoryUILayout::ReturnLeft + 5, InventoryUILayout::ReturnTop + 5);
+    click(InventoryUILayout::ShopTabLeft + InventoryUILayout::ShopTabWidth * 4 + 5,
+          InventoryUILayout::ShopTabTop + 5);
+    for (int row = 0; row < 4; ++row)
+    {
+        click(InventoryUILayout::ShopBuyLeft + 5,
+              InventoryUILayout::ShopItemTop + InventoryUILayout::ShopItemStep * row + 5);
+    }
+    assert(inventory.Count(ResourceItem::PlantFiber) == 0);
+    click(990, 500);
+
+    const ResourceItem lounge[] = {ResourceItem::SingleSofa, ResourceItem::DoubleSofa,
+                                   ResourceItem::RockingChair, ResourceItem::TeaTable};
+    const Vec3 center = FirstLevel::BaseCampCenter();
+    std::uint64_t ids[4]{};
+    for (int i = 0; i < 4; ++i)
+    {
+        const auto item = lounge[i];
+        assert(inventory.Count(item) == 1);
+        for (int slot = 0; slot < inventory.OrdinaryCapacity(); ++slot)
+        {
+            if (inventory.At(slot).item == item)
+            {
+                assert(inventory.Select(slot / 8, slot % 8));
+                break;
+            }
+        }
+        Vec3 site;
+        bool found = false;
+        for (int z = -8; z <= 8 && !found; z += 2)
+        {
+            for (int x = -8; x <= 8; x += 2)
+            {
+                site = center + Vec3{float(x), 0, float(z)};
+                const Vec3 approach = site + Vec3{0, 0, 2.5f};
+                if (world.CanWalk(approach) && level.CanPlaceFacility(site, approach, false, item))
+                {
+                    world.player = approach;
+                    found = true;
+                    break;
+                }
+            }
+        }
+        assert(found);
+        level.pendingPlacement = item;
+        level.placementQuarterTurns = (i + 1) % 4;
+        assert(level.PlaceFacility(world, site) && !world.CanWalk(site));
+        ids[i] = level.home.facilities.back().id;
+    }
+
+    std::string bytes, error;
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    assert(SaveSystem::Encode(world, bytes, error));
+    auto restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored);
+    for (int i = 0; i < 4; ++i)
+    {
+        const auto* furniture = restored->firstLevel->home.Find(ids[i]);
+        assert(furniture && furniture->decoration == lounge[i] && furniture->quarterTurns == (i + 1) % 4);
+    }
+    auto* teaTable = level.home.Find(ids[3]);
+    assert(teaTable && teaTable->DisplayCapacity() == 1);
+    assert(inventory.Add(ResourceItem::NightFlowerTea, 2));
+    for (int slot = 0; slot < inventory.OrdinaryCapacity(); ++slot)
+    {
+        if (inventory.At(slot).item == ResourceItem::NightFlowerTea)
+        {
+            assert(inventory.Select(slot / 8, slot % 8));
+            break;
+        }
+    }
+    world.SynchronizeScene(false);
+    assert(level.InteractFacility(world, true));
+    assert(teaTable->storage.Count(ResourceItem::NightFlowerTea) == 1);
+    assert(level.InteractFacility(world, true));
+    assert(inventory.Count(ResourceItem::NightFlowerTea) == 1);
+    assert(SaveSystem::Encode(world, bytes, error));
+    auto withDisplay = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(withDisplay && withDisplay->firstLevel->home.Find(ids[3])->storage.Count(ResourceItem::NightFlowerTea) == 1);
+    inventory.Deselect();
+    assert(level.InteractFacility(world, true));
+    assert(teaTable->storage.Count(ResourceItem::NightFlowerTea) == 0);
+    assert(inventory.Count(ResourceItem::NightFlowerTea) == 2);
+    game.Shutdown();
+}
+
 int main(int argc, char** argv)
 {
+    if (argc > 1 && std::string(argv[1]) == "--sofas-only")
+    {
+        TestSofas();
+        std::puts("PASS: lounge furniture exchanges, placement, rotations, tea table display and save round trip.");
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--dining-tables-only")
+    {
+        TestDiningTables();
+        std::puts("PASS: three dining tables and wooden chair exchange, adjacent placement, rotation and save round trip.");
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--low-cabinet-only")
+    {
+        TestLowCabinet();
+        std::puts("PASS: low cabinet shop, rotation, storage transfers and save round trip.");
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--new-tiles-only")
+    {
+        TestNewFloorTiles();
+        std::puts("PASS: shell inlay and glazed tile shop, adjacent placement and save round trip.");
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--wooden-gate-only")
+    {
+        TestWoodenGate();
+        std::puts("PASS: wooden gate shop, opening, closing, doorway collision and save round trip.");
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--planter-only")
+    {
+        TestPlanter();
+        std::puts("PASS: mosaic, planter and shelf purchases, placement, flower interaction and save round trip.");
+        return 0;
+    }
     if (argc > 1 && std::string(argv[1]) == "--water-bucket-only")
     {
         TestWaterBucket();
         std::puts("PASS: shore interaction and water bucket save round trip.");
         return 0;
     }
+    if (argc > 1 && std::string(argv[1]) == "--carrot-only")
+    {
+        TestCarrotPull();
+        std::puts("PASS: carrot spawn, harvest, sound event and save round trip.");
+        return 0;
+    }
     if (argc > 1 && std::string(argv[1]) == "--base-camp-only")
     {
         TestBaseCampTravel();
+#ifndef NDEBUG
+        TestTutorialSkip();
+#endif
         TestBaseTutorial();
         TestResidentInvitation();
         TestBaseShop();
@@ -1034,6 +1793,9 @@ int main(int argc, char** argv)
     TestBaseTutorial();
     TestResidentInvitation();
     TestBaseShop();
+    TestPlanter();
+    TestNewFloorTiles();
+    TestWoodenGate();
     TestWaterBucket();
     if (argc > 1 && std::string(argv[1]) == "--memory-only")
     {
