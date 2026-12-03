@@ -64,6 +64,7 @@ struct SoundEffect
 SoundEffect playerHitEffect{L"player-hit.wav", L"player_hit", false};
 SoundEffect playerFootstepEffect{L"player-footstep.wav", L"player_footstep", false};
 SoundEffect residentGreetingEffect{L"resident-greeting.wav", L"resident_greeting", false};
+SoundEffect questCompleteEffect{L"quest-complete.wav", L"quest_complete", false};
 SoundEffect monsterEffects[] = {{L"bee-attack.wav", L"bee_attack", false},
                                {L"scorpion-sting.wav", L"scorpion_sting", false},
                                {L"pillbug-roll.wav", L"pillbug_roll", false},
@@ -249,6 +250,7 @@ void StartGameAudio()
     openEffect(playerHitEffect);
     openEffect(playerFootstepEffect);
     openEffect(residentGreetingEffect);
+    openEffect(questCompleteEffect);
 
     if (!LoadWeatherAudio(dustAudio, track + L"yellow-dust.wav"))
     {
@@ -294,6 +296,10 @@ void Close()
     if (playerFootstepEffect.ready)
     {
         mciSendStringW(L"close player_footstep", nullptr, 0, nullptr);
+    }
+    if (questCompleteEffect.ready)
+    {
+        mciSendStringW(L"close quest_complete", nullptr, 0, nullptr);
     }
     CloseWeatherAudio(dustAudio);
     CloseWeatherAudio(rainAudio);
@@ -554,6 +560,14 @@ void Idle(void)
         }
         if (auto* level = world->firstLevel.get())
         {
+            if (level->questCompleteSoundPending)
+            {
+                level->questCompleteSoundPending = false;
+                if (soundEnabled && questCompleteEffect.ready)
+                {
+                    mciSendStringW(L"play quest_complete from 0", nullptr, 0, nullptr);
+                }
+            }
             bool* pending[] = {&level->beeAttackSoundPending, &level->scorpionAttackSoundPending,
                                &level->pillbugRollSoundPending, &level->pillbugImpactSoundPending};
             for (size_t i = 0; i < sizeof(monsterEffects) / sizeof(monsterEffects[0]); ++i)
