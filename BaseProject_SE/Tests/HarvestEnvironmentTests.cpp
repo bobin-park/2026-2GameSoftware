@@ -42,11 +42,15 @@ void TestHarvest()
     assert(stats.level == 2 && stats.health == stats.MaxHealth());
     assert(inventory.Count(ResourceItem::Seaweed) == 2);
 
+    auto& clock = TimeWeatherManager::Instance();
+    const auto settings = clock.Settings();
+    assert(clock.Restore(settings, settings.secondsPerDay * 20.0 / 24.0));
     HarvestableObject full(ResourceItem::Snail, {0, -.25f, 2.4f});
     assert(inventory.Add(ResourceItem::Snail, 22 * 64));
     int exp = stats.totalExperience;
     assert(full.ApplyHit(HitSource::Neck, 5, head, 99, stats, inventory) == HarvestResult::InventoryFull);
     assert(!full.Depleted() && stats.totalExperience == exp);
+    assert(clock.Configure(settings));
 }
 
 void TestSolarCycle()

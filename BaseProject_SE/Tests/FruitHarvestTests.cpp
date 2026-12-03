@@ -1,18 +1,60 @@
 #include "../SimpleGame/HarvestableObject.h"
+#include "../SimpleGame/FirstLevel.h"
+#include "../SimpleGame/SaveSystem.h"
 #include <cassert>
 
 using namespace tutorial;
 
+void TestNocturnalHarvest(ResourceItem item)
+{
+    auto& clock = TimeWeatherManager::Instance();
+    TimeWeatherSettings settings{};
+    assert(clock.Configure(settings));
+    World world;
+    world.StartFirstLevel(42);
+    auto& level = *world.firstLevel;
+    level.resources.emplace_back(item, Vec3{18.f, -.25f, 18.f});
+    auto& snail = level.resources.back();
+    assert(!snail.AvailableToHarvest());
+    assert(snail.ApplyHit(HitSource::Neck, 1, snail.position, 1, level.stats, level.inventory) ==
+           HarvestResult::Miss);
+
+    const double night = settings.secondsPerDay * 20.0 / 24.0;
+    assert(clock.Restore(settings, night));
+    assert(snail.AvailableToHarvest());
+    assert(snail.ApplyHit(HitSource::Neck, 2, snail.position, 1, level.stats, level.inventory) ==
+           HarvestResult::Collected);
+    assert(level.inventory.Count(item) == 1 && !snail.RefreshNocturnal());
+
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings restoredSettings;
+    double seconds = 0;
+    auto loaded = SaveSystem::Decode(bytes, restoredSettings, seconds, error);
+    assert(loaded && seconds == night);
+    auto& restored = loaded->firstLevel->resources.back();
+    assert(restored.Item() == item && !restored.RefreshNocturnal());
+    assert(clock.Restore(settings, settings.secondsPerDay * 25.0 / 24.0));
+    assert(!restored.RefreshNocturnal() && !restored.AvailableToHarvest());
+    assert(clock.Restore(settings, settings.secondsPerDay * 32.0 / 24.0));
+    assert(!restored.RefreshNocturnal() && !restored.AvailableToHarvest());
+    assert(clock.Restore(settings, night + settings.secondsPerDay));
+    assert(restored.RefreshNocturnal() && restored.AvailableToHarvest());
+    assert(clock.Configure(settings));
+}
+
 int main()
 {
-    for (ResourceItem item : {ResourceItem::Seaweed, ResourceItem::Snail, ResourceItem::PlantFiber,
+    TestNocturnalHarvest(ResourceItem::Snail);
+    TestNocturnalHarvest(ResourceItem::NightFlower);
+    for (ResourceItem item : {ResourceItem::Seaweed, ResourceItem::PlantFiber,
                               ResourceItem::Clay, ResourceItem::Mushroom})
     {
         HarvestableObject resource(item, {});
         StatComponent stats;
         Inventory inventory;
         assert(resource.ApplyHit(HitSource::Neck, 1, {}, 1, stats, inventory) == HarvestResult::Collected);
-        assert(resource.Depleted() && inventory.Count(item) == (item == ResourceItem::Snail ? 1 : 2));
+        assert(resource.Depleted() && inventory.Count(item) == 2);
         assert(resource.ApplyHit(HitSource::Neck, 2, {}, 1, stats, inventory) == HarvestResult::Miss);
     }
     for (ResourceItem item : {ResourceItem::Banana, ResourceItem::Coconut})
