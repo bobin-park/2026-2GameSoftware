@@ -4,6 +4,7 @@
 #include "EnvironmentMesh.h"
 #include "SkeletalAnimation.h"
 #include "HarvestableObject.h"
+#include "TimeWeatherManager.h"
 #include "Dependencies/glew.h"
 #include <array>
 #include <cmath>
@@ -132,6 +133,7 @@ enum class EnvironmentModel
     Bucket,
     WaterBucket,
     NightFlowerTea,
+    BareBroadleaf,
     Count
 };
 
@@ -368,7 +370,7 @@ public:
     bool Initialize();
     void Shutdown();
     void Clear();
-    void BeginFrame(const float* viewProjection);
+    void BeginFrame(const float* viewProjection, Season season);
     void Queue(EnvironmentModel kind,
                const SceneMatrix& actor,
                Vec3 position,
@@ -404,6 +406,8 @@ private:
     GLuint skinBuffer = 0, boneBuffer = 0;
     std::array<SkeletalClipData, ModelCount> windClips;
     GLint skinLocation = -1;
+    GLint autumnLeavesLocation = -1;
+    Season treeSeason = Season::Spring;
     GLint fireLightsLocation = -1, fireCountLocation = -1;
     std::array<std::array<float, 4>, 17> fireLights{};
     int fireCount = 0;

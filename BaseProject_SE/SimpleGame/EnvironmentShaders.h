@@ -109,6 +109,7 @@ uniform vec3 lightDirection;
 uniform vec3 viewDirection;
 uniform float daylight;
 uniform int materialsReady;
+uniform int autumnLeaves;
 uniform sampler2DArray colorRoughness;
 uniform sampler2DArray normalHeight;
 // normal strength, height-gradient scale in UV units, color contrast, dielectric specular.
@@ -229,6 +230,13 @@ void main()
         normal=normalize(mat3(t,b,normal)*mapped);
         if(!gl_FrontFacing)
             normal=-normal;
+    }
+    if(autumnLeaves!=0 && (materialLayer==1 || materialLayer==-5))
+    {
+        float patches=cuticleNoise(localPosition*vec3(7.,9.,7.));
+        vec3 autumn=mix(vec3(.72,.22,.065),vec3(.96,.62,.16),smoothstep(.1,.86,patches));
+        float shade=clamp(dot(surfaceColor,vec3(.299,.587,.114))/.50,.62,1.18);
+        surfaceColor=autumn*shade;
     }
     vec3 light=normalize(lightDirection);
     float diffuse=max(dot(normal,light),0.);

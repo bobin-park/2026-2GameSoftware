@@ -393,6 +393,20 @@ bool Environment3D::Import(EnvironmentModel kind)
             std::cerr << "environment_skin_fallback reason=" << error << '\n';
         }
     }
+    if (kind == EnvironmentModel::Tree && data.version == 1)
+    {
+        for (size_t index = 0; index < data.vertices.size(); index += 3)
+        {
+            const Color color = data.vertices[index].color;
+            if (color.g > color.r && color.g > color.b)
+            {
+                for (size_t corner = 0; corner < 3; ++corner)
+                {
+                    data.vertices[index + corner].material = -5.f; // Vertex-colored broadleaf foliage.
+                }
+            }
+        }
+    }
     if (kind == EnvironmentModel::NightFlower)
     {
         for (size_t index = 0; index < data.vertices.size(); index += 3)
@@ -1122,9 +1136,37 @@ bool Environment3D::Initialize()
         case EnvironmentModel::PalmTree:
         {
             Box({0, .34f, 0}, {.09f, .68f, .1f}, wood);
+            const size_t crownStart = vertices.size();
             Crown({0, .73f, 0}, {.32f, .29f, .30f}, leaf);
             Crown({-.18f, .61f, .04f}, {.23f, .22f, .23f}, {.38f, .45f, .12f});
             Crown({.19f, .64f, -.04f}, {.23f, .24f, .23f}, {.5f, .56f, .19f});
+            if (EnvironmentModel(model) == EnvironmentModel::Tree)
+            {
+                for (size_t index = crownStart; index < vertices.size(); ++index)
+                {
+                    vertices[index].material = -5.f;
+                }
+            }
+            break;
+        }
+        case EnvironmentModel::BareBroadleaf:
+        {
+            // Derive the shared winter mesh once from the existing trunk and branch faces.
+            const auto tree = size_t(EnvironmentModel::Tree);
+            const size_t end = first[tree] + count[tree];
+            for (size_t index = first[tree]; index < end; index += 3)
+            {
+                const float material = vertices[index].material;
+                if (material == 1.f || material == -5.f)
+                {
+                    continue;
+                }
+                for (size_t corner = 0; corner < 3; ++corner)
+                {
+                    const Vertex vertex = vertices[index + corner];
+                    vertices.push_back(vertex);
+                }
+            }
             break;
         }
         case EnvironmentModel::LowTree:
@@ -1401,6 +1443,7 @@ bool Environment3D::Initialize()
     windLocation = glGetUniformLocation(program, "windSeconds");
     viewDirectionLocation = glGetUniformLocation(program, "viewDirection");
     materialsReadyLocation = glGetUniformLocation(program, "materialsReady");
+    autumnLeavesLocation = glGetUniformLocation(program, "autumnLeaves");
     materialParamsLocation = glGetUniformLocation(program, "materialParams[0]");
     skinLocation = glGetUniformLocation(program, "skinningEnabled");
     fireLightsLocation = glGetUniformLocation(program, "fireLights[0]");
@@ -1587,9 +1630,10 @@ void Environment3D::Clear()
     viewReady = false;
 }
 
-void Environment3D::BeginFrame(const float* matrix)
+void Environment3D::BeginFrame(const float* matrix, Season season)
 {
     Clear();
+    treeSeason = season;
     std::copy(matrix, matrix + viewProjection.size(), viewProjection.begin());
     viewReady = true;
 }
@@ -1601,6 +1645,10 @@ void Environment3D::Queue(EnvironmentModel kind,
                           Color tint,
                           bool preview, float walkPhase, float walkHip)
 {
+    if (kind == EnvironmentModel::Tree && treeSeason == Season::Winter)
+    {
+        kind = EnvironmentModel::BareBroadleaf;
+    }
     if (queued >= 8192 || scale <= 0 || !HasModel(kind))
     {
         return;
@@ -1648,6 +1696,7 @@ void Environment3D::Render(const float* matrix, Vec3 light, float daylight, floa
     glUniform1f(windLocation, std::isfinite(seconds) ? std::fmod(std::max(0.f, seconds), 4096.f) : 0.f);
     glBindBufferBase(GL_UNIFORM_BUFFER, 3, boneBuffer);
     glUniform1i(skinLocation, 0);
+    glUniform1i(autumnLeavesLocation, 0);
     const Vec3 right{matrix[0], matrix[4], matrix[8]}, up{matrix[1], matrix[5], matrix[9]};
     Vec3 view{right.y * up.z - right.z * up.y,
               right.z * up.x - right.x * up.z,
@@ -1731,10 +1780,19 @@ void Environment3D::Render(const float* matrix, Vec3 light, float daylight, floa
                                     batches[i].size() * sizeof(Instance),
                                     batches[i].data(),
                                     GL_STREAM_DRAW);
+        const bool autumnTree = treeSeason == Season::Autumn && i % ModelCount == size_t(EnvironmentModel::Tree);
+        if (autumnTree)
+        {
+            glUniform1i(autumnLeavesLocation, 1);
+        }
         DrawCallCounter::DrawArraysInstanced(GL_TRIANGLES,
                                              first[i % ModelCount],
                                              count[i % ModelCount],
                                              GLsizei(batches[i].size()));
+        if (autumnTree)
+        {
+            glUniform1i(autumnLeavesLocation, 0);
+        }
     }
     Profiler::Set(PerfCounter::ModelCount, ModelCount + (lakeVertexCount > 0 ? 1 : 0));
     Profiler::Set(PerfCounter::StaticVertices, vertices.size() + lakeVertexCount);

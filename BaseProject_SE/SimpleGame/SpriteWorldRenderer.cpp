@@ -1025,13 +1025,13 @@ void SpriteWorldRenderer::Submit(const std::vector<Instance>& batch)
 
 void SpriteWorldRenderer::Render(World& world, const float* matrix)
 {
-    environment.BeginFrame(matrix);
+    const auto& climate = TimeWeatherManager::Instance().State();
+    environment.BeginFrame(matrix, climate.season);
     const Vec3 right{.70710678f, 0, -.70710678f};
     const Vec3 up{-.40824829f, .81649658f, -.40824829f};
     DayNightShadowController lighting;
-    lighting.Update(TimeWeatherManager::Instance().State());
+    lighting.Update(climate);
     const auto& sun = lighting.State();
-    const auto& climate = TimeWeatherManager::Instance().State();
     std::array<std::array<float, 4>, 17> fireLights{};
     // Negative radius identifies a torch in the shared light uniforms.
     const float torchLightRadius = world.firstLevel && world.firstLevel->inventory.Equipped(ResourceItem::NightLantern) ? 27.f : -18.f;
