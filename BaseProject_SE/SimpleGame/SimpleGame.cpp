@@ -325,6 +325,11 @@ void Key(GLFWwindow*, int key, int, int action, int)
     if (action == GLFW_REPEAT)
         return;
 #ifndef NDEBUG
+    if (!startMenuOpen && key == GLFW_KEY_F7)
+    {
+        input.Key(tutorial::Input::DebugNextSeason, action == GLFW_PRESS);
+        return;
+    }
     if (!startMenuOpen && key == GLFW_KEY_F8 && action == GLFW_PRESS && view)
     {
         glfwSetWindowTitle(window, view->CycleWeatherPreview());

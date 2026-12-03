@@ -64,6 +64,9 @@ public:
     bool Configure(const TimeWeatherSettings& settings, std::uint32_t seed = 0);
     void Reset();
     void Update(double seconds);
+#ifndef NDEBUG
+    void AdvanceDebugSeason();
+#endif
     const TimeWeatherState& State() const;
     const TimeWeatherSettings& Settings() const;
     WeatherForecast Forecast() const;

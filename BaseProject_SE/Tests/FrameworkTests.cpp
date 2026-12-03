@@ -315,6 +315,24 @@ void TestLakeSnailPlacement()
 
 int main()
 {
+#ifndef NDEBUG
+    auto& game = GameManager::Instance();
+    game.Initialize(42);
+    auto& clock = TimeWeatherManager::Instance();
+    const double hour = clock.State().hour;
+    const auto revision = clock.State().revision;
+    Input input{};
+    for (auto season : {Season::Summer, Season::Autumn, Season::Winter, Season::Spring})
+    {
+        input.Key(Input::DebugNextSeason, true);
+        game.Update(0.f, input);
+        assert(clock.State().season == season);
+        assert(std::abs(clock.State().hour - hour) < .0001);
+        input.Key(Input::DebugNextSeason, false);
+    }
+    assert(clock.State().revision == revision + 4);
+    game.Shutdown();
+#endif
     TestWeather();
     TestForecast();
     TestGeneration();

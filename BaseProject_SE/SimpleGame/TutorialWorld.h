@@ -69,6 +69,9 @@ struct Obstacle
 
 struct Input
 {
+#ifndef NDEBUG
+    enum : unsigned char { DebugNextSeason = 0xF7 };
+#endif
     bool down[256]{};
     bool pressed[256]{};
     bool sprintHeld = false;

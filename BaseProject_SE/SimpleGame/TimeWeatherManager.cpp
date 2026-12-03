@@ -51,6 +51,20 @@ void TimeWeatherManager::Update(double seconds)
     Refresh();
 }
 
+#ifndef NDEBUG
+void TimeWeatherManager::AdvanceDebugSeason()
+{
+    CpuScope scope(CpuMetric::TimeWeather);
+    const double dayLength = settings.secondsPerDay;
+    const unsigned nextSeason = (static_cast<unsigned>(state.season) + 1) % 4;
+    const double start = nextSeason * settings.daysPerSeason * dayLength;
+    const double firstInstant = std::nextafter(start, start + dayLength);
+    const double lastInstant = std::nextafter(start + dayLength, start);
+    yearSeconds = std::max(firstInstant, std::min(lastInstant, start + std::fmod(yearSeconds, dayLength)));
+    Refresh();
+}
+#endif
+
 void TimeWeatherManager::BuildWeatherCalendar()
 {
     const unsigned days = settings.daysPerSeason * 4;

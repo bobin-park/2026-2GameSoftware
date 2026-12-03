@@ -81,10 +81,25 @@ void GameManager::Update(float seconds, Input& input)
         return;
     }
     bool wasPaused = world->paused;
+#ifndef NDEBUG
+    const bool nextSeason = input.pressed[Input::DebugNextSeason];
+#endif
     world->Update(seconds, input);
     if (!wasPaused && !world->paused && (!world->firstLevel || !world->firstLevel->intro.speaking))
     {
         auto& clock = TimeWeatherManager::Instance();
+#ifndef NDEBUG
+        if (nextSeason)
+        {
+            clock.AdvanceDebugSeason();
+            if (world->firstLevel)
+            {
+                world->firstLevel->notice = std::string("[F7] 계절 변경 · ") + clock.SeasonName(clock.State().season);
+                world->firstLevel->noticeTimer = 3.f;
+            }
+            return;
+        }
+#endif
         const auto stage = world->firstLevel ? world->firstLevel->baseTutorial.stage
                                             : BaseTutorialStage::Disabled;
         if (stage == BaseTutorialStage::NightExploration || stage == BaseTutorialStage::Greeting)
