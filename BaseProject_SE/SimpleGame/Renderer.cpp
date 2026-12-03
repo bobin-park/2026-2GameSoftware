@@ -336,7 +336,7 @@ void Renderer::Resize(int w, int h)
     glViewport(0, 0, width, height);
 }
 
-void Renderer::Render(World& world)
+void Renderer::Render(World& world, float revealProgress)
 {
     if (!ready)
         return;
@@ -380,7 +380,13 @@ void Renderer::Render(World& world)
     Profiler::Set(PerfCounter::Actors, world.scene.Size());
     const Actor* uiRoot = world.scene.Find("ui");
     if (uiRoot && world.scene.IsVisible(uiRoot->Id()))
+    {
         HUD(world);
+    }
+    if (revealProgress < 1.f)
+    {
+        ui::RadialReveal(revealProgress, static_cast<float>(width) / height);
+    }
 }
 
 void Renderer::UpdateInventoryPortrait(const World& world)

@@ -7,6 +7,7 @@
 #include <vector>
 #include <cstddef>
 #include <algorithm>
+#include <cmath>
 #include <Windows.h>
 #include <wincodec.h>
 #include <wrl/client.h>
@@ -211,6 +212,49 @@ void Quad(float x,
     UIVertex quad[] = {a, b, c, a, c, d};
     Submit(quad, 6, texture);
     Profiler::Add(PerfCounter::UIQuads);
+}
+
+void RadialReveal(float progress, float aspect)
+{
+    constexpr float centerX = 640.f;
+    constexpr float centerY = 400.f;
+    constexpr float feather = .28f;
+    constexpr int sectors = 48;
+    constexpr float fullTurn = 6.2831853f;
+
+    // Radii are measured in half-screen heights to keep the opening round after resizing.
+    const float cornerRadius = std::sqrt(1.f + aspect * aspect);
+    const float eased = progress * progress * (3.f - 2.f * progress);
+    const float radius = (cornerRadius + feather + .02f) * eased - feather;
+    const float clearRadius = std::max(0.f, radius);
+    const float darkRadius = std::max(0.f, radius + feather);
+    const float outsideRadius = cornerRadius * 1.01f;
+    const float centerOpacity = std::max(0.f, std::min(1.f, -radius / feather));
+
+    const auto point = [&](float angle, float distance, float opacity)
+    {
+        return UIVertex{centerX + std::cos(angle) * distance * centerX / aspect,
+                        centerY + std::sin(angle) * distance * centerY,
+                        whiteUV, whiteUV, 0.f, 0.f, 0.f, opacity};
+    };
+
+    UIVertex mesh[sectors * 12];
+    for (int sector = 0; sector < sectors; ++sector)
+    {
+        const float a = fullTurn * sector / sectors;
+        const float b = fullTurn * (sector + 1) / sectors;
+        const auto innerA = point(a, clearRadius, centerOpacity);
+        const auto innerB = point(b, clearRadius, centerOpacity);
+        const auto edgeA = point(a, darkRadius, 1.f);
+        const auto edgeB = point(b, darkRadius, 1.f);
+        const auto outerA = point(a, outsideRadius, 1.f);
+        const auto outerB = point(b, outsideRadius, 1.f);
+        const UIVertex slice[] = {innerA, edgeA, edgeB, innerA, edgeB, innerB,
+                                  edgeA, outerA, outerB, edgeA, outerB, edgeB};
+        std::copy(std::begin(slice), std::end(slice), mesh + sector * 12);
+    }
+    Submit(mesh, sectors * 12, whiteTexture);
+    Profiler::Add(PerfCounter::UITriangles, sectors * 4);
 }
 
 void Grid(const unsigned char* cells, int side, float x, float y, float tile)

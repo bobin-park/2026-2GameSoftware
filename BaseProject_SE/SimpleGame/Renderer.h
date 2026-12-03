@@ -15,7 +15,7 @@ public:
     Renderer& operator=(const Renderer&) = delete;
     bool Initialize(World& world);
     void Resize(int width, int height);
-    void Render(World& world);
+    void Render(World& world, float revealProgress = 1.f);
     enum class StartButton { None, NewGame, Continue, Sound, Quit, Count };
     static StartButton StartButtonAt(float x, float y);
     void RenderStartMenu(StartButton hovered, bool hasSave, bool soundEnabled, const std::string& error);

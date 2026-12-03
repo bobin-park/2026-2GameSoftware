@@ -41,6 +41,8 @@ tutorial::GameMonitor monitor;
 using Clock = std::chrono::steady_clock;
 Clock::time_point previous;
 double accumulator = 0;
+constexpr double newGameRevealSeconds = 1.25;
+float newGameReveal = 1.f;
 bool closing = false;
 bool startMenuOpen = true;
 bool hasEnteredGame = false;
@@ -406,7 +408,7 @@ void RenderScene(void)
             }
             else
             {
-                view->Render(*world);
+                view->Render(*world, newGameReveal);
             }
         }
         {
@@ -461,6 +463,7 @@ void Idle(void)
                 world = &tutorial::GameManager::Instance().GetWorld();
                 hasEnteredGame = true;
                 startMenuOpen = false;
+                newGameReveal = button == Button::NewGame ? 0.f : 1.f;
                 input.Clear();
                 StartGameAudio();
                 monitor.Update(*world);
@@ -469,6 +472,11 @@ void Idle(void)
         }
         input.Consume();
         return;
+    }
+
+    if (newGameReveal < 1.f)
+    {
+        newGameReveal = std::min(1.f, newGameReveal + static_cast<float>(std::min(dt, .05) / newGameRevealSeconds));
     }
 
     accumulator += std::min(dt, .1);
