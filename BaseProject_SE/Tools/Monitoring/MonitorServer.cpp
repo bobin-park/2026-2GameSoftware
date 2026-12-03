@@ -100,7 +100,11 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
         return {};
     }
     const auto& player = snapshot.player;
+    const auto& region = snapshot.regionMap;
     if (!ValidPosition(player.position) || !std::isfinite(player.temperature) ||
+        !std::isfinite(player.fullness) || player.fullness < 0 || player.fullness > 100 ||
+        (region.available && (!ValidPosition(region.hatch) || !ValidPosition(region.center) ||
+                              !std::isfinite(region.halfSize) || region.halfSize < 0 || region.halfSize > 1000)) ||
         (player.statsAvailable &&
          (player.maxHealth <= 0 || player.health < 0 || player.health > player.maxHealth ||
           player.level < 1 || player.experience < 0 || player.requiredExperience < 0 || player.attack < 0 ||
@@ -147,7 +151,7 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
 
     const auto now = std::chrono::system_clock::now().time_since_epoch();
     const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
-    std::string json = "{\"schema_version\":5,\"world_id\":" + Quote(snapshot.worldId) +
+    std::string json = "{\"schema_version\":6,\"world_id\":" + Quote(snapshot.worldId) +
                        ",\"channel_id\":" + Quote(snapshot.channelId) +
                        ",\"sequence\":" + std::to_string(sequence) +
                        ",\"timestamp_ms\":" + std::to_string(timestamp) +
@@ -187,13 +191,23 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
             ",\"required_exp\":" + std::to_string(player.requiredExperience) +
             ",\"attack\":" + std::to_string(player.attack) +
             ",\"defense\":" + std::to_string(player.defense) +
+            ",\"fullness_pct\":" + Number(player.fullness) +
             ",\"temperature_celsius\":" + Number(player.temperature) + "}";
     }
     else
     {
         json += "null";
     }
-    json += "}";
+    json += "},\"region_map\":";
+    if (region.available)
+    {
+        json += "{\"hatch\":" + PositionJson(region.hatch) + ",\"center\":" + PositionJson(region.center) +
+                ",\"half_size\":" + Number(region.halfSize) + "}";
+    }
+    else
+    {
+        json += "null";
+    }
     const auto appendRows =
         [&](const char* name, const std::vector<std::vector<std::string>>& rows, size_t columns)
     {
@@ -228,9 +242,9 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
         json += "]";
         return true;
     };
-    if (!appendRows("relationships", snapshot.relationships, 8) || !appendRows("story", snapshot.story, 2) ||
+    if (!appendRows("relationships", snapshot.relationships, 9) || !appendRows("story", snapshot.story, 2) ||
         !appendRows("game_info", snapshot.gameInfo, 4) || !appendRows("quests", snapshot.quests, 9) ||
-        !appendRows("storyboard", snapshot.storyboard, 6))
+        !appendRows("storyboard", snapshot.storyboard, 6) || !appendRows("gameplay", snapshot.gameplay, 3))
     {
         return {};
     }

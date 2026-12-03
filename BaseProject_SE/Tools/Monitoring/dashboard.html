@@ -12,7 +12,7 @@
     p, small { color: #63758a; line-height: 1.6; }
     .controls, .cards { display: flex; flex-wrap: wrap; gap: 14px; margin: 22px 0; }
     label { display: grid; gap: 6px; }
-    input, button { background: #fff; color: inherit; border: 1px solid #cad6e2; border-radius: 7px; padding: 10px; min-width: 0; }
+    input, button, select { background: #fff; color: inherit; border: 1px solid #cad6e2; border-radius: 7px; padding: 10px; min-width: 0; }
     button { cursor: pointer; align-self: end; }
     button:focus-visible, input:focus-visible { outline: 2px solid #7fe0bf; }
     .card { flex: 1; min-width: 150px; border: 1px solid #dce5ee; background: #fff; padding: 16px 20px; border-radius: 12px; box-shadow: 0 3px 12px #21354d06; }
@@ -33,11 +33,18 @@
     #data > * { grid-column: 1 / -1; min-width: 0; }
     #data > .cards { grid-row: 1; margin: 0; }
     #updated { grid-row: 2; font-size: 12px; }
+    #data > .live { grid-row: 3; display: grid; grid-template-columns: repeat(auto-fit, minmax(204px, 1fr)); gap: 12px; }
+    .live .panel { padding: 15px; border-top: 3px solid #498777; }
+    .live h2 { margin-bottom: 8px; }
+    .live dl { margin: 0; }
+    .live dt { margin-top: 8px; color: #607285; font-size: 12px; }
+    .live dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+    #residentFilter { width: min(100%, 240px); margin-bottom: 12px; }
     .panels { display: contents; }
     .panel { background: #fff; padding: 20px; border: 1px solid #dce5ee; border-radius: 12px; min-width: 0; }
-    .map-panel { grid-column: 2; grid-row: 3; }
-    .player-panel { grid-column: 1; grid-row: 3; }
-    #data > .quest-panel { grid-column: 3; grid-row: 3; max-height: 710px; overflow: auto; }
+    .map-panel { grid-column: 2; grid-row: 4; }
+    .player-panel { grid-column: 1; grid-row: 4; }
+    #data > .quest-panel { grid-column: 3; grid-row: 4; max-height: 710px; overflow: auto; }
     h2 { font-size: 17px; margin: 0 0 16px; }
     h3 { font-size: 14px; }
     .panel p, .quest p { font-size: 13px; }
@@ -71,7 +78,7 @@
     #storyboard .quest { margin: 0; }
     @media (max-width: 1250px) {
         #data { grid-template-columns: 230px minmax(0, 1fr); }
-        #data > .quest-panel { grid-column: 1 / -1; grid-row: 4; max-height: none; }
+        #data > .quest-panel { grid-column: 1 / -1; grid-row: 5; max-height: none; }
         #quests { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
         .topbar { flex-wrap: wrap; }
     }
@@ -88,7 +95,7 @@
 </head>
 <body>
 <header class="topbar"><div>
-<h1>로컬 월드 모니터</h1>
+<h1>가시울 플레이 모니터</h1>
 <p>읽기 전용 · 0.5초 주기 · 현재 로드된 생존 개체 기준</p>
 </div>
 <div class="controls">
@@ -107,13 +114,16 @@
         <div class="card">몬스터 수<strong id="monsters">—</strong></div>
     </div>
     <small id="updated">수신 기록 없음</small>
+    <div class="live" id="live" aria-label="현재 플레이 요약"></div>
     <div class="panels">
         <section class="panel map-panel">
             <h2>실시간 위치 지도</h2>
             <div class="legend"><span style="color:#2376d2">▲ 플레이어</span>
-                <span style="color:#16865f">● NPC</span><span style="color:#d84056">◆ 적</span></div>
+                                <span style="color:#16865f">● 탐사지역 주민</span>
+                <span style="color:#794cbc">● 거점 방문 주민</span>
+                <span style="color:#d84056">◆ 적</span><span style="color:#a46724">■ 바닥 문</span></div>
             <div class="controls">
-                <label>표시 범위 (플레이어 중심)<input id="range" type="range" min="30" max="400" value="120"></label>
+                <label>표시 범위 (플레이어 중심)<input id="range" type="range" min="14" max="400" value="120"></label>
             </div>
             <canvas id="map" aria-label="플레이어 중심 XZ 평면 위치 지도"></canvas>
             <p id="mapInfo">위치 수신 대기</p>
@@ -123,12 +133,13 @@
             <h2>플레이어 상태</h2>
             <p id="playerStats">상태 수신 대기</p>
             <label>HP <span id="hpText">—</span><meter id="hp" min="0" max="1" value="0"></meter></label>
+            <label>포만감 <span id="fullnessText">—</span><meter id="fullness" min="0" max="100" value="0"></meter></label>
             <p>체온 · <span id="temperatureText">—</span></p>
             <div class="thermal" id="thermal" role="img" aria-label="체온 미확인"><div id="temperatureBar"></div></div>
             <p id="playerPosition">좌표 미확인</p>
         </section>
     </div>
-    <details class="detail-block" open><summary>전체 게임 데이터 요약 · 기획/개발 현황</summary>
+    <details class="detail-block"><summary>게임 데이터 요약</summary>
     <p id="summaryStatus" role="status">서버 연결 후 요약 문서를 불러옵니다.</p>
     <nav id="summaryNav" class="controls" aria-label="요약 분야 이동"></nav>
     <div id="summaryContent"></div>
@@ -140,7 +151,7 @@
         <tbody id="gameInfo"></tbody></table></div>
     </details>
     <details class="detail-block"><summary>시작 튜토리얼 스토리보드 · 가시울의 첫 하루</summary>
-    <p>박박사의 안내로 채집·제작·생존·관계·탐험을 배우는 8단계입니다. 현재 단계와 박박사 설명 대기 여부를 표시합니다. 목표 4분40초는 플레이 테스트 전 기획값입니다.</p>
+    <p>도구 제작부터 주민과의 첫 대화까지 네 단계의 조건과 실제 달성 상태를 확인합니다.</p>
     <div id="storyboard"></div>
     </details>
     <section class="panel quest-panel">
@@ -158,11 +169,14 @@
         <thead><tr><th>항목</th><th>진행 내용</th></tr></thead><tbody id="story"></tbody>
     </table></div>
     </details>
-    <details class="detail-block" open><summary>동물 주민 호감도 · 패시브</summary>
+        <details class="detail-block" open><summary>동물 주민 · 호감도와 거점 초대</summary>
+    <label>초대 상태 <select id="residentFilter"><option value="">전체</option>
+        <option>초대 가능</option><option>응답 대기</option><option>방문 중</option><option>미충족</option>
+    </select></label>
     <p id="relationshipInfo">수신 대기</p>
     <div class="table-wrap"><table>
         <thead><tr><th>ID</th><th>주민</th><th>종</th><th>거주지</th><th>호감도</th>
-        <th>선물 시간</th><th>보상 특성</th><th>해금 여부</th></tr></thead>
+        <th>활동</th><th>보상 단계</th><th>종족 특성</th><th>초대 상태</th></tr></thead>
         <tbody id="relationships"></tbody>
     </table></div>
     </details>
@@ -196,6 +210,7 @@ let observedQuests = new Map();
 let questHistory = [];
 let observedWorld = "";
 let summaryController;
+let previousArea;
 
 function inlineSummary(element, value)
 {
@@ -404,15 +419,22 @@ function validate(data)
     const summaryRows = (value, columns) => Array.isArray(value) && value.length <= 10000 &&
         value.every(row => Array.isArray(row) && row.length === columns &&
             row.every(cell => typeof cell === "string" && cell.length <= 4096));
-    if (data.schema_version !== 5 || !summaryRows(data.storyboard, 6) ||
+    const modern = data.schema_version === 6;
+    const region = data.region_map;
+    if ((!modern && data.schema_version !== 5) || !summaryRows(data.storyboard, 6) ||
+        (modern && (!summaryRows(data.gameplay, 3) || !(region === null ||
+            (region && position(region.hatch) && position(region.center) &&
+                Number.isFinite(region.half_size) && region.half_size >= 0 && region.half_size <= 1000)))) ||
         !summaryRows(data.game_info, 4) || !summaryRows(data.quests, 9) ||
         !data.quests.every(q => /^\d+$/.test(q[3]) && Number(q[3]) < q[4].split("|").length) ||
-        !summaryRows(data.relationships, 8) || !summaryRows(data.story, 2) ||
+        !summaryRows(data.relationships, modern ? 9 : 8) || !summaryRows(data.story, 2) ||
         !position(data.player?.position) ||
         !(stats === null || (stats && [stats.hp, stats.max_hp, stats.level, stats.exp,
             stats.required_exp, stats.attack, stats.defense].every(count) && stats.max_hp > 0 &&
             stats.hp <= stats.max_hp && stats.level > 0 && stats.required_exp >= 0 &&
-            Number.isFinite(stats.temperature_celsius))) || data.count_scope !== "loaded_alive" ||
+            Number.isFinite(stats.temperature_celsius) && (!modern ||
+                (Number.isFinite(stats.fullness_pct) && stats.fullness_pct >= 0 && stats.fullness_pct <= 100)))) ||
+        data.count_scope !== "loaded_alive" ||
         !text(data.world_id) || !text(data.channel_id) || !count(data.sequence) ||
         !count(data.timestamp_ms) || !data.counts || !count(data.counts.npc) ||
         !count(data.counts.monster) || !Array.isArray(data.entities) || data.entities.length > 10000 ||
@@ -438,14 +460,15 @@ function renderInfo()
 function renderStoryboard(data)
 {
     const fragment = document.createDocumentFragment();
-    for (const [order, title, description, duration, state, source] of data.storyboard)
+    for (const [order, title, description, duration, state] of data.storyboard)
     {
         const card = document.createElement("article");
         card.className = "quest";
         const heading = document.createElement("h3");
         heading.textContent = `${order}. ${title}`;
         card.appendChild(heading);
-        for (const text of [description, `기획 목표 ${duration} · ${state}`, `출처: ${source}`])
+        const detail = data.schema_version === 6 ? `${state} · ${duration}` : `기획 목표 ${duration} · ${state}`;
+        for (const text of [description, detail])
         {
             const paragraph = document.createElement("p");
             paragraph.textContent = text;
@@ -504,6 +527,63 @@ function renderQuests(data)
     rows("questHistory", questHistory);
 }
 
+function renderOverview(data)
+{
+    const categories = [["region", "지역과 이동"], ["progress", "시작 진행"],
+        ["climate", "시각과 기후"], ["survival", "생존과 조명"],
+        ["resources", "채집"], ["residents", "주민 초대"]];
+    const fragment = document.createDocumentFragment();
+    for (const [category, title] of categories)
+    {
+        const entries = (data.gameplay || []).filter(row => row[0] === category);
+        if (!entries.length)
+        {
+            continue;
+        }
+        const card = document.createElement("section");
+        card.className = "panel";
+        const heading = document.createElement("h2");
+        heading.textContent = title;
+        card.appendChild(heading);
+        const list = document.createElement("dl");
+        for (const [, label, value] of entries)
+        {
+            const term = document.createElement("dt");
+            term.textContent = label;
+            const detail = document.createElement("dd");
+            detail.textContent = value;
+            list.append(term, detail);
+        }
+        card.appendChild(list);
+        fragment.appendChild(card);
+    }
+    $("live").replaceChildren(fragment);
+
+    const area = data.region_map?.half_size > 0 ? "base" : data.region_map ? "exploration" : "other";
+    if (area !== previousArea)
+    {
+        $("range").value = area === "base" ? 16 : 120;
+        previousArea = area;
+    }
+}
+
+function renderRelationships()
+{
+    if (!snapshot)
+    {
+        return;
+    }
+    const filter = $("residentFilter").value;
+    const residents = snapshot.relationships;
+    const visible = filter ? residents.filter(row => row[8] === filter) : residents;
+    rows("relationships", visible.map(row => row.length === 9 ? row : [...row, "—"]));
+    $("relationshipInfo").textContent = residents.length
+        ? `${visible.length} / ${residents.length}명 표시 · 초대 기준 99%`
+        : "표시할 동물 주민 정보가 없습니다.";
+}
+
+$("residentFilter").addEventListener("change", renderRelationships);
+
 function renderPlayer()
 {
     const player = snapshot.player;
@@ -514,6 +594,8 @@ function renderPlayer()
     $("hpText").textContent = stats ? `${stats.hp} / ${stats.max_hp}` : "—";
     $("hp").max = stats?.max_hp || 1;
     $("hp").value = stats?.hp || 0;
+    $("fullness").value = stats?.fullness_pct ?? 0;
+    $("fullnessText").textContent = stats?.fullness_pct == null ? "—" : `${stats.fullness_pct.toFixed(1)}%`;
     const temperature = stats?.temperature_celsius;
     const label = !stats ? "미제공" : temperature <= 10 ? "저온 위험" : temperature >= 40 ? "고온 위험" : "적정";
     $("temperatureText").textContent = label;
@@ -554,6 +636,27 @@ function renderMap()
         ctx.lineTo(width, y);
         ctx.stroke();
     }
+    const region = snapshot.region_map;
+    if (region)
+    {
+        if (region.half_size > 0)
+        {
+            const size = region.half_size * scale;
+            const baseX = width / 2 + (region.center.x - center.x) * scale;
+            const baseY = height / 2 + (region.center.z - center.z) * scale;
+            ctx.fillStyle = "#dcece080";
+            ctx.fillRect(baseX - size, baseY - size, size * 2, size * 2);
+            ctx.strokeStyle = "#498777";
+            ctx.strokeRect(baseX - size, baseY - size, size * 2, size * 2);
+        }
+        const hatchX = width / 2 + (region.hatch.x - center.x) * scale;
+        const hatchY = height / 2 + (region.hatch.z - center.z) * scale;
+        if (hatchX >= 6 && hatchX <= width - 6 && hatchY >= 6 && hatchY <= height - 6)
+        {
+            ctx.fillStyle = "#a46724";
+            ctx.fillRect(hatchX - 5, hatchY - 5, 10, 10);
+        }
+    }
     let shown = 0;
     for (const entity of snapshot.entities)
     {
@@ -564,7 +667,8 @@ function renderMap()
             continue;
         }
         ++shown;
-        ctx.fillStyle = entity.kind === "monster" ? "#d84056" : "#16865f";
+        ctx.fillStyle = entity.kind === "monster" ? "#d84056"
+            : entity.village_id === "base-camp" ? "#794cbc" : "#16865f";
         ctx.beginPath();
         if (entity.kind === "monster")
         {
@@ -644,14 +748,12 @@ async function poll(session, endpoint, token)
         rows("villages", data.villages.map(v => [v.id, v.name, v.state, v.npc_count, v.monster_count]));
         renderEntities();
         renderPlayer();
+        renderOverview(data);
         rows("story", data.story);
         renderInfo();
         renderStoryboard(data);
         renderQuests(data);
-        rows("relationships", data.relationships);
-        $("relationshipInfo").textContent = data.relationships.length ?
-            `${data.relationships.length}명 · 개인 호감도와 종족 공유 패시브를 구분합니다. 선물에는 거리·아이템 조건도 필요합니다.` :
-            "이 모드는 동물 호감도 데이터를 제공하지 않습니다.";
+        renderRelationships();
         renderMap();
         const fresh = performance.now() - lastProgress < 3000;
         status(fresh ? "연결됨 · 실시간 스냅샷 수신 중" : "갱신 중단 · 마지막 수신 기록", fresh);

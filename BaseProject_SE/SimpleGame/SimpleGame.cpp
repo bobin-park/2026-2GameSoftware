@@ -472,10 +472,10 @@ void Idle(void)
                 newGameReveal = button == Button::NewGame ? 0.f : 1.f;
                 input.Clear();
                 StartGameAudio();
-                monitor.Update(*world);
                 accumulator = 0;
             }
         }
+        monitor.Update(*world, startMenuOpen, newGameReveal < 1.f);
         input.Consume();
         return;
     }
@@ -604,7 +604,7 @@ void Idle(void)
         return;
     }
 
-    monitor.Update(*world);
+    monitor.Update(*world, startMenuOpen, newGameReveal < 1.f);
 }
 
 int main()
@@ -691,7 +691,7 @@ int main()
         monitor.Stop();
         std::cerr << "[monitor] Startup disabled: " << error.what() << '\n';
     }
-    monitor.Update(*world);
+    monitor.Update(*world, startMenuOpen, newGameReveal < 1.f);
     previous = Clock::now();
     glfwSetKeyCallback(window, Key);
     glfwSetWindowFocusCallback(window, Focus);

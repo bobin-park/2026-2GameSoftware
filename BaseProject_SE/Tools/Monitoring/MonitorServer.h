@@ -18,7 +18,7 @@ struct Player
     bool statsAvailable = false;
     int health = 0, maxHealth = 0, level = 0, experience = 0, requiredExperience = 0;
     int attack = 0, defense = 0;
-    double temperature = 37;
+    double temperature = 37, fullness = 100;
 };
 
 struct Entity
@@ -38,6 +38,14 @@ struct Village
     std::string state;
 };
 
+struct RegionMap
+{
+    bool available = false;
+    Position hatch;
+    Position center;
+    double halfSize = 0;
+};
+
 struct Snapshot
 {
     std::string worldId;
@@ -45,6 +53,8 @@ struct Snapshot
     std::vector<Village> villages;
     std::vector<Entity> entities; // Loaded, living entities only; IDs must be unique.
     Player player;
+    RegionMap regionMap;
+    std::vector<std::vector<std::string>> gameplay;
     // UI-ready read-only summaries; empty means this mode does not provide them.
     std::vector<std::vector<std::string>> relationships;
     std::vector<std::vector<std::string>> story;

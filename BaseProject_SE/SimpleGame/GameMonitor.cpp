@@ -2,6 +2,7 @@
 #include "GameMonitor.h"
 #include "FirstLevel.h"
 #include "Profiler.h"
+#include "TreeHarvestRewards.h"
 #include <Windows.h>
 #include <exception>
 #include <iostream>
@@ -27,336 +28,301 @@ const char* HumanStateName(HumanState state)
     return "unknown";
 }
 
-monitoring::Snapshot Collect(const World& world)
+const char* SpeciesName(AnimalSpecies species)
+{
+    switch (species)
+    {
+    case AnimalSpecies::Bear:
+        return "곰";
+    case AnimalSpecies::Rabbit:
+        return "토끼";
+    case AnimalSpecies::Meerkat:
+        return "미어캣";
+    case AnimalSpecies::Owl:
+        return "올빼미";
+    default:
+        return nullptr;
+    }
+}
+
+const char* MonsterName(MonsterSpecies species)
+{
+    switch (species)
+    {
+    case MonsterSpecies::Scorpion:
+        return "전갈";
+    case MonsterSpecies::Pillbug:
+        return "콩벌레";
+    default:
+        return "벌";
+    }
+}
+
+std::string ClockLabel(const TimeWeatherState& time)
+{
+    const int minutes = static_cast<int>(time.hour * 60);
+    const auto twoDigits = [](int value)
+    {
+        return (value < 10 ? "0" : "") + std::to_string(value);
+    };
+    return std::to_string(time.dayOfYear + 1) + "일 " + twoDigits(minutes / 60) + ":" + twoDigits(minutes % 60);
+}
+
+void CollectTutorial(const FirstLevel& level, monitoring::Snapshot& snapshot)
+{
+    const auto& tutorial = level.baseTutorial;
+    if (tutorial.stage == BaseTutorialStage::Disabled)
+    {
+        snapshot.story.push_back({"시작 안내", level.intro.Title()});
+        snapshot.story.push_back({"기존 시작 진행", level.intro.Active() ? level.intro.Progress() : "완료"});
+        return;
+    }
+
+    const char* titles[] = {"첫 도구 제작", "첫 끼니", "밤 탐사와 귀환", "주민과 첫 인사"};
+    const char* instructions[] = {
+        "도끼와 곡괭이를 제작하고 바나나 또는 코코넛을 받습니다.",
+        "거점의 목재와 돌을 채집해 모닥불을 설치하고 과일을 구워 먹습니다.",
+        "밤에 탐사지역에서 자원을 하나 채집한 뒤 바닥 문으로 돌아옵니다.",
+        "아침에 탐사지역 주민과 대화를 마쳐 호감도를 한 번 올립니다."};
+    const unsigned stage = static_cast<unsigned>(tutorial.stage);
+    const auto mark = [](bool complete) { return complete ? "완료" : "대기"; };
+    const char* fruit = tutorial.fruitChoice == 1 ? "바나나" : tutorial.fruitChoice == 2 ? "코코넛" : "선택 전";
+    const std::string steps[] = {
+        std::string("도끼 ") + mark(tutorial.axe) + " · 곡괭이 " + mark(tutorial.pickaxe) +
+            " · 과일 " + fruit,
+        std::string("목재 ") + mark(tutorial.wood) + " · 돌 " + mark(tutorial.stone) +
+            " · 굽기 " + mark(tutorial.roasted) + " · 섭취 " + mark(tutorial.ate),
+        std::string("탐사지역 채집 ") + mark(tutorial.exploredHarvest) + " · 귀환 " + mark(stage > 3),
+        std::string("대화 호감도 ") + mark(stage > 4)};
+    for (unsigned index = 0; index < 4; ++index)
+    {
+        snapshot.storyboard.push_back({std::to_string(index + 1), titles[index], instructions[index], steps[index],
+                                       stage > index + 1 ? "완료" : stage == index + 1 ? "진행 중" : "대기",
+                                       "거점 시작 튜토리얼"});
+    }
+    const std::string state = stage > 4 ? "자유 플레이" : tutorial.ChoosingFruit() ? "과일 보상 선택 대기" : "진행 중";
+    snapshot.quests.push_back({"base-tutorial", "거점 시작 튜토리얼", state,
+                               std::to_string(std::min(4u, stage - 1)),
+                               "도구 제작|첫 끼니|밤 탐사|첫 인사|자유 플레이",
+                               stage > 4 ? "네 단계 완료" : steps[stage - 1],
+                               "과일 선택 · 횃불 · 첫 호감도", "BaseTutorial", "새 게임에서 1회"});
+    snapshot.gameplay.push_back({"progress", "현재 진행", stage > 4 ? state : titles[stage - 1]});
+    snapshot.gameplay.push_back({"progress", "완료 조건", stage > 4 ? "네 단계 완료" : steps[stage - 1]});
+}
+
+monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool revealing)
 {
     CpuScope scope(CpuMetric::MonitorCollect);
     monitoring::Snapshot snapshot;
     const auto* level = world.firstLevel.get();
-    const auto* learning = level;
-    snapshot.player.position = {world.player.x, world.player.y, world.player.z};
-    if (level)
-    {
-        const auto& stats = level->stats;
-        auto& player = snapshot.player;
-        player.statsAvailable = true;
-        player.health = stats.health;
-        player.maxHealth = stats.MaxHealth();
-        player.level = stats.level;
-        player.attack = stats.Attack();
-        player.defense = level->Defense();
-        player.temperature = stats.Temperature();
-    }
+    const auto& time = TimeWeatherManager::Instance().State();
     snapshot.worldId = level ? "first-level/" + std::to_string(level->seed) : "tutorial";
     snapshot.channelId = "single-player-local";
-    const std::string revision = "scene/" + std::to_string(world.sceneRevision) + "/";
-    const auto& residents = level ? level->residents : world.residents;
-    // Runtime progress is owned by StartingTutorial; Dr. Park has no world entity.
-    const char* sceneTitles[] = {"새로운 이웃",
-                                 "꼬리를 이용한 첫 채집",
-                                 "내 손으로 만드는 도구",
-                                 "도구로 넓어지는 채집",
-                                 "한기에 대비하는 옷",
-                                 "인사와 작은 선물",
-                                 "경계 밖의 이웃",
-                                 "이제 나의 첫 하루"};
-    const char* sceneDescriptions[] = {
-        "형체 없는 안내자 박박사가 먼저 말을 건다. E로 설명을 확인하고 첫 채집 단계로 넘어간다.",
-        "과일/수중 자원을 클릭해 꼬리·도구 채집. 바나나 2개·미역 4개 누적 획득을 배운다.",
-        "Tab 가방과 C 제작창을 열어 곡괭이·도끼 각 1개 제작. 초기 목재5·돌5 사용.",
-        "숫자 슬롯으로 도구 선택 후 클릭 채집. 목재4·돌2를 얻으며 도구 제한과 내구도를 배운다.",
-        "도입용 한기 사건에서 체온 바 확인. 목재2+미역4로 방한복 제작·착용하여 실제 냉기 보호를 확인한다.",
-        "활동 중인 주민 E 대화 후 목재1개를 같은 주민에게 드래그해 선물. 첫 대화 +5, 일반 선물 +5.",
-        "마을 밖 지정 비선공 인간을 발견해 E→1 교감하고 귀환. 사냥꾼은 회피하며 필수 전투는 없다.",
-        "박박사의 마무리 설명을 E로 확인하면 피프의 마을의 첫 불빛 의뢰가 자동으로 이어진다."};
-    const char* durations[] = {"20초", "30초", "45초", "40초", "45초", "40초", "40초", "20초"};
-    const bool survivalStart = learning && learning->intro.survivalMode;
-    for (size_t i = 0; i < (survivalStart ? 1u : 8u); ++i)
-    {
-        snapshot.storyboard.push_back({std::to_string(i + 1),
-                                       survivalStart ? "생존의 첫날" : sceneTitles[i],
-                                       survivalStart ? learning->intro.Explanation() : sceneDescriptions[i],
-                                       survivalStart ? "짧은 안내" : durations[i],
-                                       !learning                                     ? "첫 레벨에서 진행"
-                                       : learning->intro.stage > static_cast<int>(i) ? "완료"
-                                       : learning->intro.stage == static_cast<int>(i)
-                                           ? (learning->intro.speaking ? "박박사 설명 중" : "진행 중")
-                                           : "대기",
-                                       survivalStart ? "Docs/Survival_Start_Death_Recovery.md"
-                                                     : "Docs/Starting_Tutorial_Storyboard.md"});
-    }
+    const auto position = [](Vec3 p) { return monitoring::Position{p.x, p.y, p.z}; };
+    snapshot.player.position = startMenuOpen ? monitoring::Position{} : position(world.player);
+    const char* session = startMenuOpen ? "시작 화면" : revealing ? "게임 시작 전환 중"
+                          : world.paused ? "일시정지" : "플레이 중";
+    snapshot.gameplay.push_back({"region", "실행 상태", session});
     snapshot.gameInfo = {
-        {"게임 개요",
-         "동물 주민 공동체에서 생활·관계·탐험을 즐기는 싱글 플레이 2.5D RPG",
-         "기획",
-         "Docs/Initial_Game_Design.md"},
-        {"플레이어",
-         "원숭이 · 클릭 이동 · 꼬리·도구 채집/공격 · 도구 제작·착용",
-         "구현",
-         "Docs/Monkey_Player.md"},
-        {"지역", "중앙 마을 / 강가 / 탐험지 · 외부 위험 청크 생성과 해제", "구현", "Docs/Infinite_World.md"},
-        {"생활", "자원 채집 · 슬롯 인벤토리 · 도구/계절 생존용품 제작", "구현", "Docs/Crafting_Inventory.md"},
-        {"생존",
-         "계절 기후와 체온 · 위험 체온 HP 피해 · 장비/약초 보호",
-         "구현",
-         "Docs/Temperature_Survival.md"},
-        {"주민 관계",
-         "기존 4종 · 일반 선물 +5 / 계절 선물 +25 · 호감도 100 종족 특성",
-         "구현",
-         "Docs/Animal_Gifts.md"},
-        {"향후 마을",
-         "8종 구성 · 비활동 주택 잠금 · 신규 선물 아이템",
-         "미구현 기획",
-         "Docs/Initial_Game_Design.md"},
-        {"인간",
-         "위험 구역 사냥꾼 추적/귀환 · 비선공 주민 교감/기후 약초 보상",
-         "구현",
-         "Docs/Human_Ecosystem.md"},
-        {"장기 콘텐츠",
-         "농경·낚시·요리·공동체 성장·영속 저장은 후속 범위",
-         "기획",
-         "Docs/Initial_Game_Design.md"},
-        {"기존 실행 튜토리얼",
-         "꺼진 환영등을 위해 피프의 부탁 수락 → 숲의 수지·호숫가 햇돌 수집 → 브루노 수리 → 광장 점등과 주민 신뢰",
-         "구현",
-         "World::Interact / Docs/Initial_Game_Design.md"},
-        {"개정 시작 튜토리얼",
-         "가시울의 첫 하루: 채집 → 도구 제작/사용 → 방한복 제작/착용 → 대화/선물 → 외부 인간 → 귀환",
-         "구현 · 박박사 자동 안내",
-         "Docs/Starting_Tutorial_Storyboard.md"},
-        {"첫 레벨 이야기",
-         "이웃의 차에 쓸 약초 의뢰 반복 → 생활 의뢰 3회 후 선택 숲길 의뢰 → 침입자 처치와 보고 · 레벨 5 성장 목표",
-         "구현",
-         "FirstLevel::Interact / Docs/First_Level.md"}};
-    if (level)
+        {"거점과 탐사지역", "바닥 문으로 왕복하거나 거점에서 H로 탐사지역에 이동합니다.", "구현", "FirstLevel"},
+        {"시작 튜토리얼", "도구 제작 → 첫 끼니 → 밤 탐사 → 주민 대화", "구현", "BaseTutorial"},
+        {"야간 채집", "호수 다슬기는 밤에만 채집할 수 있으며 다음 밤에 다시 나옵니다.", "구현", "HarvestableObject"},
+        {"목재와 수지", "목재 2~3개, 수지 기본 낮 35%·밤 65% 및 계절 보정", "구현", "TreeHarvestRewards"},
+        {"주민 초대", "호감도 99%부터 수락·거절을 선택하고 수락한 주민은 거점에서 배회합니다.", "구현", "AnimalNPC"},
+        {"생존", "포만감·체온·HP와 횃불, 기후 장비가 생존에 영향을 줍니다.", "구현", "SurvivalComponent"},
+        {"저장", "지역·튜토리얼·채집·방문 주민을 복원합니다.", "구현", "SaveSystem"}};
+    if (startMenuOpen || !level)
     {
-        const int welcomeStage = level->welcomeComplete                       ? 4
-                                 : level->welcomeRepaired                     ? 3
-                                 : level->welcomeResin && level->welcomeStone ? 2
-                                 : level->welcomeActive                       ? 1
-                                                                              : 0;
-        snapshot.quests.push_back({"welcome-light",
-                                   "마을의 첫 불빛",
-                                   level->welcomeComplete ? "완료"
-                                   : level->welcomeActive ? "진행 중"
-                                                          : "박박사 학습 완료 후 자동 시작",
-                                   std::to_string(welcomeStage),
-                                   "박박사 학습 완료|수지·햇돌 채집|브루노에게 전달|광장 E 점등|완료",
-                                   std::string("수지 ") + (level->welcomeResin ? "완료" : "미획득") +
-                                       " / 햇돌 " + (level->welcomeStone ? "완료" : "미획득"),
-                                   "광장 점등 / 공동체 신뢰 / 자유 생활",
-                                   "FirstLevel (통합 맵)",
-                                   "학습 과정에 연속 진행"});
-        const int herbs =
-            static_cast<int>(std::count(level->herbsCollected.begin(), level->herbsCollected.end(), true));
-        const int herbStage = level->errandActive ? (herbs == 3 ? 2 : 1) : 0;
-        snapshot.quests.push_back({"herb-errand",
-                                   "이웃을 위한 약초",
-                                   level->intro.Active() || (level->welcomeActive && !level->welcomeComplete)
-                                       ? "첫 불빛 완료 이후"
-                                   : level->errandActive ? "진행 중"
-                                                         : "수락 가능",
-                                   std::to_string(herbStage),
-                                   "피프에게 수락|약초 3곳 수집|피프에게 보고",
-                                   "활성 의뢰 약초 " + std::to_string(level->errandActive ? herbs : 0) +
-                                       "/3 · 완료 " + std::to_string(level->errandsCompleted) + "회",
-                                   "보고 시 금화 6 / 회복약 1 · 3회마다 부적 (한도 5)",
-                                   "FirstLevel::Interact",
-                                   "반복 의뢰"});
-        const int guardStage = level->guardCompleted          ? 4
-                               : level->GuardCleared()        ? 3
-                               : level->guardActive           ? 2
-                               : level->errandsCompleted >= 3 ? 1
-                                                              : 0;
-        snapshot.quests.push_back(
-            {"forest-guard",
-             "선택 숲길 의뢰",
-             level->intro.Active() || (level->welcomeActive && !level->welcomeComplete) ? "첫 불빛 완료 이후"
-             : level->guardCompleted                                                    ? "완료·보상 지급"
-             : level->GuardCleared()                                                    ? "보고 대기"
-             : level->guardActive                                                       ? "진행 중"
-                                                                                        : "미수락",
-             std::to_string(guardStage),
-             "생활 의뢰 3회|피프 앞에서 F 수락|침입자 2명 처치|피프에게 E 보고|완료·보상 지급",
-             "생활 의뢰 3회 이후 선택 가능",
-             "보고 시 금화 12 · 처치 보상 별도",
-             "FirstLevel::Interact / AcceptGuardMission",
-             "일회성 의뢰"});
+        return snapshot;
     }
-    else
+
+    const bool atBase = level->InBaseCamp(world.player);
+    const char* area = atBase ? "거점 마을" : "탐사지역";
+    const auto& stats = level->stats;
+    const auto& inventory = level->inventory;
+    auto& player = snapshot.player;
+    player.statsAvailable = true;
+    player.health = stats.health;
+    player.maxHealth = stats.MaxHealth();
+    player.level = stats.level;
+    player.attack = stats.Attack();
+    player.defense = level->Defense();
+    player.temperature = stats.Temperature();
+    player.fullness = stats.survival.Fullness();
+    snapshot.gameplay.push_back({"region", "현재 구역", area});
+    snapshot.gameplay.push_back({"region", "바닥 문", !level->HasBaseCamp() ? "미설치"
+                                  : level->NearTravelHatch(world.player) ? "상호작용 범위"
+                                                                          : "이동 필요"});
+    if (level->HasBaseCamp())
     {
-        const int stage = world.complete                     ? 4
-                          : world.repaired                   ? 3
-                          : world.hasResin && world.hasStone ? 2
-                          : world.accepted                   ? 1
-                                                             : 0;
-        snapshot.quests.push_back({"welcome-light",
-                                   "마을의 첫 불빛",
-                                   world.complete   ? "완료"
-                                   : world.accepted ? "진행 중"
-                                                    : "미수락",
-                                   std::to_string(stage),
-                                   "피프에게 수락|수지·햇돌 수집|브루노에게 수리|등불 E 점등|완료",
-                                   "수지와 햇돌 수집 후 브루노에게 전달",
-                                   "등불 점등 / 신뢰 관계 / 완료 연출",
-                                   "World::Interact",
-                                   "튜토리얼 의뢰"});
+        snapshot.regionMap = {true, position(level->TravelHatch(world.player)),
+                              position(atBase ? FirstLevel::BaseCampCenter() : Vec3{}),
+                              atBase ? level->CurrentBaseCampHalfSize() : 0.f};
+        snapshot.villages.push_back({"base-camp", "거점 마을", atBase ? "현재 구역" : "이동 가능"});
     }
-    snapshot.story.push_back({"현재 모드", level ? "첫 레벨" : "튜토리얼"});
-    snapshot.story.push_back({"현재 목표", level ? level->Objective() : world.Objective()});
-    snapshot.story.push_back({"게임 상태", world.paused ? "일시정지" : "진행 중"});
-    if (level)
+    snapshot.villages.push_back({"exploration", "탐사지역", atBase ? "이동 가능" : "현재 구역"});
+    snapshot.gameplay.push_back({"climate", "날짜·시각", ClockLabel(time) + (time.isNight ? " · 밤" : " · 낮")});
+    snapshot.gameplay.push_back({"climate", "계절·날씨", std::string(TimeWeatherManager::SeasonName(time.season)) +
+                                 " · " + TimeWeatherManager::WeatherName(time.weather)});
+    const auto stage = level->baseTutorial.stage;
+    const char* timeMode = stage == BaseTutorialStage::NightExploration ? "튜토리얼 밤 유지"
+                           : stage == BaseTutorialStage::Greeting ? "튜토리얼 아침 유지" : "정상 진행";
+    snapshot.gameplay.push_back({"climate", "시간 진행", timeMode});
+    snapshot.gameplay.push_back({"climate", "몬스터 공격력",
+                                 std::to_string(time.isNight ? NightMonsterDamagePercent : 100) + "%"});
+
+    CollectTutorial(*level, snapshot);
+    const auto& torch = inventory.At(Inventory::EquipmentIndex(1));
+    snapshot.gameplay.push_back({"survival", "꼬리 광원", inventory.HasBurningTorch()
+                                     ? std::string(HarvestableObject::Name(torch.item)) + " · 내구도 " +
+                                           std::to_string(torch.durability)
+                                     : inventory.Equipped(ResourceItem::NightLantern) ? "야간 등불" : "광원 미장착"});
+    snapshot.gameplay.push_back({"survival", "허기 상태", player.fullness <= 10 ? "달리기 제한 · 체력 감소"
+                                       : player.fullness >= 97 ? "체력 회복 구간" : "보통"});
+    int fires = 0;
+    for (const auto& facility : level->home.facilities)
     {
-        snapshot.quests.insert(
-            snapshot.quests.begin(),
-            {"starting-tutorial",
-             level->intro.survivalMode ? "생존의 첫날 · 주민 의뢰는 선택"
-                                       : "박박사와 함께 · 가시울의 첫 하루",
-             level->intro.Active() ? (level->intro.speaking ? "설명 확인 대기" : "진행 중") : "완료",
-             std::to_string(std::min(level->intro.StageCount() - 1, level->intro.stage)),
-             level->intro.survivalMode
-                 ? "생존 안내 확인"
-                 : "새로운 이웃|꼬리·도구 채집|도구 제작|도구 채집|방한복|대화·선물|인간 교감·귀환|마무리",
-             level->intro.Active() ? level->intro.Progress() : "전체 단계 완료",
-             level->intro.survivalMode ? "기초 생존 제작/거점 접근 · 주민 보상은 별도"
-                                       : "채집 아이템 · 첫 대화 호감도 +5 · 선물 +5 · 자유 생활 해금",
-             "StartingTutorial / FirstLevel",
-             "새 게임 시작 시 자동 진행"});
-        snapshot.story.push_back(
-            {"박박사 안내", level->intro.Active() ? level->intro.Explanation() : "시작 튜토리얼 완료"});
-        snapshot.story.push_back({"시작 미션", level->intro.Title()});
-        snapshot.story.push_back({"진행량", level->intro.Progress()});
-        snapshot.story.push_back(
-            {"튜토리얼 기후",
-             level->intro.stage == 4 ? "국소 한기 −8°C (달력 기후와 분리)" : "기본/학습 보호 기후"});
-    }
-    if (level)
-    {
-        snapshot.story.push_back({"생활 의뢰 완료", std::to_string(level->errandsCompleted) + "회"});
-        snapshot.story.push_back({"약초 의뢰", level->errandActive ? "진행 중" : "미수락"});
-        snapshot.story.push_back(
-            {"현재 의뢰 약초",
-             level->errandActive
-                 ? std::to_string(
-                       std::count(level->herbsCollected.begin(), level->herbsCollected.end(), true)) +
-                       "/3"
-                 : "—"});
-        snapshot.story.push_back({"숲길 의뢰",
-                                  level->guardCompleted          ? "보고 완료"
-                                  : level->GuardCleared()        ? "처치 완료 / 보고 대기"
-                                  : level->guardActive           ? "진행 중"
-                                  : level->errandsCompleted >= 3 ? "수락 가능"
-                                                                 : "생활 의뢰 3회 필요"});
-        snapshot.story.push_back({"성장 목표",
-                                  level->stats.level >= 5
-                                      ? "레벨 5 달성"
-                                      : "레벨 " + std::to_string(level->stats.level) + " / 목표 5"});
-        snapshot.story.push_back({"현재 안내", level->noticeTimer > 0 ? level->notice : "—"});
-        const char* names[] = {"토끼", "곰", "여우", "부엉이", "기린"};
-        const auto& time = TimeWeatherManager::Instance().State();
-        snapshot.story.push_back({"계절", TimeWeatherManager::SeasonName(time.season)});
-        for (size_t i = 0; i < residents.size() && i < level->animals.size(); ++i)
+        if (facility.kind == FacilityKind::Campfire && facility.fuelSeconds > 0 &&
+            atBase == level->InBaseCamp(facility.position))
         {
-            const auto& animal = level->animals[i];
-            const unsigned species = static_cast<unsigned>(animal.species);
-            snapshot.relationships.push_back(
-                {revision + "resident/" + std::to_string(i),
-                 residents[i].name ? residents[i].name : "주민",
-                 species < 5 ? names[species] : "미확인",
-                 animal.house >= 0 ? "집 " + std::to_string(animal.house + 1) : "미배정",
-                 std::to_string(animal.affection) + "/100",
-                 animal.affection >= 100 ? "최대 호감도"
-                 : animal.Active(time)   ? "선물 활동 시간"
-                                         : "비활동 시간",
-                 animal.RewardName(),
-                 species == 4                           ? "보상 미설정"
-                 : level->stats.HasAnimalTrait(species) ? "해금됨 (종족 공유)"
-                                                        : "미해금"});
+            ++fires;
         }
     }
-    else
+    snapshot.gameplay.push_back({"survival", "현재 구역의 켜진 모닥불", std::to_string(fires)});
+
+    int snailSites = 0;
+    int availableSnails = 0;
+    const auto countSnail = [&](const HarvestableObject& resource)
     {
-        snapshot.story.push_back({"환영등 의뢰",
-                                  world.complete   ? "완료"
-                                  : world.repaired ? "수리 완료"
-                                  : world.accepted ? "수락 / 재료 수집"
-                                                   : "미수락"});
-        snapshot.story.push_back({"수지", world.hasResin ? "획득" : "미획득"});
-        snapshot.story.push_back({"돌", world.hasStone ? "획득" : "미획득"});
-        snapshot.story.push_back({"대화 상대", world.dialogue.empty() ? "—" : world.speaker});
-        snapshot.story.push_back({"현재 대화", world.dialogue.empty() ? "—" : world.dialogue});
+        if (resource.Item() == ResourceItem::Snail && atBase == level->InBaseCamp(resource.position))
+        {
+            ++snailSites;
+            availableSnails += resource.AvailableToHarvest();
+        }
+    };
+    for (const auto& resource : level->resources)
+    {
+        countSnail(resource);
     }
-    snapshot.villages.push_back({"central-village", u8"중앙 마을", world.paused ? "paused" : "running"});
-    for (std::size_t index = 0; index < residents.size(); ++index)
+    for (const auto& chunk : level->infiniteWorld.Chunks())
     {
-        const std::string id = "resident/" + std::to_string(index);
-        if (!world.ActorActive(id))
+        for (const auto& resource : chunk.second.resources)
+        {
+            countSnail(resource.harvest);
+        }
+    }
+    snapshot.gameplay.push_back({"resources", "로드된 다슬기 채집 가능 지점",
+                                 std::to_string(availableSnails) + " / " + std::to_string(snailSites)});
+    snapshot.gameplay.push_back({"resources", "수지 드롭 확률 · 기본 / 중앙·거점",
+                                 std::to_string(TreeResinDropChance(time, false)) + "% / " +
+                                     std::to_string(TreeResinDropChance(time, level->Terrain() == WorldTerrain::CampsiteOnly)) +
+                                     "%"});
+    snapshot.gameplay.push_back({"resources", "활성 탐험 청크", std::to_string(level->infiniteWorld.Chunks().size())});
+
+    int invited = 0;
+    int eligible = 0;
+    const std::string revision = "scene/" + std::to_string(world.sceneRevision) + "/";
+    for (size_t i = 0; i < level->residents.size(); ++i)
+    {
+        const auto& resident = level->residents[i];
+        const auto& animal = level->animals[i];
+        const char* species = SpeciesName(animal.species);
+        if (!species || (!animal.hasHabitat && !animal.visitingBase))
         {
             continue;
         }
-        const auto& resident = residents[index];
-        snapshot.entities.push_back({revision + id,
-                                     resident.name ? resident.name : "resident",
-                                     world.paused ? "paused" : (resident.wander ? "wandering" : "idle"),
-                                     "central-village",
-                                     false,
-                                     {resident.position.x, resident.position.y, resident.position.z}});
-    }
-    if (level)
-    {
-        for (std::size_t index = 0; index < level->enemies.size(); ++index)
+        const auto id = "resident/" + std::to_string(i);
+        const bool active = world.scene.Find(id) && world.ActorActive(id);
+        const bool pending = level->ResidentInvitationPending() && level->dialogueResident == static_cast<int>(i);
+        const bool canInvite = level->HasBaseCamp() && animal.affection >= 99 && !animal.visitingBase;
+        invited += animal.visitingBase;
+        eligible += canInvite;
+        const char* behavior = !active ? "비활동"
+                               : world.paused ? "일시정지"
+                               : level->dialogueResident == static_cast<int>(i) ? "대화 중"
+                               : animal.schedule == ResidentSchedule::Returning && !animal.visitingBase ? "귀가 중"
+                               : animal.walking ? "이동 중" : "대기";
+        const char* name = resident.name ? resident.name : species;
+        const char* home = animal.visitingBase ? "거점 마을" : "탐사지역";
+        snapshot.relationships.push_back({revision + id, name, species, home, std::to_string(animal.affection),
+                                          behavior, std::to_string(animal.rewardStage) + "/3",
+                                          level->stats.HasAnimalTrait(static_cast<unsigned>(animal.species))
+                                              ? "해금" : "미해금",
+                                          animal.visitingBase ? "방문 중" : pending ? "응답 대기"
+                                                              : canInvite ? "초대 가능" : "미충족"});
+        if (active)
         {
-            const std::string id = "monster/" + std::to_string(index);
-            const auto& enemy = level->enemies[index];
-            if (enemy.health > 0 && world.ActorActive(id))
-            {
-                // Legacy encounters have no explicit AI state; do not invent one.
-                snapshot.entities.push_back(
-                    {revision + id,
-                     u8"의뢰 몬스터",
-                     world.paused ? "paused" : "alive",
-                     "",
-                     true,
-                     {enemy.actor.position.x, enemy.actor.position.y, enemy.actor.position.z}});
-            }
-        }
-        for (const auto& entry : level->infiniteWorld.Chunks())
-        {
-            for (const auto& human : entry.second.humans)
-            {
-                if (human.health <= 0 || !world.ActorActive(human.id))
-                {
-                    continue;
-                }
-                const bool hunter = human.role == HumanRole::Hunter;
-                snapshot.entities.push_back(
-                    {human.id,
-                     human.species == MonsterSpecies::Scorpion  ? u8"전갈 몬스터"
-                     : human.species == MonsterSpecies::Pillbug ? u8"콩벌레 몬스터"
-                                                                : u8"벌 몬스터",
-                     world.paused ? "paused" : HumanStateName(human.state),
-                     "",
-                     hunter,
-                     {human.position.x, human.position.y, human.position.z}});
-            }
+            snapshot.entities.push_back({revision + id, name, behavior,
+                                         animal.visitingBase ? "base-camp" : "exploration",
+                                         false, position(resident.position)});
         }
     }
-    else
+    snapshot.gameplay.push_back({"residents", "거점 방문 주민", std::to_string(invited) + "명"});
+    snapshot.gameplay.push_back({"residents", "초대 조건 충족", std::to_string(eligible) + "명"});
+    snapshot.gameplay.push_back({"residents", "초대 선택", level->ResidentInvitationPending() ? "수락·거절 대기" : "—"});
+
+    for (size_t index = 0; index < level->enemies.size(); ++index)
     {
-        for (std::size_t index = 0; index < world.monsters.size(); ++index)
+        const auto id = "monster/" + std::to_string(index);
+        const auto& enemy = level->enemies[index];
+        if (enemy.health > 0 && world.scene.Find(id) && world.ActorActive(id))
         {
-            const std::string id = "monster/" + std::to_string(index);
-            if (world.ActorActive(id))
-            {
-                snapshot.entities.push_back({revision + id,
-                                             u8"튜토리얼 몬스터",
-                                             world.paused ? "paused" : "alive",
-                                             "",
-                                             true,
-                                             {world.monsters[index].position.x,
-                                              world.monsters[index].position.y,
-                                              world.monsters[index].position.z}});
-            }
+            snapshot.entities.push_back({revision + id, "의뢰 몬스터", world.paused ? "일시정지" : "활동",
+                                         "exploration", true, position(enemy.actor.position)});
         }
+    }
+    for (const auto& entry : level->infiniteWorld.Chunks())
+    {
+        for (const auto& human : entry.second.humans)
+        {
+            if (human.health <= 0 || !world.ActorActive(human.id))
+            {
+                continue;
+            }
+            const bool monster = human.role == HumanRole::Hunter;
+            const char* name = monster ? MonsterName(human.species)
+                               : entry.second.biome == Biome::Forest ? "곰 주민"
+                               : entry.second.biome == Biome::Desert ? "미어캣 주민" : "토끼 주민";
+            snapshot.entities.push_back({human.id, name, world.paused ? "일시정지" : HumanStateName(human.state),
+                                         "exploration", monster, position(human.position)});
+        }
+    }
+    if (level->grizzly.Active() && world.scene.Find(GrizzlyBoss::Id(level->seed)))
+    {
+        snapshot.entities.push_back({GrizzlyBoss::Id(level->seed), "거대 그리즐리",
+                                     level->grizzly.PatternName(), "exploration", true,
+                                     position(level->grizzly.position)});
+    }
+    snapshot.story.push_back({"현재 구역", area});
+    snapshot.story.push_back({"약초 의뢰", level->errandActive ? "진행 중" : "미수락"});
+    snapshot.story.push_back({"생활 의뢰 완료", std::to_string(level->errandsCompleted) + "회"});
+    snapshot.story.push_back({"숲길 의뢰", level->guardCompleted ? "보고 완료" : level->guardActive ? "진행 중" : "미수락"});
+    const bool cookingComplete = level->cookingErrand.Completed();
+    const bool cookingActive = level->cookingErrand.stage == CookingErrandStage::Active;
+    snapshot.story.push_back({"소담의 조리 의뢰", cookingComplete ? "완료" : cookingActive ? "진행 중" : "미수락"});
+    if (level->errandActive)
+    {
+        const auto herbs = std::count(level->herbsCollected.begin(), level->herbsCollected.end(), true);
+        snapshot.quests.push_back({"herb-errand", "이웃을 위한 약초", "진행 중", herbs == 3 ? "1" : "0",
+                                   "약초 채집|피프에게 보고", std::to_string(herbs) + "/3",
+                                   "금화와 회복약", "FirstLevel", "반복"});
+    }
+    if (level->guardActive || level->guardCompleted)
+    {
+        const bool cleared = level->GuardCleared();
+        snapshot.quests.push_back({"forest-guard", "숲길 의뢰",
+                                   level->guardCompleted ? "완료" : cleared ? "보고 대기" : "진행 중",
+                                   level->guardCompleted ? "2" : cleared ? "1" : "0",
+                                   "숲길 적 쓰러뜨리기|피프에게 보고|완료",
+                                   cleared ? "피프에게 보고" : level->guardCompleted ? "보고 완료" : "적 처치",
+                                   "금화", "FirstLevel", "1회"});
+    }
+    if (cookingActive || cookingComplete)
+    {
+        snapshot.quests.push_back({"cooking-errand", "소담의 조리 의뢰", cookingComplete ? "완료" : "진행 중",
+                                   cookingComplete ? "1" : "0", "조리와 전달|완료",
+                                   cookingComplete ? "전달 완료" : "요리를 만들어 소담에게 전달",
+                                   "과일쌈 제작법", "CookingErrand", "1회"});
     }
     return snapshot;
 }
@@ -396,7 +362,7 @@ void GameMonitor::Start()
               << std::flush;
 }
 
-void GameMonitor::Update(const World& world)
+void GameMonitor::Update(const World& world, bool startMenuOpen, bool revealing)
 {
     const auto now = std::chrono::steady_clock::now();
     if (!enabled || now < nextPublish)
@@ -406,7 +372,7 @@ void GameMonitor::Update(const World& world)
     nextPublish = now + std::chrono::milliseconds(500);
     try
     {
-        const auto snapshot = Collect(world);
+        const auto snapshot = Collect(world, startMenuOpen, revealing);
         Profiler::Set(PerfCounter::MonitorEntities, snapshot.entities.size());
         CpuScope scope(CpuMetric::MonitorPublish);
         if (!server.Publish(snapshot))
