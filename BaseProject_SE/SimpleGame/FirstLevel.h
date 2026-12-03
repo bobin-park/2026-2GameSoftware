@@ -70,8 +70,9 @@ struct InventoryUILayout
     static constexpr int CatalogButtonLeft = 48, CatalogButtonWidth = 76;
     static constexpr int ReturnLeft = 1136, ReturnTop = 711, ReturnSize = 76;
     static constexpr int ShopBuyLeft = 394, ShopBuyWidth = 107, ShopBuyHeight = 36;
-    static constexpr int ShopTabLeft = 102, ShopTabTop = 305, ShopTabWidth = 108, ShopTabHeight = 34;
-    static constexpr int ShopExpandTop = 225, ShopItemTop = 357, ShopItemStep = 73;
+    static constexpr int ShopTabLeft = 102, ShopTabTop = 305, ShopTabWidth = 80, ShopTabHeight = 34;
+    static constexpr int ShopTabCount = 5;
+    static constexpr int ShopExpandTop = 225, ShopItemTop = 350, ShopItemStep = 49;
     static constexpr int DetailLeft = 166, DetailTop = 220, DetailWidth = 300, DetailHeight = 370;
     static constexpr int MakeLeft = 216, MakeTop = 516, MakeWidth = 200, MakeHeight = 34;
     static constexpr int CatalogLeft = CatalogButtonLeft, CatalogTop = 90, CatalogWidth = 510, CatalogHeight = 592;
@@ -94,8 +95,8 @@ using BaseShopCost = std::array<CraftIngredient, 3>;
 
 struct BaseShopItem
 {
-    ResourceItem kit;
-    BaseShopCost cost;
+    ResourceItem kit = ResourceItem::Count;
+    BaseShopCost cost{};
 };
 
 class FirstLevel
@@ -144,13 +145,13 @@ public:
     bool CanUseHomeButton(const World& world) const;
     float CurrentBaseCampHalfSize() const;
     const BaseShopCost* BaseExpansionCost() const;
-    static const std::array<BaseShopItem, 3>& BaseShopItems(int category);
+    static const std::array<BaseShopItem, 6>& BaseShopItems(int category);
     int baseShopCategory = 0;
     bool baseShopOpen = false;
     Vec3 TravelHatch(Vec3 position) const;
     static Vec3 BaseCampCenter();
     static constexpr float BaseCampHalfSize = 12.f;
-    static constexpr int BaseCampResourceCount = 4;
+    static constexpr int BaseCampResourceCount = 2;
     void Update(World& world, Input& input, float dt);
     void HandleInventoryInput(World& world, Input& input);
     bool CanWalk(Vec3 position) const;
@@ -158,6 +159,7 @@ public:
     bool ClearSegment(Vec3 from, Vec3 to) const;
     Vec3 NextStep(Vec3 from, Vec3 to) const;
     void ResolveNeckHit(World& world, Vec3 head, NeckAction action);
+    bool CanDismantleFacility(const HomeFacility& facility, Vec3 player) const;
     void DropTreeMaterials(Vec3 position, const std::string& resourceId);
     Vec3 CellCenter(int index) const;
     Vec3 ObstaclePosition(int index) const;
@@ -212,7 +214,11 @@ public:
         StoneHit,
         StoneBreak,
         WoodChop,
-        WoodSplit
+        WoodSplit,
+        CarrotPull,
+        BucketFill,
+        FurniturePlace,
+        TilePlace
     };
     bool playerHitSoundPending = false;
     bool questCompleteSoundPending = false;
@@ -220,6 +226,8 @@ public:
     bool scorpionAttackSoundPending = false;
     bool pillbugRollSoundPending = false;
     bool pillbugImpactSoundPending = false;
+    bool itemMadeSoundPending = false;
+    Vec3 harvestSoundPosition;
     HarvestSound pendingHarvestSound = HarvestSound::None;
     StartingTutorial intro = StartingTutorial::SurvivalStart();
     bool welcomeActive = false;
@@ -238,17 +246,22 @@ public:
     bool InteractCookingErrand(World& world);
     ResourceItem pendingPlacement = ResourceItem::Count;
     Vec3 placementPosition;
+    int placementQuarterTurns = 0;
     bool placementValid = false;
+    bool placementPreviewVisible = false;
     std::uint64_t openStorage = 0;
     bool CanPlaceFacility(Vec3 position, Vec3 player, bool restoring = false,
-                          ResourceItem decoration = ResourceItem::Count) const;
+                          ResourceItem decoration = ResourceItem::Count, int quarterTurns = 0) const;
     bool PlaceFacility(World& world, Vec3 position);
     bool NearFacility(Vec3 position, FacilityKind kind) const;
     bool NearCookingHeat(Vec3 position) const;
     bool NearInstalledPot(Vec3 position) const;
     unsigned discoveryMask = 0;
     bool notebookOpen = false;
-    bool InteractFacility(World& world);
+    bool InteractFacility(World& world, bool displayOnly = false);
+    const HomeFacility* FindInteractionFacility(const World& world, bool displayOnly) const;
+    int FindInteractionResident(const World& world) const;
+    bool CanShowWorldHover(const Input& input) const;
     bool EatSelectedFood();
     bool StoreOverflow(Inventory contents, Vec3 position);
     bool DropInventorySlot(World& world, int index, Vec3 target);
@@ -356,6 +369,7 @@ private:
     void BeginDeath(World& world);
     void RemoveExpiredLoot();
     bool RecoverLoot(World& world);
+    void DismantleFacility(World& world, const std::string& target);
     void Notify(const std::string& message);
     std::string ConversationReward(size_t resident, std::string* rewardLine = nullptr);
     void ReactToAffectionGain(size_t resident, int gain);

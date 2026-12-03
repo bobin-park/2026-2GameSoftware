@@ -12,6 +12,7 @@ double Inventory::ShelfLifeDays(ResourceItem item)
     switch (item)
     {
     case ResourceItem::Banana:
+    case ResourceItem::Carrot:
         return 4;
     case ResourceItem::Coconut:
         return 6;
@@ -725,6 +726,23 @@ bool Inventory::ExtractSlot(int index, Inventory& contents)
     return true;
 }
 
+bool Inventory::DisplaySelectedOne(Inventory& destination, int slot)
+{
+    if (this == &destination || destination.playerLayout || slot < 0 || slot >= Capacity ||
+        destination.At(slot).count != 0 || At(selected).count == 0)
+    {
+        return false;
+    }
+    ItemSlot display = At(selected);
+    display.count = 1;
+    if (!RemoveSelected())
+    {
+        return false;
+    }
+    destination.items[slot] = display;
+    return true;
+}
+
 bool Inventory::TransferSlotTo(int index, Inventory& destination, int destinationCapacity)
 {
     CpuScope scope(CpuMetric::InventoryMutation);
@@ -1431,7 +1449,7 @@ HarvestResult HarvestableObject::ApplyHit(HitSource source,
         return HarvestResult::Damaged;
     }
     // Reserve the whole reward before consuming the resource.
-    const int reward = item == ResourceItem::Wood ? woodReward : Nocturnal() ? 1 : 2;
+    const int reward = item == ResourceItem::Wood ? woodReward : (Nocturnal() || item == ResourceItem::Carrot) ? 1 : 2;
     if (!(item == ResourceItem::Wood && dropWood) && !inventory.Add(item, reward))
         return HarvestResult::InventoryFull;
     collectedReward = reward;
@@ -1466,6 +1484,38 @@ const char* HarvestableObject::Name(ResourceItem value)
         return "침대";
     case ResourceItem::Tent:
         return "텐트";
+    case ResourceItem::MosaicTile:
+        return "모자이크 타일";
+    case ResourceItem::FlowerPot:
+        return "화분";
+    case ResourceItem::ShellInlayTile:
+        return "조개 장식 타일";
+    case ResourceItem::TealGlazedTile:
+        return "청록 유약 타일";
+    case ResourceItem::WoodenShelf:
+        return "나무 선반";
+    case ResourceItem::WoodenGate:
+        return "나무 울타리 문";
+    case ResourceItem::Carrot:
+        return "당근";
+    case ResourceItem::LowCabinet:
+        return "낮은 수납장";
+    case ResourceItem::WoodDiningTable:
+        return "나무 식탁";
+    case ResourceItem::MarbleDiningTable:
+        return "대리석 식탁";
+    case ResourceItem::PearlDiningTable:
+        return "자개 식탁";
+    case ResourceItem::WoodenChair:
+        return "나무 의자";
+    case ResourceItem::SingleSofa:
+        return "1인용 소파";
+    case ResourceItem::DoubleSofa:
+        return "2인용 소파";
+    case ResourceItem::RockingChair:
+        return "흔들의자";
+    case ResourceItem::TeaTable:
+        return "낮은 티테이블";
     case ResourceItem::NightFlowerTea:
         return "밤꽃차";
     case ResourceItem::HoneyNightFlowerTea:

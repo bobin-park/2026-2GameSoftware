@@ -113,6 +113,16 @@ public:
         return quit;
     }
 
+    struct ClickTarget
+    {
+        std::string name;
+        Vec3 position;
+        Vec3 marker;
+        NeckAction action = NeckAction::Gather;
+        const char* hint = "";
+    };
+    ClickTarget hoveredTarget;
+
     Vec3 player{0, 0, 19}, camera{0, 0, 19};
     SceneGraph scene;
     std::unique_ptr<FirstLevel> firstLevel;
@@ -139,6 +149,8 @@ public:
     int friendships = 0;
 
 private:
+    ClickTarget PickClickTarget(Vec3 cursor) const;
+    float hoverUpdateDelay = 0.f;
     void ResetScene();
     void UpdateGameplay(float dt, Input& input);
     unsigned int graphRevision = 0;

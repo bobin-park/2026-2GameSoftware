@@ -98,8 +98,6 @@ void FirstLevel::EnableBaseCamp()
     baseCampEnabled = true;
     const Vec3 center = BaseCampCenter();
     resources.emplace_back(ResourceItem::Wood, center + Vec3{-6.f, 0.f, 5.f});
-    resources.emplace_back(ResourceItem::Banana, center + Vec3{0.f, 0.f, 8.f});
-    resources.emplace_back(ResourceItem::Coconut, center + Vec3{6.f, 0.f, 5.f});
     resources.emplace_back(ResourceItem::Stone, center + Vec3{6.f, 0.f, -4.f});
 }
 
@@ -169,25 +167,45 @@ const BaseShopCost* FirstLevel::BaseExpansionCost() const
     return baseExpansion < MaximumBaseExpansion ? &costs[baseExpansion] : nullptr;
 }
 
-const std::array<BaseShopItem, 3>& FirstLevel::BaseShopItems(int category)
+const std::array<BaseShopItem, 6>& FirstLevel::BaseShopItems(int category)
 {
-    static const std::array<BaseShopItem, 3> items[] = {
+    static const std::array<BaseShopItem, 6> items[] = {
         {{
             {ResourceItem::WoodTile, {{{ResourceItem::Wood, 2}}}},
             {ResourceItem::MarbleTile, {{{ResourceItem::Stone, 3}, {ResourceItem::Clay, 1}}}},
             {ResourceItem::StoneTile, {{{ResourceItem::Stone, 2}}}},
+            {ResourceItem::MosaicTile, {{{ResourceItem::Stone, 2}, {ResourceItem::Clay, 1}, {ResourceItem::Snail, 1}}}},
+            {ResourceItem::ShellInlayTile, {{{ResourceItem::Clay, 1}, {ResourceItem::Snail, 1}}}},
+            {ResourceItem::TealGlazedTile, {{{ResourceItem::Clay, 2}, {ResourceItem::Seaweed, 1}}}},
         }},
         {{
             {ResourceItem::WoodFence, {{{ResourceItem::Wood, 2}, {ResourceItem::Twig, 1}}}},
             {ResourceItem::StoneFence, {{{ResourceItem::Stone, 4}}}},
             {ResourceItem::WovenFence, {{{ResourceItem::Twig, 3}, {ResourceItem::PlantFiber, 2}}}},
+            {ResourceItem::WoodenGate, {{{ResourceItem::Wood, 3}, {ResourceItem::Twig, 1}, {ResourceItem::Rope, 1}}}},
         }},
         {{
             {ResourceItem::Bed, {{{ResourceItem::Wood, 5}, {ResourceItem::PlantFiber, 6}, {ResourceItem::Rope, 2}}}},
             {ResourceItem::Tent, {{{ResourceItem::Twig, 5}, {ResourceItem::PlantFiber, 8}, {ResourceItem::Rope, 2}}}},
             {ResourceItem::SleepingBag, {{{ResourceItem::PlantFiber, 6}, {ResourceItem::Rope, 1}}}},
+            {ResourceItem::FlowerPot, {{{ResourceItem::Clay, 2}, {ResourceItem::Stone, 1}}}},
+            {ResourceItem::WoodenShelf, {{{ResourceItem::Wood, 4}, {ResourceItem::Twig, 2}}}},
+            {ResourceItem::LowCabinet, {{{ResourceItem::Wood, 6}, {ResourceItem::Twig, 2}}}},
+        }},
+        {{
+            {ResourceItem::WoodDiningTable, {{{ResourceItem::Wood, 5}, {ResourceItem::Twig, 2}}}},
+            {ResourceItem::MarbleDiningTable, {{{ResourceItem::MarbleTile, 2}, {ResourceItem::Wood, 4}}}},
+            {ResourceItem::PearlDiningTable, {{{ResourceItem::ShellInlayTile, 2}, {ResourceItem::Wood, 4}}}},
+            {ResourceItem::WoodenChair, {{{ResourceItem::Wood, 3}, {ResourceItem::Twig, 1}}}},
+        }},
+        {{
+            {ResourceItem::SingleSofa, {{{ResourceItem::Wood, 4}, {ResourceItem::PlantFiber, 5}}}},
+            {ResourceItem::DoubleSofa, {{{ResourceItem::Wood, 7}, {ResourceItem::PlantFiber, 9}}}},
+            {ResourceItem::RockingChair, {{{ResourceItem::Wood, 5}, {ResourceItem::Twig, 2}}}},
+            {ResourceItem::TeaTable, {{{ResourceItem::Wood, 3}, {ResourceItem::Twig, 2}}}},
         }},
     };
+    static_assert(sizeof(items) / sizeof(*items) == InventoryUILayout::ShopTabCount, "Shop tab count");
     return items[category];
 }
 
@@ -255,16 +273,44 @@ void FirstLevel::TravelBetweenRegions(World& world, bool leavingBase)
     }
 }
 
+static bool GateBlocks(const HomeFacility& gate, Vec3 position, bool open)
+{
+    const Vec3 delta = position - gate.position;
+    const Vec3 local[] = {{delta.x, 0, delta.z}, {-delta.z, 0, delta.x},
+                          {-delta.x, 0, -delta.z}, {delta.z, 0, -delta.x}};
+    const Vec3 offset = local[gate.quarterTurns];
+    if (!open)
+    {
+        return std::abs(offset.x) < 1.10f && std::abs(offset.z) < .28f;
+    }
+    const bool post = std::abs(std::abs(offset.x) - .90f) < .22f && std::abs(offset.z) < .23f;
+    const bool leaf = std::abs(offset.x + .76f) < .22f && offset.z > -.16f && offset.z < 1.68f;
+    return post || leaf;
+}
+
 bool FirstLevel::CanWalk(Vec3 p) const
 {
     if (!std::isfinite(p.x) || !std::isfinite(p.z))
         return false;
     for (const auto& facility : home.facilities)
     {
-        const Vec3 offset = p - facility.position;
-        const bool blocked = IsFenceDecor(facility.decoration)
+        const Vec3 direction = p - facility.position;
+        const Vec3 offset = facility.quarterTurns % 2 ? Vec3{direction.z, 0, direction.x} : direction;
+        const bool blocked = facility.decoration == ResourceItem::WoodenGate
+                                 ? GateBlocks(facility, p, facility.gateOpen)
+                             : IsFenceDecor(facility.decoration)
                                  ? std::abs(offset.x) < 1.12f && std::abs(offset.z) < .32f
-                                 : Distance(p, facility.position) < 1.5f;
+                             : facility.decoration == ResourceItem::WoodenShelf ||
+                               facility.decoration == ResourceItem::LowCabinet
+                                 ? std::abs(offset.x) < .84f && std::abs(offset.z) < .47f
+                             : IsDiningFurniture(facility.decoration)
+                                 ? std::abs(offset.x) < DiningFurnitureHalfSize(facility.decoration).x + .10f &&
+                                       std::abs(offset.z) < DiningFurnitureHalfSize(facility.decoration).z + .10f
+                                 : IsLoungeFurniture(facility.decoration)
+                                 ? std::abs(offset.x) < LoungeFurnitureHalfSize(facility.decoration).x + .10f &&
+                                       std::abs(offset.z) < LoungeFurnitureHalfSize(facility.decoration).z + .10f
+                                 : Distance(p, facility.position) <
+                                       (facility.decoration == ResourceItem::FlowerPot ? .60f : 1.5f);
         if (!IsFloorDecor(facility.decoration) && blocked)
         {
             const Actor* actor = collisionScene ? collisionScene->Find(facility.ActorName(seed)) : nullptr;
@@ -707,6 +753,26 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
             resources.emplace_back(ResourceItem::NightFlower, point);
             ++placed;
         }
+        placed = 0;
+        for (int offset = 0; offset < CellCount && placed < 8; ++offset)
+        {
+            const int cell = int((seed % CellCount + offset * 37u + 731u) % CellCount);
+            const Vec3 point = CellCenter(cell);
+            if (cells[cell] != 0 || groundBiomes[cell] != Biome::Grassland || Distance(point, {}) < 8.f)
+            {
+                continue;
+            }
+            const bool occupied = std::any_of(resources.begin(), resources.end(),
+                                              [&](const HarvestableObject& resource)
+                                              {
+                                                  return CellIndex(resource.position) == cell;
+                                              });
+            if (!occupied)
+            {
+                resources.emplace_back(ResourceItem::Carrot, point);
+                ++placed;
+            }
+        }
     }
 
     houses.clear();
@@ -756,6 +822,7 @@ void FirstLevel::Enter(World& world)
     ++world.sceneRevision;
     attackVisual = hurtVisual = deathTimer = 0;
     questCompleteSoundPending = false;
+    itemMadeSoundPending = false;
     happyVisual = 0;
     surpriseVisual = 0;
     invulnerability = 2.f;
@@ -903,7 +970,8 @@ void FirstLevel::Enter(World& world)
                           : "시작 튜토리얼 완료 — 자유롭게 생활하거나 피프의 선택 의뢰를 받아 보세요.");
 }
 
-bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring, ResourceItem decoration) const
+bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
+                                  ResourceItem decoration, int quarterTurns) const
 {
     CpuScope scope(CpuMetric::HomeBase);
     if (!std::isfinite(position.x) || !std::isfinite(position.z) || std::abs(position.x) > 1000000 ||
@@ -959,6 +1027,33 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring, Re
     {
         if (floor != IsFloorDecor(facility.decoration))
         {
+            continue;
+        }
+        const bool nearDiningChair = (decoration == ResourceItem::WoodenChair ||
+                                      facility.decoration == ResourceItem::WoodenChair) &&
+                                     IsDiningFurniture(decoration) && IsDiningFurniture(facility.decoration);
+        const bool nearTeaTable = (decoration == ResourceItem::TeaTable ||
+                                   facility.decoration == ResourceItem::TeaTable) &&
+                                  IsLoungeFurniture(decoration) && IsLoungeFurniture(facility.decoration);
+        if (nearDiningChair || nearTeaTable)
+        {
+            const auto footprint = [&](ResourceItem item, int rotation)
+            {
+                if (nearDiningChair)
+                {
+                    return DiningFurnitureHalfSize(item, rotation);
+                }
+                const Vec3 size = LoungeFurnitureHalfSize(item);
+                return rotation % 2 ? Vec3{size.z, 0, size.x} : size;
+            };
+            const Vec3 clearance = footprint(decoration, quarterTurns) +
+                                   footprint(facility.decoration, facility.quarterTurns) +
+                                   Vec3{.10f, 0, .10f};
+            const Vec3 delta = position - facility.position;
+            if (std::abs(delta.x) < clearance.x && std::abs(delta.z) < clearance.z)
+            {
+                return false;
+            }
             continue;
         }
         const bool adjacent = floor || (IsFenceDecor(decoration) && IsFenceDecor(facility.decoration));
@@ -1019,7 +1114,7 @@ bool FirstLevel::PlaceFacility(World& world, Vec3 position)
         Notify("텃밭은 최대 2개까지 설치할 수 있습니다. 꾸러미는 소비하지 않습니다.");
         return false;
     }
-    if (!IsFacilityKit(kit) || inventory.Selected() != kit || !CanPlaceFacility(position, world.player, false, kit))
+    if (!IsFacilityKit(kit) || inventory.Selected() != kit || !CanPlaceFacility(position, world.player, false, kit, placementQuarterTurns))
     {
         Notify(IsBaseDecor(kit) ? "설치 불가 · 거점 안에서 설치 가능한 위치를 선택하세요."
                                  : "설치 불가 · 호수나 채집물, 기존 시설과 겹치지 않는 빈 땅을 선택하세요.");
@@ -1040,16 +1135,24 @@ bool FirstLevel::PlaceFacility(World& world, Vec3 position)
                     : kit == ResourceItem::GardenKit     ? FacilityKind::Garden
                                                          : FacilityKind::Cooking;
     facility.position = position;
+    facility.quarterTurns = IsRotatableDecor(kit) ? placementQuarterTurns : 0;
     facility.fuelSeconds = facility.kind == FacilityKind::Campfire ? 60 : 0;
     facility.storage.SetFreshnessContext(world.elapsed,
                                          TimeWeatherManager::Instance().Settings().secondsPerDay,
-                                         facility.kind == FacilityKind::Storage);
+                                         facility.HasStorage());
     home.facilities.push_back(facility);
     inventory = next;
     ++home.nextId;
-    pendingPlacement = ResourceItem::Count;
+    if (!IsBaseDecor(kit) || inventory.Selected() != kit)
+    {
+        pendingPlacement = ResourceItem::Count;
+        placementQuarterTurns = 0;
+    }
+    placementValid = false;
     world.giraffe.Cancel();
     world.neckAction.Reset();
+    harvestSoundPosition = position;
+    pendingHarvestSound = IsFloorDecor(kit) ? HarvestSound::TilePlace : HarvestSound::FurniturePlace;
     Notify(IsBaseDecor(kit) ? "꾸미기 물품을 설치했습니다." : "설치 완료 · 가까이 다가가 E로 사용하세요.");
     return true;
 }
@@ -1156,20 +1259,30 @@ bool FirstLevel::NearFacility(Vec3 position, FacilityKind kind) const
     return false;
 }
 
-bool FirstLevel::InteractFacility(World& world)
+const HomeFacility* FirstLevel::FindInteractionFacility(const World& world, bool displayOnly) const
 {
     if (intro.Active())
     {
-        return false;
+        return nullptr;
     }
-    HomeFacility* nearest = nullptr;
+    const HomeFacility* nearest = nullptr;
     float nearestDistance = 3.2f;
-    for (auto& facility : home.facilities)
+    for (const auto& facility : home.facilities)
     {
         const float distance = Distance(world.player, facility.position);
-        const Vec3 approach =
-            facility.position + (world.player - facility.position) * (1.6f / std::max(.01f, distance));
-        if (facility.kind == FacilityKind::Decoration || distance > nearestDistance ||
+        const bool gate = facility.decoration == ResourceItem::WoodenGate;
+        const bool display = facility.DisplayCapacity() > 0;
+        if (displayOnly != display)
+        {
+            continue;
+        }
+        const Vec3 approach = gate && distance <= 1.6f
+                                  ? world.player
+                                  : facility.position + (world.player - facility.position) *
+                                        (1.6f / std::max(.01f, distance));
+        if ((facility.kind == FacilityKind::Decoration && !gate && !display && !facility.HasStorage() &&
+             facility.decoration != ResourceItem::FlowerPot) ||
+            distance > nearestDistance ||
             !world.ActorActive(facility.ActorName(seed)) ||
             !ClearSegment(world.player, approach))
         {
@@ -1178,13 +1291,94 @@ bool FirstLevel::InteractFacility(World& world)
         nearest = &facility;
         nearestDistance = distance;
     }
+    return nearest;
+}
+
+bool FirstLevel::InteractFacility(World& world, bool displayOnly)
+{
+    const auto* target = FindInteractionFacility(world, displayOnly);
+    auto* nearest = target ? home.Find(target->id) : nullptr;
     if (nearest)
     {
         auto& facility = *nearest;
+        if (displayOnly && RecoverLoot(world))
+        {
+            return true;
+        }
         craftingOpen = false;
         world.journal = false;
         pendingPlacement = ResourceItem::Count;
-        if (facility.kind == FacilityKind::Campfire)
+        if (facility.DisplayCapacity() > 0)
+        {
+            const bool teaTable = facility.decoration == ResourceItem::TeaTable;
+            const auto selected = inventory.Selected();
+            if (selected == ResourceItem::Count)
+            {
+                for (int slot = facility.DisplayCapacity() - 1; slot >= 0; --slot)
+                {
+                    if (facility.storage.At(slot).count > 0)
+                    {
+                        Notify(facility.storage.TransferSlotTo(slot, inventory)
+                                   ? "진열품을 회수했습니다."
+                                   : "가방에 공간이 부족해 진열품을 회수할 수 없습니다.");
+                        return true;
+                    }
+                }
+                Notify(teaTable ? "차 또는 과일을 선택하고 E를 누르세요."
+                                : "진열할 아이템을 선택하고 E를 누르세요.");
+            }
+            else if (IsFacilityKit(selected) || !facility.AcceptsDisplayItem(selected))
+            {
+                Notify(teaTable ? "티테이블에는 밤꽃차와 바나나, 코코넛을 올려둘 수 있습니다."
+                                : "설치용 물품은 선반에 진열할 수 없습니다.");
+            }
+            else
+            {
+                for (int slot = 0; slot < facility.DisplayCapacity(); ++slot)
+                {
+                    if (inventory.DisplaySelectedOne(facility.storage, slot))
+                    {
+                        Notify(teaTable ? "티테이블에 아이템을 올려두었습니다." : "선반에 아이템 1개를 진열했습니다.");
+                        return true;
+                    }
+                }
+                Notify(teaTable ? "티테이블의 아이템을 먼저 회수하세요." : "진열할 수 있는 빈 칸이 없습니다.");
+            }
+        }
+        else if (facility.decoration == ResourceItem::WoodenGate)
+        {
+            openStorage = 0;
+            if (GateBlocks(facility, world.player, !facility.gateOpen))
+            {
+                Notify("문이 움직이는 자리를 비워 주세요.");
+            }
+            else
+            {
+                facility.gateOpen = !facility.gateOpen;
+                Notify(facility.gateOpen ? "울타리 문을 열었습니다." : "울타리 문을 닫았습니다.");
+            }
+        }
+        else if (facility.decoration == ResourceItem::FlowerPot)
+        {
+            openStorage = 0;
+            const auto selected = inventory.Selected();
+            if (IsPottedFlower(selected))
+            {
+                Notify(facility.PlantFlower(inventory) ? "화분에 꽃을 심었습니다."
+                                                      : "이미 꽃이 있습니다. 빈손으로 E를 눌러 회수하세요.");
+            }
+            else if (selected == ResourceItem::Count && facility.flower != ResourceItem::Count)
+            {
+                Notify(facility.TakeFlower(inventory) ? "화분에서 꽃을 회수했습니다."
+                                                     : "가방에 빈 칸이 필요합니다. 꽃은 화분에 남습니다.");
+            }
+            else
+            {
+                Notify(facility.flower == ResourceItem::Count ? "꽃을 선택한 뒤 E를 눌러 심으세요."
+                                                            : "빈손으로 E를 눌러 꽃을 회수하세요.");
+            }
+        }
+        else if (facility.kind == FacilityKind::Campfire)
         {
             openStorage = 0;
             if (inventory.Selected() == ResourceItem::ClayPot)
@@ -1259,6 +1453,7 @@ bool FirstLevel::InteractFacility(World& world)
                 const bool harvested = facility.Harvest(inventory, world.elapsed, season);
                 if (harvested)
                 {
+                    harvestSoundPosition = facility.position;
                     pendingHarvestSound = HarvestSound::Gather;
                     happyVisual = .9f;
                 }
@@ -1284,10 +1479,11 @@ bool FirstLevel::InteractFacility(World& world)
                 Notify("빈 텃밭 · G를 누른 채 숫자키로 바나나/코코넛 선택 → G를 놓고 E로 1개 심기");
             }
         }
-        else if (facility.kind == FacilityKind::Storage)
+        else if (facility.HasStorage())
         {
             openStorage = openStorage == facility.id ? 0 : facility.id;
-            Notify("보관함 · 아이템 클릭으로 묶음 이동 / 보관 중 음식 신선도 감소 속도 1/2");
+            Notify(std::string(facility.decoration == ResourceItem::LowCabinet ? "낮은 수납장" : "보관함") +
+                   " · 아이템 클릭으로 묶음 이동 / 음식 신선도 감소 속도 1/2");
         }
         else
         {
@@ -2220,6 +2416,8 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
     {
         world.giraffe.Cancel();
         world.neckAction.Reset();
+        harvestSoundPosition = world.player;
+        pendingHarvestSound = HarvestSound::BucketFill;
         Notify("양동이에 호숫물을 담았습니다.");
         return;
     }
@@ -2354,24 +2552,53 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
         return;
     }
 
-    for (size_t residentIndex = 0; residentIndex < residents.size(); ++residentIndex)
+    const int residentIndex = FindInteractionResident(world);
+    if (residentIndex >= 0)
     {
-        const auto& resident = residents[residentIndex];
-        if (!world.ActorActive("resident/" + std::to_string(residentIndex)))
-            continue;
-        if (Distance(world.player, resident.position) < 2.5f && ClearSegment(world.player, resident.position))
-        {
-            world.residentGreetingPending = true;
-            dialogueResident = static_cast<int>(residentIndex);
-            dialoguePosition = resident.position;
-            declinedInvitation = false;
-            dialogueLine = CanInviteResident(residentIndex) ? InvitationDialogueLine : 0;
-            world.giraffe.Cancel();
-            world.neckAction.Reset();
-            return;
-        }
+        world.residentGreetingPending = true;
+        dialogueResident = residentIndex;
+        dialoguePosition = residents[residentIndex].position;
+        declinedInvitation = false;
+        dialogueLine = CanInviteResident(residentIndex) ? InvitationDialogueLine : 0;
+        world.giraffe.Cancel();
+        world.neckAction.Reset();
+        return;
     }
     Notify("주민에게 다가가 E로 대화하거나 노란 약초 표식을 찾아보세요.");
+}
+
+int FirstLevel::FindInteractionResident(const World& world) const
+{
+    for (size_t index = 0; index < residents.size(); ++index)
+    {
+        const auto& resident = residents[index];
+        if (world.ActorActive("resident/" + std::to_string(index)) &&
+            Distance(world.player, resident.position) < 2.5f && ClearSegment(world.player, resident.position))
+        {
+            return static_cast<int>(index);
+        }
+    }
+    return -1;
+}
+
+bool FirstLevel::CanShowWorldHover(const Input& input) const
+{
+    if (craftingOpen || baseShopOpen || openStorage || notebookOpen || dragSlot >= 0 ||
+        dialogueResident >= 0 || !dialogueVisitor.empty() || IsFacilityKit(pendingPlacement))
+    {
+        return false;
+    }
+    const float x = input.pointerUIX;
+    const float y = input.pointerUIY;
+    const auto inside = [&](int left, int top, int width, int height)
+    {
+        return InventoryUILayout::Contains(x, y, left, top, width, height);
+    };
+    return !InventoryBarLayout::BarBounds().Contains(x, y) && !inside(650, 0, 630, 280) &&
+           !inside(InventoryUILayout::ReturnLeft, InventoryUILayout::ReturnTop,
+                   InventoryUILayout::ReturnSize, InventoryUILayout::ReturnSize) &&
+           !inside(InventoryUILayout::CatalogButtonLeft, InventoryUILayout::CraftPageTop,
+                   InventoryUILayout::CatalogButtonWidth, InventoryUILayout::CraftPageHeight);
 }
 
 void FirstLevel::AcceptGuardMission(World& world)
@@ -2503,7 +2730,80 @@ static FirstLevel::HarvestSound SoundForHarvest(ResourceItem item, HarvestResult
     {
         return collected ? Sound::StoneBreak : Sound::StoneHit;
     }
+    if (item == ResourceItem::Carrot)
+    {
+        return collected ? Sound::CarrotPull : Sound::None;
+    }
     return collected ? Sound::Gather : Sound::None;
+}
+
+bool FirstLevel::CanDismantleFacility(const HomeFacility& facility, Vec3 player) const
+{
+    const bool floor = IsFloorDecor(facility.decoration);
+    const auto tool = floor ? ResourceItem::Pickaxe : ResourceItem::Axe;
+    const bool starterFire = facility.kind == FacilityKind::Campfire && facility.id == 1 &&
+                             Distance(facility.position, WorldManager::StarterFirePosition()) < .01f;
+    const float distance = Distance(player, facility.position);
+    if (starterFire || !inventory.Equipped(tool) || distance > 3.2f ||
+        InBaseCamp(player) != InBaseCamp(facility.position))
+    {
+        return false;
+    }
+    Vec3 approach = floor ? facility.position : player;
+    if (!floor && distance > 1.6f)
+    {
+        approach = facility.position + (player - facility.position) * (1.6f / distance);
+    }
+    return ClearSegment(player, approach);
+}
+
+void FirstLevel::DismantleFacility(World& world, const std::string& target)
+{
+    const auto facility = std::find_if(home.facilities.begin(), home.facilities.end(),
+                                       [&](const HomeFacility& item)
+                                       {
+                                           return item.ActorName(seed) == target;
+                                       });
+    if (facility == home.facilities.end() || !world.ActorActive(target) ||
+        !CanDismantleFacility(*facility, world.player))
+    {
+        return;
+    }
+
+    const auto kit = facility->kind == FacilityKind::Decoration ? facility->decoration
+                     : facility->kind == FacilityKind::Storage  ? ResourceItem::StorageKit
+                     : facility->kind == FacilityKind::Cooking  ? ResourceItem::CookingKit
+                     : facility->kind == FacilityKind::Garden   ? ResourceItem::GardenKit
+                     : facility->kind == FacilityKind::Campfire ? ResourceItem::CampfireKit
+                                                               : ResourceItem::DryingRackKit;
+    Inventory contents = facility->storage;
+    const bool dryingReady = facility->kind == FacilityKind::DryingRack && world.elapsed >= facility->readyAt;
+    if (!contents.Add(kit, 1) ||
+        (facility->flower != ResourceItem::Count && !contents.Add(facility->flower, 1)) ||
+        (facility->clayPot && !contents.Add(ResourceItem::ClayPot, 1)) ||
+        (facility->crop != ResourceItem::Count &&
+         !(dryingReady ? contents.AddDried(facility->crop) : contents.Add(facility->crop, 1))) ||
+        !StoreOverflow(std::move(contents), world.player))
+    {
+        Notify("철거할 물품을 내려놓을 수 없습니다. 바닥 물품을 회수한 뒤 다시 시도하세요.");
+        return;
+    }
+
+    const bool floor = IsFloorDecor(facility->decoration);
+    if (openStorage == facility->id)
+    {
+        openStorage = 0;
+    }
+    if (const auto* actor = world.scene.Find(target))
+    {
+        world.scene.Destroy(actor->Id(), false);
+    }
+    harvestSoundPosition = facility->position;
+    home.facilities.erase(facility);
+    inventory.WearTool(floor ? ResourceItem::Stone : ResourceItem::Wood);
+    pendingHarvestSound = floor ? HarvestSound::StoneBreak : HarvestSound::WoodSplit;
+    Notify("철거 완료 · 발밑의 물품을 E로 회수하세요.");
+    Profiler::Add(PerfCounter::NeckHits);
 }
 
 void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
@@ -2511,6 +2811,11 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
     CpuScope scope(CpuMetric::Interaction);
     if (action == NeckAction::Gather)
     {
+        if (world.neckAction.Target().compare(0, 5, "home/") == 0)
+        {
+            DismantleFacility(world, world.neckAction.Target());
+            return;
+        }
         bool treeTarget = false;
         for (size_t i = 0; i < resources.size(); ++i)
         {
@@ -2554,6 +2859,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                 welcomeStone = true;
             SyncWelcome(world);
             happyVisual = .9f;
+            harvestSoundPosition = resinTarget ? welcomeResinPosition : welcomeStonePosition;
             pendingHarvestSound = HarvestSound::Gather;
             Profiler::Add(PerfCounter::NeckHits);
             Notify(resinTarget ? "호박 수지 획득! 가방 자원과 별개인 의뢰 재료입니다."
@@ -2589,6 +2895,8 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
         int reward = 2;
         bool woodReward = false;
         ResourceItem struckItem = ResourceItem::Count;
+        const auto* actor = world.scene.Find(world.neckAction.Target());
+        const Vec3 soundPosition = actor ? world.scene.WorldPosition(actor->Id()) : head;
         auto result = infiniteWorld.Harvest(world.neckAction.Target(),
                                             world.player,
                                             head,
@@ -2602,6 +2910,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                             world.elapsed);
         if (result == HarvestResult::Damaged || result == HarvestResult::Collected)
         {
+            harvestSoundPosition = soundPosition;
             pendingHarvestSound = SoundForHarvest(struckItem, result);
         }
         if (result == HarvestResult::Collected)
@@ -2655,6 +2964,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                                         resource.Item() == ResourceItem::Wood);
         if (result == HarvestResult::Damaged || result == HarvestResult::Collected)
         {
+            harvestSoundPosition = resource.position;
             pendingHarvestSound = SoundForHarvest(resource.Item(), result);
         }
         if (result == HarvestResult::Collected)
@@ -2699,6 +3009,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
             ClearSegment(world.player, herbSites[i]))
         {
             herbsCollected[i] = true;
+            harvestSoundPosition = herbSites[i];
             pendingHarvestSound = HarvestSound::Gather;
             happyVisual = .9f;
             Profiler::Add(PerfCounter::NeckHits);
@@ -3378,7 +3689,7 @@ void FirstLevel::HandleBaseShopInput(World& world, Input& input)
         }
         else
         {
-            for (int category = 0; category < 3; ++category)
+            for (int category = 0; category < InventoryUILayout::ShopTabCount; ++category)
             {
                 const int left = InventoryUILayout::ShopTabLeft + category * InventoryUILayout::ShopTabWidth;
                 if (inside(left, InventoryUILayout::ShopTabTop, InventoryUILayout::ShopTabWidth - 6,
@@ -3390,7 +3701,8 @@ void FirstLevel::HandleBaseShopInput(World& world, Input& input)
             const auto& items = BaseShopItems(baseShopCategory);
             for (size_t index = 0; index < items.size(); ++index)
             {
-                if (!buyAt(InventoryUILayout::ShopItemTop + static_cast<int>(index) * InventoryUILayout::ShopItemStep))
+                if (items[index].kit == ResourceItem::Count ||
+                    !buyAt(InventoryUILayout::ShopItemTop + static_cast<int>(index) * InventoryUILayout::ShopItemStep))
                 {
                     continue;
                 }
@@ -3407,6 +3719,7 @@ void FirstLevel::HandleBaseShopInput(World& world, Input& input)
                 else
                 {
                     inventory = next;
+                    itemMadeSoundPending = true;
                     Notify("구매 완료 · 인벤토리에서 선택한 뒤 바닥에 설치하세요.");
                 }
                 break;
@@ -3420,6 +3733,7 @@ void FirstLevel::HandleBaseShopInput(World& world, Input& input)
 
 void FirstLevel::HandleInventoryInput(World& world, Input& input)
 {
+    placementPreviewVisible = false;
     if (baseShopOpen)
     {
         HandleBaseShopInput(world, input);
@@ -3791,6 +4105,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
                                                        NearInstalledPot(world.player));
             if (crafted)
             {
+                itemMadeSoundPending = true;
                 const ResourceItem craftedItem = CraftingSystem::Recipes()[craftRequest].output;
                 intro.Crafted(craftedItem);
                 if (baseTutorial.stage == BaseTutorialStage::Tools && InBaseCamp(world.player))
@@ -3851,11 +4166,12 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         if (IsFacilityKit(item))
         {
             pendingPlacement = item;
+            placementQuarterTurns = 0;
             craftingOpen = world.journal = false;
             world.giraffe.Cancel();
             world.neckAction.Reset();
-            Notify(IsBaseDecor(item) ? "거점 설치 미리보기 · 왼쪽 클릭 / ESC 취소"
-                                     : "설치 미리보기 · 빈 땅 클릭 / ESC 취소");
+            Notify(IsRotatableDecor(item) ? "설치 미리보기 · R 회전 / 왼쪽 클릭 / ESC 취소"
+                                          : "설치 미리보기 · 빈 땅 클릭 / ESC 취소");
             continue;
         }
         if (item == ResourceItem::ClimateHerb && inventory.UseClimateHerb())
@@ -3898,14 +4214,23 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         }
         else if (input.pointerValid)
         {
-            placementPosition = {input.cursorWorld.x, 0, input.cursorWorld.z};
+            if (input.pressed['r'] && IsRotatableDecor(pendingPlacement))
+            {
+                placementQuarterTurns = (placementQuarterTurns + 1) % 4;
+            }
+            placementPreviewVisible = !craftingOpen && !notebookOpen &&
+                                      !InventoryBarLayout::BarBounds().Contains(input.pointerUIX, input.pointerUIY);
+            const Vec3 point = input.moveClicked ? input.moveTarget : input.cursorWorld;
+            placementPosition = {point.x, 0, point.z};
             if (IsFloorDecor(pendingPlacement) || IsFenceDecor(pendingPlacement))
             {
                 const Vec3 center = BaseCampCenter();
-                placementPosition.x = center.x + 2.f * std::round((placementPosition.x - center.x) / 2.f);
-                placementPosition.z = center.z + 2.f * std::round((placementPosition.z - center.z) / 2.f);
+                constexpr float step = HomeBase::DecorGridStep;
+                placementPosition.x = center.x + step * std::round((placementPosition.x - center.x) / step);
+                placementPosition.z = center.z + step * std::round((placementPosition.z - center.z) / step);
             }
-            placementValid = CanPlaceFacility(placementPosition, world.player, false, pendingPlacement);
+            placementValid = CanPlaceFacility(placementPosition, world.player, false,
+                                              pendingPlacement, placementQuarterTurns);
             if (pendingPlacement == ResourceItem::GardenKit)
             {
                 placementValid =
@@ -3918,7 +4243,10 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             }
             if (input.moveClicked)
             {
-                PlaceFacility(world, placementPosition);
+                if (!craftingOpen && !notebookOpen)
+                {
+                    PlaceFacility(world, placementPosition);
+                }
                 input.moveClicked = false;
             }
         }
@@ -3941,7 +4269,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         inventory.SetFreshnessContext(world.elapsed, day);
         for (auto& facility : home.facilities)
         {
-            facility.storage.SetFreshnessContext(world.elapsed, day, facility.kind == FacilityKind::Storage);
+            facility.storage.SetFreshnessContext(world.elapsed, day, facility.HasStorage());
         }
     };
     syncFreshness();
@@ -4037,6 +4365,31 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     surpriseVisual = std::max(0.f, surpriseVisual - dt);
     happyVisual = std::max(0.f, happyVisual - dt);
     BeginDeath(world);
+#ifndef NDEBUG
+    if (deathTimer <= 0 && input.pressed['k'] && (baseTutorial.Active() || intro.Active()))
+    {
+        if (baseTutorial.Active())
+        {
+            baseTutorial.stage = BaseTutorialStage::Complete;
+        }
+        else if (!intro.survivalMode)
+        {
+            StartWelcome(world);
+        }
+        intro.stage = intro.StageCount();
+        intro.speaking = false;
+        craftingOpen = craftingCatalog = false;
+        world.journal = false;
+        humanInteractionTarget.clear();
+        pendingPlacement = ResourceItem::Count;
+        world.giraffe.Cancel();
+        world.neckAction.Reset();
+        Notify("[개발자] 튜토리얼을 건너뛰었습니다.");
+        Profiler::Add(PerfCounter::TutorialTransitions);
+        input.Consume();
+        return;
+    }
+#endif
     if (deathTimer <= 0 && intro.Active() &&
         (intro.speaking || (input.pressed['h'] && !InBaseCamp(world.player))))
     {
@@ -4281,17 +4634,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             else
                 materialsNotice = "보급 가방 생성 불가: 바닥 가방을 먼저 회수하세요";
         }
-        if (intro.Active())
-        {
-            intro.Next();
-            Notify("[개발자] " + materialsNotice);
-            Profiler::Add(PerfCounter::TutorialTransitions);
-            craftingOpen = false;
-            world.journal = false;
-            humanInteractionTarget.clear();
-            input.Consume();
-            return;
-        }
+
         if (welcomeActive && !welcomeComplete)
         {
             welcomeResin = welcomeStone = welcomeRepaired = welcomeComplete = true;
@@ -4337,6 +4680,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     if (input.pressed['e'])
     {
         if (!AdvanceResidentDialogue(world) && !TravelThroughHatch(world) &&
+            !InteractFacility(world, true) &&
             (cookingConfirmation || input.sprintHeld || !EatSelectedFood()) && !RecoverLoot(world))
         {
             Interact(world);

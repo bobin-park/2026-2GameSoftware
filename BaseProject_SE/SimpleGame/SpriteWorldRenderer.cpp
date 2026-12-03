@@ -1396,7 +1396,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             Profiler::Set(PerfCounter::Enemies, level.enemies.size());
             Profiler::Set(PerfCounter::Loot, level.loot.size());
             const auto facilitySprite = [&](const std::string& name, int kind, bool preview,
-                                            ResourceItem decoration = ResourceItem::Count)
+                                            ResourceItem decoration = ResourceItem::Count, bool gateOpen = false)
             {
                 const Actor* actor = world.scene.Find(name);
                 if (!actor || !world.scene.IsVisible(actor->Id()))
@@ -1404,7 +1404,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     return;
                 }
                 const Vec3 p = world.scene.WorldPosition(actor->Id());
-                const auto model = IsBaseDecor(decoration) ? EnvironmentModelForHeldItem(decoration)
+                const auto model = gateOpen ? EnvironmentModel::DecorWoodenGateOpen
+                                   : IsBaseDecor(decoration) ? EnvironmentModelForHeldItem(decoration)
                                    : kind == 4   ? EnvironmentModel::DryingRack
                                    : kind == 3 ? EnvironmentModel::Campfire
                                    : kind == 0 ? EnvironmentModel::Chest
@@ -1413,11 +1414,43 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 const Color tint = preview
                                        ? (level.placementValid ? Color{.55f, 1, .55f} : Color{1, .4f, .35f})
                                        : Color{1, 1, 1};
-                environment.Queue(model, world.scene.WorldMatrix(actor->Id()), p, 2.6f, tint, preview);
+                // Decor meshes are authored in world units. Utility meshes retain their preview and world scale.
+                const float size = IsBaseDecor(decoration) ? 1.f : 2.6f;
+                environment.Queue(model, world.scene.WorldMatrix(actor->Id()), p, size, tint, preview);
             };
             for (const auto& facility : level.home.facilities)
             {
-                facilitySprite(facility.ActorName(level.seed), int(facility.kind), false, facility.decoration);
+                facilitySprite(facility.ActorName(level.seed), int(facility.kind), false,
+                               facility.decoration, facility.gateOpen);
+                if (facility.DisplayCapacity() > 0)
+                {
+                    const Actor* actor = world.scene.Find(facility.ActorName(level.seed));
+                    if (actor && world.scene.IsVisible(actor->Id()))
+                    {
+                        const auto matrix = world.scene.WorldMatrix(actor->Id());
+                        constexpr float heights[] = {.278f, .748f, 1.228f};
+                        for (int slot = 0; slot < facility.DisplayCapacity(); ++slot)
+                        {
+                            const auto& display = facility.storage.At(slot);
+                            if (display.count > 0)
+                            {
+                                const float height = facility.decoration == ResourceItem::TeaTable
+                                                         ? HomeFacility::TeaTableTop : heights[slot];
+                                environment.QueueShelfItem(EnvironmentModelForDrop(display.item), matrix, height);
+                            }
+                        }
+                    }
+                }
+                if (IsPottedFlower(facility.flower))
+                {
+                    const Actor* actor = world.scene.Find(facility.ActorName(level.seed));
+                    if (actor && world.scene.IsVisible(actor->Id()))
+                    {
+                        const auto matrix = world.scene.WorldMatrix(actor->Id());
+                        const auto flower = EnvironmentModelForHarvest(facility.flower);
+                        environment.Queue(flower, matrix, matrix.Point({0, .36f, 0}), .78f);
+                    }
+                }
                 if (facility.kind == FacilityKind::Campfire && facility.clayPot)
                 {
                     const Actor* actor = world.scene.Find(facility.ActorName(level.seed));

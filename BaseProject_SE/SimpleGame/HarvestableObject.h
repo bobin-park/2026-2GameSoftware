@@ -71,6 +71,22 @@ enum class ResourceItem
     NightFlowerTea,
     HoneyNightFlowerTea,
     ResinTorch,
+    MosaicTile,
+    FlowerPot,
+    ShellInlayTile,
+    TealGlazedTile,
+    WoodenShelf,
+    WoodenGate,
+    Carrot,
+    LowCabinet,
+    WoodDiningTable,
+    MarbleDiningTable,
+    PearlDiningTable,
+    WoodenChair,
+    SingleSofa,
+    DoubleSofa,
+    RockingChair,
+    TeaTable,
     Count
 };
 enum class HitSource
@@ -185,6 +201,7 @@ public:
     bool Empty() const;
     Inventory TakeAll();
     bool ExtractSlot(int index, Inventory& contents);
+    bool DisplaySelectedOne(Inventory& destination, int slot);
 
 private:
     void ClearSlot(int index);
@@ -328,6 +345,8 @@ inline ConsumableEffect ItemNutrition(ResourceItem item)
     {
     case ResourceItem::Banana:
         return {20, 18};
+    case ResourceItem::Carrot:
+        return {5, 12};
     case ResourceItem::MushroomSoup:
         return {25, 50};
     case ResourceItem::NightFlowerTea:

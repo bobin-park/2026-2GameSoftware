@@ -197,6 +197,45 @@ void main()
             }
         }
     }
+    else if(materialLayer==-7)
+    {
+        float shimmer=cuticleNoise(localPosition*vec3(20.,4.,61.));
+        float grazing=1.-abs(dot(normal,normalize(viewDirection)));
+        float tint=.5+.5*sin(shimmer*5.4+grazing*4.);
+        surfaceColor*=mix(vec3(.98,1.06,1.09),vec3(1.11,.99,.95),tint);
+        specular=mix(.43,.76,shimmer);
+        roughness=mix(.20,.37,shimmer);
+    }
+    else if(materialLayer==-6)
+    {
+        float glazeCloud=cuticleNoise(localPosition*vec3(6.,1.,6.));
+        float resolved=1.-smoothstep(.012,.055,length(fwidth(localPosition)));
+        float flecks=cuticleNoise(localPosition*vec3(88.,1.,88.))-.5;
+        surfaceColor*=mix(vec3(.89,.93,.99),vec3(1.13,1.085,1.02),glazeCloud);
+        surfaceColor*=1.+flecks*.09*resolved;
+        roughness=mix(.09,.18,glazeCloud);
+        specular=.76;
+    }
+    else if(materialLayer==-8)
+    {
+        roughness=.72;
+        specular=.14;
+    }
+    else if(materialLayer==-9)
+    {
+        roughness=.84;
+        specular=.12;
+    }
+    else if(materialLayer==-10)
+    {
+        roughness=.91;
+        specular=.08;
+    }
+    else if(materialLayer==-11)
+    {
+        roughness=.76;
+        specular=.15;
+    }
     else if(materialLayer>=0 && materialLayer<materialsReady && materialLayer<5)
     {
         vec3 coord=vec3(texCoord,float(materialLayer));
@@ -258,6 +297,17 @@ void main()
     {
         float highlight=pow(max(dot(normal,normalize(halfVector)),0.),mix(48.,4.,roughness));
         linearColor+=vec3(highlight*specular*(1.-roughness)*diffuse*daylight);
+    }
+    if(materialLayer==-6)
+    {
+        // Analytic sky reflection keeps polished ceramic readable outside the sun's highlight.
+        vec3 view=normalize(viewDirection);
+        vec3 reflected=reflect(-view,normal);
+        float sky=smoothstep(.04,.65,reflected.y);
+        float fresnel=.045+.36*pow(1.-clamp(dot(normal,view),0.,1.),4.);
+        float skyBand=1.-smoothstep(.055,.24,abs(reflected.y-.61));
+        vec3 reflectedSky=vec3(.64,.83,1.)*sky*(fresnel*.60+skyBand*.047);
+        linearColor+=reflectedSky*smoothstep(.04,.62,daylight);
     }
     color=vec4(linearColor,albedo.a);
 }

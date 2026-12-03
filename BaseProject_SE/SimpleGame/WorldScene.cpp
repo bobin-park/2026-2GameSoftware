@@ -20,6 +20,8 @@ float World::ViewZoom() const
 
 void World::ResetScene()
 {
+    hoveredTarget = {};
+    hoverUpdateDelay = 0;
     scene.Clear();
     scenePositions.clear();
     sceneYaws.clear();
@@ -234,14 +236,29 @@ void World::SynchronizeScene(bool readBack)
             auto* actor = scene.Find(name);
             if (actor && !IsFloorDecor(facility.decoration))
             {
-                scene.SetCollider(actor->Id(), {1.1f, IsFenceDecor(facility.decoration) ? .18f : 1.1f, true});
+                scene.SetWorldYaw(actor->Id(), DecorYaw(facility.quarterTurns));
+                if (facility.decoration == ResourceItem::WoodenGate)
+                {
+                    continue; // The hinged footprint is tested by FirstLevel::CanWalk.
+                }
+                const bool planter = facility.decoration == ResourceItem::FlowerPot;
+                const bool shelf = facility.decoration == ResourceItem::WoodenShelf ||
+                                   facility.decoration == ResourceItem::LowCabinet;
+                const bool lounge = IsLoungeFurniture(facility.decoration);
+                const bool furniture = lounge || IsDiningFurniture(facility.decoration);
+                const Vec3 size = lounge ? LoungeFurnitureHalfSize(facility.decoration)
+                                         : DiningFurnitureHalfSize(facility.decoration);
+                const float halfWidth = planter ? .37f : shelf ? .77f : furniture ? size.x : 1.1f;
+                const float halfDepth = IsFenceDecor(facility.decoration) ? .18f : shelf ? .39f : furniture ? size.z : halfWidth;
+                scene.SetCollider(actor->Id(), {halfWidth, halfDepth, true});
             }
         }
         if (const auto* effects = scene.Find("effects"))
         {
             Actor& preview = scene.Ensure("home/preview", effects->Id());
-            preview.SetActive(IsFacilityKit(firstLevel->pendingPlacement));
+            preview.SetActive(IsFacilityKit(firstLevel->pendingPlacement) && firstLevel->placementPreviewVisible);
             scene.SetWorldPosition(preview.Id(), firstLevel->placementPosition);
+            scene.SetWorldYaw(preview.Id(), DecorYaw(firstLevel->placementQuarterTurns));
         }
         for (int i = 0; i < FirstLevel::CellCount; ++i)
         {
@@ -303,6 +320,141 @@ void World::SynchronizeScene(bool readBack)
     }
 }
 
+World::ClickTarget World::PickClickTarget(Vec3 cursor) const
+{
+    CpuScope targeting(CpuMetric::Interaction);
+    ClickTarget picked;
+    float best = 1.f;
+    auto consider = [&](const std::string& name, Vec3 position, float height, NeckAction action,
+                        bool floor = false, ResourceItem item = ResourceItem::Count)
+    {
+        const Actor* actor = scene.Find(name);
+        if (!actor || !scene.IsVisible(actor->Id()))
+            return;
+        // Fixed camera ray (-1,-1,-1): project the target's vertical body onto Y=0.
+        Vec3 base = position - Vec3{position.y, position.y, position.y};
+        Vec3 delta = cursor - base;
+        float along = std::max(0.f, std::min(height, -(delta.x + delta.z) * .5f));
+        const float distance = floor ? std::max(std::abs(delta.x), std::abs(delta.z))
+                                     : Distance(cursor, base - Vec3{along, 0, along});
+        if (distance >= best)
+            return;
+        best = distance;
+        picked.name = name;
+        picked.position = position;
+        picked.marker = position + Vec3{0, along, 0};
+        picked.action = action;
+        picked.hint = action == NeckAction::Attack ? "왼쪽 클릭 · 공격" : "왼쪽 클릭 · 채집";
+        if (name.compare(0, 5, "home/") == 0)
+        {
+            picked.hint = floor ? "왼쪽 클릭 · 곡괭이로 철거" : "왼쪽 클릭 · 도끼로 철거";
+        }
+        else if (firstLevel && !firstLevel->inventory.CanHarvest(item))
+        {
+            picked.hint = item == ResourceItem::Stone ? "곡괭이 필요" : "도끼 필요";
+        }
+    };
+    if (firstLevel)
+    {
+        const auto tool = firstLevel->inventory.Tool();
+        if (tool == ResourceItem::Axe || tool == ResourceItem::Pickaxe)
+        {
+            for (const auto& facility : firstLevel->home.facilities)
+            {
+                if (firstLevel->CanDismantleFacility(facility, player))
+                {
+                    const bool floor = IsFloorDecor(facility.decoration);
+                    const float height = floor ? 0.f
+                                         : facility.decoration == ResourceItem::FlowerPot ? .55f
+                                         : facility.decoration == ResourceItem::LowCabinet ? .70f
+                                         : IsDiningTable(facility.decoration) ? .93f
+                                         : facility.decoration == ResourceItem::WoodenChair ? 1.02f
+                                         : IsSofa(facility.decoration) ? .84f
+                                         : facility.decoration == ResourceItem::RockingChair ? 1.13f
+                                         : facility.decoration == ResourceItem::TeaTable ? HomeFacility::TeaTableTop : 2.4f;
+                    consider(facility.ActorName(firstLevel->seed), facility.position, height, NeckAction::Gather, floor);
+                }
+            }
+        }
+        if (firstLevel->grizzly.Active())
+        {
+            consider(GrizzlyBoss::Id(firstLevel->seed),
+                     firstLevel->grizzly.position,
+                     4.4f,
+                     NeckAction::Attack);
+        }
+        if (firstLevel->welcomeActive && !firstLevel->welcomeComplete)
+        {
+            if (!firstLevel->welcomeResin)
+                consider("resin", resin, .7f, NeckAction::Gather);
+            if (!firstLevel->welcomeStone)
+                consider("stone", stone, .7f, NeckAction::Gather);
+        }
+        for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
+            for (const auto& npc : chunk.second.humans)
+                if (npc.role == HumanRole::Hunter && npc.health > 0)
+                    consider(npc.id,
+                             npc.position,
+                             npc.species == MonsterSpecies::Bee ? 4.4f : 1.55f,
+                             NeckAction::Attack);
+        for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
+            for (const auto& resource : chunk.second.resources)
+                if (resource.harvest.AvailableToHarvest())
+                {
+                    if (resource.harvest.KeepsTree())
+                    {
+                        for (unsigned fruit = 0; fruit < resource.harvest.FruitCount(); ++fruit)
+                            if (resource.harvest.FruitAvailable(fruit))
+                                consider(resource.id,
+                                         resource.harvest.FruitPosition(fruit),
+                                         .8f,
+                                         NeckAction::Gather);
+                    }
+                    else
+                        consider(resource.id, resource.harvest.position, 1.8f, NeckAction::Gather, false, resource.harvest.Item());
+                }
+        for (size_t i = 0; i < firstLevel->resources.size(); ++i)
+            if (firstLevel->resources[i].AvailableToHarvest())
+            {
+                const auto& resource = firstLevel->resources[i];
+                if (resource.KeepsTree())
+                {
+                    for (unsigned fruit = 0; fruit < resource.FruitCount(); ++fruit)
+                        if (resource.FruitAvailable(fruit))
+                            consider("resource/" + std::to_string(i),
+                                     resource.FruitPosition(fruit),
+                                     .8f,
+                                     NeckAction::Gather);
+                }
+                else
+                    consider("resource/" + std::to_string(i),
+                             resource.position, 1.8f, NeckAction::Gather, false, resource.Item());
+            }
+        if (firstLevel->guardActive)
+            for (size_t i = 0; i < firstLevel->enemies.size(); ++i)
+                if (firstLevel->enemies[i].health > 0)
+                    consider("monster/" + std::to_string(i),
+                             firstLevel->enemies[i].actor.position,
+                             4.4f,
+                             NeckAction::Attack);
+        if (firstLevel->errandActive)
+            for (size_t i = 0; i < firstLevel->herbSites.size(); ++i)
+                if (!firstLevel->herbsCollected[i])
+                    consider("herb/" + std::to_string(i),
+                             firstLevel->herbSites[i],
+                             .7f,
+                             NeckAction::Gather);
+    }
+    else
+    {
+        if (!hasResin)
+            consider("resin", resin, .7f, NeckAction::Gather);
+        if (!hasStone)
+            consider("stone", stone, .7f, NeckAction::Gather);
+    }
+    return picked;
+}
+
 void World::Update(float dt, Input& input)
 {
     CpuScope scope(CpuMetric::Update);
@@ -334,110 +486,28 @@ void World::Update(float dt, Input& input)
         giraffe.Cancel();
         neckAction.Reset();
     }
+    const bool hoverWorld = canAct && firstLevel && input.pointerValid && !input.pointerCancelled &&
+                            !input.pressed[27] && firstLevel->CanShowWorldHover(input);
+    if (!hoverWorld)
+    {
+        hoveredTarget = {};
+        hoverUpdateDelay = 0.f;
+    }
+    else
+    {
+        hoverUpdateDelay -= dt;
+        if (hoverUpdateDelay <= 0.f)
+        {
+            hoveredTarget = PickClickTarget(input.cursorWorld);
+            hoverUpdateDelay = .08f;
+        }
+    }
     if (canAct && !input.pressed[27] && input.moveClicked && input.pointerValid)
     {
-        CpuScope targeting(CpuMetric::Interaction);
-        std::string selected;
-        Vec3 target;
-        NeckAction kind = NeckAction::Gather;
-        float best = 1.f;
-        auto consider = [&](const std::string& name, Vec3 position, float height, NeckAction action)
-        {
-            const Actor* actor = scene.Find(name);
-            if (!actor || !scene.IsVisible(actor->Id()))
-                return;
-            // Fixed camera ray (-1,-1,-1): project the target's vertical body onto Y=0.
-            Vec3 base = position - Vec3{position.y, position.y, position.y};
-            Vec3 delta = input.moveTarget - base;
-            float along = std::max(0.f, std::min(height, -(delta.x + delta.z) * .5f));
-            float distance = Distance(input.moveTarget, base - Vec3{along, 0, along});
-            if (distance >= best)
-                return;
-            best = distance;
-            selected = name;
-            target = position;
-            kind = action;
-        };
-        if (firstLevel)
-        {
-            if (firstLevel->grizzly.Active())
-            {
-                consider(GrizzlyBoss::Id(firstLevel->seed),
-                         firstLevel->grizzly.position,
-                         4.4f,
-                         NeckAction::Attack);
-            }
-            if (firstLevel->welcomeActive && !firstLevel->welcomeComplete)
-            {
-                if (!firstLevel->welcomeResin)
-                    consider("resin", resin, .7f, NeckAction::Gather);
-                if (!firstLevel->welcomeStone)
-                    consider("stone", stone, .7f, NeckAction::Gather);
-            }
-            for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
-                for (const auto& npc : chunk.second.humans)
-                    if (npc.role == HumanRole::Hunter && npc.health > 0)
-                        consider(npc.id,
-                                 npc.position,
-                                 npc.species == MonsterSpecies::Bee ? 4.4f : 1.55f,
-                                 NeckAction::Attack);
-            for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
-                for (const auto& resource : chunk.second.resources)
-                    if (resource.harvest.AvailableToHarvest())
-                    {
-                        if (resource.harvest.KeepsTree())
-                        {
-                            for (unsigned fruit = 0; fruit < resource.harvest.FruitCount(); ++fruit)
-                                if (resource.harvest.FruitAvailable(fruit))
-                                    consider(resource.id,
-                                             resource.harvest.FruitPosition(fruit),
-                                             .8f,
-                                             NeckAction::Gather);
-                        }
-                        else
-                            consider(resource.id, resource.harvest.position, 1.8f, NeckAction::Gather);
-                    }
-            for (size_t i = 0; i < firstLevel->resources.size(); ++i)
-                if (firstLevel->resources[i].AvailableToHarvest())
-                {
-                    const auto& resource = firstLevel->resources[i];
-                    if (resource.KeepsTree())
-                    {
-                        for (unsigned fruit = 0; fruit < resource.FruitCount(); ++fruit)
-                            if (resource.FruitAvailable(fruit))
-                                consider("resource/" + std::to_string(i),
-                                         resource.FruitPosition(fruit),
-                                         .8f,
-                                         NeckAction::Gather);
-                    }
-                    else
-                        consider("resource/" + std::to_string(i),
-                                 resource.position,
-                                 1.8f,
-                                 NeckAction::Gather);
-                }
-            if (firstLevel->guardActive)
-                for (size_t i = 0; i < firstLevel->enemies.size(); ++i)
-                    if (firstLevel->enemies[i].health > 0)
-                        consider("monster/" + std::to_string(i),
-                                 firstLevel->enemies[i].actor.position,
-                                 4.4f,
-                                 NeckAction::Attack);
-            if (firstLevel->errandActive)
-                for (size_t i = 0; i < firstLevel->herbSites.size(); ++i)
-                    if (!firstLevel->herbsCollected[i])
-                        consider("herb/" + std::to_string(i),
-                                 firstLevel->herbSites[i],
-                                 .7f,
-                                 NeckAction::Gather);
-        }
-        else
-        {
-            if (!hasResin)
-                consider("resin", resin, .7f, NeckAction::Gather);
-            if (!hasStone)
-                consider("stone", stone, .7f, NeckAction::Gather);
-        }
+        const auto picked = PickClickTarget(input.moveTarget);
+        const auto& selected = picked.name;
+        const auto target = picked.position;
+        const auto kind = picked.action;
         if (!selected.empty())
         {
             input.moveClicked = false;
@@ -480,9 +550,11 @@ void World::Update(float dt, Input& input)
                         resourceReachable = firstLevel->CanHarvest(firstLevel->resources[i], player, head);
                         break;
                     }
+            const bool dismantling = selected.compare(0, 5, "home/") == 0;
             const bool rightHandTool =
                 firstLevel &&
-                ((harvestedItem == ResourceItem::Wood && firstLevel->inventory.Equipped(ResourceItem::Axe)) ||
+                (dismantling ||
+                 (harvestedItem == ResourceItem::Wood && firstLevel->inventory.Equipped(ResourceItem::Axe)) ||
                  (harvestedItem == ResourceItem::Stone &&
                   firstLevel->inventory.Equipped(ResourceItem::Pickaxe)));
             if (rightHandTool)
@@ -491,11 +563,11 @@ void World::Update(float dt, Input& input)
                 tailInReach = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z) <= 5.f;
             }
             if (tailInReach &&
-                (resourceSelected ? resourceReachable
+                (dismantling || (resourceSelected ? resourceReachable
                                   : (NeckActionComponent::Overlaps(
                                          head,
                                          target + Vec3{0, kind == NeckAction::Attack ? 1.3f : .7f, 0}) &&
-                                     GiraffeController::ClearPath(*this, player, target))) &&
+                                     GiraffeController::ClearPath(*this, player, target)))) &&
                 (tailGather ? neckAction.StartTailGather(facing, selected, head, rightHandTool)
                             : neckAction.Start(kind, facing, selected)))
                 yaw = facing;

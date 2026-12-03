@@ -17,18 +17,68 @@ enum class FacilityKind
     Decoration
 };
 
+inline bool IsPottedFlower(ResourceItem item)
+{
+    return item == ResourceItem::NightFlower;
+}
+
 struct HomeFacility
 {
     static constexpr int StorageCapacity = 12;
+    static constexpr int ShelfCapacity = 3;
+    static constexpr float TeaTableTop = .47f;
     std::uint64_t id = 0;
     FacilityKind kind = FacilityKind::Storage;
     Vec3 position;
+    int quarterTurns = 0;
+    bool gateOpen = false;
     ResourceItem decoration = ResourceItem::Count;
+    ResourceItem flower = ResourceItem::Count;
     Inventory storage;
     ResourceItem crop = ResourceItem::Count;
     double readyAt = 0;
     double fuelSeconds = 0;
     bool clayPot = false;
+
+    int DisplayCapacity() const
+    {
+        return decoration == ResourceItem::WoodenShelf ? ShelfCapacity
+             : decoration == ResourceItem::TeaTable ? 1 : 0;
+    }
+
+    bool AcceptsDisplayItem(ResourceItem item) const
+    {
+        return decoration != ResourceItem::TeaTable || item == ResourceItem::Banana ||
+               item == ResourceItem::Coconut || item == ResourceItem::NightFlowerTea ||
+               item == ResourceItem::HoneyNightFlowerTea;
+    }
+
+    bool HasStorage() const
+    {
+        return kind == FacilityKind::Storage || decoration == ResourceItem::LowCabinet;
+    }
+
+    bool PlantFlower(Inventory& inventory)
+    {
+        const auto selected = inventory.Selected();
+        if (decoration != ResourceItem::FlowerPot || flower != ResourceItem::Count || !IsPottedFlower(selected) ||
+            !inventory.RemoveSelected())
+        {
+            return false;
+        }
+        flower = selected;
+        return true;
+    }
+
+    bool TakeFlower(Inventory& inventory)
+    {
+        if (decoration != ResourceItem::FlowerPot || !IsPottedFlower(flower) || !inventory.Add(flower, 1))
+        {
+            return false;
+        }
+        flower = ResourceItem::Count;
+        return true;
+    }
 
     bool PlacePot(Inventory& inventory)
     {
@@ -168,19 +218,73 @@ struct HomeFacility
     }
 };
 
+inline bool IsDiningTable(ResourceItem item)
+{
+    return item >= ResourceItem::WoodDiningTable && item <= ResourceItem::PearlDiningTable;
+}
+
+inline bool IsDiningFurniture(ResourceItem item)
+{
+    return IsDiningTable(item) || item == ResourceItem::WoodenChair;
+}
+
+inline Vec3 DiningFurnitureHalfSize(ResourceItem item, int quarterTurns = 0)
+{
+    const Vec3 size = IsDiningTable(item) ? Vec3{.95f, 0, .60f} : Vec3{.38f, 0, .38f};
+    return quarterTurns % 2 ? Vec3{size.z, 0, size.x} : size;
+}
+
+inline bool IsSofa(ResourceItem item)
+{
+    return item == ResourceItem::SingleSofa || item == ResourceItem::DoubleSofa;
+}
+
+inline bool IsLoungeFurniture(ResourceItem item)
+{
+    return IsSofa(item) || item == ResourceItem::RockingChair || item == ResourceItem::TeaTable;
+}
+
+inline Vec3 LoungeFurnitureHalfSize(ResourceItem item)
+{
+    if (item == ResourceItem::TeaTable)
+    {
+        return {.58f, 0, .36f};
+    }
+    if (item == ResourceItem::RockingChair)
+    {
+        return {.42f, 0, .55f};
+    }
+    return {item == ResourceItem::DoubleSofa ? .87f : .50f, 0, .43f};
+}
+
 inline bool IsBaseDecor(ResourceItem item)
 {
-    return item >= ResourceItem::WoodTile && item <= ResourceItem::SleepingBag;
+    return (item >= ResourceItem::WoodTile && item <= ResourceItem::SleepingBag) ||
+           item == ResourceItem::MosaicTile || item == ResourceItem::FlowerPot ||
+           item == ResourceItem::ShellInlayTile || item == ResourceItem::TealGlazedTile ||
+           item == ResourceItem::WoodenShelf || item == ResourceItem::WoodenGate || item == ResourceItem::LowCabinet ||
+           IsDiningFurniture(item) || IsLoungeFurniture(item);
 }
 
 inline bool IsFloorDecor(ResourceItem item)
 {
-    return item >= ResourceItem::WoodTile && item <= ResourceItem::StoneTile;
+    return (item >= ResourceItem::WoodTile && item <= ResourceItem::StoneTile) || item == ResourceItem::MosaicTile ||
+           item == ResourceItem::ShellInlayTile || item == ResourceItem::TealGlazedTile;
 }
 
 inline bool IsFenceDecor(ResourceItem item)
 {
-    return item >= ResourceItem::WoodFence && item <= ResourceItem::WovenFence;
+    return (item >= ResourceItem::WoodFence && item <= ResourceItem::WovenFence) || item == ResourceItem::WoodenGate;
+}
+
+inline bool IsRotatableDecor(ResourceItem item)
+{
+    return IsBaseDecor(item) && !IsFloorDecor(item);
+}
+
+inline float DecorYaw(int quarterTurns)
+{
+    return quarterTurns * 1.57079632679f;
 }
 
 inline bool IsFacilityKit(ResourceItem item)
@@ -194,6 +298,7 @@ struct HomeBase
 {
     static constexpr int MaximumUtilityFacilities = 16;
     static constexpr int MaximumFacilities = 128;
+    static constexpr float DecorGridStep = 2.f;
     std::vector<HomeFacility> facilities;
     std::uint64_t nextId = 1;
 

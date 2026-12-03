@@ -278,13 +278,14 @@ void ItemIcon(float x,
                               item == ResourceItem::CampfireKit || item == ResourceItem::RoastedBanana ||
                               (item >= ResourceItem::WinterFur && item <= ResourceItem::BananaSkewer) ||
                               (item >= ResourceItem::HoneyDrop && item <= ResourceItem::NightLantern) ||
-                              (item >= ResourceItem::NightFlower && item <= ResourceItem::ResinTorch);
+                              (item >= ResourceItem::NightFlower && item <= ResourceItem::TeaTable);
     if (itemModelIcon && hasModelIcon)
     {
-        constexpr int atlasSide = 8;
-        static_assert(int(ResourceItem::Count) <= atlasSide * atlasSide, "Item icon atlas capacity exceeded");
-        const float column = float(int(item) % atlasSide);
-        const float row = float(int(item) / atlasSide);
+        constexpr int atlasColumns = 8;
+        constexpr int atlasRows = 10;
+        static_assert(int(ResourceItem::Count) <= atlasColumns * atlasRows, "Item icon atlas capacity exceeded");
+        const float column = float(int(item) % atlasColumns);
+        const float row = float(int(item) / atlasColumns);
         ui::Quad(x,
                  y,
                  34 * iconScale,
@@ -292,10 +293,10 @@ void ItemIcon(float x,
                  {1, 1, 1},
                  alpha,
                  itemModelIcon,
-                 column / atlasSide,
-                 row / atlasSide,
-                 (column + 1) / atlasSide,
-                 (row + 1) / atlasSide);
+                 column / atlasColumns,
+                 row / atlasRows,
+                 (column + 1) / atlasColumns,
+                 (row + 1) / atlasRows);
         return;
     }
     if (item == ResourceItem::RoastedCoconut && roastedCoconut)

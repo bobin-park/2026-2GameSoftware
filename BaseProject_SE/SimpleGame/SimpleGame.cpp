@@ -74,7 +74,11 @@ SoundEffect effects[] = {{L"harvest.wav", L"harvest_fx", false},
                          {L"stone-hit.wav", L"stone_hit", false},
                          {L"stone-break.wav", L"stone_break", false},
                          {L"wood-chop.wav", L"wood_chop", false},
-                         {L"wood-split.wav", L"wood_split", false}};
+                         {L"wood-split.wav", L"wood_split", false},
+                         {L"carrot-pull.wav", L"carrot_pull", false},
+                         {L"bucket-fill.wav", L"bucket_fill", false},
+                         {L"furniture-place.wav", L"furniture_place", false},
+                         {L"tile-place.wav", L"tile_place", false}};
 
 std::wstring musicDirectory;
 bool selectedNightMusic = false;

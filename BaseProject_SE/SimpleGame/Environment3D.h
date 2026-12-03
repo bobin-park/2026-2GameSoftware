@@ -134,6 +134,24 @@ enum class EnvironmentModel
     WaterBucket,
     NightFlowerTea,
     BareBroadleaf,
+    DecorMosaicTile,
+    DecorFlowerPot,
+    DecorShellInlayTile,
+    DecorTealGlazedTile,
+    DecorWoodenShelf,
+    DecorWoodenGate,
+    DecorWoodenGateOpen,
+    CarrotPlanted,
+    CarrotPulled,
+    DecorLowCabinet,
+    DecorWoodDiningTable,
+    DecorMarbleDiningTable,
+    DecorPearlDiningTable,
+    DecorWoodenChair,
+    DecorSingleSofa,
+    DecorDoubleSofa,
+    DecorRockingChair,
+    DecorTeaTable,
     Count
 };
 
@@ -189,6 +207,38 @@ inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
     }
     switch (item)
     {
+    case ResourceItem::MosaicTile:
+        return EnvironmentModel::DecorMosaicTile;
+    case ResourceItem::FlowerPot:
+        return EnvironmentModel::DecorFlowerPot;
+    case ResourceItem::ShellInlayTile:
+        return EnvironmentModel::DecorShellInlayTile;
+    case ResourceItem::TealGlazedTile:
+        return EnvironmentModel::DecorTealGlazedTile;
+    case ResourceItem::WoodenShelf:
+        return EnvironmentModel::DecorWoodenShelf;
+    case ResourceItem::LowCabinet:
+        return EnvironmentModel::DecorLowCabinet;
+    case ResourceItem::WoodDiningTable:
+        return EnvironmentModel::DecorWoodDiningTable;
+    case ResourceItem::MarbleDiningTable:
+        return EnvironmentModel::DecorMarbleDiningTable;
+    case ResourceItem::PearlDiningTable:
+        return EnvironmentModel::DecorPearlDiningTable;
+    case ResourceItem::WoodenChair:
+        return EnvironmentModel::DecorWoodenChair;
+    case ResourceItem::SingleSofa:
+        return EnvironmentModel::DecorSingleSofa;
+    case ResourceItem::DoubleSofa:
+        return EnvironmentModel::DecorDoubleSofa;
+    case ResourceItem::RockingChair:
+        return EnvironmentModel::DecorRockingChair;
+    case ResourceItem::TeaTable:
+        return EnvironmentModel::DecorTeaTable;
+    case ResourceItem::WoodenGate:
+        return EnvironmentModel::DecorWoodenGate;
+    case ResourceItem::Carrot:
+        return EnvironmentModel::CarrotPulled;
     case ResourceItem::Bucket:
         return EnvironmentModel::Bucket;
     case ResourceItem::WaterBucket:
@@ -243,7 +293,11 @@ inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
 inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
 {
     if (item == ResourceItem::Bucket || item == ResourceItem::WaterBucket ||
-        item == ResourceItem::NightFlowerTea || item == ResourceItem::HoneyNightFlowerTea)
+        item == ResourceItem::NightFlowerTea || item == ResourceItem::HoneyNightFlowerTea ||
+        item == ResourceItem::MosaicTile || item == ResourceItem::FlowerPot ||
+        item == ResourceItem::ShellInlayTile || item == ResourceItem::TealGlazedTile ||
+        item == ResourceItem::WoodenShelf || item == ResourceItem::WoodenGate || item == ResourceItem::LowCabinet ||
+        (item >= ResourceItem::WoodDiningTable && item <= ResourceItem::TeaTable))
     {
         return EnvironmentModelForHeldItem(item);
     }
@@ -314,6 +368,10 @@ inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
 
 inline EnvironmentModel EnvironmentModelForHarvest(ResourceItem item)
 {
+    if (item == ResourceItem::Carrot)
+    {
+        return EnvironmentModel::CarrotPlanted;
+    }
     if (item == ResourceItem::NightFlower)
     {
         return EnvironmentModel::NightFlower;
@@ -378,6 +436,7 @@ public:
                Color tint = {1, 1, 1},
                bool preview = false, float walkPhase = 0.f, float walkHip = 0.f);
     void Render(const float* viewProjection, Vec3 light, float daylight, float seconds);
+    void QueueShelfItem(EnvironmentModel kind, const SceneMatrix& matrix, float height);
     void SetLake(const LakeGeometry::Cells& cells, std::uint32_t seed, const SceneMatrix& transform);
     void SetFireLights(const std::array<std::array<float, 4>, 17>& lights, int count);
 
@@ -398,6 +457,7 @@ private:
     std::array<EnvironmentBounds, ModelCount> modelBounds{};
     std::vector<Vertex> vertices;
     bool Import(EnvironmentModel kind);
+    void ApplyDecorFinishes(EnvironmentModel kind, int begin, int end);
     bool LoadMaterials();
     void Triangle(Vec3 a, Vec3 b, Vec3 c, Color color);
     void Box(Vec3 center, Vec3 size, Color color);

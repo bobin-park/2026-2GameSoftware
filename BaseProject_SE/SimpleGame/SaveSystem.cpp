@@ -34,7 +34,20 @@ constexpr unsigned CampsiteOnlyVersion = 31;
 constexpr unsigned BaseCampVersion = 32;
 constexpr unsigned BaseTutorialVersion = 33;
 constexpr unsigned BaseDecorVersion = 34;
-constexpr unsigned SaveVersion = BaseDecorVersion;
+constexpr unsigned PlanterVersion = 35;
+constexpr unsigned RotatedDecorVersion = 36;
+constexpr unsigned GateVersion = 37;
+constexpr unsigned ShelfDisplayVersion = 38;
+constexpr unsigned TutorialSkipVersion = 39;
+constexpr unsigned CarrotVersion = 40;
+constexpr unsigned LowCabinetVersion = 41;
+constexpr unsigned DiningTableVersion = 42;
+constexpr unsigned WoodenChairVersion = 43;
+constexpr unsigned SofaVersion = 44;
+constexpr unsigned SingleBaseTreeVersion = 45;
+constexpr unsigned RockingChairVersion = 46;
+constexpr unsigned TeaTableVersion = 47;
+constexpr unsigned SaveVersion = TeaTableVersion;
 constexpr unsigned CampsiteVersion = 17;
 
 void Require(bool condition)
@@ -106,7 +119,7 @@ const char* ItemId(ResourceItem item)
         "rain_cover",  "mushroom_soup", "banana_skewer", "field_notebook",
         "honey_drop", "venom_sac", "pillbug_shell", "honey_skewer", "venom_spear", "shell_vest", "owl_cloak", "night_lantern", "night_flower",
         "wood_tile", "marble_tile", "stone_tile", "wood_fence", "stone_fence", "woven_fence", "bed", "tent",
-        "sleeping_bag", "bucket", "water_bucket", "night_flower_tea", "honey_night_flower_tea", "resin_torch", "empty"};
+        "sleeping_bag", "bucket", "water_bucket", "night_flower_tea", "honey_night_flower_tea", "resin_torch", "mosaic_tile", "flower_pot", "shell_inlay_tile", "teal_glazed_tile", "wooden_shelf", "wooden_gate", "carrot", "low_cabinet", "wood_dining_table", "marble_dining_table", "pearl_dining_table", "wooden_chair", "single_sofa", "double_sofa", "rocking_chair", "tea_table", "empty"};
     static_assert(sizeof(ids) / sizeof(*ids) == size_t(ResourceItem::Count) + 1, "Save item IDs missing");
     Require(item >= ResourceItem::Banana && item <= ResourceItem::Count);
     return ids[static_cast<size_t>(item)];
@@ -313,8 +326,20 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
             if (facility.kind == FacilityKind::Decoration)
             {
                 out << ItemId(facility.decoration) << ' ';
+                if (facility.decoration == ResourceItem::FlowerPot)
+                {
+                    out << ItemId(facility.flower) << ' ';
+                }
             }
             Position(out, facility.position);
+            if (IsRotatableDecor(facility.decoration))
+            {
+                out << facility.quarterTurns << ' ';
+            }
+            if (facility.decoration == ResourceItem::WoodenGate)
+            {
+                out << facility.gateOpen << ' ';
+            }
             out << '\n';
             for (int slot = 0; slot < HomeFacility::StorageCapacity; ++slot)
             {
@@ -404,7 +429,7 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         }
         if (level.HasBaseCamp())
         {
-            version = BaseDecorVersion;
+            version = TeaTableVersion;
         }
         header << "ANIMAL_VILLAGE_SAVE " << version << ' ' << payload.size() << ' ' << Checksum(payload)
                << '\n';
@@ -605,8 +630,9 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             reader.Flag(tutorial.roasted);
             reader.Flag(tutorial.ate);
             reader.Flag(tutorial.exploredHarvest);
-            reader.Number(tutorial.fruitChoice, tutorial.stage == BaseTutorialStage::Tools ? 0 : 1,
-                          tutorial.stage == BaseTutorialStage::Tools ? 0 : 2);
+            const bool choosingFruit = tutorial.stage == BaseTutorialStage::Tools;
+            const bool skippedAllowed = version >= TutorialSkipVersion && tutorial.stage == BaseTutorialStage::Complete;
+            reader.Number(tutorial.fruitChoice, choosingFruit || skippedAllowed ? 0 : 1, choosingFruit ? 0 : 2);
             questTag = reader.Text();
         }
         Require(questTag == "quests");
@@ -658,7 +684,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             const auto item = ReadItem(reader);
             Require((item >= ResourceItem::Banana && item <= ResourceItem::Wood) ||
                                         (item >= ResourceItem::PlantFiber && item <= ResourceItem::Resin) ||
-                    item == ResourceItem::NightFlower);
+                    item == ResourceItem::NightFlower || item == ResourceItem::Carrot);
             Vec3 position;
             reader.Position(position);
             HarvestableObject harvest(item, position);
@@ -684,16 +710,30 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         };
         reader.Tag("resources");
         const int baseResources = level.HasBaseCamp() ? FirstLevel::BaseCampResourceCount : 0;
-        reader.Number(count, baseResources, FirstLevel::CellCount + 6 + baseResources);
+        const bool legacyBaseFruit = baseResources > 0 && version < SingleBaseTreeVersion;
+        const int savedBaseResources = baseResources + (legacyBaseFruit ? 2 : 0);
+        reader.Number(count, savedBaseResources, FirstLevel::CellCount + 14 + savedBaseResources);
         const auto generatedResources = level.resources;
+        std::vector<HarvestableObject> retiredBaseFruit;
         level.resources.clear();
         for (int i = 0; i < count; ++i)
         {
             reader.Tag(("village/" + std::to_string(seed) + "/resource/" + std::to_string(i)).c_str());
             auto harvest = readHarvest();
-            if (i >= count - baseResources)
+            const int baseIndex = i - (count - savedBaseResources);
+            if (baseIndex >= 0)
             {
-                const auto& expected = generatedResources[generatedResources.size() - (count - i)];
+                if (legacyBaseFruit && (baseIndex == 1 || baseIndex == 2))
+                {
+                    const bool banana = baseIndex == 1;
+                    const Vec3 offset = banana ? Vec3{0.f, 0.f, 8.f} : Vec3{6.f, 0.f, 5.f};
+                    Require(harvest.Item() == (banana ? ResourceItem::Banana : ResourceItem::Coconut) &&
+                            Distance(harvest.position, FirstLevel::BaseCampCenter() + offset) == 0.f);
+                    retiredBaseFruit.push_back(harvest);
+                    continue;
+                }
+                const int currentIndex = legacyBaseFruit && baseIndex == 3 ? 1 : baseIndex;
+                const auto& expected = generatedResources[generatedResources.size() - baseResources + currentIndex];
                 Require(harvest.Item() == expected.Item() && Distance(harvest.position, expected.position) == 0.f);
             }
             else
@@ -853,17 +893,37 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                                 : kind == "garden"      ? FacilityKind::Garden
                                 : kind == "decor"       ? FacilityKind::Decoration
                                                         : FacilityKind::Cooking;
-                const double storageScale = facility.kind == FacilityKind::Storage ? 2 : 1;
-                facility.storage.SetFreshnessContext(next->elapsed,
-                                                     savedSettings.secondsPerDay,
-                                                     storageScale > 1);
                 if (facility.kind == FacilityKind::Decoration)
                 {
                     facility.decoration = ReadItem(reader);
                     Require(IsBaseDecor(facility.decoration));
+                    Require(facility.decoration != ResourceItem::LowCabinet || version >= LowCabinetVersion);
+                    Require(!IsDiningTable(facility.decoration) || version >= DiningTableVersion);
+                    Require(facility.decoration != ResourceItem::WoodenChair || version >= WoodenChairVersion);
+                    Require(!IsSofa(facility.decoration) || version >= SofaVersion);
+                    Require(facility.decoration != ResourceItem::RockingChair || version >= RockingChairVersion);
+                    Require(facility.decoration != ResourceItem::TeaTable || version >= TeaTableVersion);
+                    if (facility.decoration == ResourceItem::FlowerPot)
+                    {
+                        Require(version >= PlanterVersion);
+                        facility.flower = ReadItem(reader);
+                        Require(facility.flower == ResourceItem::Count || IsPottedFlower(facility.flower));
+                    }
                 }
                 reader.Position(facility.position);
-                Require(level.CanPlaceFacility(facility.position, next->player, true, facility.decoration));
+                if (version >= RotatedDecorVersion && IsRotatableDecor(facility.decoration))
+                {
+                    reader.Number(facility.quarterTurns, 0, 3);
+                }
+                if (facility.decoration == ResourceItem::WoodenGate)
+                {
+                    Require(version >= GateVersion);
+                    reader.Flag(facility.gateOpen);
+                }
+                Require(level.CanPlaceFacility(facility.position, next->player, true,
+                                               facility.decoration, facility.quarterTurns));
+                const double storageScale = facility.HasStorage() ? 2 : 1;
+                facility.storage.SetFreshnessContext(next->elapsed, savedSettings.secondsPerDay, facility.HasStorage());
                 for (int slot = 0; slot < HomeFacility::StorageCapacity; ++slot)
                 {
                     auto& item = facility.storage.items[slot];
@@ -876,7 +936,10 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                     Require((item.item == ResourceItem::Count) == (item.count == 0));
                     Require(item.count > 0 || item.durability == 0);
                     Require(Inventory::MaxDurability(item.item) == 0 || item.durability > 0);
-                    Require(facility.kind == FacilityKind::Storage || item.count == 0);
+                    const bool display = version >= ShelfDisplayVersion &&
+                                         slot < facility.DisplayCapacity() && item.count == 1 &&
+                                         !IsFacilityKit(item.item) && facility.AcceptsDisplayItem(item.item);
+                    Require(facility.HasStorage() || item.count == 0 || display);
                     readFreshness(item, storageScale);
                 }
                 if (facility.kind == FacilityKind::Garden)
@@ -1004,10 +1067,18 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                     Require(resource.fruitReadyAt == 0 || resource.KeepsTree());
                 }
             };
-            reader.Number(count, double(level.resources.size()), double(level.resources.size()));
-            for (auto& resource : level.resources)
+            const double savedResources = double(level.resources.size() + retiredBaseFruit.size());
+            reader.Number(count, savedResources, savedResources);
+            for (size_t i = 0; i < level.resources.size(); ++i)
             {
-                readRegrowth(resource);
+                if (i + 1 == level.resources.size())
+                {
+                    for (auto& retired : retiredBaseFruit)
+                    {
+                        readRegrowth(retired);
+                    }
+                }
+                readRegrowth(level.resources[i]);
             }
             reader.Number(count, double(level.infiniteWorld.changed.size()), double(level.infiniteWorld.changed.size()));
             for (auto& entry : level.infiniteWorld.changed)
@@ -1015,6 +1086,20 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                 readRegrowth(entry.second);
             }
             endTag = reader.Text();
+        }
+        if (version < CarrotVersion)
+        {
+            for (const auto& resource : generatedResources)
+            {
+                if (resource.Item() == ResourceItem::Carrot &&
+                    std::none_of(level.resources.begin(), level.resources.end(), [&](const HarvestableObject& other)
+                    {
+                        return level.CellIndex(other.position) == level.CellIndex(resource.position);
+                    }))
+                {
+                    level.resources.insert(level.resources.end() - baseResources, resource);
+                }
+            }
         }
         if (endTag == "base_visitors")
         {
