@@ -277,7 +277,8 @@ void ItemIcon(float x,
                               (item >= ResourceItem::WarmMeal && item <= ResourceItem::CoconutTreat) ||
                               item == ResourceItem::CampfireKit || item == ResourceItem::RoastedBanana ||
                               (item >= ResourceItem::WinterFur && item <= ResourceItem::BananaSkewer) ||
-                              (item >= ResourceItem::HoneyDrop && item <= ResourceItem::NightLantern);
+                              (item >= ResourceItem::HoneyDrop && item <= ResourceItem::NightLantern) ||
+                              (item >= ResourceItem::NightFlower && item <= ResourceItem::ResinTorch);
     if (itemModelIcon && hasModelIcon)
     {
         constexpr int atlasSide = 8;
