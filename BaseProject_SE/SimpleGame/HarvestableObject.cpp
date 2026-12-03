@@ -796,9 +796,9 @@ void Inventory::UpdateTorch(float seconds)
     }
 }
 
-const std::array<CraftRecipe, 27>& CraftingSystem::Recipes()
+const std::array<CraftRecipe, 31>& CraftingSystem::Recipes()
 {
-    static const std::array<CraftRecipe, 27> recipes = {
+    static const std::array<CraftRecipe, 31> recipes = {
         {{ResourceItem::Pickaxe,
           2,
           3,
@@ -936,14 +936,18 @@ const std::array<CraftRecipe, 27>& CraftingSystem::Recipes()
           "home.garden_kit",
           RecipeCategory::Survival},
          {ResourceItem::Torch,
-          2,
-          0,
           1,
-          "꼬리로 드는 조명 / 선택 중 120초 · 다른 아이템 선택 시 소화",
+          0,
+          0,
+          "꼬리 칸에 장착하는 야간 조명",
           0,
           0,
           "survival.torch",
-          RecipeCategory::Survival},
+          RecipeCategory::Survival,
+          RecipeUnlock::AfterTutorial,
+          false,
+          "기초 생존 제작",
+          {{{ResourceItem::PlantFiber, 1}}}},
          {ResourceItem::CampfireKit,
           4,
           4,
@@ -970,7 +974,7 @@ const std::array<CraftRecipe, 27>& CraftingSystem::Recipes()
           0,
           0,
           0,
-          "휴대 중 재료 묶음 64 → 128 / 가방 칸 수 유지",
+          "가방 착용 시 일반 소지 칸 7 → 13 / 재료 묶음 64 → 128",
           0,
           0,
           "survival.fiber_bag",
@@ -978,7 +982,7 @@ const std::array<CraftRecipe, 27>& CraftingSystem::Recipes()
           RecipeUnlock::AfterTutorial,
           false,
           "기초 생존 제작",
-          {{{ResourceItem::PlantFiber, 6}, {ResourceItem::Rope, 2}}}},
+          {{{ResourceItem::PlantFiber, 5}, {ResourceItem::Rope, 1}}}},
          {ResourceItem::ClayPot,
           0,
           2,
@@ -1004,7 +1008,7 @@ const std::array<CraftRecipe, 27>& CraftingSystem::Recipes()
           RecipeUnlock::AfterTutorial,
           false,
           "기초 생존 제작",
-          {{{ResourceItem::Rope, 2}, {ResourceItem::Twig, 4}}}},
+          {{{ResourceItem::Rope, 1}, {ResourceItem::Twig, 4}}}},
          {ResourceItem::RainCover,
           0,
           0,
@@ -1017,12 +1021,12 @@ const std::array<CraftRecipe, 27>& CraftingSystem::Recipes()
           RecipeUnlock::AfterTutorial,
           false,
           "기초 생존 제작",
-          {{{ResourceItem::PlantFiber, 4}, {ResourceItem::Resin, 2}, {ResourceItem::Rope, 1}}}},
+          {{{ResourceItem::PlantFiber, 4}, {ResourceItem::Resin, 1}, {ResourceItem::Rope, 1}}}},
          {ResourceItem::MushroomSoup,
           0,
           0,
-          2,
-          "냄비 필요·보존 / 포만 +50 · 체력 +25",
+          1,
+          "냄비 필요 / 빈 양동이 반환 / 포만 +50 · 체력 +25",
           0,
           0,
           "food.mushroom_soup",
@@ -1030,7 +1034,7 @@ const std::array<CraftRecipe, 27>& CraftingSystem::Recipes()
           RecipeUnlock::AfterTutorial,
           true,
           "기초 생존 제작",
-          {{{ResourceItem::Mushroom, 2}}},
+          {{{ResourceItem::Mushroom, 1}, {ResourceItem::WaterBucket, 1}}},
           ResourceItem::ClayPot},
          {ResourceItem::BananaSkewer,
           0,
@@ -1070,8 +1074,47 @@ const std::array<CraftRecipe, 27>& CraftingSystem::Recipes()
          {ResourceItem::ShellVest, 0, 0, 0,
           "의류 칸 착용 / 물리 방어 +3", 0, 0,
           "clothing.shell_vest", RecipeCategory::Clothing, RecipeUnlock::AfterTutorial, false,
-          "기초 생존 제작", {{{ResourceItem::PillbugShell, 2}, {ResourceItem::Rope, 1}}}}}};
+          "기초 생존 제작", {{{ResourceItem::PillbugShell, 2}, {ResourceItem::Rope, 1}}}},
+         {ResourceItem::Bucket, 0, 0, 0,
+          "도구 칸에 장착할 수 있는 나무 양동이", 0, 0,
+          "tool.bucket", RecipeCategory::Tools, RecipeUnlock::AfterTutorial, false,
+          "기초 생존 제작", {{{ResourceItem::Wood, 2}, {ResourceItem::Rope, 1}}}},
+         {ResourceItem::NightFlowerTea, 0, 0, 0,
+          "냄비 필요 / 빈 양동이 반환 / 포만 +8 · 체력 +18", 0, 0,
+          "food.night_flower_tea", RecipeCategory::Food, RecipeUnlock::AfterTutorial, true,
+          "기초 생존 제작", {{{ResourceItem::NightFlower, 1}, {ResourceItem::WaterBucket, 1}}},
+          ResourceItem::ClayPot},
+         {ResourceItem::HoneyNightFlowerTea, 0, 0, 0,
+          "밤꽃차에 꿀을 더한 차 / 포만 +18 · 체력 +28", 0, 0,
+          "food.honey_night_flower_tea", RecipeCategory::Food, RecipeUnlock::AfterTutorial, false,
+          "기초 생존 제작", {{{ResourceItem::NightFlowerTea, 1}, {ResourceItem::HoneyDrop, 1}}}},
+         {ResourceItem::ResinTorch, 0, 0, 0,
+          "꼬리 칸에 장착 / 기본 횃불의 2배인 240초 연소", 0, 0,
+          "tool.resin_torch", RecipeCategory::Tools, RecipeUnlock::AfterTutorial, false,
+          "기초 생존 제작", {{{ResourceItem::Torch, 1}, {ResourceItem::Resin, 2}}}}}};
     return recipes;
+}
+
+static bool TakeCraftIngredients(Inventory& next, const CraftRecipe& recipe)
+{
+    for (const auto& ingredient : recipe.Ingredients())
+    {
+        if (ingredient.item == ResourceItem::WaterBucket)
+        {
+            for (int count = 0; count < ingredient.count; ++count)
+            {
+                if (!next.UseBucketWater())
+                {
+                    return false;
+                }
+            }
+        }
+        else if (ingredient.count > 0 && !next.Remove(ingredient.item, ingredient.count))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 CraftAvailability CraftingSystem::Evaluate(const Inventory& inventory,
@@ -1124,12 +1167,9 @@ CraftAvailability CraftingSystem::Evaluate(const Inventory& inventory,
     }
 
     Inventory next = inventory;
-    for (const auto& ingredient : ingredients)
+    if (!TakeCraftIngredients(next, recipe))
     {
-        if (ingredient.count > 0 && !next.Remove(ingredient.item, ingredient.count))
-        {
-            return result;
-        }
+        return result;
     }
     result.status = next.Add(recipe.output, 1) ? CraftStatus::Ready : CraftStatus::InventoryFull;
     return result;
@@ -1175,14 +1215,7 @@ bool CraftingSystem::Craft(Inventory& inventory,
     const auto& recipe = Recipes()[recipeIndex];
     // Commit a complete transaction; a failed output insertion cannot consume materials.
     Inventory next = inventory;
-    for (const auto& ingredient : recipe.Ingredients())
-    {
-        if (ingredient.count > 0 && !next.Remove(ingredient.item, ingredient.count))
-        {
-            return false;
-        }
-    }
-    if (!next.Add(recipe.output, 1))
+    if (!TakeCraftIngredients(next, recipe) || !next.Add(recipe.output, 1))
         return false;
     inventory = next;
     Profiler::Add(PerfCounter::CraftSuccess);

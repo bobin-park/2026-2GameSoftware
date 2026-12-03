@@ -279,7 +279,7 @@ struct CraftAvailability
 class CraftingSystem
 {
 public:
-    static const std::array<CraftRecipe, 27>& Recipes();
+    static const std::array<CraftRecipe, 31>& Recipes();
 
     static int Category(ResourceItem item)
     {
