@@ -25,5 +25,10 @@ public:
 private:
     GameManager();
     std::unique_ptr<World> world;
+    SaveOperation lastSave;
+    SaveOperation lastLoad;
+#ifndef NDEBUG
+    int debugClockStage = -1;
+#endif
 };
 } // namespace tutorial

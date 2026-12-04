@@ -70,7 +70,7 @@ struct Obstacle
 struct Input
 {
 #ifndef NDEBUG
-    enum : unsigned char { DebugNextSeason = 0xF7 };
+    enum : unsigned char { DebugToggleDayNight = 0xF6, DebugNextSeason = 0xF7 };
 #endif
     bool down[256]{};
     bool pressed[256]{};

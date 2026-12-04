@@ -76,6 +76,51 @@ void TestForecast()
     assert(clock.Configure(TimeWeatherSettings{}));
 }
 
+void TestSeasonalWeatherBoundaries()
+{
+    auto& clock = TimeWeatherManager::Instance();
+    constexpr TimeWeatherSettings settings{24, 3};
+    bool rainInSeason[4]{};
+    for (std::uint32_t seed = 0; seed < 128; ++seed)
+    {
+        assert(clock.Configure(settings, seed));
+        assert(clock.State().weather == SeasonalWeather::Clear);
+        for (unsigned day = 0; day < 4 * settings.daysPerSeason; ++day)
+        {
+            assert(clock.Restore(settings, day * settings.secondsPerDay + 12, seed));
+            const auto& state = clock.State();
+            const auto weather = state.weather;
+            if (weather == SeasonalWeather::Rain)
+            {
+                rainInSeason[static_cast<unsigned>(state.season)] = true;
+            }
+            if (state.season == Season::Spring)
+            {
+                assert(weather == SeasonalWeather::Clear || weather == SeasonalWeather::YellowDust ||
+                       weather == SeasonalWeather::Rain);
+            }
+            else if (state.season == Season::Summer)
+            {
+                assert(weather == SeasonalWeather::Clear || weather == SeasonalWeather::Rain ||
+                       weather == SeasonalWeather::HeatWave);
+            }
+            else if (state.season == Season::Autumn)
+            {
+                assert(weather == SeasonalWeather::Clear || weather == SeasonalWeather::AutumnLeaves ||
+                       weather == SeasonalWeather::Rain);
+            }
+            else
+            {
+                assert(weather == SeasonalWeather::Clear || weather == SeasonalWeather::Snow ||
+                       weather == SeasonalWeather::SevereCold);
+            }
+            assert(state.HasPrecipitation() == (weather == SeasonalWeather::Rain || weather == SeasonalWeather::Snow));
+        }
+    }
+    assert(rainInSeason[0] && rainInSeason[1] && rainInSeason[2] && !rainInSeason[3]);
+    assert(clock.Configure(TimeWeatherSettings{}));
+}
+
 void TestGeneration()
 {
     WorldManager manager;
@@ -313,8 +358,15 @@ void TestLakeSnailPlacement()
     assert(snails > 0);
 }
 
-int main()
+int main(int argc, char** argv)
 {
+    if (argc > 1 && std::string(argv[1]) == "--weather-only")
+    {
+        TestWeather();
+        TestForecast();
+        TestSeasonalWeatherBoundaries();
+        return 0;
+    }
 #ifndef NDEBUG
     auto& game = GameManager::Instance();
     game.Initialize(42);
@@ -331,10 +383,30 @@ int main()
         input.Key(Input::DebugNextSeason, false);
     }
     assert(clock.State().revision == revision + 4);
+    auto& level = *game.GetWorld().firstLevel;
+    level.baseTutorial.stage = BaseTutorialStage::NightExploration;
+    game.Update(0.f, input);
+    assert(clock.State().isNight);
+    const auto date = clock.State().dayOfYear;
+    input.Key(Input::DebugToggleDayNight, true);
+    game.Update(0.f, input);
+    assert(!clock.State().isNight && std::abs(clock.State().hour - 12.0) < .0001);
+    input.Key(Input::DebugToggleDayNight, false);
+    game.Update(0.f, input);
+    assert(!clock.State().isNight);
+    input.Key(Input::DebugToggleDayNight, true);
+    game.Update(0.f, input);
+    assert(clock.State().isNight && std::abs(clock.State().hour - 21.0) < .0001);
+    assert(clock.State().dayOfYear == date && clock.State().season == Season::Spring);
+    input.Key(Input::DebugToggleDayNight, false);
+    level.baseTutorial.stage = BaseTutorialStage::Greeting;
+    game.Update(0.f, input);
+    assert(!clock.State().isNight && std::abs(clock.State().hour - 8.0) < .0001);
     game.Shutdown();
 #endif
     TestWeather();
     TestForecast();
+    TestSeasonalWeatherBoundaries();
     TestGeneration();
     TestCampsiteSave();
     TestStreamLakes();

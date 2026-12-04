@@ -52,6 +52,14 @@ void TimeWeatherManager::Update(double seconds)
 }
 
 #ifndef NDEBUG
+void TimeWeatherManager::ToggleDebugDayNight()
+{
+    CpuScope scope(CpuMetric::TimeWeather);
+    const double hour = state.isNight ? 12.0 : 21.0;
+    yearSeconds = (state.dayOfYear + hour / 24.0) * settings.secondsPerDay;
+    Refresh();
+}
+
 void TimeWeatherManager::AdvanceDebugSeason()
 {
     CpuScope scope(CpuMetric::TimeWeather);
@@ -77,7 +85,8 @@ void TimeWeatherManager::BuildWeatherCalendar()
             ++day;
             continue;
         }
-        const unsigned duration = 2 + random() % std::min(3u, days - day - 1);
+        const unsigned remainingInSeason = settings.daysPerSeason - day % settings.daysPerSeason;
+        const unsigned duration = std::min(2u + static_cast<unsigned>(random() % 3u), remainingInSeason);
         const auto season = static_cast<Season>(day / settings.daysPerSeason);
         const bool primary = random() % 100 < 75;
         SeasonalWeather weather = SeasonalWeather::Rain;

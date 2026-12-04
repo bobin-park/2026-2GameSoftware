@@ -26,6 +26,7 @@ void GameManager::Initialize(std::uint32_t seed)
     world = std::move(next);
     TimeWeatherManager::Instance().Configure(TimeWeatherSettings{}, seed);
 #ifndef NDEBUG
+    debugClockStage = -1;
     // Explicit opt-in for manual prototype QA; normal games and loading are unchanged.
     char* bossPreview = nullptr;
     size_t bossPreviewLength = 0;
@@ -53,7 +54,7 @@ void GameManager::Initialize(std::uint32_t seed)
                 break;
             }
         }
-        level.notice = "[개발자 보스 시험] 겨울/굴 근처 시작 · 표식에서 E 두 번 · 클릭으로 공격";
+        level.notice = "[개발자 보스 시험] 겨울/굴 근처 시작 · 표식에서 R 두 번 · 클릭으로 공격";
         level.noticeTimer = 12;
         world->SynchronizeScene(false);
         return;
@@ -83,12 +84,31 @@ void GameManager::Update(float seconds, Input& input)
     bool wasPaused = world->paused;
 #ifndef NDEBUG
     const bool nextSeason = input.pressed[Input::DebugNextSeason];
+    const bool toggleDayNight = input.pressed[Input::DebugToggleDayNight];
 #endif
     world->Update(seconds, input);
     if (!wasPaused && !world->paused && (!world->firstLevel || !world->firstLevel->intro.speaking))
     {
         auto& clock = TimeWeatherManager::Instance();
+        const auto stage = world->firstLevel ? world->firstLevel->baseTutorial.stage
+                                            : BaseTutorialStage::Disabled;
 #ifndef NDEBUG
+        const int currentStage = static_cast<int>(stage);
+        if (debugClockStage != currentStage)
+        {
+            debugClockStage = -1;
+        }
+        if (toggleDayNight)
+        {
+            clock.ToggleDebugDayNight();
+            debugClockStage = currentStage;
+            if (world->firstLevel)
+            {
+                world->firstLevel->notice = clock.State().isNight ? "[F6] 밤 · 오후 9시" : "[F6] 낮 · 정오";
+                world->firstLevel->noticeTimer = 3.f;
+            }
+            return;
+        }
         if (nextSeason)
         {
             clock.AdvanceDebugSeason();
@@ -99,9 +119,12 @@ void GameManager::Update(float seconds, Input& input)
             }
             return;
         }
+        if (debugClockStage == currentStage)
+        {
+            clock.Update(seconds);
+            return;
+        }
 #endif
-        const auto stage = world->firstLevel ? world->firstLevel->baseTutorial.stage
-                                            : BaseTutorialStage::Disabled;
         if (stage == BaseTutorialStage::NightExploration || stage == BaseTutorialStage::Greeting)
         {
             const double hour = stage == BaseTutorialStage::NightExploration ? 20.0 : 8.0;

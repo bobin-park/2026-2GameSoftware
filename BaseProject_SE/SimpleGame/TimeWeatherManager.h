@@ -66,6 +66,7 @@ public:
     void Update(double seconds);
 #ifndef NDEBUG
     void AdvanceDebugSeason();
+    void ToggleDebugDayNight();
 #endif
     const TimeWeatherState& State() const;
     const TimeWeatherSettings& Settings() const;
