@@ -97,11 +97,17 @@ vec3 biomeWeight(int mask,ivec2 offset){
 vec3 terrainLighting(vec3 palette,float groundGain,float earthMix){
  return mix(palette*groundGain,vec3(.56,.53,.34),earthMix);
 }
+const vec3 sandPalette=vec3(.695,.555,.32);
+const vec3 grassPalette=vec3(.445,.545,.31);
+const vec3 forestPalette=vec3(.27,.37,.215);
+vec3 terrainPalette(vec3 weight){
+ return sandPalette*weight.x+grassPalette*weight.y+forestPalette*weight.z;
+}
 float terrainTextureDetail(vec2 uvGround,float layer){
  vec3 texel=textureLod(biomeSheets,vec3(uvGround,layer),0.).rgb;
  return max(0.,dot(texel,vec3(.2126,.7152,.0722))-.20)*.034;
 }
-vec3 blendTerrainEdge(vec3 base,vec2 point,vec2 seedShift,int mask,float groundGain,float earthMix){
+vec3 blendTerrainEdge(vec2 point,vec2 seedShift,int mask,float groundGain,float earthMix){
  // The same world-space displacement is evaluated from both sides of a chunk face.
  vec2 local=mod(point+50.,32.)-16.;
  vec2 warp=vec2(terrainNoise(point*.15+seedShift),
@@ -115,10 +121,7 @@ vec3 blendTerrainEdge(vec3 base,vec2 point,vec2 seedShift,int mask,float groundG
                  mix(biomeWeight(mask,ivec2(0,side.y)),biomeWeight(mask,side),amount.x),amount.y);
  float secondary=max(min(weight.x,weight.y),min(max(weight.x,weight.y),weight.z));
  float edge=smoothstep(0.,.08,secondary);
- if(edge<=0.) return base;
- vec3 sand=vec3(.698,.558,.318);
- vec3 grass=vec3(.448,.548,.318);
- vec3 forest=vec3(.268,.368,.218);
+ if(edge<=0.) return terrainLighting(terrainPalette(weight),groundGain,earthMix);
  // Keep the same base shading as the surrounding ground. The atlas adds only
  // a little surface detail so its painted shadows cannot darken the whole band.
  vec2 uvGround=point/16.;
@@ -129,10 +132,10 @@ vec3 blendTerrainEdge(vec3 base,vec2 point,vec2 seedShift,int mask,float groundG
  // Dry, sunlit soil bridges the large value difference at desert/forest edges.
  // Fade it out on both sides so it does not become a separate strip.
  float dryFringe=smoothstep(0.,.28,weight.x)*smoothstep(0.,.24,weight.z);
- forest=mix(forest,vec3(.46,.49,.30),dryFringe);
+ vec3 forest=mix(forestPalette,vec3(.46,.49,.30),dryFringe);
  earthMix=mix(earthMix,max(earthMix,.32),dryFringe);
- vec3 palette=sand*weight.x+grass*weight.y+forest*weight.z;
- return mix(base,terrainLighting(palette,groundGain,earthMix)+vec3(textureDetail),edge);
+ vec3 palette=sandPalette*weight.x+grassPalette*weight.y+forest*weight.z;
+ return terrainLighting(palette,groundGain,earthMix)+vec3(textureDetail*edge);
 }
 void main(){
  vec4 c=shade;
@@ -283,10 +286,29 @@ void main(){
   float detail=terrainNoise(worldPoint.xz*.65+shift);
   float groundGain=.94+.08*broad+.025*(detail-.5);
   float earthMix=tile>=3. ? smoothstep(.47,.82,broad)*.70 : 0.;
-  c.rgb=terrainLighting(c.rgb,groundGain,earthMix);
-  if(crop>0.) c.rgb=blendTerrainEdge(c.rgb,worldPoint.xz,shift,int(crop),groundGain,earthMix);
+  if(crop>0.){
+   c.rgb=blendTerrainEdge(worldPoint.xz,shift,int(crop),groundGain,earthMix);
+  }else{
+   if(crop<0.){
+    int biome=int(-crop)-1;
+    c.rgb=terrainPalette(vec3(biome==0 ? 1. : 0.,biome==1 ? 1. : 0.,biome==2 ? 1. : 0.));
+   }
+   c.rgb=terrainLighting(c.rgb,groundGain,earthMix);
+  }
   float luminance=dot(c.rgb,vec3(.299,.587,.114));
   c.rgb=mix(vec3(luminance),c.rgb,groundSaturation);
+  if(groundWeather.x>0.){
+   float sheen=smoothstep(.50,.84,broad*.55+detail*.45);
+   vec3 wet=c.rgb*vec3(.67,.73,.76)+vec3(.10,.13,.15)*sheen;
+   c.rgb=mix(c.rgb,wet,groundWeather.x);
+  }
+  if(groundWeather.y>0.){
+   // Use unshifted world coordinates so snow patches cross tile and biome seams.
+   float drift=terrainNoise(worldPoint.xz*.24)*.72+terrainNoise(worldPoint.xz*1.25)*.28;
+   float coverage=smoothstep(.2,.8,groundWeather.y*1.5+drift-.72);
+   vec3 powder=mix(vec3(.72,.80,.86),vec3(.94,.96,.98),drift);
+   c.rgb=mix(c.rgb,powder,coverage);
+  }
  }else if(kind>10.5){
   vec2 q=abs(uv-vec2(.5));
   float edge=max(q.x,q.y);
@@ -1132,7 +1154,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         };
         std::map<ChunkCoordinate, Biome> edgeBiomes;
         std::map<ChunkCoordinate, int> edgeMasks;
-        auto terrainEdge = [&](Vec3 center, std::uint32_t seed)
+        // Negative values select a single biome palette. Positive values pack the surrounding biomes.
+        auto terrainEdge = [&](Vec3 center, std::uint32_t seed, int biomeIndex)
         {
             const auto chunk = InfiniteWorldManager::Coordinate(center);
             const float left = chunk.x * InfiniteWorldManager::ChunkSize - FirstLevel::HalfSize;
@@ -1143,7 +1166,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             const float inner = InfiniteWorldManager::ChunkSize - band;
             if (x >= band && x <= inner && z >= band && z <= inner)
             {
-                return 0;
+                return -1 - biomeIndex;
             }
             const auto cached = edgeMasks.find(chunk);
             if (cached != edgeMasks.end())
@@ -1170,7 +1193,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     factor *= 3;
                 }
             }
-            mask = (biomeKinds & (biomeKinds - 1u)) != 0 ? mask : 0;
+            mask = (biomeKinds & (biomeKinds - 1u)) != 0 ? mask : -1 - biomeIndex;
             edgeMasks.emplace(chunk, mask);
             return mask;
         };
@@ -1179,7 +1202,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         bool water,
                         const SceneMatrix* placement = nullptr,
                         int biome = -1,
-                        bool blendEdge = false)
+                        int terrainBiome = -1)
         {
             Vec3 center = placement ? placement->Point(p) : p;
             if (!visible(center, 6))
@@ -1199,7 +1222,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                               tileUp,
                               1,
                               water ? Color{1, 1, 1} : color,
-                              blendEdge && !water ? float(terrainEdge(center, world.firstLevel->seed)) : 0.f});
+                              terrainBiome >= 0 && !water
+                                  ? float(terrainEdge(center, world.firstLevel->seed, terrainBiome))
+                                  : 0.f});
         };
         const auto snailGlint = [&](const HarvestableObject& resource)
         {
@@ -1633,7 +1658,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 }
                 if (world.scene.IsVisible(terrain.Id()))
                 {
-                    tile(p, color, false, &terrainMatrix, terrainVariant, sharedBiome);
+                    tile(p, color, false, &terrainMatrix, terrainVariant,
+                         sharedBiome ? static_cast<int>(level.groundBiomes[i]) : -1);
                 }
                 if (level.cells[i] == 1 && !fruitTreeCells[i])
                 {
@@ -1687,7 +1713,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 const Color chunkColor =
                     sharedBiome ? chunk.groundColor : legacyBiomeColors[int(chunk.biome)];
                 for (Vec3 p : chunk.tiles)
-                    tile(p, chunkColor, false, &chunkMatrix, sharedBiome ? terrainVariant : -1, sharedBiome);
+                    tile(p, chunkColor, false, &chunkMatrix, sharedBiome ? terrainVariant : -1,
+                         sharedBiome ? static_cast<int>(chunk.biome) : -1);
                 if (chunk.lakeRadius > 0)
                 {
                     sprite(chunk.id + "/lake",
