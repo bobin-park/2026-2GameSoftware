@@ -1108,6 +1108,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         }
     };
     bool player3DVisible = false;
+    bool giftHandVisible = false;
+    Vec3 residentGiftHand;
     {
         CpuScope collect(CpuMetric::SpriteCollect);
         ground.clear();
@@ -2074,8 +2076,34 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                             auto poseModel = model;
                             float walkPhase = 0.f;
                             float walkHip = 0.f;
-                            if (world.firstLevel && world.firstLevel->speakingResident == static_cast<int>(i) &&
-                                world.firstLevel->conversationGestureRemaining > 0)
+                            float motionWeight = 0.f;
+                            const bool exchanging = world.firstLevel &&
+                                                    world.firstLevel->giftExchange.resident == static_cast<int>(i) &&
+                                                    world.firstLevel->giftExchange.remaining > 0.f;
+                            if (exchanging)
+                            {
+                                const auto& exchange = world.firstLevel->giftExchange;
+                                const Vec3 toward = world.player - position;
+                                const float heading = world.scene.WorldYaw(actor->Id());
+                                const float turn = std::remainder(std::atan2(toward.x, toward.z) - heading,
+                                                                  6.2831853f);
+                                const float reach = exchange.Reach();
+                                Transform pose;
+                                pose.position = position;
+                                pose.yaw = heading + std::min(reach * 2.f, 1.f) * turn;
+                                pose.pitch = .09f * reach;
+                                matrix = SceneMatrix::FromTransform(pose);
+                                const float hip = species == AnimalSpecies::Bear ? .91f
+                                                  : species == AnimalSpecies::Rabbit ? .5624f
+                                                  : species == AnimalSpecies::Owl ? .45f : .7304f;
+                                walkHip = -hip;
+                                walkPhase = reach;
+                                residentGiftHand = matrix.Point({0, scale * hip * (1.03f + .25f * reach),
+                                                                 scale * hip * (.18f + .45f * reach)});
+                                giftHandVisible = true;
+                            }
+                            else if (world.firstLevel && world.firstLevel->speakingResident == static_cast<int>(i) &&
+                                     world.firstLevel->conversationGestureRemaining > 0)
                             {
                                 const float t = 1.f - world.firstLevel->conversationGestureRemaining /
                                                          FirstLevel::ConversationGestureDuration;
@@ -2092,6 +2120,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                 pose.pitch = envelope * (.075f + .05f * chuckle);
                                 if (world.firstLevel->dislikedGiftReaction)
                                 {
+                                    pose.pitch = -.12f * envelope;
                                     pose.yaw += .22f * envelope * std::sin(t * 12.56637f);
                                 }
                                 pose.scale.y = 1.f + .02f * envelope * chuckle;
@@ -2143,7 +2172,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                 const float eyeY = species == AnimalSpecies::Bear ? 1.97f :
                                                    species == AnimalSpecies::Rabbit ? 1.53f : 1.57f;
                                 const Vec3 face = matrix.Point({0, eyeY * scale, 0}) + Vec3{.44f,.32f,.44f};
-                                if (level.speakingResident == static_cast<int>(i) && level.conversationGestureRemaining > 0)
+                                if (!exchanging && level.speakingResident == static_cast<int>(i) &&
+                                    level.conversationGestureRemaining > 0)
                                 {
                                     showEmotion(face, level.dislikedGiftReaction ? Emotion::Disliked : Emotion::Happy,
                                                 1.f - level.conversationGestureRemaining /

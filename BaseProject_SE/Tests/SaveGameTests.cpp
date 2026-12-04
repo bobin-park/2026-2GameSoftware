@@ -891,11 +891,13 @@ void TestResidentInvitation()
     assert(Distance(resident.position, explorationPosition) == 0.f);
     for (int line = 0; line < 4 && level.dialogueResident >= 0; ++line)
     {
-        press('e');
+        press('r');
     }
     assert(animal.affection == 100 && !level.ResidentInvitationPending());
+    assert(level.giftExchange.remaining > 0.f && level.giftExchange.resident == int(target) &&
+           level.giftExchange.playerReceives);
 
-    press('e');
+    press('r');
     assert(level.ResidentInvitationPending());
     press('1');
     assert(animal.visitingBase && level.InBaseCamp(resident.position) && !level.ResidentInvitationPending());
@@ -909,6 +911,28 @@ void TestResidentInvitation()
         game.Update(1.f / 60.f, input);
     }
     assert(level.InBaseCamp(resident.position) && Distance(arrival, resident.position) > .1f);
+
+    world.player = resident.position;
+    world.SynchronizeScene(false);
+    for (int slot = 0; slot < level.inventory.OrdinaryCapacity(); ++slot)
+    {
+        if (level.inventory.At(slot).item == ResourceItem::Stone)
+        {
+            const auto cell = InventoryBarLayout::Cell(slot);
+            Input drag{};
+            drag.pointerValid = drag.moveClicked = drag.leftReleased = true;
+            drag.clickUIX = cell.x + cell.width * .5f;
+            drag.clickUIY = cell.y + cell.height * .5f;
+            drag.pointerUIX = 640.f;
+            drag.pointerUIY = 400.f;
+            drag.cursorWorld = resident.position;
+            game.Update(1.f / 60.f, drag);
+            break;
+        }
+    }
+    assert(level.giftExchange.remaining > 0.f && level.giftExchange.resident == int(target) &&
+           !level.giftExchange.playerReceives && level.giftExchange.item == ResourceItem::Stone);
+    assert(level.dislikedGiftReaction && animal.affection == 95);
 
     std::string bytes, error;
     assert(SaveSystem::Encode(world, bytes, error));

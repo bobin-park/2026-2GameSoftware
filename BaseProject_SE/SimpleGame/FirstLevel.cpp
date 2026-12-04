@@ -862,6 +862,7 @@ void FirstLevel::Enter(World& world)
     dialogueResident = -1;
     dialogueVisitor.clear();
     conversationGestureRemaining = 0.f;
+    giftExchange = {};
     std::vector<Vec3> homes;
     const bool campsiteOnly = Terrain() == WorldTerrain::CampsiteOnly;
     for (int i = 0; i < CellCount; ++i)
@@ -1706,7 +1707,7 @@ bool FirstLevel::InteractCookingErrand(World& world)
         }
         Notify("소담의 부탁 완료! 과일쌈 제작법 습득 · 친밀도 +15(최대 100) / 금화 +8");
     }
-    notice += ConversationReward(issuer);
+    notice += ConversationReward(world, issuer);
     noticeTimer = 8;
     world.giraffe.Cancel();
     world.neckAction.Reset();
@@ -1778,6 +1779,7 @@ bool FirstLevel::TryGiftToResident(World& world, int slot, Vec3 cursor)
         return true;
     }
     auto& animal = animals[target];
+    const auto gift = inventory.At(slot).item;
     int gain = 0;
     bool disliked = false;
     if (!animal.Give(inventory, slot, stats, TimeWeatherManager::Instance().State(), intro.Active(), gain, disliked))
@@ -1785,6 +1787,7 @@ bool FirstLevel::TryGiftToResident(World& world, int slot, Vec3 cursor)
         Notify(animal.affection >= 100 ? "이미 최대 호감도입니다." : "지금은 이 아이템을 선물할 수 없습니다.");
         return true;
     }
+    StartGiftExchange(world, target, gift, false);
     if (disliked)
     {
         speakingResident = target;
@@ -2235,7 +2238,26 @@ void FirstLevel::UpdateResidents(World& world, float dt)
     }
 }
 
-std::string FirstLevel::ConversationReward(size_t resident, std::string* rewardLine)
+void FirstLevel::StartGiftExchange(World& world, size_t resident, ResourceItem item, bool playerReceives)
+{
+    if (stats.health <= 0 || deathTimer > 0 || !world.ActorActive("resident/" + std::to_string(resident)) ||
+        Distance(world.player, residents[resident].position) > 3.2f)
+    {
+        return;
+    }
+
+    const Vec3 toward = residents[resident].position - world.player;
+    if (Distance(world.player, residents[resident].position) > .05f)
+    {
+        world.yaw = std::atan2(toward.x, toward.z);
+    }
+    world.giraffe.Cancel();
+    world.neckAction.Reset();
+    pickupVisual = consumeVisual = 0.f;
+    giftExchange = {static_cast<int>(resident), item, GiftExchangeDuration, playerReceives};
+}
+
+std::string FirstLevel::ConversationReward(World& world, size_t resident, std::string* rewardLine)
 {
     auto& animal = animals[resident];
     const auto& weather = TimeWeatherManager::Instance().State();
@@ -2294,6 +2316,10 @@ std::string FirstLevel::ConversationReward(size_t resident, std::string* rewardL
             break;
         }
         ++animal.rewardStage;
+        if (!receivedReward)
+        {
+            StartGiftExchange(world, resident, stage.item, true);
+        }
         receivedReward = true;
         reward += " · 보상: " + std::string(HarvestableObject::Name(stage.item)) + " ×" + std::to_string(stage.count);
     }
@@ -2478,7 +2504,7 @@ bool FirstLevel::AdvanceResidentDialogue(World& world)
     {
         const int resident = dialogueResident;
         rewardDialogue.clear();
-        auto reward = ConversationReward(resident, &rewardDialogue);
+        auto reward = ConversationReward(world, resident, &rewardDialogue);
         if (rewardDialogue.empty())
         {
             if (!declinedInvitation && CanInviteResident(resident))
@@ -2613,7 +2639,7 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
         {
             world.residentGreetingPending = true;
             welcomeRepaired = true;
-            Notify("브루노: 수리는 끝났어! 광장의 환영등에 다가가 E로 밝혀 줘." + ConversationReward(1));
+            Notify("브루노: 수리는 끝났어! 광장의 환영등에 다가가 R로 밝혀 줘." + ConversationReward(world, 1));
         }
         else if (welcomeRepaired && Distance(world.player, {}) < 2.5f && ClearSegment(world.player, {}))
         {
@@ -2688,7 +2714,7 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
         }
         if (!developerCompletion)
         {
-            notice += ConversationReward(0);
+            notice += ConversationReward(world, 0);
         }
         return;
     }
@@ -4430,6 +4456,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
 void FirstLevel::Update(World& world, Input& input, float dt)
 {
     conversationGestureRemaining = std::max(0.f, conversationGestureRemaining - dt);
+    giftExchange.remaining = std::max(0.f, giftExchange.remaining - dt);
 
     // Legacy tutorial stage six now records exploration instead of human social contact.
     if (!intro.survivalMode && intro.stage == 6 && InfiniteWorldManager::OutsideVillageMap(world.player))

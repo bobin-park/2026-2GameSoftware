@@ -200,6 +200,16 @@ public:
     bool AdvanceResidentDialogue(World& world);
     bool ResidentInvitationPending() const;
     float conversationGestureRemaining = 0.f;
+    static constexpr float GiftExchangeDuration = .90f;
+    struct GiftExchange
+    {
+        int resident = -1;
+        ResourceItem item = ResourceItem::Count;
+        float remaining = 0.f;
+        bool playerReceives = false;
+        float Progress() const { return 1.f - remaining / GiftExchangeDuration; }
+        float Reach() const { return std::sin(Progress() * 3.14159265f); }
+    } giftExchange;
     std::array<Vec3, 3> herbSites{};
     std::array<bool, 3> herbsCollected{};
     bool errandActive = false;
@@ -400,7 +410,8 @@ private:
     bool RecoverLoot(World& world);
     void DismantleFacility(World& world, const std::string& target);
     void Notify(const std::string& message);
-    std::string ConversationReward(size_t resident, std::string* rewardLine = nullptr);
+    std::string ConversationReward(World& world, size_t resident, std::string* rewardLine = nullptr);
+    void StartGiftExchange(World& world, size_t resident, ResourceItem item, bool playerReceives);
     void ReactToAffectionGain(size_t resident, int gain);
     void Interact(World& world, bool developerCompletion = false);
     void AcceptGuardMission(World& world);
