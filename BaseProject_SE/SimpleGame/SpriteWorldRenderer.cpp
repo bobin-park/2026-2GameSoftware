@@ -1796,6 +1796,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         {
                             const bool bear = chunk.biome == Biome::Forest;
                             const bool rabbit = chunk.biome == Biome::Grassland;
+                            const auto species = bear ? AnimalSpecies::Bear :
+                                                 rabbit ? AnimalSpecies::Rabbit : AnimalSpecies::Meerkat;
                             const auto model = bear ? EnvironmentModel::ResidentBear
                                                : rabbit ? EnvironmentModel::ResidentRabbit
                                                         : EnvironmentModel::ResidentMeerkat;
@@ -1803,8 +1805,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                             pose.position = human.position;
                             pose.yaw = human.yaw;
                             const float hip = bear ? .91f : rabbit ? .5624f : .7304f;
+                            const auto variant = level.seed ^ (static_cast<unsigned>(chunk.coordinate.x) * 83u) ^
+                                                 (static_cast<unsigned>(chunk.coordinate.z) * 37u);
+                            const auto appearance = ResidentAppearance::Variant(species, variant);
                             environment.Queue(model, SceneMatrix::FromTransform(pose), pose.position,
-                                              1.35f, {1, 1, 1}, false, human.animationPhase,
+                                              1.35f * appearance.size, appearance.coat, false, human.animationPhase,
                                               human.moving ? hip : 0.f);
                         }
                         continue;
@@ -2116,7 +2121,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         const Vec3 position = world.scene.WorldPosition(actor->Id());
                         if (visible(position, 3))
                         {
-                            constexpr float scale = 1.35f;
+                            const auto appearance = world.firstLevel ? world.firstLevel->animals[i].appearance :
+                                                    ResidentAppearance::Variant(species, static_cast<unsigned>(i));
+                            const float scale = 1.35f * appearance.size;
                             auto matrix = world.scene.WorldMatrix(actor->Id());
                             auto poseModel = model;
                             float walkPhase = 0.f;
@@ -2263,7 +2270,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                     showEmotion(face, Emotion::Sad, std::fmod(world.time + i, 4.f) / 1.4f, scale);
                                 }
                             }
-                            environment.Queue(poseModel, matrix, position, scale, {1, 1, 1}, false, walkPhase, walkHip);
+                            environment.Queue(poseModel, matrix, position, scale, appearance.coat, false,
+                                              walkPhase, walkHip, motionWeight);
                         }
                     }
                     continue;

@@ -874,6 +874,7 @@ void FirstLevel::Enter(World& world)
             distance <= (campsiteOnly ? 48.f : legacyStartLayout ? 20.f : 32.f))
             homes.push_back(p);
     }
+    std::array<unsigned, 6> appearanceOrdinals{};
     for (size_t i = 0; i < residents.size(); ++i)
     {
         residents[i].home = homes.empty() ? Vec3{0, 0, 4} : homes[i % homes.size()];
@@ -918,6 +919,9 @@ void FirstLevel::Enter(World& world)
             animal.hasHabitat = false;
             residents[i].wander = false;
         }
+        const auto speciesIndex = static_cast<unsigned>(animal.species);
+        animal.appearance = ResidentAppearance::Variant(animal.species,
+                                                         seed + appearanceOrdinals[speciesIndex]++);
         for (size_t house = 0; house < houses.size(); ++house)
         {
             // Reserve the last house for the giraffe; never mix species in that home.
@@ -1764,8 +1768,9 @@ bool FirstLevel::TryGiftToResident(World& world, int slot, Vec3 cursor)
         const Vec3 position = world.scene.WorldPosition(actor->Id());
         const Vec3 offset = cursor - position;
         const float height = -(offset.x + offset.z) * .5f;
-        const float top = animals[i].species == AnimalSpecies::Bear ? 3.7f : 3.3f;
-        if (std::abs(offset.x - offset.z) < 1.2f && height >= -.2f && height <= top &&
+        const auto& animal = animals[i];
+        const float top = (animal.species == AnimalSpecies::Bear ? 3.7f : 3.3f) * animal.appearance.size;
+        if (std::abs(offset.x - offset.z) < 1.2f * animal.appearance.size && height >= -.2f && height <= top &&
             position.x + position.z > front)
         {
             target = static_cast<int>(i);
@@ -2782,8 +2787,9 @@ bool FirstLevel::ResidentDialogueAnchor(const World& world, Vec3& anchor) const
     const auto id = dialogueResident >= 0 ? "resident/" + std::to_string(dialogueResident) : dialogueVisitor;
     const Actor* actor = world.scene.Find(id);
     const Vec3 position = actor ? world.scene.WorldPosition(actor->Id()) : dialoguePosition;
-    const auto species = dialogueResident >= 0 ? animals[dialogueResident].species : AnimalSpecies::Bear;
-    const float height = species == AnimalSpecies::Meerkat ? 3.1f : 3.85f;
+    const auto* animal = dialogueResident >= 0 ? &animals[dialogueResident] : nullptr;
+    const float height = (animal && animal->species == AnimalSpecies::Meerkat ? 3.1f : 3.85f) *
+                         (animal ? animal->appearance.size : 1.f);
     anchor = position + Vec3{0, height, 0};
     return true;
 }

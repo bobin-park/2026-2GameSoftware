@@ -122,6 +122,19 @@ void main()
         t=cross(abs(n.y)<.9?vec3(0,1,0):vec3(1,0,0),n);
     worldTangent=vec4(normalize(t),tangent.w*(determinant(linearModel)<0.?-1.:1.));
     albedo=vec4(color,1)*tint;
+    if(material == -14.)
+    {
+        // Blend the tint across the baked white-to-pink gradient, keeping eyes and accents intact.
+        float fur=smoothstep(.60,.81,color.g)*(1.-smoothstep(.065,.19,color.r-color.g));
+        albedo.rgb=color*mix(vec3(1.),tint.rgb,fur);
+    }
+    else if(material == -16.)
+    {
+        float fur=smoothstep(.14,.42,max(color.r,max(color.g,color.b)));
+        albedo.rgb=color*mix(vec3(1.),tint.rgb,fur);
+    }
+    else if(material == -15.) albedo.rgb=color;
+    if(material == -13.) albedo.a*=uv.x;
     instanceTint=tint.rgb;
     texCoord=uv;
     materialLayer=int(material);

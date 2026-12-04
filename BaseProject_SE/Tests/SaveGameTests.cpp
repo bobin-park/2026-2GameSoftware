@@ -236,9 +236,102 @@ void TestFractionalSurvivalDamage()
     auto restored = SaveSystem::Decode(bytes, settings, seconds, error);
     assert(restored);
     auto& copy = restored->firstLevel->stats;
-    assert(copy.UpdateTemperature(.1, hot, false, false) == stats.UpdateTemperature(.1, hot, false, false));
-    assert(copy.survival.Update(.9, copy.health) == stats.survival.Update(.9, stats.health));
     assert(copy.Temperature() == stats.Temperature());
+    assert(copy.UpdateTemperature(.5, hot, false, false) == 5);
+    assert(copy.UpdateTemperature(.1, hot, false, false) == 0);
+    assert(copy.survival.Update(.5, copy.health) == 5);
+}
+
+void TestResidentAppearanceRoundTrip()
+{
+    const auto rabbit = ResidentAppearance::Variant(AnimalSpecies::Rabbit, 0);
+    const auto grayRabbit = ResidentAppearance::Variant(AnimalSpecies::Rabbit, 1);
+    assert(rabbit.size != grayRabbit.size && grayRabbit.coat.r < rabbit.coat.r);
+
+    World world;
+    world.StartFirstLevel(42);
+    std::string bytes, error;
+    assert(SaveSystem::Encode(world, bytes, error));
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    auto restored = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(restored);
+    const auto& before = world.firstLevel->animals;
+    const auto& after = restored->firstLevel->animals;
+    assert(before.size() == after.size());
+    for (size_t i = 0; i < before.size(); ++i)
+    {
+        const auto a = before[i].appearance;
+        const auto b = after[i].appearance;
+        assert(a.size == b.size && a.coat.r == b.coat.r && a.coat.g == b.coat.g && a.coat.b == b.coat.b);
+    }
+}
+
+void TestMovingDisplayedFurniture()
+{
+    for (const auto item : {ResourceItem::WoodenShelf, ResourceItem::TeaTable})
+    {
+        World world;
+        world.StartFirstLevel(42);
+        auto& level = *world.firstLevel;
+        level.EnableBaseCamp();
+        const Vec3 source = FirstLevel::BaseCampCenter() + Vec3{-8.f, 0.f, -6.f};
+        const Vec3 destination = source + Vec3{4.f, 0.f, 0.f};
+        world.player = source + Vec3{0.f, 0.f, 2.5f};
+        assert(level.inventory.Add(item, 1));
+        for (int slot = 0; slot < level.inventory.OrdinaryCapacity(); ++slot)
+        {
+            if (level.inventory.At(slot).item == item)
+            {
+                assert(level.inventory.Select(slot / 8, slot % 8));
+                break;
+            }
+        }
+        level.pendingPlacement = item;
+        assert(level.PlaceFacility(world, source));
+        const auto id = level.home.facilities.back().id;
+        assert(level.home.Find(id)->storage.Add(ResourceItem::Banana, 1));
+        const auto display = level.home.Find(id)->storage.At(0);
+        level.inventory.Deselect();
+        world.SynchronizeScene(false);
+
+        Input move{};
+        move.pointerValid = true;
+        move.pointerUIX = move.clickUIX = 550.f;
+        move.pointerUIY = move.clickUIY = 300.f;
+        move.pressed['m'] = true;
+        move.moveClicked = true;
+        move.moveTarget = world.player;
+        level.HandleInventoryInput(world, move);
+        assert(level.movingFurniture == id && !level.placementValid);
+        assert(Distance(level.home.Find(id)->position, source) == 0.f);
+        move.pressed[27] = true;
+        level.HandleInventoryInput(world, move);
+        assert(level.movingFurniture == 0);
+        assert(level.home.Find(id)->storage.At(0).count == 1);
+
+        move.pressed['m'] = true;
+        move.pressed['r'] = true;
+        move.moveClicked = true;
+        move.moveTarget = destination;
+        level.HandleInventoryInput(world, move);
+        world.SynchronizeScene(false);
+        const auto* moved = level.home.Find(id);
+        assert(level.movingFurniture == 0 && Distance(moved->position, destination) == 0.f);
+        assert(moved->quarterTurns == 1 && moved->storage.At(0).freshUntil == display.freshUntil);
+        assert(moved->storage.At(0).item == ResourceItem::Banana && moved->storage.At(0).count == 1);
+        assert(world.CanWalk(source) && !world.CanWalk(destination));
+
+        std::string bytes, error;
+        TimeWeatherSettings settings;
+        double seconds = 0;
+        assert(SaveSystem::Encode(world, bytes, error));
+        auto restored = SaveSystem::Decode(bytes, settings, seconds, error);
+        assert(restored);
+        const auto* restoredFurniture = restored->firstLevel->home.Find(id);
+        assert(restoredFurniture && Distance(restoredFurniture->position, destination) == 0.f);
+        assert(restoredFurniture->quarterTurns == 1 && restoredFurniture->storage.At(0).item == ResourceItem::Banana);
+    }
 }
 
 std::string Envelope(const std::string& payload, unsigned version)
@@ -1832,6 +1925,26 @@ int main(int argc, char** argv)
         std::puts("PASS: base camp travel, tutorial, resident invitations and save round trip.");
         return 0;
     }
+    if (argc > 1 && std::string(argv[1]) == "--survival-tick-only")
+    {
+        TestFractionalSurvivalDamage();
+        std::puts("PASS: survival damage tick progress survives saving and loading.");
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--furniture-move-only")
+    {
+        TestMovingDisplayedFurniture();
+        std::puts("PASS: furniture movement, cancellation, collision and display save round trip.");
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--resident-appearance-only")
+    {
+        TestResidentAppearanceRoundTrip();
+        std::puts("PASS: resident appearance variation and save round trip.");
+        return 0;
+    }
+    TestResidentAppearanceRoundTrip();
+    TestMovingDisplayedFurniture();
     TestRoundTrip();
     TestTutorialAndFruit();
     TestStreamRecords();

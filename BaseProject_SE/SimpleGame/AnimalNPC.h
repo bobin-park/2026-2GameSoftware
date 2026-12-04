@@ -66,6 +66,7 @@ struct AnimalNPC
     int lastConversationDay = -1;
     bool hasHabitat = true;
     bool visitingBase = false;
+    ResidentAppearance appearance;
     Vec3 wanderGoal{};
     std::uint32_t wanderSeed = 1;
     bool hasWanderGoal = false;

@@ -448,13 +448,22 @@ bool Environment3D::Import(EnvironmentModel kind)
             }
         }
     }
-    if ((kind >= EnvironmentModel::ResidentBear && kind <= EnvironmentModel::ResidentMeerkatCold) || kind == EnvironmentModel::ResidentOwl)
+    if (kind == EnvironmentModel::MenuCloudWest || kind == EnvironmentModel::MenuCloudEast)
     {
-        // Resident pigments are baked from Blender. Layer zero is a terrain material.
         for (auto& vertex : data.vertices)
         {
-            const bool bear = kind == EnvironmentModel::ResidentBear || kind == EnvironmentModel::ResidentBearCold;
-            vertex.material = bear && vertex.uv[0] > .5f ? -3.f : -1.f;
+            vertex.material = -12.f; // Cloud with soft sky fill.
+        }
+    }
+    if ((kind >= EnvironmentModel::ResidentBear && kind <= EnvironmentModel::ResidentMeerkatCold) || kind == EnvironmentModel::ResidentOwl)
+    {
+        const bool bear = kind == EnvironmentModel::ResidentBear || kind == EnvironmentModel::ResidentBearCold;
+        const bool rabbit = kind == EnvironmentModel::ResidentRabbit || kind == EnvironmentModel::ResidentRabbitCold;
+        const bool smile = kind >= EnvironmentModel::ResidentBearSmile && kind <= EnvironmentModel::ResidentMeerkatSmile;
+        for (auto& vertex : data.vertices)
+        {
+            vertex.material = smile ? -15.f : rabbit ? -14.f :
+                              bear && vertex.uv[0] > .5f ? -3.f : -16.f;
         }
     }
     vertices.insert(vertices.end(), data.vertices.begin(), data.vertices.end());
