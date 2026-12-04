@@ -211,9 +211,63 @@ void TestSeasonalHarvest()
     assert(HomeFacility::SeasonalCrop(Season::Winter) == ResourceItem::Count);
 }
 
+void TestFurnitureFootprintSave()
+{
+    World world;
+    world.StartFirstLevel(42, false, WorldTerrain::CampsiteOnly);
+    auto& level = *world.firstLevel;
+    level.EnableBaseCamp();
+    const Vec3 center = FirstLevel::BaseCampCenter();
+    HomeFacility tent;
+    tent.kind = FacilityKind::Decoration;
+    tent.decoration = ResourceItem::Tent;
+    tent.position = center + Vec3{0.f, 0.f, 6.f};
+    tent.id = level.home.nextId++;
+    assert(level.CanPlaceFacility(tent.position, center, true, tent.decoration));
+    level.home.facilities.push_back(tent);
+    world.player = tent.position + Vec3{1.70f, 0.f, 0.f};
+    level.UseScene(nullptr);
+    assert(level.CanWalk(world.player, true));
+    assert(!level.CanWalk(world.player));
+
+    std::string bytes;
+    std::string error;
+    TimeWeatherSettings settings;
+    double seconds = 0;
+    assert(SaveSystem::Encode(world, bytes, error));
+    auto loaded = SaveSystem::Decode(bytes, settings, seconds, error);
+    assert(loaded && loaded->firstLevel->home.Find(tent.id));
+    assert(loaded->firstLevel->CanWalk(loaded->player));
+    assert(Distance(world.player, loaded->player) <= .5f);
+}
+
+void TestInteractionKey()
+{
+    World world;
+    world.StartFirstLevel(42, true);
+    auto& level = *world.firstLevel;
+    level.intro.stage = 8;
+    level.intro.speaking = false;
+    level.stats.health = 50;
+    const int before = level.inventory.Count(ResourceItem::Banana);
+    assert(level.inventory.Add(ResourceItem::Banana, 1));
+    const int slot = FindItem(level.inventory, ResourceItem::Banana);
+    assert(slot >= 0 && level.inventory.Select(slot / 8, slot % 8));
+
+    Input input;
+    input.pressed['e'] = true;
+    world.Update(1.f / 60, input);
+    assert(level.inventory.Count(ResourceItem::Banana) == before + 1);
+    input.pressed['r'] = true;
+    world.Update(1.f / 60, input);
+    assert(level.inventory.Count(ResourceItem::Banana) == before);
+}
+
 int main()
 {
     TestSeasonalHarvest();
+    TestFurnitureFootprintSave();
+    TestInteractionKey();
     HomeFacility plot;
     plot.kind = FacilityKind::Garden;
     Inventory seeds;

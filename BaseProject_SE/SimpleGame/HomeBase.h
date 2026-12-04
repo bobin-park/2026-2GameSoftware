@@ -239,6 +239,11 @@ inline bool IsSofa(ResourceItem item)
     return item == ResourceItem::SingleSofa || item == ResourceItem::DoubleSofa;
 }
 
+inline bool IsSeat(ResourceItem item)
+{
+    return item == ResourceItem::WoodenChair || IsSofa(item) || item == ResourceItem::RockingChair;
+}
+
 inline bool IsLoungeFurniture(ResourceItem item)
 {
     return IsSofa(item) || item == ResourceItem::RockingChair || item == ResourceItem::TeaTable;
@@ -255,6 +260,60 @@ inline Vec3 LoungeFurnitureHalfSize(ResourceItem item)
         return {.42f, 0, .55f};
     }
     return {item == ResourceItem::DoubleSofa ? .87f : .50f, 0, .43f};
+}
+
+struct FurnitureDimensions
+{
+    float scale = 1.f;
+    Vec3 meshHalfSize{};
+    float meshHeight = 0.f;
+    float seatHeight = 0.f;
+
+    Vec3 HalfSize(int quarterTurns = 0) const
+    {
+        const Vec3 size{meshHalfSize.x * scale, 0.f, meshHalfSize.z * scale};
+        return quarterTurns % 2 ? Vec3{size.z, 0.f, size.x} : size;
+    }
+
+    constexpr float Height() const { return meshHeight * scale; }
+    constexpr float SeatHeight() const { return seatHeight * scale; }
+};
+
+// Mesh extents are measured from the shipped decor meshes in world coordinates.
+// Tiles and fences keep their two-unit grid pitch.
+inline FurnitureDimensions FurnitureSize(ResourceItem item)
+{
+    switch (item)
+    {
+    case ResourceItem::Bed:
+        return {1.95f, {.62f, 0.f, .92f}, .98f};
+    case ResourceItem::Tent:
+        return {1.85f, {.97f, 0.f, .94f}, 1.17f};
+    case ResourceItem::SleepingBag:
+        return {2.00f, {.43f, 0.f, .89f}, .25f};
+    case ResourceItem::FlowerPot:
+        return {1.30f, {.39f, 0.f, .39f}, .52f};
+    case ResourceItem::WoodenShelf:
+        return {1.50f, {.74f, 0.f, .36f}, 1.51f};
+    case ResourceItem::LowCabinet:
+        return {1.55f, {.78f, 0.f, .38f}, .67f};
+    case ResourceItem::WoodDiningTable:
+    case ResourceItem::MarbleDiningTable:
+    case ResourceItem::PearlDiningTable:
+        return {1.65f, {.95f, 0.f, .58f}, .92f};
+    case ResourceItem::WoodenChair:
+        return {1.75f, {.36f, 0.f, .34f}, 1.02f, .52f};
+    case ResourceItem::SingleSofa:
+        return {1.70f, {.49f, 0.f, .41f}, .82f, .46f};
+    case ResourceItem::DoubleSofa:
+        return {1.70f, {.86f, 0.f, .41f}, .82f, .46f};
+    case ResourceItem::RockingChair:
+        return {1.70f, {.39f, 0.f, .55f}, 1.13f, .53f};
+    case ResourceItem::TeaTable:
+        return {1.55f, {.57f, 0.f, .35f}, HomeFacility::TeaTableTop};
+    default:
+        return {};
+    }
 }
 
 inline bool IsBaseDecor(ResourceItem item)

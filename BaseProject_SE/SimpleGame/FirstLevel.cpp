@@ -288,7 +288,19 @@ static bool GateBlocks(const HomeFacility& gate, Vec3 position, bool open)
     return post || leaf;
 }
 
-bool FirstLevel::CanWalk(Vec3 p) const
+static float FacilityApproachDistance(const HomeFacility& facility, Vec3 delta, float distance)
+{
+    const Vec3 size = FurnitureSize(facility.decoration).HalfSize(facility.quarterTurns);
+    if (size.x <= 0.f || distance <= 0.f)
+    {
+        return 1.6f;
+    }
+    const float edge = std::min((size.x + .18f) / std::max(.001f, std::abs(delta.x / distance)),
+                                (size.z + .18f) / std::max(.001f, std::abs(delta.z / distance)));
+    return std::max(1.6f, edge);
+}
+
+bool FirstLevel::CanWalk(Vec3 p, bool legacyFurniture) const
 {
     if (!std::isfinite(p.x) || !std::isfinite(p.z))
         return false;
@@ -296,21 +308,30 @@ bool FirstLevel::CanWalk(Vec3 p) const
     {
         const Vec3 direction = p - facility.position;
         const Vec3 offset = facility.quarterTurns % 2 ? Vec3{direction.z, 0, direction.x} : direction;
+        const auto furniture = FurnitureSize(facility.decoration);
+        Vec3 halfSize = furniture.HalfSize();
+        bool rectangular = furniture.scale != 1.f;
+        float radius = 1.5f;
+        if (legacyFurniture)
+        {
+            const auto item = facility.decoration;
+            rectangular = IsDiningFurniture(item) || IsLoungeFurniture(item) ||
+                          item == ResourceItem::WoodenShelf || item == ResourceItem::LowCabinet;
+            halfSize = IsDiningFurniture(item) ? DiningFurnitureHalfSize(item)
+                     : IsLoungeFurniture(item) ? LoungeFurnitureHalfSize(item) : Vec3{.74f, 0.f, .37f};
+            if (item == ResourceItem::FlowerPot)
+            {
+                radius = .60f;
+            }
+        }
         const bool blocked = facility.decoration == ResourceItem::WoodenGate
                                  ? GateBlocks(facility, p, facility.gateOpen)
                              : IsFenceDecor(facility.decoration)
                                  ? std::abs(offset.x) < 1.12f && std::abs(offset.z) < .32f
-                             : facility.decoration == ResourceItem::WoodenShelf ||
-                               facility.decoration == ResourceItem::LowCabinet
-                                 ? std::abs(offset.x) < .84f && std::abs(offset.z) < .47f
-                             : IsDiningFurniture(facility.decoration)
-                                 ? std::abs(offset.x) < DiningFurnitureHalfSize(facility.decoration).x + .10f &&
-                                       std::abs(offset.z) < DiningFurnitureHalfSize(facility.decoration).z + .10f
-                                 : IsLoungeFurniture(facility.decoration)
-                                 ? std::abs(offset.x) < LoungeFurnitureHalfSize(facility.decoration).x + .10f &&
-                                       std::abs(offset.z) < LoungeFurnitureHalfSize(facility.decoration).z + .10f
-                                 : Distance(p, facility.position) <
-                                       (facility.decoration == ResourceItem::FlowerPot ? .60f : 1.5f);
+                             : rectangular
+                                 ? std::abs(offset.x) < halfSize.x + .10f &&
+                                       std::abs(offset.z) < halfSize.z + .10f
+                                 : Distance(p, facility.position) < radius;
         if (!IsFloorDecor(facility.decoration) && blocked)
         {
             const Actor* actor = collisionScene ? collisionScene->Find(facility.ActorName(seed)) : nullptr;
@@ -980,6 +1001,8 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
         return false;
     }
     const bool floor = IsFloorDecor(decoration);
+    const auto furniture = FurnitureSize(decoration);
+    const Vec3 footprint = furniture.HalfSize(quarterTurns);
     if (IsBaseDecor(decoration) && !InBaseCamp(position))
     {
         return false;
@@ -1004,9 +1027,21 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
     {
         return false;
     }
+    const auto overlapsFootprint = [&](Vec3 point, float clearance)
+    {
+        const Vec3 delta = point - position;
+        return !restoring && furniture.scale != 1.f &&
+               std::abs(delta.x) < footprint.x + clearance &&
+               std::abs(delta.z) < footprint.z + clearance;
+    };
+    if (overlapsFootprint(player, .30f))
+    {
+        return false;
+    }
     for (const auto& resource : resources)
     {
-        if ((!resource.Depleted() || resource.KeepsTree()) && Distance(position, resource.position) < 2.f)
+        if ((!resource.Depleted() || resource.KeepsTree()) &&
+            (Distance(position, resource.position) < 2.f || overlapsFootprint(resource.position, .65f)))
         {
             return false;
         }
@@ -1027,6 +1062,31 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
     {
         if (floor != IsFloorDecor(facility.decoration))
         {
+            continue;
+        }
+        const auto installed = FurnitureSize(facility.decoration);
+        if (!restoring && !floor && (furniture.scale != 1.f || installed.scale != 1.f))
+        {
+            const auto halfSize = [](ResourceItem item, int rotation)
+            {
+                const auto dims = FurnitureSize(item);
+                if (dims.scale != 1.f)
+                {
+                    return dims.HalfSize(rotation);
+                }
+                if (IsFenceDecor(item))
+                {
+                    return rotation % 2 ? Vec3{.34f, 0.f, 1.10f} : Vec3{1.10f, 0.f, .34f};
+                }
+                return Vec3{1.20f, 0.f, 1.20f};
+            };
+            const Vec3 clearance = halfSize(decoration, quarterTurns) +
+                                   halfSize(facility.decoration, facility.quarterTurns) + Vec3{.10f, 0.f, .10f};
+            const Vec3 delta = position - facility.position;
+            if (std::abs(delta.x) < clearance.x && std::abs(delta.z) < clearance.z)
+            {
+                return false;
+            }
             continue;
         }
         const bool nearDiningChair = (decoration == ResourceItem::WoodenChair ||
@@ -1073,9 +1133,11 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
         }
     }
     // Check the footprint against blocked ground tiles, including along the map edge.
-    for (float z : {-1.1f, 0.f, 1.1f})
+    const float checkX = !restoring ? std::max(1.1f, footprint.x) : 1.1f;
+    const float checkZ = !restoring ? std::max(1.1f, footprint.z) : 1.1f;
+    for (float z : {-checkZ, 0.f, checkZ})
     {
-        for (float x : {-1.1f, 0.f, 1.1f})
+        for (float x : {-checkX, 0.f, checkX})
         {
             const int occupied = CellIndex(position + Vec3{x, 0, z});
             if (occupied >= 0 && cells[occupied] != 0)
@@ -1094,8 +1156,8 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
         const Vec3 offset = position - BaseCampCenter();
         if (std::abs(offset.x) <= CurrentBaseCampHalfSize() + 8.f && std::abs(offset.z) <= CurrentBaseCampHalfSize() + 8.f)
         {
-            return std::abs(offset.x) <= CurrentBaseCampHalfSize() - 1.5f &&
-                   std::abs(offset.z) <= CurrentBaseCampHalfSize() - 1.5f;
+            return std::abs(offset.x) <= CurrentBaseCampHalfSize() - std::max(1.5f, checkX) &&
+                   std::abs(offset.z) <= CurrentBaseCampHalfSize() - std::max(1.5f, checkZ);
         }
     }
     return infiniteWorld.CanPlaceFacility(position, restoring);
@@ -2750,9 +2812,11 @@ bool FirstLevel::CanDismantleFacility(const HomeFacility& facility, Vec3 player)
         return false;
     }
     Vec3 approach = floor ? facility.position : player;
-    if (!floor && distance > 1.6f)
+    const Vec3 delta = player - facility.position;
+    const float approachDistance = FacilityApproachDistance(facility, delta, distance);
+    if (!floor && distance > approachDistance)
     {
-        approach = facility.position + (player - facility.position) * (1.6f / distance);
+        approach = facility.position + delta * (approachDistance / distance);
     }
     return ClearSegment(player, approach);
 }

@@ -1714,6 +1714,30 @@ void TestSofas()
     assert(level.InteractFacility(world, true));
     assert(teaTable->storage.Count(ResourceItem::NightFlowerTea) == 0);
     assert(inventory.Count(ResourceItem::NightFlowerTea) == 2);
+    const auto* rocker = level.home.Find(ids[2]);
+    Transform front;
+    front.yaw = DecorYaw(rocker->quarterTurns);
+    world.player = rocker->position + SceneMatrix::FromTransform(front).Normal({0, 0, 1.12f});
+    world.SynchronizeScene(false);
+    Input useSeat{};
+    useSeat.Key('r', true);
+    game.Update(1.f / 60.f, useSeat);
+    assert(level.seat.facility == rocker->id);
+    useSeat.Key('r', false);
+    for (int frame = 0; frame < 72; ++frame)
+    {
+        game.Update(1.f / 60.f, useSeat);
+    }
+    assert(level.seat.Weight() == 1.f && std::abs(level.seat.Pitch()) > .001f);
+    useSeat.Key('r', true);
+    game.Update(1.f / 60.f, useSeat);
+    assert(level.seat.rising);
+    useSeat.Key('r', false);
+    for (int frame = 0; frame < 30; ++frame)
+    {
+        game.Update(1.f / 60.f, useSeat);
+    }
+    assert(!level.seat.facility);
     game.Shutdown();
 }
 

@@ -154,7 +154,7 @@ public:
     static constexpr int BaseCampResourceCount = 2;
     void Update(World& world, Input& input, float dt);
     void HandleInventoryInput(World& world, Input& input);
-    bool CanWalk(Vec3 position) const;
+    bool CanWalk(Vec3 position, bool legacyFurniture = false) const;
     bool Connected() const;
     bool ClearSegment(Vec3 from, Vec3 to) const;
     Vec3 NextStep(Vec3 from, Vec3 to) const;

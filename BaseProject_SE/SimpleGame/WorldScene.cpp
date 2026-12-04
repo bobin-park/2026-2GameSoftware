@@ -242,15 +242,11 @@ void World::SynchronizeScene(bool readBack)
                 {
                     continue; // The hinged footprint is tested by FirstLevel::CanWalk.
                 }
-                const bool planter = facility.decoration == ResourceItem::FlowerPot;
-                const bool shelf = facility.decoration == ResourceItem::WoodenShelf ||
-                                   facility.decoration == ResourceItem::LowCabinet;
-                const bool lounge = IsLoungeFurniture(facility.decoration);
-                const bool furniture = lounge || IsDiningFurniture(facility.decoration);
-                const Vec3 size = lounge ? LoungeFurnitureHalfSize(facility.decoration)
-                                         : DiningFurnitureHalfSize(facility.decoration);
-                const float halfWidth = planter ? .37f : shelf ? .77f : furniture ? size.x : 1.1f;
-                const float halfDepth = IsFenceDecor(facility.decoration) ? .18f : shelf ? .39f : furniture ? size.z : halfWidth;
+                const auto furniture = FurnitureSize(facility.decoration);
+                const Vec3 size = furniture.HalfSize();
+                const float halfWidth = furniture.scale != 1.f ? size.x : 1.1f;
+                const float halfDepth = IsFenceDecor(facility.decoration) ? .18f
+                                      : furniture.scale != 1.f ? size.z : halfWidth;
                 scene.SetCollider(actor->Id(), {halfWidth, halfDepth, true});
             }
         }
@@ -372,15 +368,10 @@ World::ClickTarget World::PickClickTarget(Vec3 cursor) const
                 if (firstLevel->CanDismantleFacility(facility, player))
                 {
                     const bool floor = IsFloorDecor(facility.decoration);
-                    const float height = floor ? 0.f
-                                         : facility.decoration == ResourceItem::FlowerPot ? .55f
-                                         : facility.decoration == ResourceItem::LowCabinet ? .70f
-                                         : IsDiningTable(facility.decoration) ? .93f
-                                         : facility.decoration == ResourceItem::WoodenChair ? 1.02f
-                                         : IsSofa(facility.decoration) ? .84f
-                                         : facility.decoration == ResourceItem::RockingChair ? 1.13f
-                                         : facility.decoration == ResourceItem::TeaTable ? HomeFacility::TeaTableTop : 2.4f;
-                    consider(facility.ActorName(firstLevel->seed), facility.position, height, NeckAction::Gather, floor);
+                    const auto furniture = FurnitureSize(facility.decoration);
+                    const float height = floor ? 0.f : furniture.scale != 1.f ? furniture.Height() : 2.4f;
+                    consider(facility.ActorName(firstLevel->seed), facility.position, height, NeckAction::Gather,
+                             floor, ResourceItem::Count, furniture.HalfSize(facility.quarterTurns));
                 }
             }
         }

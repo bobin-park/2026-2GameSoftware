@@ -1194,6 +1194,41 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             level.infiniteWorld.Update(next->player, next->scene, root->Id(), season);
         }
         level.UseScene(nullptr);
+        const bool insideFurniture = std::any_of(level.home.facilities.begin(), level.home.facilities.end(),
+                                                 [&](const HomeFacility& facility)
+        {
+            const auto furniture = FurnitureSize(facility.decoration);
+            const Vec3 halfSize = furniture.HalfSize(facility.quarterTurns);
+            const Vec3 delta = next->player - facility.position;
+            return furniture.scale != 1.f && std::abs(delta.x) < halfSize.x + .4f &&
+                   std::abs(delta.z) < halfSize.z + .4f;
+        });
+        if (insideFurniture && level.InBaseCamp(next->player) && level.CanWalk(next->player, true) &&
+            (!level.CanWalk(next->player) || next->scene.Blocks(next->player)))
+        {
+            // A save may place the player beside the former, smaller footprint.
+            const Vec3 savedPosition = next->player;
+            bool found = false;
+            for (float radius = .25f; radius <= 6.f && !found; radius += .25f)
+            {
+                for (int direction = 0; direction < 16; ++direction)
+                {
+                    const float angle = direction * (6.2831853f / 16.f);
+                    const Vec3 point = savedPosition + Vec3{radius * std::cos(angle), 0.f, radius * std::sin(angle)};
+                    if (level.InBaseCamp(point) && level.CanWalk(point) && !next->scene.Blocks(point))
+                    {
+                        next->player = point;
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if (found)
+            {
+                next->SynchronizeScene(false);
+                level.UseScene(nullptr);
+            }
+        }
         Require(level.CanWalk(next->player));
         level.UseScene(&next->scene);
         settings = savedSettings;
