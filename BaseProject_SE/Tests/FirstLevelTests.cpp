@@ -91,7 +91,7 @@ void TestCombatAndItems()
 
     input.Clear();
     world.player = {0, 0, 2};
-    input.Key('e', true);
+    input.Key('r', true);
     world.Update(1.f / 60, input);
     assert(level.loot.empty());
     assert(level.stats.gold == 4 && level.stats.potions == 4);
@@ -174,7 +174,7 @@ void TestVillageMissions()
     for (int round = 0; round < 3; ++round)
     {
         world.player = level.GuidePosition();
-        press('e');
+        press('r');
         assert(level.errandActive);
         for (Vec3 site : level.herbSites)
         {
@@ -183,7 +183,7 @@ void TestVillageMissions()
             level.ResolveNeckHit(world, site + Vec3{0, 1.65f, 0}, NeckAction::Gather);
         }
         world.player = level.GuidePosition();
-        press('e');
+        press('r');
         assert(!level.errandActive && level.errandsCompleted == round + 1);
         assert(level.enemies.empty());
     }
@@ -198,7 +198,7 @@ void TestVillageMissions()
         assert(Distance(enemy.actor.position, {}) > 24);
         enemy.health = 0;
     }
-    press('e');
+    press('r');
     assert(level.guardCompleted && !level.guardActive && level.enemies.empty());
     assert(level.stats.totalExperience == 0);
     press('f');

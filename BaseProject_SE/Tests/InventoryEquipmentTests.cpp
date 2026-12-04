@@ -231,7 +231,7 @@ void TestDragDrop()
     assert(level.loot.back().contents.At(0).durability == 63);
     world.SynchronizeScene(false);
     input = Input{};
-    input.pressed['e'] = true;
+    input.pressed['r'] = true;
     world.Update(1.f / 60, input);
     assert(level.inventory.Count(ResourceItem::Banana) == 12);
     assert(level.inventory.Count(ResourceItem::Axe) == 1);
@@ -294,5 +294,5 @@ int main()
     TestDragDrop();
     TestBagExpansion();
     std::puts(
-        "PASS: seven-slot capacity, equipment, migration, drag/drop, cancellation, save and E recovery");
+        "PASS: seven-slot capacity, equipment, migration, drag/drop, cancellation, save and R recovery");
 }

@@ -172,7 +172,7 @@ int main()
     Input pickup;
     copy.inventory = Inventory{};
     assert(copy.inventory.Add(ResourceItem::Pickaxe, Inventory::Capacity));
-    pickup.pressed['e'] = true;
+    pickup.pressed['r'] = true;
     restored->Update(1.f / 60, pickup);
     assert(copy.loot.size() == expected.DropCount());
     assert(copy.loot[0].contents.Count(ResourceItem::Wood) == expected.wood);
@@ -181,7 +181,7 @@ int main()
     copy.intro.survivalMode = false;
     copy.intro.speaking = false;
     copy.intro.wood = 0;
-    pickup.pressed['e'] = true;
+    pickup.pressed['r'] = true;
     restored->Update(1.f / 60, pickup);
     assert(copy.inventory.Count(ResourceItem::Wood) == expected.wood);
     assert(copy.inventory.Count(ResourceItem::Twig) == int(expected.twig));

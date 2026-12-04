@@ -987,7 +987,7 @@ void FirstLevel::Enter(World& world)
         noticeTimer = 0;
         return;
     }
-    Notify(intro.Active() ? "박박사: 첫 하루를 시작하자. E로 안내를 확인해."
+    Notify(intro.Active() ? "박박사: 첫 하루를 시작하자. R로 안내를 확인해."
                           : "시작 튜토리얼 완료 — 자유롭게 생활하거나 피프의 선택 의뢰를 받아 보세요.");
 }
 
@@ -1215,7 +1215,7 @@ bool FirstLevel::PlaceFacility(World& world, Vec3 position)
     world.neckAction.Reset();
     harvestSoundPosition = position;
     pendingHarvestSound = IsFloorDecor(kit) ? HarvestSound::TilePlace : HarvestSound::FurniturePlace;
-    Notify(IsBaseDecor(kit) ? "꾸미기 물품을 설치했습니다." : "설치 완료 · 가까이 다가가 E로 사용하세요.");
+    Notify(IsBaseDecor(kit) ? "꾸미기 물품을 설치했습니다." : "설치 완료 · 가까이 다가가 R로 사용하세요.");
     return true;
 }
 
@@ -1455,8 +1455,8 @@ bool FirstLevel::InteractFacility(World& world, bool displayOnly)
                         return true;
                     }
                 }
-                Notify(teaTable ? "차 또는 과일을 선택하고 E를 누르세요."
-                                : "진열할 아이템을 선택하고 E를 누르세요.");
+                Notify(teaTable ? "차 또는 과일을 선택하고 R를 누르세요."
+                                : "진열할 아이템을 선택하고 R를 누르세요.");
             }
             else if (IsFacilityKit(selected) || !facility.AcceptsDisplayItem(selected))
             {
@@ -1496,7 +1496,7 @@ bool FirstLevel::InteractFacility(World& world, bool displayOnly)
             if (IsPottedFlower(selected))
             {
                 Notify(facility.PlantFlower(inventory) ? "화분에 꽃을 심었습니다."
-                                                      : "이미 꽃이 있습니다. 빈손으로 E를 눌러 회수하세요.");
+                                                      : "이미 꽃이 있습니다. 빈손으로 R를 눌러 회수하세요.");
             }
             else if (selected == ResourceItem::Count && facility.flower != ResourceItem::Count)
             {
@@ -1505,8 +1505,8 @@ bool FirstLevel::InteractFacility(World& world, bool displayOnly)
             }
             else
             {
-                Notify(facility.flower == ResourceItem::Count ? "꽃을 선택한 뒤 E를 눌러 심으세요."
-                                                            : "빈손으로 E를 눌러 꽃을 회수하세요.");
+                Notify(facility.flower == ResourceItem::Count ? "꽃을 선택한 뒤 R를 눌러 심으세요."
+                                                            : "빈손으로 R를 눌러 꽃을 회수하세요.");
             }
         }
         else if (facility.kind == FacilityKind::Campfire)
@@ -1516,7 +1516,7 @@ bool FirstLevel::InteractFacility(World& world, bool displayOnly)
             {
                 Notify(facility.PlacePot(inventory)
                            ? "냄비를 모닥불에 올렸습니다. 불을 켜고 제작창에서 수프를 조리하세요."
-                           : "이미 냄비가 올라가 있습니다. 빈손 상태에서 E로 회수하세요.");
+                           : "이미 냄비가 올라가 있습니다. 빈손 상태에서 R로 회수하세요.");
                 world.neckAction.Reset();
                 return true;
             }
@@ -1544,7 +1544,7 @@ bool FirstLevel::InteractFacility(World& world, bool displayOnly)
                 Notify(
                     roasted
                         ? "굽기 완료 · 재료 1개 / 연료 2초 사용 · 가방에서 선택해 먹으세요."
-                        : "굽기 실패 · 연료 2초와 가방 공간이 필요합니다. 목재를 선택하고 E로 보충하세요.");
+                        : "굽기 실패 · 연료 2초와 가방 공간이 필요합니다. 목재를 선택하고 R로 보충하세요.");
                 world.neckAction.Reset();
                 return true;
             }
@@ -1562,14 +1562,14 @@ bool FirstLevel::InteractFacility(World& world, bool displayOnly)
             if (done)
             {
                 Notify(wasDrying ? "건조 식량 회수 · 6일 보관 / 가방 별도 1칸 필요"
-                                 : "건조 시작 · 반나절 뒤 E로 회수하세요.");
+                                 : "건조 시작 · 반나절 뒤 R로 회수하세요.");
             }
             else
             {
                 Notify(wasDrying
                            ? "건조 중 또는 가방 공간 부족 · 남은 시간 " +
                                  std::to_string(int(std::max(0., facility.readyAt - world.elapsed))) + "초"
-                           : "신선한 바나나·버섯·미역을 선택하고 E로 건조하세요.");
+                           : "신선한 바나나·버섯·미역을 선택하고 R로 건조하세요.");
             }
         }
         else if (facility.kind == FacilityKind::Garden)
@@ -1607,7 +1607,7 @@ bool FirstLevel::InteractFacility(World& world, bool displayOnly)
             }
             else
             {
-                Notify("빈 텃밭 · G를 누른 채 숫자키로 바나나/코코넛 선택 → G를 놓고 E로 1개 심기");
+                Notify("빈 텃밭 · G를 누른 채 숫자키로 바나나/코코넛 선택 → G를 놓고 R로 1개 심기");
             }
         }
         else if (facility.HasStorage())
@@ -1667,7 +1667,7 @@ bool FirstLevel::InteractCookingErrand(World& world)
         else
         {
             cookingConfirmation = 1;
-            Notify("소담: 따뜻한 한 끼 1개를 부탁할게. E 다시 눌러 수락 / ESC 취소");
+            Notify("소담: 따뜻한 한 끼 1개를 부탁할게. R 다시 눌러 수락 / ESC 취소");
         }
     }
     else if (inventory.Count(ResourceItem::WarmMeal) == 0)
@@ -1679,7 +1679,7 @@ bool FirstLevel::InteractCookingErrand(World& world)
     else if (cookingConfirmation != 2)
     {
         cookingConfirmation = 2;
-        Notify("소담에게 따뜻한 한 끼 1개 전달? E로 확정 / ESC 취소 · 과일쌈 제작법·친밀도·금화 보상");
+        Notify("소담에게 따뜻한 한 끼 1개 전달? R로 확정 / ESC 취소 · 과일쌈 제작법·친밀도·금화 보상");
     }
     else if (cookingErrand.Deliver(issuer, inventory))
     {
@@ -1867,7 +1867,7 @@ std::string FirstLevel::Objective() const
     {
         return std::string("박박사 [") + std::to_string(intro.stage + 1) + "/" +
                std::to_string(intro.StageCount()) + "] " + intro.Title() +
-               (intro.speaking ? " — E로 설명 확인" : " · " + intro.Progress());
+               (intro.speaking ? " — R로 설명 확인" : " · " + intro.Progress());
     }
     if (welcomeActive && !welcomeComplete)
     {
@@ -1876,15 +1876,15 @@ std::string FirstLevel::Objective() const
             return std::string("마을의 첫 불빛 · 수지 ") + (welcomeResin ? "완료" : "미획득") + " / 햇돌 " +
                    (welcomeStone ? "완료" : "미획득") + " [대상 클릭]";
         }
-        return welcomeRepaired ? "마을의 첫 불빛 · 광장 등불 가까이에서 E로 점등"
-                               : "마을의 첫 불빛 · 브루노에게 재료 전달 [E]";
+        return welcomeRepaired ? "마을의 첫 불빛 · 광장 등불 가까이에서 R로 점등"
+                               : "마을의 첫 불빛 · 브루노에게 재료 전달 [R]";
     }
     if (GuardCleared())
-        return "피프에게 숲길 의뢰 완료 보고하기 [E]";
+        return "피프에게 숲길 의뢰 완료 보고하기 [R]";
     if (errandActive)
     {
         int count = int(std::count(herbsCollected.begin(), herbsCollected.end(), true));
-        return count == 3 ? "약초를 모았어요! 피프에게 전달하기 [E]"
+        return count == 3 ? "약초를 모았어요! 피프에게 전달하기 [R]"
                           : "이웃을 위한 약초 모으기 [좌클릭] " + std::to_string(count) + "/3";
     }
     if (guardActive)
@@ -1892,7 +1892,7 @@ std::string FirstLevel::Objective() const
     if (cookingErrand.stage == CookingErrandStage::Active)
     {
         return inventory.Count(ResourceItem::WarmMeal) > 0
-                   ? "소담의 부탁 · 따뜻한 한 끼 1개 전달 [E]"
+                   ? "소담의 부탁 · 따뜻한 한 끼 1개 전달 [R]"
                    : "소담의 부탁 · 조리대에서 따뜻한 한 끼 1개 만들기";
     }
     if (intro.survivalMode)
@@ -1901,9 +1901,9 @@ std::string FirstLevel::Objective() const
     }
     if (!cookingErrand.Completed())
     {
-        return "자유 생활 · 요리사 소담에게 음식 부탁 듣기 [E] / 피프 반복 의뢰";
+        return "자유 생활 · 요리사 소담에게 음식 부탁 듣기 [R] / 피프 반복 의뢰";
     }
-    return "시작 튜토리얼 완료 · 자유 생활 / 피프 E 반복 의뢰 / F 선택 숲길 의뢰";
+    return "시작 튜토리얼 완료 · 자유 생활 / 피프 R 반복 의뢰 / F 선택 숲길 의뢰";
 }
 
 std::vector<Vec3> FirstLevel::ResidentRoute(Vec3 from, Vec3 destination) const
@@ -2695,7 +2695,7 @@ void FirstLevel::Interact(World& world, bool developerCompletion)
         world.neckAction.Reset();
         return;
     }
-    Notify("주민에게 다가가 E로 대화하거나 노란 약초 표식을 찾아보세요.");
+    Notify("주민에게 다가가 R로 대화하거나 노란 약초 표식을 찾아보세요.");
 }
 
 int FirstLevel::FindInteractionResident(const World& world) const
@@ -2935,7 +2935,7 @@ void FirstLevel::DismantleFacility(World& world, const std::string& target)
     home.facilities.erase(facility);
     inventory.WearTool(floor ? ResourceItem::Stone : ResourceItem::Wood);
     pendingHarvestSound = floor ? HarvestSound::StoneBreak : HarvestSound::WoodSplit;
-    Notify("철거 완료 · 발밑의 물품을 E로 회수하세요.");
+    Notify("철거 완료 · 발밑의 물품을 R로 회수하세요.");
     Profiler::Add(PerfCounter::NeckHits);
 }
 
@@ -2996,7 +2996,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
             pendingHarvestSound = HarvestSound::Gather;
             Profiler::Add(PerfCounter::NeckHits);
             Notify(resinTarget ? "호박 수지 획득! 가방 자원과 별개인 의뢰 재료입니다."
-                               : "햇돌 획득! 두 재료를 모으면 브루노에게 E로 전달하세요.");
+                               : "햇돌 획득! 두 재료를 모으면 브루노에게 R로 전달하세요.");
             return;
         }
     }
@@ -3014,7 +3014,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
             if (enemy->health == 0 && enemy->role == HumanRole::Hunter)
             {
                 DropMonsterReward(enemy->species, enemy->position);
-                Notify("몬스터 처치 · E로 전리품 줍기");
+                Notify("몬스터 처치 · R로 전리품 줍기");
             }
             else
             {
@@ -3069,7 +3069,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                     }
                 }
             }
-            Notify((woodReward ? "목재 " + std::to_string(reward) + "개 바닥 드롭 · E 회수"
+            Notify((woodReward ? "목재 " + std::to_string(reward) + "개 바닥 드롭 · R 회수"
                                : "자원 +" + std::to_string(reward)) + " (Tab 가방)");
         }
         else if (result == HarvestResult::Damaged)
@@ -3115,7 +3115,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
             happyVisual = .9f;
             Notify(std::string(HarvestableObject::Name(resource.Item())) + " +" +
                    std::to_string(resource.RewardCount()) +
-                   (resource.Item() == ResourceItem::Wood ? "개 바닥 드롭 · E 회수" : "개 획득"));
+                   (resource.Item() == ResourceItem::Wood ? "개 바닥 드롭 · R 회수" : "개 획득"));
         }
         else if (result == HarvestResult::Damaged)
             Notify(std::string(HarvestableObject::Name(resource.Item())) + " 내구도 " +
@@ -3206,7 +3206,7 @@ bool FirstLevel::InteractBoss(World& world)
         }
         else
         {
-            Notify("가방 공간이 부족합니다. 보상은 굴 표식에 보관되며 다시 E로 받을 수 있습니다.");
+            Notify("가방 공간이 부족합니다. 보상은 굴 표식에 보관되며 다시 R로 받을 수 있습니다.");
         }
         return true;
     }
@@ -3226,7 +3226,7 @@ bool FirstLevel::InteractBoss(World& world)
     if (!grizzly.confirmation)
     {
         grizzly.confirmation = true;
-        Notify("겨울잠을 방해하시겠습니까? E를 다시 누르면 전투 시작 · 멀어지면 취소");
+        Notify("겨울잠을 방해하시겠습니까? R를 다시 누르면 전투 시작 · 멀어지면 취소");
         return true;
     }
     if (grizzly.Start(seed, true, infiniteWorld.Loaded(home), world.player))
@@ -3289,7 +3289,7 @@ void FirstLevel::Attack(World& world, Vec3 head)
         if (grizzly.Hit(stats.Attack(), world.neckAction.StrikeId()))
         {
             Profiler::Add(PerfCounter::NeckHits);
-            Notify(grizzly.progress == 2 ? "거대 그리즐리 격파! 굴 표식에서 E로 보상을 회수하세요."
+            Notify(grizzly.progress == 2 ? "거대 그리즐리 격파! 굴 표식에서 R로 보상을 회수하세요."
                    : grizzly.stage == GrizzlyStage::Transition
                        ? "분노의 포효! 2페이즈 시작 · 거리를 벌리세요."
                        : "거대 그리즐리에게 타격 적중");
@@ -3355,7 +3355,7 @@ void FirstLevel::DefeatLevelEnemy(LevelEnemy& enemy)
     bag.charms = stats.kills % 3 == 0 ? 1 : 0;
     loot.push_back(std::move(bag));
     DropMonsterReward(MonsterSpecies::Bee, enemy.actor.position);
-    Notify("처치! E로 전리품 줍기");
+    Notify("처치! R로 전리품 줍기");
 }
 
 void FirstLevel::DropMonsterReward(MonsterSpecies species, Vec3 position)
@@ -3412,7 +3412,7 @@ void FirstLevel::BeginDeath(World& world)
     cookingConfirmation = 0;
     world.giraffe.Cancel();
     world.neckAction.Reset();
-    Notify("쓰러졌습니다. 물품은 사망 위치에 남습니다. 돌아가 E로 회수하세요.");
+    Notify("쓰러졌습니다. 물품은 사망 위치에 남습니다. 돌아가 R로 회수하세요.");
     noticeTimer = 8;
 }
 
@@ -3763,7 +3763,7 @@ void FirstLevel::HandleInventoryDrag(World& world, Input& input)
     if (!overUI && !TryGiftToResident(world, source, input.cursorWorld))
     {
         Notify(DropInventorySlot(world, source, input.cursorWorld)
-                   ? "아이템 묶음을 바닥에 내려놓았습니다. 가까이에서 E로 회수하세요."
+                   ? "아이템 묶음을 바닥에 내려놓았습니다. 가까이에서 R로 회수하세요."
                    : "이곳에는 내려놓을 수 없습니다. 아이템은 가방에 유지됩니다.");
     }
 }
@@ -4044,7 +4044,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             humanInteractionTarget.clear();
         else
         {
-            if (input.pressed[27] || input.pressed['e'] || input.pressed['2'])
+            if (input.pressed[27] || input.pressed['r'] || input.pressed['2'])
                 humanInteractionTarget.clear();
             else if (input.pressed['1'])
             {
@@ -4059,7 +4059,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
                     intro.humanContact = true;
                 }
             }
-            input.pressed[27] = input.pressed['e'] = input.pressed['1'] = input.pressed['2'] = false;
+            input.pressed[27] = input.pressed['r'] = input.pressed['1'] = input.pressed['2'] = false;
             input.moveClicked = false;
             return;
         }
@@ -4273,7 +4273,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             {
                 inventory.Deselect();
                 pendingPlacement = ResourceItem::Count;
-                Notify("빈손 상태 · 모닥불 앞에서 E로 냄비 회수 / C로 제작");
+                Notify("빈손 상태 · 모닥불 앞에서 R로 냄비 회수 / C로 제작");
             }
             continue;
         }
@@ -4316,7 +4316,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
         if (ItemNutrition(item).fullness > 0)
         {
             Notify(std::string(HarvestableObject::Name(item)) +
-                   " 선택 · E 섭취 / Shift+E 굽기·건조·상호작용");
+                   " 선택 · R 섭취 / Shift+R 굽기·건조·상호작용");
             continue;
         }
         const auto nutrition = ItemNutrition(item, freshness);
@@ -4350,6 +4350,7 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
             if (input.pressed['r'] && IsRotatableDecor(pendingPlacement))
             {
                 placementQuarterTurns = (placementQuarterTurns + 1) % 4;
+                input.pressed['r'] = false;
             }
             placementPreviewVisible = !craftingOpen && !notebookOpen &&
                                       !InventoryBarLayout::BarBounds().Contains(input.pointerUIX, input.pointerUIY);
@@ -4382,6 +4383,10 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
                 }
                 input.moveClicked = false;
             }
+        }
+        else if (IsRotatableDecor(pendingPlacement))
+        {
+            input.pressed['r'] = false;
         }
     }
 }
@@ -4531,7 +4536,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         world.neckAction.Reset();
         MovePlayer(world, input, dt);
         world.camera = world.camera + (world.player - world.camera) * (1 - std::exp(-5.f * dt));
-        if (input.pressed['e'] || input.pressed[' '] || input.pressed[13])
+        if (input.pressed['r'] || input.pressed[' '] || input.pressed[13])
         {
             const int previousStage = intro.stage;
             intro.Acknowledge();
@@ -4717,7 +4722,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                                  [this](MonsterSpecies species, Vec3 position)
                                                  {
                                                      DropMonsterReward(species, position);
-                                                     Notify("독 피해로 몬스터 처치 · E로 전리품 줍기");
+                                                     Notify("독 피해로 몬스터 처치 · R로 전리품 줍기");
                                                  },
                                                  [this, &world](MonsterSpecies species, bool rolling, Vec3 position)
                                                  {
@@ -4750,7 +4755,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     }
     if (world.journal || !humanInteractionTarget.empty())
     {
-        if (world.journal && humanInteractionTarget.empty() && !cookingConfirmation && input.pressed['e'] &&
+        if (world.journal && humanInteractionTarget.empty() && !cookingConfirmation && input.pressed['r'] &&
             !input.sprintHeld)
         {
             EatSelectedFood();
@@ -4802,7 +4807,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         }
         else
         {
-            Notify("[개발자] 수락한 퀘스트가 없습니다. E 또는 F로 먼저 수락하세요.");
+            Notify("[개발자] 수락한 퀘스트가 없습니다. R 또는 F로 먼저 수락하세요.");
         }
         Notify(notice + " · " + materialsNotice);
         input.Consume();
@@ -4819,7 +4824,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     if (input.pressed['f'])
         AcceptGuardMission(world);
 
-    if (input.pressed['e'])
+    if (input.pressed['r'] && !seat.facility)
     {
         if (!AdvanceResidentDialogue(world) && !TravelThroughHatch(world) &&
             !InteractFacility(world, true) &&
@@ -4829,7 +4834,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         }
     }
 
-    if (input.pressed['q'] && stats.potions > 0 && stats.health < stats.MaxHealth())
+    if (input.sprintHeld && input.pressed['q'] && stats.potions > 0 && stats.health < stats.MaxHealth())
     {
         --stats.potions;
         stats.health = std::min(stats.MaxHealth(), stats.health + 45);

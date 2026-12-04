@@ -222,7 +222,7 @@ void TestSurvivalGameplay()
     input.pressed['3'] = true;
     world.Update(0, input);
     assert(level.inventory.Count(ResourceItem::Banana) == 1); // Selection carries food without eating it.
-    input.pressed['e'] = true;
+    input.pressed['r'] = true;
     world.Update(0, input);
     assert(level.inventory.Count(ResourceItem::Banana) == 0);
     assert(level.stats.survival.Fullness() == 100); // Eating works even at full HP.

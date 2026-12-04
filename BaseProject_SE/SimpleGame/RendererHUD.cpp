@@ -1025,30 +1025,30 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
             }
             else if (tutorial.roasted)
             {
-                detail = "구운 과일을 선택하고 E로 먹으세요.";
+                detail = "구운 과일을 선택하고 R로 먹으세요.";
             }
             else if (!tutorial.wood || !tutorial.stone)
             {
-                detail = "도끼로 나무를 베고 목재를 E로 회수 · 곡괭이로 돌 채집";
+                detail = "도끼로 나무를 베고 목재를 R로 회수 · 곡괭이로 돌 채집";
             }
             else
             {
                 detail = tutorial.fruitChoice == 1
-                             ? "모닥불 제작·설치 → 바나나를 선택하고 모닥불 앞에서 Shift+E"
-                             : "모닥불 제작·설치 → 코코넛을 선택하고 모닥불 앞에서 Shift+E";
+                             ? "모닥불 제작·설치 → 바나나를 선택하고 모닥불 앞에서 Shift+R"
+                             : "모닥불 제작·설치 → 코코넛을 선택하고 모닥불 앞에서 Shift+R";
             }
             break;
         case BaseTutorialStage::NightExploration:
             title = "3/4  횃불을 들고 밤 탐사";
-            detail = level.InBaseCamp(world.player) ? "밤이 되었어요. 횃불을 장착하고 H 또는 바닥 문에서 E."
+            detail = level.InBaseCamp(world.player) ? "밤이 되었어요. 횃불을 장착하고 H 또는 바닥 문에서 R."
                      : tutorial.exploredHarvest    ? "채집 완료 · 오른쪽 아래 집 버튼 또는 바닥 문에서 귀환."
                                                    : "버섯·점토·식물 섬유 등 자원 하나 채집 · 횃불 권장";
             break;
         case BaseTutorialStage::Greeting:
             title = "4/4  주민과 첫 인사";
             detail = level.InBaseCamp(world.player)
-                         ? "아침이 되었어요. H 또는 바닥 문에서 E로 탐사지역에 가세요."
-                         : "주민 가까이에서 E로 말 걸기 · E로 대화를 끝내 호감도 얻기";
+                         ? "아침이 되었어요. H 또는 바닥 문에서 R로 탐사지역에 가세요."
+                         : "주민 가까이에서 R로 말 걸기 · R로 대화를 끝내 호감도 얻기";
             break;
         default:
             break;
@@ -1277,7 +1277,7 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
         Label(left + 16, top + 22, line, fontSize, PanelInk);
         if (!inviting)
         {
-            Label(left + bubbleWidth - 29, top + 22, "E", 13, {.38f, .23f, .1f});
+            Label(left + bubbleWidth - 29, top + 22, "R", 13, {.38f, .23f, .1f});
         }
         const float tip = std::max(left + 12.f, std::min(left + bubbleWidth - 12.f, x));
         ui::Triangle(tip - 6, top + 32, tip + 6, top + 32, tip, top + 41, PanelInk);
@@ -1327,7 +1327,7 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
                   : npc->socialCooldown > 0 ? "다음 교감까지 잠시 기다려 주세요."
                                             : "1  교감하기 (친밀도 +10)",
                   17, PanelInk);
-            Label(395, 404, "2 / E / Esc 닫기 · 클릭 공격은 친밀도 감소", 16, PanelMutedInk);
+            Label(395, 404, "2 / R / Esc 닫기 · 클릭 공격은 친밀도 감소", 16, PanelMutedInk);
             Label(395, 439, "교감 중에도 시간과 사냥꾼은 멈추지 않습니다.", 16, PanelMutedInk);
         }
     }
@@ -1652,7 +1652,7 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
             Label(220, 536, "아이템 클릭: 묶음 옮기기 · 착용 장비는 해제 후 보관", 15, {.25f, .15f, .08f});
             Label(220,
                   562,
-                  "E / ESC 닫기 · 멀어지면 닫힙니다 · 시간은 계속 흐릅니다",
+                  "R / ESC 닫기 · 멀어지면 닫힙니다 · 시간은 계속 흐릅니다",
                   14,
                   {.25f, .15f, .08f});
             if (level.noticeTimer > 0)
@@ -1778,15 +1778,15 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
         else if (const auto* display = level.FindInteractionFacility(world, true))
         {
             const bool teaTable = display->decoration == ResourceItem::TeaTable;
-            const char* hint = teaTable ? "E 티테이블에 올리기" : "E 선반에 진열";
+            const char* hint = teaTable ? "R 티테이블에 올리기" : "R 선반에 진열";
             if (selected == ResourceItem::Count)
             {
-                hint = teaTable ? "차 또는 과일을 선택해 E로 올리기" : "아이템을 선택해 E로 진열";
+                hint = teaTable ? "차 또는 과일을 선택해 R로 올리기" : "아이템을 선택해 R로 진열";
                 for (int slot = 0; slot < display->DisplayCapacity(); ++slot)
                 {
                     if (display->storage.At(slot).count > 0)
                     {
-                        hint = "E 진열품 회수";
+                        hint = "R 진열품 회수";
                         break;
                     }
                 }
@@ -1813,32 +1813,32 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
             }
             else if (facility->decoration == ResourceItem::LowCabinet)
             {
-                hint = foodSelected ? "Shift+E 낮은 수납장 열기" : "E 낮은 수납장 열기";
+                hint = foodSelected ? "Shift+R 낮은 수납장 열기" : "R 낮은 수납장 열기";
             }
             else if (facility->decoration == ResourceItem::FlowerPot)
             {
                 hint = facility->flower == ResourceItem::Count
-                           ? (IsPottedFlower(selected) ? "E 꽃 심기" : "꽃을 선택해 E로 심기")
-                           : (selected == ResourceItem::Count ? "E 꽃 회수" : "빈손으로 E 꽃 회수");
+                           ? (IsPottedFlower(selected) ? "R 꽃 심기" : "꽃을 선택해 R로 심기")
+                           : (selected == ResourceItem::Count ? "R 꽃 회수" : "빈손으로 R 꽃 회수");
             }
             else
             {
                 switch (facility->kind)
                 {
                 case FacilityKind::Storage:
-                    hint = foodSelected ? "Shift+E 보관함 열기" : "E 보관함 열기";
+                    hint = foodSelected ? "Shift+R 보관함 열기" : "R 보관함 열기";
                     break;
                 case FacilityKind::Garden:
-                    hint = foodSelected ? "Shift+E 텃밭 사용" : "E 텃밭 사용";
+                    hint = foodSelected ? "Shift+R 텃밭 사용" : "R 텃밭 사용";
                     break;
                 case FacilityKind::Campfire:
-                    hint = foodSelected ? "Shift+E 모닥불 사용" : "E 모닥불 사용";
+                    hint = foodSelected ? "Shift+R 모닥불 사용" : "R 모닥불 사용";
                     break;
                 case FacilityKind::DryingRack:
-                    hint = foodSelected ? "Shift+E 건조대 사용" : "E 건조대 사용";
+                    hint = foodSelected ? "Shift+R 건조대 사용" : "R 건조대 사용";
                     break;
                 case FacilityKind::Cooking:
-                    hint = foodSelected ? "Shift+E 조리대 사용" : "E 조리대 사용";
+                    hint = foodSelected ? "Shift+R 조리대 사용" : "R 조리대 사용";
                     break;
                 default:
                     break;
@@ -1859,7 +1859,7 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
             if (resident >= 0)
             {
                 showHint(level.residents[resident].position + Vec3{0, 2.3f, 0},
-                         ItemNutrition(selected).fullness > 0 ? "Shift+E 대화" : "E 대화");
+                         ItemNutrition(selected).fullness > 0 ? "Shift+R 대화" : "R 대화");
             }
         }
     }
@@ -1909,7 +1909,7 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
         Label(textLeft, panelTop + 124, explanation.substr(split), 17, dialogueInk);
         Label(textLeft,
               panelTop + 152,
-              "E / Space / Enter  확인하고 계속 · H  현재 설명 다시 듣기",
+              "R / Space / Enter  확인하고 계속 · H  현재 설명 다시 듣기",
               17,
               dialogueInk);
     }
@@ -1924,13 +1924,14 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
         const char* controls[] = {"WASD / 땅 클릭     이동 / 지정 위치 도착 후 정지",
                                   "Shift                     달리기",
                                   "대상 클릭              꼬리 채집 / 적 공격",
-                                  "E                           대화 · 교감 · 줍기 · 의뢰",
+                                  "R                           대화 · 교감 · 줍기 · 의뢰",
                                   "아이템 드래그 / F       주민 선물 / 숲길 의뢰",
-                                  "1~7                       아이템 선택 · 음식은 E 섭취",
+                                  "1~7                       아이템 선택 · 음식은 R 섭취",
                                   "Tab / C                  능력치·가방 / 제작창",
-                                  "마우스 휠 / Q         확대·축소 / 회복약 사용",
-                                  "E·Space·Enter / H   박박사 안내 확인 / 다시 듣기"};
-        for (int i = 0; i < 9; ++i)
+                                  "마우스 휠 / Q·E      확대·축소 / 카메라 45° 회전",
+                                  "Shift+Q                회복약 사용",
+                                  "R·Space·Enter / H   박박사 안내 확인 / 다시 듣기"};
+        for (size_t i = 0; i < sizeof(controls) / sizeof(*controls); ++i)
             Label(220, 284.f + i * 30, controls[i], 16, PanelInk);
         Card(743, 236, 2, 292, PanelMutedInk, .55f);
         Label(770, 253, "메뉴", 21, PanelInk);
@@ -1941,6 +1942,7 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
         Label(770, 450, "Q  종료 (자동 저장 없음)", 15, PanelInk);
 #ifndef NDEBUG
         Label(770, 492, "개발: K 튜토리얼 스킵 / 의뢰·재료", 13, PanelMutedInk);
+        Label(770, 514, "F6 낮·밤 전환 / F7 계절 변경", 13, PanelMutedInk);
 #endif
         if (level.noticeTimer > 0)
         {

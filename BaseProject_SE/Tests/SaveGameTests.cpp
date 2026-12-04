@@ -673,7 +673,7 @@ void TestBaseTutorial()
     };
 
     assert(tutorial.stage == BaseTutorialStage::Tools);
-    press('e');
+    press('r');
     press('h');
     assert(level.InBaseCamp(world.player));
     craft(0);
@@ -706,8 +706,9 @@ void TestBaseTutorial()
 
     assert(select(ResourceItem::Axe));
     gather(first);
-    press('e');
+    press('r');
     assert(tutorial.wood);
+    assert(level.pickupVisual > 0.f);
     assert(select(ResourceItem::Pickaxe));
     gather(first + 1);
     assert(tutorial.stone);
@@ -726,11 +727,12 @@ void TestBaseTutorial()
     assert(select(ResourceItem::Coconut));
     world.player = fire + Vec3{2, 0, 0};
     input.sprintHeld = true;
-    press('e');
+    press('r');
     input.sprintHeld = false;
     assert(tutorial.roasted);
     assert(select(ResourceItem::RoastedCoconut));
-    press('e');
+    press('r');
+    assert(level.consumeVisual > 0.f && level.consumedItem == ResourceItem::RoastedCoconut);
     game.Update(1.f / 60.f, input);
     assert(tutorial.stage == BaseTutorialStage::NightExploration);
     assert(level.inventory.Count(ResourceItem::Torch) == 1);
@@ -740,10 +742,10 @@ void TestBaseTutorial()
     assert(clock.State().isNight && std::abs(clock.State().hour - 20.0) < .001);
     const double night = clock.CalendarSeconds();
     world.player = level.TravelHatch(world.player);
-    press('e');
+    press('r');
     assert(!level.InBaseCamp(world.player) && clock.CalendarSeconds() == night);
     world.player = level.TravelHatch(world.player);
-    press('e');
+    press('r');
     assert(level.InBaseCamp(world.player) && tutorial.stage == BaseTutorialStage::NightExploration);
     assert(!level.questCompleteSoundPending);
     world.player = FirstLevel::BaseCampCenter() + Vec3{0, 0, 5.f};
@@ -831,7 +833,7 @@ void TestBaseTutorial()
     const int affection = level.animals[resident].affection;
     for (int line = 0; line < 4 && tutorial.stage == BaseTutorialStage::Greeting; ++line)
     {
-        press('e');
+        press('r');
     }
     assert(tutorial.stage == BaseTutorialStage::Complete);
     assert(level.questCompleteSoundPending);
@@ -873,13 +875,13 @@ void TestResidentInvitation()
     auto& animal = level.animals[target];
     auto& resident = level.residents[target];
     animal.affection = 98;
-    press('e');
+    press('r');
     assert(level.dialogueResident == int(target) && !level.ResidentInvitationPending());
     press(27);
 
     animal.affection = 99;
     const Vec3 explorationPosition = resident.position;
-    press('e');
+    press('r');
     assert(level.ResidentInvitationPending());
     press('2');
     assert(!animal.visitingBase && !level.ResidentInvitationPending());
@@ -896,7 +898,7 @@ void TestResidentInvitation()
     assert(animal.visitingBase && level.InBaseCamp(resident.position) && !level.ResidentInvitationPending());
 
     world.player = level.TravelHatch(world.player);
-    press('e');
+    press('r');
     assert(level.InBaseCamp(world.player));
     const Vec3 arrival = resident.position;
     for (int frame = 0; frame < 240; ++frame)
@@ -1070,7 +1072,7 @@ void TestPlanter()
     assert(inventory.Add(ResourceItem::Banana, 2));
     select(ResourceItem::Banana);
     Input display{};
-    display.pressed['e'] = true;
+    display.pressed['r'] = true;
     game.Update(1.f / 60.f, display);
     assert(level.home.Find(shelfId)->storage.At(0).item == ResourceItem::Banana);
     assert(level.home.Find(shelfId)->storage.At(0).count == 1);
@@ -1092,7 +1094,7 @@ void TestPlanter()
     assert(inventory.Add(ResourceItem::NightFlower, 1));
     select(ResourceItem::NightFlower);
     Input use{};
-    use.pressed['e'] = true;
+    use.pressed['r'] = true;
     game.Update(1.f / 60.f, use);
     const auto id = level.home.facilities.back().id;
     assert(level.home.Find(id)->flower == ResourceItem::NightFlower);
@@ -1110,19 +1112,19 @@ void TestPlanter()
     assert(shelf->storage.At(0).item == ResourceItem::Banana && shelf->storage.At(0).count == 1);
     world.player = shelfSite + Vec3{0, 0, 2.5f};
     inventory.Deselect();
-    display.pressed['e'] = true;
+    display.pressed['r'] = true;
     game.Update(1.f / 60.f, display);
     assert(level.home.Find(shelfId)->storage.At(0).count == 0);
     assert(inventory.Count(ResourceItem::Banana) == 2);
     world.player = site + Vec3{0, 0, 2.5f};
 
     inventory.Deselect();
-    use.pressed['e'] = true;
+    use.pressed['r'] = true;
     game.Update(1.f / 60.f, use);
     assert(level.home.Find(id)->flower == ResourceItem::Count);
     assert(inventory.Count(ResourceItem::NightFlower) == 1);
     select(ResourceItem::NightFlower);
-    use.pressed['e'] = true;
+    use.pressed['r'] = true;
     game.Update(1.f / 60.f, use);
     assert(inventory.Add(ResourceItem::Axe, 1));
     select(ResourceItem::Axe);
@@ -1300,20 +1302,20 @@ void TestWoodenGate()
     assert(!world.CanWalk(site));
     world.SynchronizeScene(false);
     Input use{};
-    use.pressed['e'] = true;
+    use.pressed['r'] = true;
     game.Update(1.f / 60.f, use);
     assert(level.home.Find(id)->gateOpen && world.CanWalk(site));
     assert(!world.CanWalk(site + Vec3{-.76f, 0, .9f}));
 
     world.player = site;
-    use.pressed['e'] = true;
+    use.pressed['r'] = true;
     game.Update(1.f / 60.f, use);
     assert(level.home.Find(id)->gateOpen);
     world.player = site + Vec3{0, 0, 2.f};
-    use.pressed['e'] = true;
+    use.pressed['r'] = true;
     game.Update(1.f / 60.f, use);
     assert(!level.home.Find(id)->gateOpen && !world.CanWalk(site));
-    use.pressed['e'] = true;
+    use.pressed['r'] = true;
     game.Update(1.f / 60.f, use);
     assert(level.home.Find(id)->gateOpen);
 
@@ -1397,7 +1399,7 @@ void TestWaterBucket()
     }
     assert(found);
     Input input{};
-    input.pressed['e'] = true;
+    input.pressed['r'] = true;
     game.Update(1.f / 60.f, input);
     assert(level.inventory.Tool() == ResourceItem::WaterBucket);
     assert(level.pendingHarvestSound == FirstLevel::HarvestSound::BucketFill);
@@ -1457,7 +1459,7 @@ void TestLowCabinet()
     world.SynchronizeScene(false);
 
     Input use{};
-    use.pressed['e'] = true;
+    use.pressed['r'] = true;
     game.Update(1.f / 60.f, use);
     assert(level.openStorage == id);
 
