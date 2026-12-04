@@ -7,6 +7,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <cstdlib>
+#include <chrono>
 
 namespace tutorial
 {
@@ -142,14 +143,24 @@ void GameManager::Update(float seconds, Input& input)
     }
 }
 
+static SaveOperation RecordSaveOperation(std::string result)
+{
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    return {static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(now).count()),
+            std::move(result)};
+}
+
 bool GameManager::Save(std::string& error, const std::wstring& path)
 {
     if (!world)
     {
         error = "저장할 게임이 없습니다.";
+        lastSave = RecordSaveOperation("실패 · " + error);
         return false;
     }
-    return SaveSystem::WriteFile(path.empty() ? SaveSystem::DefaultPath() : path, *world, error);
+    const bool success = SaveSystem::WriteFile(path.empty() ? SaveSystem::DefaultPath() : path, *world, error);
+    lastSave = RecordSaveOperation(success ? "저장 완료" : "실패 · " + error);
+    return success;
 }
 
 bool GameManager::Load(std::string& error, const std::wstring& path)
@@ -160,6 +171,7 @@ bool GameManager::Load(std::string& error, const std::wstring& path)
         SaveSystem::ReadFile(path.empty() ? SaveSystem::DefaultPath() : path, settings, seconds, error);
     if (!next)
     {
+        lastLoad = RecordSaveOperation("실패 · " + error);
         return false;
     }
     try
@@ -169,14 +181,20 @@ bool GameManager::Load(std::string& error, const std::wstring& path)
     catch (...)
     {
         error = "저장 월드를 구성하지 못했습니다. 현재 게임은 유지됩니다.";
+        lastLoad = RecordSaveOperation("실패 · " + error);
         return false;
     }
     if (!TimeWeatherManager::Instance().Restore(settings, seconds, next->firstLevel ? next->firstLevel->seed : 0))
     {
         error = "저장된 시간을 복원할 수 없습니다. 현재 게임은 유지됩니다.";
+        lastLoad = RecordSaveOperation("실패 · " + error);
         return false;
     }
     world = std::move(next);
+    lastLoad = RecordSaveOperation("불러오기 완료");
+#ifndef NDEBUG
+    debugClockStage = -1;
+#endif
     return true;
 }
 

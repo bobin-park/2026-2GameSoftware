@@ -54,6 +54,12 @@ struct Snapshot
     std::vector<Entity> entities; // Loaded, living entities only; IDs must be unique.
     Player player;
     RegionMap regionMap;
+    struct MapMarker
+    {
+        unsigned icon;
+        Position position;
+    };
+    std::vector<MapMarker> mapMarkers;
     std::vector<std::vector<std::string>> gameplay;
     // UI-ready read-only summaries; empty means this mode does not provide them.
     std::vector<std::vector<std::string>> relationships;

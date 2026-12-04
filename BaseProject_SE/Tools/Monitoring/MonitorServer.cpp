@@ -208,6 +208,19 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
     {
         json += "null";
     }
+    json += ",\"map_markers\":[";
+    bool firstMarker = true;
+    for (const auto& marker : snapshot.mapMarkers)
+    {
+        if (!std::isfinite(marker.position.x) || !std::isfinite(marker.position.z))
+        {
+            continue;
+        }
+        json += firstMarker ? "[" : ",[";
+        firstMarker = false;
+        json += std::to_string(marker.icon) + "," + Number(marker.position.x) + "," + Number(marker.position.z) + "]";
+    }
+    json += "]";
     const auto appendRows =
         [&](const char* name, const std::vector<std::vector<std::string>>& rows, size_t columns)
     {
@@ -267,6 +280,11 @@ struct MonitorServer::Impl
     std::string error;
     std::string html;
     std::string summary;
+    std::string referenceImage;
+    std::string audioFolder;
+    std::string minimapFolder;
+    std::string uiFolder;
+    std::string dashboardFolder;
     std::string host;
 
     void Handle(SOCKET client)
@@ -351,6 +369,78 @@ struct MonitorServer::Impl
                 status = "200 OK";
                 body = html;
                 contentType = "text/html; charset=utf-8";
+            }
+            else if (method == "GET" && path == "/monitor-reference.png" && !referenceImage.empty())
+            {
+                status = "200 OK";
+                body = referenceImage;
+                contentType = "image/png";
+            }
+            else if (method == "GET" &&
+                     (path == "/markers-small-v4.png" || path == "/resource-markers-v1.png" ||
+                      path == "/ui/Items/item-model-icons-v1.png" ||
+                      path == "/game-ui-inventory.png" || path == "/game-ui-crafting.png" ||
+                      path == "/game-ui-shop.png" ||
+                      path == "/motion-player.png" || path == "/motion-monsters.png" ||
+                      path == "/motion-interactions.png" || path == "/motion-resident-reactions.png" ||
+                      path == "/grizzly-cutout-v2.png" ||
+                      path == "/motion-residents.mp4"))
+            {
+                status = "404 Not Found";
+                body.clear();
+                const bool guide = path.compare(0, 4, "/ui/") == 0;
+                const bool dashboardAsset = path.compare(0, 8, "/motion-") == 0 ||
+                                            path.compare(0, 9, "/game-ui-") == 0;
+                const bool grizzly = path == "/grizzly-cutout-v2.png";
+                const auto& folder = dashboardAsset || grizzly ? dashboardFolder : guide ? uiFolder : minimapFolder;
+                if (!folder.empty())
+                {
+                    const std::string name = grizzly ? "Assets/Sprites/Grizzly/grizzly-cutout-v2.png"
+                                                    : path.substr(guide ? 4 : 1);
+                    std::ifstream file(folder + name, std::ios::binary | std::ios::ate);
+                    const auto bytes = file.tellg();
+                    if (bytes > 0 && bytes <= static_cast<std::streamoff>(MaxBytes))
+                    {
+                        file.seekg(0);
+                        body.resize(static_cast<std::size_t>(bytes));
+                        if (file.read(&body[0], static_cast<std::streamsize>(bytes)))
+                        {
+                            status = "200 OK";
+                            contentType = path == "/motion-residents.mp4" ? "video/mp4" : "image/png";
+                        }
+                        else
+                        {
+                            body.clear();
+                        }
+                    }
+                }
+            }
+            else if (method == "GET" && path.compare(0, 7, "/audio/") == 0)
+            {
+                status = "404 Not Found";
+                body = "Audio unavailable.";
+                const std::string name = path.substr(7);
+                const auto extension = name.find('.');
+                const bool valid = extension != std::string::npos && extension > 0 &&
+                                   name.substr(extension) == ".wav" &&
+                                   name.substr(0, extension).find_first_not_of("abcdefghijklmnopqrstuvwxyz-") == std::string::npos;
+                if (valid && !audioFolder.empty())
+                {
+                    std::ifstream file(audioFolder + name, std::ios::binary | std::ios::ate);
+                    const auto bytes = file.tellg();
+                    constexpr std::streamoff MaxAudioBytes = 16 * 1024 * 1024;
+                    if (bytes > 0 && bytes <= MaxAudioBytes)
+                    {
+                        file.seekg(0);
+                        std::string audio(static_cast<std::size_t>(bytes), '\0');
+                        if (file.read(&audio[0], static_cast<std::streamsize>(bytes)))
+                        {
+                            status = "200 OK";
+                            body = std::move(audio);
+                            contentType = "audio/wav";
+                        }
+                    }
+                }
             }
             else if (method == "GET" && path == "/summary" && headers["x-monitor-token"] == token)
             {
@@ -458,6 +548,11 @@ bool MonitorServer::Start(std::uint16_t port, const std::string& dashboardPath)
     impl->latest.reset();
     impl->html.clear();
     impl->summary.clear();
+    impl->referenceImage.clear();
+    impl->audioFolder.clear();
+    impl->minimapFolder.clear();
+    impl->uiFolder.clear();
+    impl->dashboardFolder.clear();
     auto fail = [this](const std::string& message)
     {
         impl->error = message;
@@ -479,6 +574,18 @@ bool MonitorServer::Start(std::uint16_t port, const std::string& dashboardPath)
         impl->html.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
         const auto slash = dashboardPath.find_last_of("\\/");
         const std::string folder = slash == std::string::npos ? "" : dashboardPath.substr(0, slash + 1);
+        impl->dashboardFolder = folder.empty() ? "./" : folder;
+        impl->audioFolder = folder + "Assets/Audio/";
+        impl->minimapFolder = folder + "Assets/UI/Minimap/";
+        impl->uiFolder = folder + "Assets/UI/";
+        std::ifstream imageFile(folder + "monitor-reference.png", std::ios::binary | std::ios::ate);
+        if (imageFile && imageFile.tellg() > 0 &&
+            imageFile.tellg() <= static_cast<std::streamoff>(MaxBytes))
+        {
+            imageFile.seekg(0);
+            impl->referenceImage.assign(std::istreambuf_iterator<char>(imageFile),
+                                        std::istreambuf_iterator<char>());
+        }
         std::ifstream summaryFile(folder + "Game_Summary.md", std::ios::binary | std::ios::ate);
         if (summaryFile && summaryFile.tellg() > 0 &&
             summaryFile.tellg() <= static_cast<std::streamoff>(MaxBytes))

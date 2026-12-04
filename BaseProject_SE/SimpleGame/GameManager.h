@@ -8,6 +8,12 @@ namespace tutorial
 class World;
 struct Input;
 
+struct SaveOperation
+{
+    std::uint64_t timestampMs = 0;
+    std::string result;
+};
+
 class GameManager
 {
 public:
@@ -21,6 +27,8 @@ public:
     World& GetWorld();
     bool Save(std::string& error, const std::wstring& path = L"");
     bool Load(std::string& error, const std::wstring& path = L"");
+    const SaveOperation& LastSave() const { return lastSave; }
+    const SaveOperation& LastLoad() const { return lastLoad; }
 
 private:
     GameManager();

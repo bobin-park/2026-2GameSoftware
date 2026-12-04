@@ -347,6 +347,14 @@
           DestinationFiles="$(TargetDir)Game_Summary.md" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\dashboard.html"
           DestinationFiles="$(TargetDir)dashboard.html" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\monitor-reference.png"
+          DestinationFiles="$(TargetDir)monitor-reference.png" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\game-ui-inventory.png;$(ProjectDir)..\Tools\Monitoring\game-ui-crafting.png;$(ProjectDir)..\Tools\Monitoring\game-ui-shop.png"
+          DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\motion-player.png;$(ProjectDir)..\Tools\Monitoring\motion-monsters.png;$(ProjectDir)..\Tools\Monitoring\motion-interactions.png;$(ProjectDir)..\Tools\Monitoring\motion-resident-reactions.png"
+          DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Art\Blender\VillageNpcIdle_v03\VillageNpc_Shared_Idle_v03.mp4"
+          DestinationFiles="$(TargetDir)motion-residents.mp4" SkipUnchangedFiles="true" />
   </Target>
   <ItemDefinitionGroup>
     <ClCompile><PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions><AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions></ClCompile>
