@@ -463,7 +463,8 @@ void RenderScene(void)
                     ? tutorial::Renderer::StartButtonAt(pointerX * 1280.f / viewportWidth,
                                                         pointerY * 800.f / viewportHeight)
                     : tutorial::Renderer::StartButton::None;
-                view->RenderStartMenu(hovered, hasSavedGame, soundEnabled, startMenuError);
+                view->RenderStartMenu(hovered, hasSavedGame, soundEnabled, startMenuError,
+                                      static_cast<float>(glfwGetTime()));
             }
             else
             {
@@ -710,7 +711,7 @@ int main()
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
     glfwWindowHint(GLFW_DEPTH_BITS, 24);
     glfwWindowHint(GLFW_SAMPLES, 0);
-    window = glfwCreateWindow(1280, 800, u8"가시울 — 생활 RPG 프로토타입", nullptr, nullptr);
+    window = glfwCreateWindow(1280, 800, u8"몽그리", nullptr, nullptr);
     if (!window)
     {
         glfwTerminate();

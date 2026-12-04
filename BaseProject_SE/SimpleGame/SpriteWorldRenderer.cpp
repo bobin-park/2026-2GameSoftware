@@ -1075,12 +1075,91 @@ void SpriteWorldRenderer::Submit(const std::vector<Instance>& batch)
     DrawCallCounter::DrawArraysInstanced(GL_TRIANGLES, 0, 6, static_cast<GLsizei>(batch.size()));
 }
 
-void SpriteWorldRenderer::Render(World& world, const float* matrix)
+namespace
+{
+struct MenuProp
+{
+    EnvironmentModel kind;
+    float x, y, z, scale, yaw;
+};
+
+constexpr MenuProp MenuProps[] = {
+#include "StartMenuSceneLayout.inc"
+};
+}
+
+bool SpriteWorldRenderer::StartMenuSceneReady() const
+{
+    return std::all_of(std::begin(MenuProps), std::end(MenuProps), [this](const MenuProp& prop)
+    {
+        return environment.HasModel(prop.kind);
+    });
+}
+
+void SpriteWorldRenderer::RenderStartMenuScene(float cropX, float cropY, float seconds)
+{
+    GpuScope gpu(RenderPass::World);
+    // Match the Blender camera's 54 mm lens, 36 mm sensor and 1600:1000 frame.
+    // Apply the same crop as the baked sky and terrain.
+    constexpr float eyeY = 7.25f, eyeZ = 30.f;
+    constexpr float nearPlane = .1f, farPlane = 180.f;
+    const float length = std::sqrt(32.f * 32.f + 3.6f * 3.6f);
+    const float fy = -3.6f / length, fz = -32.f / length;
+    const float yScale = 4.8f / (1.f - 2.f * cropY);
+    const float depthScale = (farPlane + nearPlane) / (farPlane - nearPlane);
+    const float cameraDepth = -fy * eyeY - fz * eyeZ;
+    const float matrix[] = {
+        3.f / (1.f - 2.f * cropX), 0, 0, 0,
+        0, -fz * yScale, fy * depthScale, fy,
+        0, fy * yScale, fz * depthScale, fz,
+        0, (fz * eyeY - fy * eyeZ) * yScale,
+        cameraDepth * depthScale - 2.f * farPlane * nearPlane / (farPlane - nearPlane), cameraDepth,
+    };
+
+    // The meadow is small and uses a perspective camera. World culling assumes orthographic projection.
+    environment.BeginFrame(nullptr, Season::Spring);
+    environment.SetFireLights({}, 0);
+    for (const auto& prop : MenuProps)
+    {
+        Transform transform;
+        transform.yaw = prop.yaw;
+        Vec3 position{prop.x, prop.y, prop.z};
+        if (prop.kind == EnvironmentModel::MenuCloudWest || prop.kind == EnvironmentModel::MenuCloudEast)
+        {
+            const float speed = prop.kind == EnvironmentModel::MenuCloudWest ? .48f : .34f;
+            // Wrap only after the entire mesh is outside the uncropped frame.
+            constexpr float edge = 25.f;
+            position.x = std::fmod(prop.x + edge + seconds * speed, 2.f * edge) - edge;
+        }
+        else if (prop.kind == EnvironmentModel::FiberPlant || prop.kind == EnvironmentModel::MushroomPatch)
+        {
+            // These meshes have no per-vertex sway. Rock them at their ground pivot in the same wind cycle.
+            const bool grass = prop.kind == EnvironmentModel::FiberPlant;
+            const float phase = prop.x * .37f + prop.z * .23f;
+            transform.pitch = std::sin(seconds * 1.5707963f + phase) * (grass ? .14f : .065f);
+        }
+        environment.Queue(prop.kind, SceneMatrix::FromTransform(transform), position, prop.scale);
+    }
+    environment.Render(matrix, {-.42f, .83f, .36f}, 1.f, seconds, {});
+}
+
+void SpriteWorldRenderer::Render(World& world, const float* matrix, float wetness, float snowCover, bool rainVisible)
 {
     const auto& climate = TimeWeatherManager::Instance().State();
+    const auto daysPerSeason = TimeWeatherManager::Instance().Settings().daysPerSeason;
+    const float seasonDay = static_cast<float>(climate.dayOfYear % daysPerSeason + climate.hour / 24.);
+    const float litterScale = climate.season == Season::Autumn ? std::min(1.f, seasonDay * 1.35f)
+                              : climate.season == Season::Winter
+                                  ? std::max(0.f, 1.f - seasonDay * 1.25f - snowCover) : 0.f;
     environment.BeginFrame(matrix, climate.season);
-    const Vec3 right{.70710678f, 0, -.70710678f};
-    const Vec3 up{-.40824829f, .81649658f, -.40824829f};
+    const auto view = CameraView::AtTurn(world.cameraTurn);
+    const Vec3 right = view.right;
+    const Vec3 up = view.up;
+    const Vec3 towardCamera = view.forward * -1.73205081f;
+    const auto footDepth = [&](Vec3 feet)
+    {
+        return SpriteFootDepth(feet, towardCamera);
+    };
     DayNightShadowController lighting;
     lighting.Update(climate);
     const auto& sun = lighting.State();

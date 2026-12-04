@@ -18,7 +18,8 @@ public:
     void Render(World& world, float revealProgress = 1.f);
     enum class StartButton { None, NewGame, Continue, Sound, Quit, Count };
     static StartButton StartButtonAt(float x, float y);
-    void RenderStartMenu(StartButton hovered, bool hasSave, bool soundEnabled, const std::string& error);
+    void RenderStartMenu(StartButton hovered, bool hasSave, bool soundEnabled, const std::string& error,
+                         float seconds);
     bool ShowsYellowDust() const;
     bool ShowsRain() const;
     bool ShowsSnow() const;
@@ -47,7 +48,7 @@ private:
 
     SpriteWorldRenderer spriteWorld;
     GLuint environmentUI = 0, inventoryUI = 0;
-    GLuint startMenuBackground = 0;
+    GLuint startMenuBackground = 0, startMenuLandscape = 0, startMenuTitle = 0;
     GLuint portraitFbo = 0, portraitColor = 0, portraitDepth = 0;
     bool portraitTargetAttempted = false, portraitVisible = false;
     double portraitTime = -1;

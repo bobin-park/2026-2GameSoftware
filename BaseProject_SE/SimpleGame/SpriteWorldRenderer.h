@@ -14,7 +14,10 @@ class SpriteWorldRenderer
 public:
     bool Initialize();
     void Shutdown();
-    void Render(World& world, const float* matrix);
+    void Render(World& world, const float* matrix, float wetness = 0.f, float snowCover = 0.f,
+                bool rainVisible = false);
+    bool StartMenuSceneReady() const;
+    void RenderStartMenuScene(float cropX, float cropY, float seconds);
 
     bool PlayerPortraitReady() const
     {

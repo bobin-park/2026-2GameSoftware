@@ -144,15 +144,14 @@ void SlotFrame(GLuint texture, InventoryCellRect rect)
     Art(texture, rect.x, rect.y, rect.width, rect.height, .098f, .595f, .239f, .871f);
 }
 
-void PanelButton(GLuint texture, InventoryCellRect rect, const char* label, bool enabled,
-                 int size = 16, bool hovered = false)
+void PanelButton(GLuint texture, InventoryCellRect rect, const char* label, bool enabled)
 {
     ParchmentFrame(texture, rect.x, rect.y, rect.width, rect.height);
-    if (!enabled || hovered)
+    if (!enabled)
     {
-        const Color overlay = enabled ? Color{.89f, .57f, .17f} : Color{.49f, .34f, .20f};
-        Card(rect.x + 8, rect.y + 7, rect.width - 16, rect.height - 14, overlay, enabled ? .23f : .17f);
+        Card(rect.x + 8, rect.y + 7, rect.width - 16, rect.height - 14, {.49f, .34f, .20f}, .17f);
     }
+    constexpr int size = 16;
     Label(rect.x + (rect.width - text::Measure(label, size)) * .5f,
           rect.y + (rect.height + size) * .5f - 2.f, label, size,
           enabled ? PanelInk : PanelMutedInk);
@@ -652,71 +651,164 @@ namespace
 {
 constexpr float MenuButtonLeft = 452.f;
 constexpr float MenuButtonWidth = 376.f;
-constexpr float MenuButtonTop = 343.f;
+constexpr float MenuButtonTop = 302.f;
 constexpr float MenuButtonHeight = 57.f;
-constexpr float MenuButtonStep = 74.f;
+constexpr float MenuButtonStep = 75.f;
+constexpr InventoryCellRect MenuSoundButton{28.f, 710.f, 64.f, 62.f};
+constexpr Renderer::StartButton MenuActions[] = {Renderer::StartButton::NewGame,
+                                                  Renderer::StartButton::Continue,
+                                                  Renderer::StartButton::Quit};
 }
 
 Renderer::StartButton Renderer::StartButtonAt(float x, float y)
 {
+    if (MenuSoundButton.Contains(x, y))
+    {
+        return StartButton::Sound;
+    }
     if (x < MenuButtonLeft || x >= MenuButtonLeft + MenuButtonWidth)
     {
         return StartButton::None;
     }
-    for (int i = 0; i < static_cast<int>(StartButton::Count) - 1; ++i)
+    for (size_t i = 0; i < std::size(MenuActions); ++i)
     {
         const float top = MenuButtonTop + i * MenuButtonStep;
         if (y >= top && y < top + MenuButtonHeight)
         {
-            return static_cast<StartButton>(i + 1);
+            return MenuActions[i];
         }
     }
     return StartButton::None;
 }
 
-void Renderer::RenderStartMenu(StartButton hovered, bool hasSave, bool soundEnabled, const std::string& error)
+void Renderer::RenderStartMenu(StartButton hovered, bool hasSave, bool soundEnabled, const std::string& error,
+                               float seconds)
 {
     CpuScope scope(CpuMetric::UICollect);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, width, height);
     glClearColor(.12f, .18f, .14f, 1.f);
-    glClear(GL_COLOR_BUFFER_BIT);
+    glDepthMask(GL_TRUE);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(0);
     glActiveTexture(GL_TEXTURE0);
 
-    ui::Begin();
-    if (startMenuBackground != 0 && width > 0 && height > 0)
+    const bool animated = startMenuLandscape != 0 && spriteWorld.StartMenuSceneReady();
+    const GLuint background = animated ? startMenuLandscape : startMenuBackground;
+    if (background != 0 && width > 0 && height > 0)
     {
         constexpr float canvasWidth = 1280.f;
         constexpr float canvasHeight = 800.f;
-        constexpr float imageAspect = 1672.f / 941.f;
+        constexpr float imageAspect = 1600.f / 1000.f;
         const float viewportAspect = static_cast<float>(width) / height;
         const float cropX = (1.f - std::min(1.f, viewportAspect / imageAspect)) * .5f;
         const float cropY = (1.f - std::min(1.f, imageAspect / viewportAspect)) * .5f;
-        Art(startMenuBackground, 0, 0, canvasWidth, canvasHeight, cropX, cropY, 1.f - cropX, 1.f - cropY);
+        ui::Begin();
+        Art(background, 0, 0, canvasWidth, canvasHeight, cropX, cropY, 1.f - cropX, 1.f - cropY);
+        ui::Flush();
+        if (animated)
+        {
+            spriteWorld.RenderStartMenuScene(cropX, cropY, seconds);
+        }
     }
 
-    Card(294, 164, 728, 543, {.055f, .079f, .061f}, .36f);
-    DialoguePanel(275, 140, 730, 568, "");
-    Card(493, 283, 294, 2, {.55f, .34f, .19f}, .64f);
-
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    ui::Begin();
     const auto centered = [](float y, const std::string& label, int size, Color color)
     {
         text::Draw(640.f - text::Measure(label, size) * .5f, y, label, color, size);
     };
-    centered(250, "가시울", 57, {.33f, .18f, .09f});
-
-    const std::string labels[] = {"새 게임 시작", "이전 게임 이어하기", soundEnabled ? "소리 켜짐" : "소리 꺼짐", "게임 나가기"};
-    for (int i = 0; i < static_cast<int>(StartButton::Count) - 1; ++i)
+    if (startMenuTitle)
     {
-        const auto button = static_cast<StartButton>(i + 1);
+        Art(startMenuTitle, 430.f, 105.f, 420.f, 150.f);
+    }
+    else
+    {
+        centered(202, "몽그리", 64, {.94f, .98f, .82f});
+        centered(198, "몽그리", 64, {.11f, .25f, .16f});
+    }
+
+    const char* labels[] = {"새 게임 시작", "이전 게임 이어하기", "게임 나가기"};
+    for (size_t i = 0; i < std::size(MenuActions); ++i)
+    {
+        const auto button = MenuActions[i];
         const bool enabled = button != StartButton::Continue || hasSave;
         const float top = MenuButtonTop + i * MenuButtonStep;
-        PanelButton(inventoryUI, {MenuButtonLeft, top, MenuButtonWidth, MenuButtonHeight},
-                    labels[i].c_str(), enabled, 23, hovered == button);
+        const bool active = enabled && hovered == button;
+        const bool primary = button == StartButton::NewGame;
+        const Color border = primary ? Color{.37f, .23f, .13f} : Color{.65f, .48f, .31f};
+        Color fill{.98f, .91f, .78f};
+        Color ink = PanelInk;
+        if (primary)
+        {
+            fill = active ? Color{.48f, .31f, .18f} : Color{.38f, .24f, .14f};
+            ink = {1.f, .95f, .85f};
+        }
+        else if (!enabled)
+        {
+            fill = {.89f, .82f, .70f};
+            ink = PanelMutedInk;
+        }
+        else if (active)
+        {
+            fill = {1.f, .86f, .64f};
+        }
+        Card(MenuButtonLeft, top, MenuButtonWidth, MenuButtonHeight, border, 1.f);
+        Card(MenuButtonLeft + 1, top + 1, MenuButtonWidth - 2, MenuButtonHeight - 2, fill, 1.f);
+        centered(top + 36, labels[i], 23, ink);
+    }
+    const auto& sound = MenuSoundButton;
+    const float iconX = sound.x + 18.f;
+    const float iconY = sound.y + 31.f;
+    const Color speaker = soundEnabled ? Color{.18f, .31f, .19f} : Color{.51f, .24f, .16f};
+    SlotFrame(inventoryUI, sound);
+    if (hovered == StartButton::Sound)
+    {
+        SelectionFrame(inventoryUI, sound, 2.f);
+    }
+    Card(iconX, iconY - 6.f, 8.f, 12.f, speaker, 1.f);
+    ui::Triangle(iconX + 7.f, iconY - 6.f, iconX + 17.f, iconY - 14.f, iconX + 17.f, iconY + 14.f, speaker);
+    ui::Triangle(iconX + 7.f, iconY - 6.f, iconX + 17.f, iconY + 14.f, iconX + 7.f, iconY + 6.f, speaker);
+    if (soundEnabled)
+    {
+        for (const float radius : {10.f, 16.f})
+        {
+            for (int i = 0; i < 8; ++i)
+            {
+                const float a = -.70f + i * .175f;
+                const float b = a + .175f;
+                const float centerX = iconX + 16.f;
+                const float outer = radius + 2.3f;
+                const float ax = centerX + radius * std::cos(a);
+                const float ay = iconY + radius * std::sin(a);
+                const float bx = centerX + radius * std::cos(b);
+                const float by = iconY + radius * std::sin(b);
+                const float ox = centerX + outer * std::cos(a);
+                const float oy = iconY + outer * std::sin(a);
+                const float px = centerX + outer * std::cos(b);
+                const float py = iconY + outer * std::sin(b);
+                ui::Triangle(ax, ay, ox, oy, px, py, speaker);
+                ui::Triangle(ax, ay, px, py, bx, by, speaker);
+            }
+        }
+    }
+    else
+    {
+        const float x = iconX + 22.f;
+        ui::Triangle(x, iconY - 6.f, x + 2.f, iconY - 8.f, x + 13.f, iconY + 4.f, speaker);
+        ui::Triangle(x, iconY - 6.f, x + 13.f, iconY + 4.f, x + 11.f, iconY + 6.f, speaker);
+        ui::Triangle(x, iconY + 4.f, x + 11.f, iconY - 8.f, x + 13.f, iconY - 6.f, speaker);
+        ui::Triangle(x, iconY + 4.f, x + 13.f, iconY - 6.f, x + 2.f, iconY + 6.f, speaker);
+    }
+    if (hovered == StartButton::Sound)
+    {
+        const char* hint = soundEnabled ? "소리 끄기" : "소리 켜기";
+        ParchmentFrame(inventoryUI, 103.f, 724.f, 118.f, 34.f);
+        Label(162.f - text::Measure(hint, 15) * .5f, 746.f, hint, 15, PanelInk);
     }
     if (!error.empty() || !hasSave)
     {
@@ -726,7 +818,9 @@ void Renderer::RenderStartMenu(StartButton hovered, bool hasSave, bool soundEnab
         {
             --size;
         }
-        centered(664, message, size, {.39f, .19f, .13f});
+        const float messageWidth = text::Measure(message, size) + 32.f;
+        Card(640.f - messageWidth * .5f, 535.f, messageWidth, 36.f, {.99f, .94f, .80f}, .90f);
+        centered(559, message, size, {.39f, .19f, .13f});
     }
     ui::Flush();
     glDisable(GL_BLEND);

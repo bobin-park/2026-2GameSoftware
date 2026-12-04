@@ -182,6 +182,8 @@ void Renderer::Shutdown()
     GLuint uiTextures[] = {environmentUI,
                            inventoryUI,
                            startMenuBackground,
+                           startMenuLandscape,
+                           startMenuTitle,
                            minimapFrame,
                            minimapMarkers,
                            minimapResourceMarkers,
@@ -194,6 +196,8 @@ void Renderer::Shutdown()
     glDeleteTextures(static_cast<GLsizei>(sizeof(uiTextures) / sizeof(*uiTextures)), uiTextures);
     environmentUI = inventoryUI = 0;
     startMenuBackground = 0;
+    startMenuLandscape = 0;
+    startMenuTitle = 0;
     minimapFrame = minimapMarkers = minimapResourceMarkers = 0;
     roastedCoconutUI = 0;
     itemModelUI = 0;
@@ -296,6 +300,8 @@ bool Renderer::Initialize(World&)
     environmentUI = ui::LoadTexture(L"Assets\\UI\\environment-runtime.png");
     inventoryUI = ui::LoadTexture(L"Assets\\UI\\inventory-ui-v1.png");
     startMenuBackground = ui::LoadTexture(L"Assets\\UI\\start-menu-background.png", true);
+    startMenuLandscape = ui::LoadTexture(L"Assets\\UI\\start-menu-landscape.png", true);
+    startMenuTitle = ui::LoadTexture(L"Assets\\UI\\start-menu-title.png", true);
     inventoryBarUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-seven-equipment-v1.png", true);
     minimapFrame = ui::LoadTexture(L"Assets\\UI\\Minimap\\frame-v1.png", true);
     minimapMarkers = ui::LoadTexture(L"Assets\\UI\\Minimap\\markers-small-v4.png", true, true);

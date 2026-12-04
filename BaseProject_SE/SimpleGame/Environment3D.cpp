@@ -286,7 +286,9 @@ bool Environment3D::Import(EnvironmentModel kind)
         importedVertices += data.vertices.size();
         return true;
     }
-    const wchar_t* asset = kind == EnvironmentModel::CarrotPlanted ? L"carrot-planted.sgmesh"
+    const wchar_t* asset = kind == EnvironmentModel::MenuCloudWest ? L"menu-cloud-west.sgmesh"
+                           : kind == EnvironmentModel::MenuCloudEast ? L"menu-cloud-east.sgmesh"
+                           : kind == EnvironmentModel::CarrotPlanted ? L"carrot-planted.sgmesh"
                            : kind == EnvironmentModel::CarrotPulled ? L"carrot-pulled.sgmesh"
                            : kind == EnvironmentModel::NightFlowerTea  ? L"night-flower-tea.sgmesh"
                            : kind == EnvironmentModel::NightFlower     ? L"night-flower.sgmesh"
@@ -2239,8 +2241,11 @@ void Environment3D::BeginFrame(const float* matrix, Season season)
 {
     Clear();
     treeSeason = season;
-    std::copy(matrix, matrix + viewProjection.size(), viewProjection.begin());
-    viewReady = true;
+    if (matrix)
+    {
+        std::copy(matrix, matrix + viewProjection.size(), viewProjection.begin());
+        viewReady = true;
+    }
 }
 
 void Environment3D::Queue(EnvironmentModel kind,
