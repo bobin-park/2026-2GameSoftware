@@ -99,6 +99,7 @@ public:
     void SynchronizeScene(bool readBack);
     bool ActorActive(const std::string& name) const;
     float ViewZoom() const;
+    unsigned cameraTurn = 0;
     static constexpr float MinimumViewZoom = 8.f;
     static constexpr float MaximumViewZoom = 22.f;
     bool CanWalk(Vec3 p) const;

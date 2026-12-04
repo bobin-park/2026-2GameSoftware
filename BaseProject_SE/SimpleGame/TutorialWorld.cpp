@@ -310,6 +310,7 @@ void World::Reset()
     time = elapsed = finishedTime = yaw = 0;
     idleTime = 0;
     zoom = MaximumViewZoom;
+    cameraTurn = 0;
     friendships = 0;
     speaker.clear();
     dialogue.clear();

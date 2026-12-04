@@ -173,6 +173,7 @@
     <ClInclude Include="SpriteWalkSheet.h" />
     <ClInclude Include="TailAnimation.h" />
     <ClInclude Include="SceneTypes.h" />
+    <ClInclude Include="CameraView.h" />
     <ClInclude Include="DrawCallCounter.h" />
     <ClInclude Include="Profiler.h" />
     <ClInclude Include="GpuProfiler.h" />

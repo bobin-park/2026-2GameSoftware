@@ -538,6 +538,12 @@ void Idle(void)
 
     while (accumulator >= step)
     {
+        if (!world->paused && screenReveal >= 1.f)
+        {
+            const unsigned turn = (input.pressed['q'] && !input.sprintHeld ? 7u : 0u) +
+                                  (input.pressed['e'] ? 1u : 0u);
+            world->cameraTurn = (world->cameraTurn + turn) % 8;
+        }
         input.pointerValid = pointerKnown && pointerX >= 0 && pointerX < viewportWidth && pointerY >= 0 &&
                              pointerY < viewportHeight;
         if (input.pointerValid)
@@ -549,7 +555,8 @@ void Idle(void)
                                                                          viewportWidth,
                                                                          viewportHeight,
                                                                          world->camera,
-                                                                         world->ViewZoom());
+                                                                         world->ViewZoom(),
+                                                                         world->cameraTurn);
             if (input.moveClicked)
             {
                 input.clickUIX = clickX * 1280.f / viewportWidth;
@@ -559,7 +566,8 @@ void Idle(void)
                                                                             viewportWidth,
                                                                             viewportHeight,
                                                                             world->camera,
-                                                                            world->ViewZoom());
+                                                                            world->ViewZoom(),
+                                                                            world->cameraTurn);
             }
         }
         if (world->paused && input.pressed['l'])

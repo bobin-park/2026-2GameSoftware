@@ -3,6 +3,7 @@
 #include "FirstLevel.h"
 #include "Profiler.h"
 #include "TimeWeatherManager.h"
+#include "CameraView.h"
 #include <algorithm>
 
 namespace tutorial
@@ -325,18 +326,25 @@ World::ClickTarget World::PickClickTarget(Vec3 cursor) const
     CpuScope targeting(CpuMetric::Interaction);
     ClickTarget picked;
     float best = 1.f;
+    const Vec3 forward = CameraView::AtTurn(cameraTurn).forward;
+    const Vec3 groundRay{forward.x / -forward.y, 0.f, forward.z / -forward.y};
+    const float rayLengthSquared = groundRay.x * groundRay.x + groundRay.z * groundRay.z;
     auto consider = [&](const std::string& name, Vec3 position, float height, NeckAction action,
-                        bool floor = false, ResourceItem item = ResourceItem::Count)
+                        bool floor = false, ResourceItem item = ResourceItem::Count, Vec3 footprint = {})
     {
         const Actor* actor = scene.Find(name);
         if (!actor || !scene.IsVisible(actor->Id()))
             return;
-        // Fixed camera ray (-1,-1,-1): project the target's vertical body onto Y=0.
-        Vec3 base = position - Vec3{position.y, position.y, position.y};
+        // Project the target's vertical body along the active camera ray onto Y=0.
+        Vec3 base = position + groundRay * position.y;
+        base.y = 0.f;
         Vec3 delta = cursor - base;
-        float along = std::max(0.f, std::min(height, -(delta.x + delta.z) * .5f));
+        const float projectedHeight = (delta.x * groundRay.x + delta.z * groundRay.z) / rayLengthSquared;
+        const float along = std::max(0.f, std::min(height, projectedHeight));
+        const Vec3 relative = delta - groundRay * along;
         const float distance = floor ? std::max(std::abs(delta.x), std::abs(delta.z))
-                                     : Distance(cursor, base - Vec3{along, 0, along});
+                                     : std::hypot(std::max(0.f, std::abs(relative.x) - footprint.x),
+                                                  std::max(0.f, std::abs(relative.z) - footprint.z));
         if (distance >= best)
             return;
         best = distance;

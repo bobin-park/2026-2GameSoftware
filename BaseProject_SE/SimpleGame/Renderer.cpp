@@ -8,6 +8,7 @@
 #include "UIRenderQueue.h"
 #include "DrawCallCounter.h"
 #include "GpuProfiler.h"
+#include "CameraView.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -17,26 +18,18 @@ namespace tutorial
 {
 namespace
 {
-Vec3 Cross(Vec3 a, Vec3 b)
-{
-    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-}
-
 float Dot(Vec3 a, Vec3 b)
 {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
-Vec3 Normal(Vec3 a)
+// Column-major orthographic view-projection with a fixed pitch and a rotatable yaw.
+void Camera(float* m, Vec3 target, float span, float aspect, unsigned turn)
 {
-    float n = std::sqrt(Dot(a, a));
-    return n > .00001f ? a * (1 / n) : Vec3{0, 1, 0};
-}
-
-// Column-major orthographic view-projection, Y up and a fixed 45-degree yaw.
-void Camera(float* m, Vec3 target, float span, float aspect)
-{
-    Vec3 f = Normal({-1, -1, -1}), r = Normal(Cross(f, {0, 1, 0})), u = Cross(r, f);
+    const auto view = CameraView::AtTurn(turn);
+    const Vec3 f = view.forward;
+    const Vec3 r = view.right;
+    const Vec3 u = view.up;
     Vec3 eye = target - f * 80.f;
 
     for (int i = 0; i < 16; ++i)
@@ -351,10 +344,11 @@ void Renderer::Render(World& world, float revealProgress)
         return;
     }
     float matrix[16];
-    Camera(matrix, world.camera, world.ViewZoom(), float(width) / height);
+    Camera(matrix, world.camera, world.ViewZoom(), float(width) / height, world.cameraTurn);
     glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo);
     glViewport(0, 0, width, height);
-    const float daylight = TimeWeatherManager::Instance().State().daylight;
+    const auto& climate = TimeWeatherManager::Instance().State();
+    const float daylight = climate.daylight;
     const float twilight = std::max(0.f, std::min(1.f, daylight / .26f));
     const float skyLight = twilight * twilight * (3.f - 2.f * twilight);
     glClearColor(.001f + .419f * skyLight, .002f + .448f * skyLight, .005f + .245f * skyLight, 1);
@@ -584,7 +578,7 @@ void Renderer::HUD(const World& w)
     if (w.firstLevel)
     {
         float matrix[16];
-        Camera(matrix, w.camera, w.ViewZoom(), float(width) / height);
+        Camera(matrix, w.camera, w.ViewZoom(), float(width) / height, w.cameraTurn);
         FirstLevelHUD(w, matrix);
         return;
     }
@@ -660,7 +654,7 @@ void Renderer::HUD(const World& w)
     {
         DialoguePanel(170, 510, 940, 200, w.speaker);
         Wrapped(246, 617, w.dialogue, 800, {.22f, .15f, .10f});
-        Text(946, 680, "[E] 계속", {.35f, .23f, .12f}, 15);
+        Text(946, 680, "[R] 계속", {.35f, .23f, .12f}, 15);
     }
     if (w.paused)
     {
@@ -669,10 +663,10 @@ void Renderer::HUD(const World& w)
         Text(286, 224, "휴식 · 조작 안내", {.97f, .81f, .46f}, 26);
         Text(286, 270, "WASD / 땅 클릭   이동 · 지정 위치 도착 후 정지");
         Text(286, 308, "Shift   달리기 / 대상 클릭   채집");
-        Text(286, 346, "E   대화·상호작용 / Tab   의뢰 수첩");
+        Text(286, 346, "R   대화·상호작용 / Tab   의뢰 수첩");
         Text(286, 384, "마우스 휠   확대·축소");
         Text(286, 438, "ESC   계속하기");
-        Text(286, 476, "R   처음부터 시작 / 1   첫 레벨 시작");
+        Text(286, 476, "Shift+R   처음부터 시작 / 1   첫 레벨 시작");
         Text(286, 514, "Q   게임 종료");
 #ifndef NDEBUG
         Text(286, 558, "개발(플레이 중): K   진행 의뢰 완료");

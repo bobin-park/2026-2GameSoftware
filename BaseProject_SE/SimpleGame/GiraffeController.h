@@ -13,7 +13,7 @@ public:
     static constexpr bool NoSleep = true;
     void Update(World& world, const Input& input, float dt);
     void Cancel();
-    static Vec3 GroundPoint(int x, int y, int width, int height, Vec3 camera, float zoom);
+    static Vec3 GroundPoint(int x, int y, int width, int height, Vec3 camera, float zoom, unsigned turn = 0);
     static bool ClearPath(const World& world, Vec3 from, Vec3 to);
 
 private:

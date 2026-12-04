@@ -1,9 +1,32 @@
 #include "../SimpleGame/TutorialWorld.h"
 #include "../SimpleGame/FirstLevel.h"
+#include "../SimpleGame/CameraView.h"
 #include <cassert>
 #include <cmath>
 
 using namespace tutorial;
+
+void TestRotatedCameraProjection()
+{
+    const auto dot = [](Vec3 a, Vec3 b)
+    {
+        return a.x * b.x + a.y * b.y + a.z * b.z;
+    };
+    const Vec3 target{4.f, 2.f, -9.f};
+    constexpr float zoom = 20.f;
+    constexpr float aspect = 1280.f / 800.f;
+    for (unsigned turn = 0; turn < 8; ++turn)
+    {
+        const auto view = CameraView::AtTurn(turn);
+        const auto next = CameraView::AtTurn(turn + 1);
+        assert(std::abs(dot(view.right, next.right) - .70710678f) < .0001f);
+        const Vec3 ground = GiraffeController::GroundPoint(910, 230, 1280, 800, target, zoom, turn);
+        const Vec3 delta = ground - target;
+        assert(std::abs(dot(view.right, delta) / (zoom * aspect) - (2.f * 910.f / 1280.f - 1.f)) < .0001f);
+        assert(std::abs(dot(view.up, delta) / zoom - (1.f - 2.f * 230.f / 800.f)) < .0001f);
+        assert(ground.y == 0.f);
+    }
+}
 
 void TestNeck()
 {
@@ -172,6 +195,7 @@ void TestRejectedAttacks()
 
 int main()
 {
+    TestRotatedCameraProjection();
     TestNeck();
     TestTailGather();
     TestClickAndSpeed();

@@ -3,19 +3,21 @@
 #include "TutorialWorld.h"
 #include "FirstLevel.h"
 #include "Profiler.h"
+#include "CameraView.h"
 #include <algorithm>
 #include <cmath>
 
 namespace tutorial
 {
-Vec3 GiraffeController::GroundPoint(int x, int y, int width, int height, Vec3 camera, float zoom)
+Vec3 GiraffeController::GroundPoint(int x, int y, int width, int height, Vec3 camera, float zoom, unsigned turn)
 {
-    // Inverse of the fixed quarter-view orthographic camera, intersected with Y=0.
+    const auto view = CameraView::AtTurn(turn);
     float horizontal = (2.f * x / std::max(1, width) - 1) * zoom * width / std::max(1, height);
     float vertical = (1 - 2.f * y / std::max(1, height)) * zoom;
-    float difference = horizontal * 1.41421356f;
-    float sum = -vertical * 2.44948974f - 2 * camera.y;
-    return {camera.x + (sum + difference) * .5f, 0, camera.z + (sum - difference) * .5f};
+    const Vec3 point = camera + view.right * horizontal + view.up * vertical;
+    auto ground = point + view.forward * (-point.y / view.forward.y);
+    ground.y = 0.f;
+    return ground;
 }
 
 bool GiraffeController::ClearPath(const World& world, Vec3 from, Vec3 to)
@@ -57,7 +59,9 @@ void GiraffeController::Update(World& world, const Input& input, float dt)
     }
     float right = float(input.down['d']) - float(input.down['a']);
     float forward = float(input.down['w']) - float(input.down['s']);
-    Vec3 direction{(right - forward) * .70710678f, 0, (-right - forward) * .70710678f};
+    const auto view = CameraView::AtTurn(world.cameraTurn);
+    const Vec3 ahead{view.forward.x / .81649658f, 0.f, view.forward.z / .81649658f};
+    Vec3 direction = view.right * right + ahead * forward;
     bool keyboard = Distance(direction, {}) > .001f;
     if (keyboard)
         Cancel();
