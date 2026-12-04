@@ -152,6 +152,9 @@ enum class EnvironmentModel
     DecorDoubleSofa,
     DecorRockingChair,
     DecorTeaTable,
+    MenuCloudWest,
+    MenuCloudEast,
+    AutumnLeafLitter,
     Count
 };
 

@@ -1529,36 +1529,165 @@ bool Environment3D::Initialize()
             }
             break;
         case EnvironmentModel::House:
-            Box({0, .27f, 0}, {.7f, .54f, .62f}, cream);
-            // A gabled volume roof, not a camera-facing card.
-            for (float z : {-.38f, .38f})
+        {
+            const Color plaster{.87f, .75f, .56f};
+            const Color oak{.42f, .25f, .14f};
+            const Color trim{.62f, .40f, .23f};
+            const Color mortar{.38f, .36f, .30f};
+            const Color stone[] = {{.60f, .55f, .47f}, {.66f, .61f, .54f}, {.53f, .51f, .46f}};
+            const Color tile[] = {{.69f, .31f, .19f}, {.76f, .36f, .22f}, {.65f, .27f, .16f},
+                                  {.72f, .32f, .17f}};
+            Box({0, .27f, 0}, {.70f, .54f, .62f}, plaster);
+            Box({0, .048f, 0}, {.713f, .096f, .630f}, mortar);
+            for (int course = 0; course < 2; ++course)
             {
-                const Vec3 a{-.45f, .54f, z}, b{.45f, .54f, z}, c{0, .95f, z};
-                if (z > 0)
-                    Triangle(a, b, c, {.67f, .24f, .09f});
-                else
-                    Triangle(a, c, b, {.67f, .24f, .09f});
+                const float y = .025f + .047f * course;
+                for (float side : {-1.f, 1.f})
+                {
+                    for (int block = 0; block < 7; ++block)
+                    {
+                        const float x = (block - 3) * .098f + (course ? .012f : -.012f);
+                        const Color color = stone[(block * 2 + course) % 3];
+                        if (side < 0 || std::abs(x) > .14f)
+                        {
+                            Box({x, y, side * .317f}, {.091f, .041f, .017f}, color);
+                        }
+                        if (block < 6)
+                        {
+                            const float z = (block - 2.5f) * .099f + (course ? .009f : -.009f);
+                            Box({side * .356f, y, z}, {.018f, .041f, .092f}, color);
+                        }
+                    }
+                }
+            }
+
+            for (float z : {-.310f, .310f})
+            {
+                const Vec3 a{-.35f, .612f, z}, b{.35f, .612f, z}, c{0, .936f, z};
+                Triangle(a, z > 0 ? b : c, z > 0 ? c : b, plaster);
+                Box({0, .576f, z > 0 ? z - .012f : z + .012f}, {.70f, .072f, .024f}, plaster);
+                Box({0, .526f, z}, {.704f, .034f, .028f}, oak);
+                Box({0, .653f, z}, {.032f, .238f, .026f}, oak);
+                for (float x : {-.335f, .335f})
+                {
+                    Box({x, .304f, z}, {.038f, .43f, .045f}, oak);
+                }
+            }
+
+            // Rotate the reusable box geometry onto either roof slope.
+            const auto roofBoard = [&](float side, float x, float z, float lift, Vec3 size, Color color)
+            {
+                const std::size_t firstVertex = vertices.size();
+                Box({}, size, color);
+                const float sine = side * -.6735f;
+                constexpr float cosine = .7392f;
+                const auto rotate = [sine, cosine](Vec3 value)
+                {
+                    return Vec3{cosine * value.x - sine * value.y, sine * value.x + cosine * value.y, value.z};
+                };
+                const Vec3 center{side * x, .95f - x * (.41f / .45f) + lift, z};
+                for (std::size_t vertex = firstVertex; vertex < vertices.size(); ++vertex)
+                {
+                    auto& row = vertices[vertex];
+                    row.position = center + rotate(row.position);
+                    row.normal = rotate(row.normal);
+                }
+            };
+            for (float side : {-1.f, 1.f})
+            {
+                roofBoard(side, .225f, 0, -.012f, {.612f, .036f, .76f}, oak);
+                for (float z : {-.378f, .378f})
+                {
+                    roofBoard(side, .225f, z, .001f, {.627f, .047f, .020f}, trim);
+                }
+                for (int row = 0; row < 6; ++row)
+                {
+                    const float offset = row % 2 ? .0475f : 0.f;
+                    for (int col = 0; col < 9; ++col)
+                    {
+                        const float left = std::max(-.369f, -.370f + col * .093f - offset);
+                        const float right = std::min(.369f, -.283f + col * .093f - offset);
+                        if (right - left > .01f)
+                        {
+                            roofBoard(side, .0375f + row * .075f, (left + right) * .5f, .013f,
+                                      {.099f, .026f, right - left}, tile[(row * 3 + col * 5 + (side > 0)) % 4]);
+                        }
+                    }
+                }
+            }
+            for (int cap = 0; cap < 8; ++cap)
+            {
+                Box({0, .961f, (cap - 3.5f) * .095f}, {.081f, .035f, .096f}, tile[cap % 4]);
+            }
+
+            Box({0, .171f, .326f}, {.202f, .343f, .035f}, oak);
+            for (int plank = -2; plank <= 2; ++plank)
+            {
+                Box({plank * .033f, .152f, .348f}, {.031f, .296f, .015f}, plank % 2 ? trim : oak);
+            }
+            for (float x : {-.102f, .102f})
+            {
+                Box({x, .168f, .348f}, {.028f, .336f, .035f}, trim);
+            }
+            Box({0, .327f, .348f}, {.236f, .035f, .040f}, trim);
+            Box({0, .022f, .351f}, {.244f, .044f, .094f}, stone[1]);
+            Box({.052f, .158f, .364f}, {.024f, .024f, .018f}, {.80f, .60f, .26f});
+
+            for (float x : {-.234f, .234f})
+            {
+                Box({x, .323f, .324f}, {.141f, .159f, .028f}, oak);
+                Box({x, .323f, .340f}, {.108f, .126f, .010f}, {.93f, .71f, .35f});
+                Box({x, .323f, .350f}, {.013f, .130f, .012f}, trim);
+                Box({x, .323f, .350f}, {.114f, .013f, .012f}, trim);
+                Box({x, .240f, .343f}, {.161f, .023f, .055f}, trim);
             }
             for (float side : {-1.f, 1.f})
             {
-                const Vec3 a{side * .45f, .54f, -.38f}, b{side * .45f, .54f, .38f}, c{0, .95f, .38f},
-                    d{0, .95f, -.38f};
-                if (side < 0)
-                {
-                    Triangle(a, b, c, {.63f, .23f, .08f});
-                    Triangle(a, c, d, {.63f, .23f, .08f});
-                }
-                else
-                {
-                    Triangle(a, c, b, {.63f, .23f, .08f});
-                    Triangle(a, d, c, {.63f, .23f, .08f});
-                }
+                Box({side * .358f, .339f, 0}, {.026f, .179f, .205f}, oak);
+                Box({side * .374f, .339f, 0}, {.010f, .138f, .164f}, {.89f, .63f, .30f});
+                Box({side * .383f, .339f, 0}, {.012f, .142f, .015f}, trim);
+                Box({side * .383f, .339f, 0}, {.012f, .015f, .170f}, trim);
+                Box({side * .374f, .243f, 0}, {.058f, .022f, .225f}, trim);
             }
-            Box({0, .17f, .32f}, {.17f, .34f, .025f}, wood);
-            Box({-.23f, .32f, .32f}, {.12f, .15f, .03f}, {.9f, .58f, .12f});
-            Box({.23f, .32f, .32f}, {.12f, .15f, .03f}, {.9f, .58f, .12f});
-            Box({.23f, .81f, -.12f}, {.1f, .43f, .12f}, cream);
+
+            Box({.225f, .838f, -.138f}, {.111f, .345f, .128f}, mortar);
+            for (int course = 0; course < 6; ++course)
+            {
+                const float y = .705f + course * .052f;
+                Box({.225f, y, -.138f}, {.117f, .044f, .134f}, stone[(course * 2) % 3]);
+            }
+            Box({.225f, 1.011f, -.138f}, {.145f, .028f, .163f}, stone[0]);
+            Box({.225f, 1.026f, -.138f}, {.075f, .006f, .088f}, {.21f, .19f, .17f});
             break;
+        }
+        case EnvironmentModel::AutumnLeafLitter:
+        {
+            const Color leaves[] = {{.70f, .39f, .13f}, {.76f, .49f, .18f}, {.61f, .27f, .11f},
+                                    {.53f, .32f, .14f}, {.79f, .53f, .24f}};
+            for (int index = 0; index < 36; ++index)
+            {
+                const float angle = 2.399963f * index;
+                const float radius = .18f + 1.84f * std::pow(index / 35.f, 1.2f);
+                const Vec3 center{std::cos(angle) * radius, .018f + .008f * (index % 3),
+                                  std::sin(angle) * radius * .80f};
+                const float tilt = angle * 1.79f;
+                const Vec3 axis{std::cos(tilt), 0.f, std::sin(tilt)};
+                const Vec3 side{axis.z, 0.f, -axis.x};
+                const float size = .066f + .010f * (index % 5);
+                const Vec3 tip = center + axis * size;
+                const Vec3 stem = center - axis * size * .74f;
+                const Vec3 ridge = center + Vec3{0.f, .023f, 0.f};
+                const Vec3 left = center - side * (size * .55f);
+                const Vec3 right = center + side * (size * .60f);
+                const Color top = leaves[index % 5];
+                const Color underside{top.r * .88f, top.g * .86f, top.b * .82f};
+                Triangle(tip, ridge, left, top);
+                Triangle(left, ridge, stem, top);
+                Triangle(tip, right, ridge, underside);
+                Triangle(right, stem, ridge, underside);
+            }
+            break;
+        }
         case EnvironmentModel::Tree:
         case EnvironmentModel::BananaTree:
         case EnvironmentModel::PalmTree:
