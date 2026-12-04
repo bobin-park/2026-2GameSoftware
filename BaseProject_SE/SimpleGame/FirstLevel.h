@@ -266,21 +266,25 @@ public:
     int CookingResidentIndex() const;
     bool InteractCookingErrand(World& world);
     ResourceItem pendingPlacement = ResourceItem::Count;
+    std::uint64_t movingFurniture = 0;
     Vec3 placementPosition;
     int placementQuarterTurns = 0;
     bool placementValid = false;
     bool placementPreviewVisible = false;
     std::uint64_t openStorage = 0;
     bool CanPlaceFacility(Vec3 position, Vec3 player, bool restoring = false,
-                          ResourceItem decoration = ResourceItem::Count, int quarterTurns = 0) const;
+                          ResourceItem decoration = ResourceItem::Count, int quarterTurns = 0,
+                          std::uint64_t ignoredFacility = 0) const;
     bool PlaceFacility(World& world, Vec3 position);
+    ResourceItem PlacementItem() const;
+    bool HandleFurnitureMove(World& world, Input& input);
     bool NearFacility(Vec3 position, FacilityKind kind) const;
     bool NearCookingHeat(Vec3 position) const;
     bool NearInstalledPot(Vec3 position) const;
     unsigned discoveryMask = 0;
     bool notebookOpen = false;
     bool InteractFacility(World& world, bool displayOnly = false);
-    const HomeFacility* FindInteractionFacility(const World& world, bool displayOnly) const;
+    const HomeFacility* FindInteractionFacility(const World& world, bool displayOnly, bool moving = false) const;
     int FindInteractionResident(const World& world) const;
     bool CanShowWorldHover(const Input& input) const;
     bool EatSelectedFood();

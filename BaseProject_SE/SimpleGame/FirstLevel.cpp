@@ -256,6 +256,7 @@ void FirstLevel::TravelBetweenRegions(World& world, bool leavingBase)
     world.neckAction.Reset();
     world.moving = world.running = false;
     pendingPlacement = ResourceItem::Count;
+    movingFurniture = 0;
     dragSlot = -1;
     craftingOpen = false;
     baseShopOpen = false;
@@ -450,6 +451,7 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
     home = HomeBase{};
     openStorage = 0;
     pendingPlacement = ResourceItem::Count;
+    movingFurniture = 0;
     collisionScene = nullptr;
     seed = generated.seed;
     cells = generated.cells;
@@ -1013,7 +1015,7 @@ void FirstLevel::Enter(World& world)
 }
 
 bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
-                                  ResourceItem decoration, int quarterTurns) const
+                                  ResourceItem decoration, int quarterTurns, std::uint64_t ignoredFacility) const
 {
     CpuScope scope(CpuMetric::HomeBase);
     if (!std::isfinite(position.x) || !std::isfinite(position.z) || std::abs(position.x) > 1000000 ||
@@ -1031,7 +1033,7 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
     const int cell = CellIndex(position);
     const bool outside = InfiniteWorldManager::OutsideVillageMap(position);
     if ((!outside && (cell < 0 || cells[cell] != 0)) || position.y != 0 ||
-        home.facilities.size() >= HomeBase::MaximumFacilities)
+        (!ignoredFacility && home.facilities.size() >= HomeBase::MaximumFacilities))
     {
         return false;
     }
@@ -1081,7 +1083,7 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
     }
     for (const auto& facility : home.facilities)
     {
-        if (floor != IsFloorDecor(facility.decoration))
+        if ((ignoredFacility && facility.id == ignoredFacility) || floor != IsFloorDecor(facility.decoration))
         {
             continue;
         }
@@ -1346,7 +1348,7 @@ bool FirstLevel::NearFacility(Vec3 position, FacilityKind kind) const
     return false;
 }
 
-const HomeFacility* FirstLevel::FindInteractionFacility(const World& world, bool displayOnly) const
+const HomeFacility* FirstLevel::FindInteractionFacility(const World& world, bool displayOnly, bool moving) const
 {
     if (intro.Active())
     {
@@ -1359,15 +1361,35 @@ const HomeFacility* FirstLevel::FindInteractionFacility(const World& world, bool
         const float distance = Distance(world.player, facility.position);
         const bool gate = facility.decoration == ResourceItem::WoodenGate;
         const bool display = facility.DisplayCapacity() > 0;
-        if (displayOnly != display)
+        const bool seatTarget = IsSeat(facility.decoration);
+        if (moving && (!IsBaseDecor(facility.decoration) || IsFloorDecor(facility.decoration) ||
+                       IsFenceDecor(facility.decoration) || !InBaseCamp(facility.position)))
         {
             continue;
         }
-        const Vec3 approach = gate && distance <= 1.6f
+        if (seatTarget && !moving)
+        {
+            Transform facing;
+            facing.yaw = DecorYaw(facility.quarterTurns);
+            const Vec3 forward = SceneMatrix::FromTransform(facing).Normal({0, 0, 1});
+            const Vec3 delta = world.player - facility.position;
+            if (distance > 1.65f * FurnitureSize(facility.decoration).scale ||
+                delta.x * forward.x + delta.z * forward.z < .32f)
+            {
+                continue;
+            }
+        }
+        if (!moving && displayOnly != display)
+        {
+            continue;
+        }
+        const Vec3 delta = world.player - facility.position;
+        const float approachDistance = FacilityApproachDistance(facility, delta, distance);
+        const Vec3 approach = (gate || seatTarget || FurnitureSize(facility.decoration).scale != 1.f) &&
+                                      distance <= approachDistance
                                   ? world.player
-                                  : facility.position + (world.player - facility.position) *
-                                        (1.6f / std::max(.01f, distance));
-        if ((facility.kind == FacilityKind::Decoration && !gate && !display && !facility.HasStorage() &&
+                                  : facility.position + delta * (approachDistance / std::max(.01f, distance));
+        if ((!moving && facility.kind == FacilityKind::Decoration && !gate && !display && !seatTarget && !facility.HasStorage() &&
              facility.decoration != ResourceItem::FlowerPot) ||
             distance > nearestDistance ||
             !world.ActorActive(facility.ActorName(seed)) ||
@@ -3077,7 +3099,7 @@ int FirstLevel::FindInteractionResident(const World& world) const
 bool FirstLevel::CanShowWorldHover(const Input& input) const
 {
     if (craftingOpen || baseShopOpen || openStorage || notebookOpen || dragSlot >= 0 ||
-        dialogueResident >= 0 || !dialogueVisitor.empty() || IsFacilityKit(pendingPlacement))
+        dialogueResident >= 0 || !dialogueVisitor.empty() || IsFacilityKit(PlacementItem()))
     {
         return false;
     }
@@ -3771,6 +3793,7 @@ void FirstLevel::BeginDeath(World& world)
     world.journal = false;
     openStorage = 0;
     pendingPlacement = ResourceItem::Count;
+    movingFurniture = 0;
     cookingConfirmation = 0;
     world.giraffe.Cancel();
     world.neckAction.Reset();
@@ -4252,12 +4275,94 @@ void FirstLevel::HandleBaseShopInput(World& world, Input& input)
     input.Clear();
 }
 
+ResourceItem FirstLevel::PlacementItem() const
+{
+    const auto* furniture = movingFurniture ? home.Find(movingFurniture) : nullptr;
+    return furniture ? furniture->decoration : pendingPlacement;
+}
+
+bool FirstLevel::HandleFurnitureMove(World& world, Input& input)
+{
+    if (!movingFurniture)
+    {
+        if (!input.pressed['m'] || IsFacilityKit(pendingPlacement) || !CanUseHomeButton(world) ||
+            !InBaseCamp(world.player) || craftingOpen || notebookOpen || dragSlot >= 0)
+        {
+            return false;
+        }
+        const auto* furniture = FindInteractionFacility(world, false, true);
+        if (!furniture)
+        {
+            return false;
+        }
+        movingFurniture = furniture->id;
+        placementQuarterTurns = furniture->quarterTurns;
+        world.giraffe.Cancel();
+        world.neckAction.Reset();
+        Notify("가구 이동 · R 회전 / 클릭 배치 / ESC 취소");
+    }
+
+    auto* furniture = home.Find(movingFurniture);
+    if (!furniture || !CanUseHomeButton(world) || !InBaseCamp(world.player) || input.pressed[27] ||
+        input.pointerCancelled)
+    {
+        movingFurniture = 0;
+        placementValid = false;
+        Notify("가구 이동을 취소했습니다.");
+        input.Consume();
+        return true;
+    }
+
+    if (input.pressed['r'] && IsRotatableDecor(furniture->decoration))
+    {
+        placementQuarterTurns = (placementQuarterTurns + 1) % 4;
+    }
+    const auto bar = InventoryBarLayout::BarBounds();
+    const auto overMenu = [&](float x, float y)
+    {
+        return bar.Contains(x, y) ||
+               InventoryUILayout::Contains(x, y, InventoryUILayout::ReturnLeft, InventoryUILayout::ReturnTop,
+                                           InventoryUILayout::ReturnSize, InventoryUILayout::ReturnSize) ||
+               InventoryUILayout::Contains(x, y, InventoryUILayout::CatalogButtonLeft, InventoryUILayout::CraftPageTop,
+                                           InventoryUILayout::CatalogButtonWidth, InventoryUILayout::CraftPageHeight);
+    };
+    placementPreviewVisible = input.pointerValid && !overMenu(input.pointerUIX, input.pointerUIY);
+    const Vec3 point = input.moveClicked ? input.moveTarget : input.cursorWorld;
+    placementPosition = {point.x, 0.f, point.z};
+    placementValid = placementPreviewVisible &&
+                     CanPlaceFacility(placementPosition, world.player, false, furniture->decoration,
+                                      placementQuarterTurns, furniture->id);
+    if (input.moveClicked && placementPreviewVisible && !overMenu(input.clickUIX, input.clickUIY))
+    {
+        if (placementValid)
+        {
+            furniture->position = placementPosition;
+            furniture->quarterTurns = placementQuarterTurns;
+            movingFurniture = 0;
+            placementPreviewVisible = placementValid = false;
+            harvestSoundPosition = placementPosition;
+            pendingHarvestSound = HarvestSound::FurniturePlace;
+            Notify("가구를 옮겼습니다.");
+        }
+        else
+        {
+            Notify("이동 불가 · 거점 안의 빈 공간을 선택하세요.");
+        }
+    }
+    input.Consume();
+    return true;
+}
+
 void FirstLevel::HandleInventoryInput(World& world, Input& input)
 {
     placementPreviewVisible = false;
     if (baseShopOpen)
     {
         HandleBaseShopInput(world, input);
+        return;
+    }
+    if (HandleFurnitureMove(world, input))
+    {
         return;
     }
 

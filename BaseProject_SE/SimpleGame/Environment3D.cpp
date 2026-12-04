@@ -2290,7 +2290,7 @@ void Environment3D::Queue(EnvironmentModel kind,
     ++queued;
 }
 
-void Environment3D::QueueShelfItem(EnvironmentModel kind, const SceneMatrix& matrix, float height)
+void Environment3D::QueueShelfItem(EnvironmentModel kind, const SceneMatrix& matrix, float height, bool preview)
 {
     if (!HasModel(kind))
     {

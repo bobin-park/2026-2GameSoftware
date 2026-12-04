@@ -253,7 +253,7 @@ void World::SynchronizeScene(bool readBack)
         if (const auto* effects = scene.Find("effects"))
         {
             Actor& preview = scene.Ensure("home/preview", effects->Id());
-            preview.SetActive(IsFacilityKit(firstLevel->pendingPlacement) && firstLevel->placementPreviewVisible);
+            preview.SetActive(IsFacilityKit(firstLevel->PlacementItem()) && firstLevel->placementPreviewVisible);
             scene.SetWorldPosition(preview.Id(), firstLevel->placementPosition);
             scene.SetWorldYaw(preview.Id(), DecorYaw(firstLevel->placementQuarterTurns));
         }

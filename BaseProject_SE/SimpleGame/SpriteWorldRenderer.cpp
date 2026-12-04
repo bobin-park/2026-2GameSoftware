@@ -1488,32 +1488,47 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 const Color tint = preview
                                        ? (level.placementValid ? Color{.55f, 1, .55f} : Color{1, .4f, .35f})
                                        : Color{1, 1, 1};
-                // Decor meshes are authored in world units. Utility meshes retain their preview and world scale.
-                const float size = IsBaseDecor(decoration) ? 1.f : 2.6f;
-                environment.Queue(model, world.scene.WorldMatrix(actor->Id()), p, size, tint, preview);
+                const float size = IsBaseDecor(decoration) ? FurnitureSize(decoration).scale : 2.6f;
+                auto transform = world.scene.WorldMatrix(actor->Id());
+                if (pitch != 0.f)
+                {
+                    Transform rock;
+                    rock.pitch = pitch;
+                    transform = transform * SceneMatrix::FromTransform(rock);
+                }
+                environment.Queue(model, transform, p, size, tint, preview);
+            };
+            const auto queueDisplay = [&](const HomeFacility& facility, const std::string& name, bool preview)
+            {
+                const Actor* actor = world.scene.Find(name);
+                if (!actor || !world.scene.IsVisible(actor->Id()))
+                {
+                    return;
+                }
+                const auto matrix = world.scene.WorldMatrix(actor->Id());
+                constexpr float heights[] = {.278f, .748f, 1.228f};
+                for (int slot = 0; slot < facility.DisplayCapacity(); ++slot)
+                {
+                    const auto& display = facility.storage.At(slot);
+                    if (display.count > 0)
+                    {
+                        const float height = facility.decoration == ResourceItem::TeaTable
+                                                 ? HomeFacility::TeaTableTop : heights[slot];
+                        environment.QueueShelfItem(EnvironmentModelForDrop(display.item), matrix,
+                                                   height * FurnitureSize(facility.decoration).scale, preview);
+                    }
+                }
             };
             for (const auto& facility : level.home.facilities)
             {
+                const float pitch = facility.decoration == ResourceItem::RockingChair &&
+                                            level.seat.facility == facility.id
+                                        ? level.seat.Pitch() : 0.f;
                 facilitySprite(facility.ActorName(level.seed), int(facility.kind), false,
-                               facility.decoration, facility.gateOpen);
+                               facility.decoration, facility.gateOpen, pitch);
                 if (facility.DisplayCapacity() > 0)
                 {
-                    const Actor* actor = world.scene.Find(facility.ActorName(level.seed));
-                    if (actor && world.scene.IsVisible(actor->Id()))
-                    {
-                        const auto matrix = world.scene.WorldMatrix(actor->Id());
-                        constexpr float heights[] = {.278f, .748f, 1.228f};
-                        for (int slot = 0; slot < facility.DisplayCapacity(); ++slot)
-                        {
-                            const auto& display = facility.storage.At(slot);
-                            if (display.count > 0)
-                            {
-                                const float height = facility.decoration == ResourceItem::TeaTable
-                                                         ? HomeFacility::TeaTableTop : heights[slot];
-                                environment.QueueShelfItem(EnvironmentModelForDrop(display.item), matrix, height);
-                            }
-                        }
-                    }
+                    queueDisplay(facility, facility.ActorName(level.seed), false);
                 }
                 if (IsPottedFlower(facility.flower))
                 {
@@ -1601,16 +1616,19 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                            EnvironmentModelForHarvest(facility.crop));
                 }
             }
-            if (IsFacilityKit(level.pendingPlacement))
+            const auto placement = level.PlacementItem();
+            if (IsFacilityKit(placement))
             {
                 facilitySprite("home/preview",
-                               level.pendingPlacement == ResourceItem::StorageKit      ? 0
-                               : level.pendingPlacement == ResourceItem::DryingRackKit ? 4
-                               : level.pendingPlacement == ResourceItem::GardenKit     ? 2
-                               : level.pendingPlacement == ResourceItem::CampfireKit   ? 3
-                                                                                       : 1,
-                               true,
-                               level.pendingPlacement);
+                               placement == ResourceItem::StorageKit      ? 0
+                               : placement == ResourceItem::DryingRackKit ? 4
+                               : placement == ResourceItem::GardenKit     ? 2
+                               : placement == ResourceItem::CampfireKit   ? 3 : 1,
+                               true, placement);
+                if (const auto* furniture = level.home.Find(level.movingFurniture))
+                {
+                    queueDisplay(*furniture, "home/preview", true);
+                }
             }
             const Actor* sceneryRoot = world.scene.Find("scenery");
             Actor& terrain = world.scene.Ensure("sprite_terrain", sceneryRoot->Id());

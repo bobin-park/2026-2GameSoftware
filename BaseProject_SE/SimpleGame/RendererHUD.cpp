@@ -1738,13 +1738,14 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
             {
                 controls += "  /  R 회전 " + std::to_string(level.placementQuarterTurns * 90) + "°";
             }
-            const char* status = "설치할 지면에 마우스를 올리세요";
+            const char* status = moving ? "옮길 지면에 마우스를 올리세요" : "설치할 지면에 마우스를 올리세요";
             Color statusColor{1.f, .88f, .66f};
             if (level.placementPreviewVisible)
             {
                 if (level.placementValid)
                 {
-                    status = IsBaseDecor(kit) && remaining > 1 ? "설치 가능 · 연속 설치" : "설치 가능";
+                    status = moving ? "이동 가능" :
+                             IsBaseDecor(kit) && remaining > 1 ? "설치 가능 · 연속 설치" : "설치 가능";
                     statusColor = {.72f, 1.f, .68f};
                 }
                 else
@@ -1757,8 +1758,9 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
             }
             constexpr float top = InventoryBarLayout::Top - 78.f;
             Card(450, top, 380, 68, {.15f, .10f, .07f}, .94f);
-            Label(464, top + 19, std::string(HarvestableObject::Name(kit)) + " · 남은 수량 " +
-                                         std::to_string(remaining), 15, {1.f, .88f, .66f});
+            const std::string title = std::string(HarvestableObject::Name(kit)) +
+                                      (moving ? " · 가구 이동" : " · 남은 수량 " + std::to_string(remaining));
+            Label(464, top + 19, title, 15, {1.f, .88f, .66f});
             Label(464, top + 39, status, 14, statusColor);
             Label(464, top + 57, controls, 14, {1.f, .93f, .8f});
         }
@@ -1772,8 +1774,8 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
         else if (level.NearTravelHatch(world.player))
         {
             showHint(level.TravelHatch(world.player), level.InBaseCamp(world.player)
-                         ? "E 바닥 문 열기 · 탐사지역으로"
-                         : "E 바닥 문 열기 · 거점 마을로");
+                         ? "R 바닥 문 열기 · 탐사지역으로"
+                         : "R 바닥 문 열기 · 거점 마을로");
         }
         else if (const auto* display = level.FindInteractionFacility(world, true))
         {
@@ -1797,19 +1799,27 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
             }
             else if (teaTable && display->storage.At(0).count > 0)
             {
-                hint = "빈손으로 E · 진열품 회수";
+                hint = "빈손으로 R · 진열품 회수";
             }
-            showHint(display->position + Vec3{0, teaTable ? HomeFacility::TeaTableTop : .8f, 0}, hint);
+            const float height = (teaTable ? HomeFacility::TeaTableTop : .8f) * FurnitureSize(display->decoration).scale;
+            const bool movable = level.InBaseCamp(world.player) &&
+                                 level.FindInteractionFacility(world, false, true) == display;
+            const std::string controls = std::string(hint) + (movable ? " / M 이동" : "");
+            showHint(display->position + Vec3{0, height, 0}, controls.c_str());
         }
         else if (const auto* facility = level.FindInteractionFacility(world, false))
         {
             const bool foodSelected = ItemNutrition(selected).fullness > 0;
             const char* hint = nullptr;
-            if (facility->decoration == ResourceItem::WoodenGate)
+            if (IsSeat(facility->decoration))
+            {
+                hint = foodSelected ? "Shift+R 앉기" : "R 앉기";
+            }
+            else if (facility->decoration == ResourceItem::WoodenGate)
             {
                 hint = facility->gateOpen
-                           ? (foodSelected ? "Shift+E 울타리 문 닫기" : "E 울타리 문 닫기")
-                           : (foodSelected ? "Shift+E 울타리 문 열기" : "E 울타리 문 열기");
+                           ? (foodSelected ? "Shift+R 울타리 문 닫기" : "R 울타리 문 닫기")
+                           : (foodSelected ? "Shift+R 울타리 문 열기" : "R 울타리 문 열기");
             }
             else if (facility->decoration == ResourceItem::LowCabinet)
             {
@@ -1846,12 +1856,20 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
             }
             if (hint)
             {
-                showHint(facility->position + Vec3{0, .7f, 0}, hint);
+                const bool movable = level.InBaseCamp(world.player) &&
+                                     level.FindInteractionFacility(world, false, true) == facility;
+                const std::string controls = std::string(hint) + (movable ? " / M 이동" : "");
+                showHint(facility->position + Vec3{0, .7f, 0}, controls.c_str());
             }
+        }
+        else if (const auto* furniture = level.InBaseCamp(world.player)
+                                             ? level.FindInteractionFacility(world, false, true) : nullptr)
+        {
+            showHint(furniture->position + Vec3{0, .7f, 0}, "M 가구 이동");
         }
         else if (level.CanFillBucket(world.player))
         {
-            showHint(world.player + Vec3{0, 1.8f, 0}, "E 양동이에 호숫물 담기");
+            showHint(world.player + Vec3{0, 1.8f, 0}, "R 양동이에 호숫물 담기");
         }
         else
         {
