@@ -1718,11 +1718,22 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
 
         const auto& hover = world.hoveredTarget;
         const auto selected = level.inventory.Selected();
-        if (IsFacilityKit(level.pendingPlacement))
+        if (level.seat.facility)
         {
-            const auto kit = level.pendingPlacement;
-            const int remaining = level.inventory.At(level.inventory.SelectedIndex()).count;
-            std::string controls = "클릭 설치  /  ESC 취소";
+            if (!level.seat.rising)
+            {
+                if (const auto* chair = level.home.Find(level.seat.facility))
+                {
+                    showHint(chair->position + Vec3{0, 1.35f, 0}, "R / 이동 · 일어나기");
+                }
+            }
+        }
+        else if (IsFacilityKit(level.PlacementItem()))
+        {
+            const auto kit = level.PlacementItem();
+            const bool moving = level.movingFurniture != 0;
+            const int remaining = moving ? 0 : level.inventory.At(level.inventory.SelectedIndex()).count;
+            std::string controls = moving ? "클릭 이동  /  ESC 취소" : "클릭 설치  /  ESC 취소";
             if (IsRotatableDecor(kit))
             {
                 controls += "  /  R 회전 " + std::to_string(level.placementQuarterTurns * 90) + "°";

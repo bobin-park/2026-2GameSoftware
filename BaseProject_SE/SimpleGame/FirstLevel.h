@@ -372,6 +372,7 @@ private:
     WorldTerrain terrainGeneration = WorldTerrain::CampsiteOnly;
     bool legacyStartLayout = false;
     void MovePlayer(World& world, const Input& input, float dt);
+    bool Sit(World& world, const HomeFacility& facility);
     void Attack(World& world, Vec3 head);
     void DefeatLevelEnemy(LevelEnemy& enemy);
     void DropMonsterReward(MonsterSpecies species, Vec3 position);

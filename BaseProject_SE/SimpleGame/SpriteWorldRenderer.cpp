@@ -1424,7 +1424,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             Profiler::Set(PerfCounter::Enemies, level.enemies.size());
             Profiler::Set(PerfCounter::Loot, level.loot.size());
             const auto facilitySprite = [&](const std::string& name, int kind, bool preview,
-                                            ResourceItem decoration = ResourceItem::Count, bool gateOpen = false)
+                                            ResourceItem decoration = ResourceItem::Count, bool gateOpen = false,
+                                            float pitch = 0.f)
             {
                 const Actor* actor = world.scene.Find(name);
                 if (!actor || !world.scene.IsVisible(actor->Id()))
@@ -1476,7 +1477,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     {
                         const auto matrix = world.scene.WorldMatrix(actor->Id());
                         const auto flower = EnvironmentModelForHarvest(facility.flower);
-                        environment.Queue(flower, matrix, matrix.Point({0, .36f, 0}), .78f);
+                        const float scale = FurnitureSize(facility.decoration).scale;
+                        environment.Queue(flower, matrix, matrix.Point({0, .36f * scale, 0}), .78f * scale);
                     }
                 }
                 if (facility.kind == FacilityKind::Campfire && facility.clayPot)
@@ -2227,7 +2229,13 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 holdingTorch,
                 world.firstLevel && world.firstLevel->happyVisual > 0,
                 world.idleTime,
-                HeldItemUsesLeftHand(selected) && !world.neckAction.Busy());
+                HeldItemUsesLeftHand(selected) && !world.neckAction.Busy(),
+                pickupProgress,
+                consumeProgress,
+                drinking,
+                seatHeight,
+                seatWeight,
+                giftReach);
         }
         if (world.firstLevel && sprites.size() > playerBegin && world.firstLevel->stats.health > 0)
         {

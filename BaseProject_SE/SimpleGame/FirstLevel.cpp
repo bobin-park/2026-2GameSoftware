@@ -1356,6 +1356,71 @@ const HomeFacility* FirstLevel::FindInteractionFacility(const World& world, bool
     return nearest;
 }
 
+bool FirstLevel::Sit(World& world, const HomeFacility& facility)
+{
+    if (seat.facility || stats.health <= 0 || world.neckAction.Busy())
+    {
+        return true;
+    }
+
+    Transform chair;
+    chair.position = facility.position;
+    chair.yaw = DecorYaw(facility.quarterTurns);
+    const Vec3 side = SceneMatrix::FromTransform(chair).Normal({1, 0, 0});
+    const Vec3 delta = world.player - facility.position;
+    const float lateral = side.x * delta.x + side.z * delta.z;
+    const auto furniture = FurnitureSize(facility.decoration);
+    seat.facility = facility.id;
+    const float cushion = facility.decoration == ResourceItem::DoubleSofa
+                              ? (lateral < 0.f ? -.35f : .35f) : 0.f;
+    seat.offset = Vec3{cushion, 0.f, .02f} * furniture.scale;
+    seat.height = furniture.SeatHeight();
+    world.yaw = chair.yaw;
+    world.giraffe.Cancel();
+    pickupVisual = consumeVisual = 0.f;
+    return true;
+}
+
+void FirstLevel::UpdateSeating(World& world, Input& input, float dt)
+{
+    if (!seat.facility)
+    {
+        return;
+    }
+    const auto* chair = home.Find(seat.facility);
+    if (!chair || !world.ActorActive(chair->ActorName(seed)) || stats.health <= 0 || hurtVisual > 0.f)
+    {
+        seat = {};
+        return;
+    }
+
+    if (input.pressed['r'] || input.down['w'] || input.down['a'] ||
+        input.down['s'] || input.down['d'] || input.moveClicked)
+    {
+        seat.rising = true;
+    }
+    input.pressed['r'] = false;
+    input.moveClicked = false;
+    if (seat.rising)
+    {
+        seat.blend = std::max(0.f, seat.blend - dt / .38f);
+        if (seat.blend == 0.f)
+        {
+            seat = {};
+            return;
+        }
+    }
+    else
+    {
+        seat.blend = std::min(1.f, seat.blend + dt / .46f);
+    }
+
+    if (chair->decoration == ResourceItem::RockingChair && seat.blend >= .95f && !seat.rising)
+    {
+        seat.rockTime = std::fmod(seat.rockTime + dt, 2.41661f);
+    }
+}
+
 bool FirstLevel::InteractFacility(World& world, bool displayOnly)
 {
     const auto* target = FindInteractionFacility(world, displayOnly);
@@ -1370,6 +1435,10 @@ bool FirstLevel::InteractFacility(World& world, bool displayOnly)
         craftingOpen = false;
         world.journal = false;
         pendingPlacement = ResourceItem::Count;
+        if (IsSeat(facility.decoration))
+        {
+            return Sit(world, facility);
+        }
         if (facility.DisplayCapacity() > 0)
         {
             const bool teaTable = facility.decoration == ResourceItem::TeaTable;
@@ -4603,9 +4672,14 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                 inventory.ProtectsFromRain() || inventory.ClimateProtectionRemaining() > 0,
                                 inventory.Equipped(ResourceItem::OwlCloak));
     inventory.UpdateProtection(dt, weather.temperatureCelsius, !weather.isNight, weather.raining);
-    if (stats.health > 0 && !world.journal && humanInteractionTarget.empty())
+    if (stats.health > 0 && !seat.facility && !world.journal && humanInteractionTarget.empty())
     {
         MovePlayer(world, input, dt);
+        if (world.moving)
+        {
+            pickupVisual = 0;
+            giftExchange.remaining = 0.f;
+        }
     }
     int hungerDamage = 0;
     if (!intro.Active())

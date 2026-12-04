@@ -466,7 +466,11 @@ void World::Update(float dt, Input& input)
         input.Consume();
         return;
     }
-    if (firstLevel && ActorActive("player") && !paused && dialogue.empty() && firstLevel->deathTimer <= 0 &&
+    if (firstLevel && !paused)
+    {
+        firstLevel->UpdateSeating(*this, input, dt);
+    }
+    if (firstLevel && !firstLevel->seat.facility && ActorActive("player") && !paused && dialogue.empty() && firstLevel->deathTimer <= 0 &&
         firstLevel->stats.health > 0)
         firstLevel->HandleInventoryInput(*this, input);
     else if (firstLevel)
@@ -474,7 +478,7 @@ void World::Update(float dt, Input& input)
     bool canAct =
         ActorActive("player") && !paused && dialogue.empty() && (!firstLevel || firstLevel->deathTimer <= 0);
     canAct = canAct && (!firstLevel || (!firstLevel->intro.speaking && !journal &&
-                                        firstLevel->humanInteractionTarget.empty()));
+                                        firstLevel->humanInteractionTarget.empty() && !firstLevel->seat.facility));
     const bool narrationMovement = firstLevel && firstLevel->intro.speaking && !paused &&
                                    ActorActive("player") && firstLevel->deathTimer <= 0;
     if (!canAct && !narrationMovement)
@@ -578,7 +582,7 @@ void World::Update(float dt, Input& input)
         input.Consume();
     bool enabled = ActorActive("player") && !paused &&
                    (!firstLevel || (firstLevel->deathTimer <= 0 && !firstLevel->intro.speaking && !journal &&
-                                    firstLevel->humanInteractionTarget.empty()));
+                                    firstLevel->humanInteractionTarget.empty() && !firstLevel->seat.facility));
     if (!enabled)
     {
         if (!firstLevel || !firstLevel->intro.speaking || paused || firstLevel->deathTimer > 0)
