@@ -114,6 +114,24 @@ void TimeWeatherManager::Refresh()
     float sun = static_cast<float>(std::sin((state.hour - 6) / 24 * 6.283185307));
     state.daylight = std::max(0.f, sun);
     state.temperatureCelsius = SeasonTemperatures[index] + 4.f * sun - 6.f * std::max(0.f, -sun);
+
+    // Reconstruct ground conditions from the seeded calendar and the saved clock.
+    // Three complete days cover the longest decay (60 calendar hours).
+    state.groundWetness = 0;
+    state.snowCover = 0;
+    const auto days = static_cast<unsigned>(weatherCalendar.size());
+    for (int daysAgo = 3; daysAgo >= 0; --daysAgo)
+    {
+        const unsigned day = (state.dayOfYear + days - static_cast<unsigned>(daysAgo)) % days;
+        const bool freezing = day / settings.daysPerSeason == static_cast<unsigned>(Season::Winter);
+        const auto weather = weatherCalendar[day];
+        const float hours = daysAgo == 0 ? static_cast<float>(state.hour) : 24.f;
+        const float moistureRate = weather == SeasonalWeather::Rain ? 1.f / 3.f : -1.f / 8.f;
+        const float snowRate = weather == SeasonalWeather::Snow ? 1.f / 8.f :
+                               freezing ? -1.f / 60.f : -1.f / 7.f;
+        state.groundWetness = std::max(0.f, std::min(1.f, state.groundWetness + hours * moistureRate));
+        state.snowCover = std::max(0.f, std::min(1.f, state.snowCover + hours * snowRate));
+    }
     ++state.revision;
 }
 

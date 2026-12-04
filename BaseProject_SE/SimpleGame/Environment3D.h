@@ -419,6 +419,13 @@ inline EnvironmentModel EnvironmentModelForSprite(const std::string& name, int c
 class Environment3D
 {
 public:
+    struct LakeWeather
+    {
+        float drawdown;
+        bool frozen;
+        bool raining;
+    };
+
     bool HasModel(EnvironmentModel kind) const
     {
         return size_t(kind) < ModelCount && count[size_t(kind)] > 0;
@@ -469,7 +476,9 @@ private:
     GLuint skinBuffer = 0, boneBuffer = 0;
     std::array<SkeletalClipData, ModelCount> windClips;
     GLint skinLocation = -1;
-    GLint autumnLeavesLocation = -1;
+    GLint seasonalLeavesLocation = -1;
+    GLint surfaceSnowLocation = -1;
+    GLint lakeWeatherLocation = -1;
     Season treeSeason = Season::Spring;
     GLint fireLightsLocation = -1, fireCountLocation = -1;
     std::array<std::array<float, 4>, 17> fireLights{};

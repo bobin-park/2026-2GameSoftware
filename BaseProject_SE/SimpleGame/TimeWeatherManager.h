@@ -38,7 +38,20 @@ struct TimeWeatherState
     float daylight = 1;
     bool isNight = false;
     bool raining = false;
+    float groundWetness = 0;
+    float snowCover = 0;
     std::uint64_t revision = 0;
+
+    bool LakeFrozen() const
+    {
+        return season == Season::Winter;
+    }
+
+    bool HasPrecipitation() const
+    {
+        return (season != Season::Winter && raining) ||
+               (season == Season::Winter && weather == SeasonalWeather::Snow);
+    }
 };
 
 constexpr double SnowStartHour = 9.;

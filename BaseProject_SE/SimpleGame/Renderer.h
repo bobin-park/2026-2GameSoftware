@@ -24,6 +24,7 @@ public:
     bool ShowsSnow() const;
 #ifndef NDEBUG
     const char* CycleWeatherPreview();
+    const char* ResetWeatherPreview();
 #endif
     void Shutdown();
 
@@ -63,10 +64,11 @@ private:
     GLuint bloomFbo[2]{}, bloomColor[2]{};
     GLint postDepthLocation = -1, postDustOriginLocation = -1, postDustSpanLocation = -1;
 #ifndef NDEBUG
-    enum class WeatherPreview { Automatic, YellowDust, Rain, Snow };
+    enum class WeatherPreview { Automatic, YellowDust, Rain, Snow, HeatHaze };
     WeatherPreview weatherPreview = WeatherPreview::Automatic;
 #endif
     GLint postDustStrengthLocation = -1, postRainLocation = -1;
+    GLint postHeatHazeLocation = -1;
     GLint postSceneLocation = -1, postBloomLocation = -1, postPixelLocation = -1;
     GLint blurImageLocation = -1, blurStepLocation = -1, blurExtractLocation = -1;
     int width = 1280, height = 800;

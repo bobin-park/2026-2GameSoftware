@@ -80,6 +80,7 @@ uniform vec4 tailRects[6];
 uniform vec4 walkRects[72];
 uniform vec4 atlasRects[16];
 uniform float clockTime, daylight, groundSaturation;
+uniform vec2 groundWeather; // Wetness, snow cover.
 uniform vec3 nightObserver;
 out vec4 color;
 float terrainHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -935,6 +936,7 @@ bool SpriteWorldRenderer::Initialize()
     glActiveTexture(GL_TEXTURE0);
     lightLocation = glGetUniformLocation(program, "daylight");
     groundSaturationLocation = glGetUniformLocation(program, "groundSaturation");
+    groundWeatherLocation = glGetUniformLocation(program, "groundWeather");
     nightObserverLocation = glGetUniformLocation(program, "nightObserver");
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "atlas"), 0);
@@ -1298,6 +1300,13 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             const auto model = mesh == EnvironmentModel::Count ? EnvironmentModelForSprite(name, cell) : mesh;
             if (model != EnvironmentModel::Count)
             {
+                if (model == EnvironmentModel::Tree && litterScale > .08f && visible(p, 3.f))
+                {
+                    Transform leafPose;
+                    leafPose.yaw = p.x * .39f + p.z * .63f;
+                    environment.Queue(EnvironmentModel::AutumnLeafLitter, SceneMatrix::FromTransform(leafPose),
+                                      {p.x, .004f, p.z}, litterScale * size / 5.5f);
+                }
                 environment.Queue(model,
                                   world.scene.WorldMatrix(actor->Id()),
                                   p,
@@ -2739,8 +2748,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     glUniform1f(timeLocation, world.time);
     glUniform1f(lightLocation, climate.daylight);
     glUniform3f(nightObserverLocation, world.player.x, world.player.y, world.player.z);
-    const auto daysPerSeason = TimeWeatherManager::Instance().Settings().daysPerSeason;
     glUniform1f(groundSaturationLocation, SeasonalGroundSaturation(climate, daysPerSeason));
+    glUniform2f(groundWeatherLocation, wetness, snowCover);
     glActiveTexture(GL_TEXTURE9);
     glBindTexture(GL_TEXTURE_2D, fireAtlas);
     glActiveTexture(GL_TEXTURE10);
@@ -2779,7 +2788,11 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     // Scenery writes a fresh depth layer; 2D characters/items test against real 3D volumes.
     glDepthMask(GL_TRUE);
     glClear(GL_DEPTH_BUFFER_BIT);
-    environment.Render(matrix, sun.toSun, climate.daylight, world.time, world.player);
+    const float drawdown = (climate.season == Season::Summer ? std::min(1.f, seasonDay) :
+                            climate.season == Season::Autumn ? std::max(0.f, 1.f - seasonDay) : 0.f) *
+                           (1.f - .72f * climate.groundWetness);
+    environment.Render(matrix, sun.toSun, climate.daylight, world.time, world.player, snowCover,
+                       {drawdown, climate.LakeFrozen(), rainVisible});
     Profiler::Set(PerfCounter::PlayerModelVertices, 0);
     Profiler::Set(PerfCounter::PlayerModelTextureBytes, 0);
     if (player3DVisible)

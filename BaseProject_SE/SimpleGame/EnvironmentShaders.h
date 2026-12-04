@@ -37,6 +37,16 @@ void main()
     float phase=dot(model[3].xz,vec2(.37,.23));
     vec3 moved=p+vec3(sin(windSeconds*1.5707963+phase+p.y)*.012,0.,
                      cos(windSeconds*1.5707963+phase)*.006)*sway;
+    if(material == -13. && uv.y>=0.)
+    {
+        moved.y-=.045*lakeWeather.x*smoothstep(0.,.38,uv.y);
+    }
+    else if(material == -13. && uv.y< -2.)
+    {
+        float reedTip=-uv.y-2.;
+        float gust=sin(windSeconds*2.7+phase+p.x*.63+p.z*.41);
+        moved.xz+=vec2(.18,.095)*reedTip*gust*(1.+lakeWeather.z*.45);
+    }
     if(material == -2.)
     {
         float h=max(p.y,0.);
@@ -110,7 +120,10 @@ uniform vec3 viewDirection;
 uniform float daylight;
 uniform vec3 nightObserver;
 uniform int materialsReady;
-uniform int autumnLeaves;
+uniform int seasonalLeaves; // 0: base, 1: autumn, 2: summer.
+uniform vec2 surfaceSnow; // Coverage from the calendar, local height above which snow settles.
+uniform vec3 lakeWeather;
+uniform float windSeconds;
 uniform sampler2DArray colorRoughness;
 uniform sampler2DArray normalHeight;
 // normal strength, height-gradient scale in UV units, color contrast, dielectric specular.
@@ -134,9 +147,28 @@ float cuticleNoise(vec3 p)
     vec4 c=mix(a,b,f.x);
     return mix(mix(c.x,c.y,f.y),mix(c.z,c.w,f.y),f.z);
 }
+float lakeRainRing(vec2 p,float seconds,float variant)
+{
+    vec2 grid=p*.95+variant;
+    vec2 cell=floor(grid);
+    float seed=cellHash(vec3(cell,variant));
+    float age=fract(seconds*(.80+.34*seed)+seed);
+    vec2 center=.30+.40*vec2(seed,cellHash(vec3(cell,variant+9.2)));
+    float ring=abs(length(fract(grid)-center)-(.018+.22*age));
+    float width=max(.010,fwidth(ring));
+    return (1.-smoothstep(width,width*2.,ring))*sin(age*3.14159265);
+}
 void main()
 {
+    if(materialLayer == -13 && albedo.a <= .004) discard;
     vec3 normal=normalize(n);
+    if(materialLayer == -12)
+    {
+        // Clouds retain sky fill on the underside instead of darkening like solid props.
+        float sun = max(dot(normal, normalize(lightDirection)), 0.);
+        color = vec4(albedo.rgb * (.87 + .13 * sun), albedo.a);
+        return;
+    }
     if(materialLayer == -2)
     {
         float h=clamp(localPosition.y/.53,0.,1.);
@@ -149,6 +181,35 @@ void main()
     vec3 surfaceColor=albedo.rgb;
     float roughness=1.;
     float specular=0.;
+    if(materialLayer == -13 && texCoord.y>=0.)
+    {
+        vec2 point=fireWorldPoint.xz;
+        float depth=texCoord.y;
+        if(lakeWeather.y>.5)
+        {
+            float frost=cuticleNoise(vec3(point*.85,4.));
+            float line=abs(fract(point.x*.31+point.y*.47+frost*.68)-.5);
+            float cracks=(1.-smoothstep(.009,.028,line))*smoothstep(.38,.74,frost);
+            vec3 ice=mix(vec3(.42,.63,.71),vec3(.81,.89,.91),frost);
+            surfaceColor=mix(ice,vec3(.88,.95,.97),cracks*.70);
+            roughness=.34;
+            specular=.23;
+        }
+        else
+        {
+            float silt=cuticleNoise(vec3(point*1.3,6.));
+            float exposed=1.-smoothstep(lakeWeather.x*.34-.06,lakeWeather.x*.34+.035,depth+(silt-.5)*.10);
+            exposed*=smoothstep(0.,.18,lakeWeather.x);
+            float ripples=0.;
+            if(lakeWeather.z>.5)
+            {
+                ripples=lakeRainRing(point,windSeconds,1.4)+.64*lakeRainRing(point,windSeconds,8.8);
+            }
+            surfaceColor+=vec3(.17,.24,.24)*ripples;
+            vec3 sediment=mix(vec3(.37,.33,.22),vec3(.53,.48,.32),silt);
+            surfaceColor=mix(surfaceColor,sediment,exposed);
+        }
+    }
     vec2 dx=dFdx(texCoord),dy=dFdy(texCoord);
     if(materialLayer==-3)
     {
@@ -271,12 +332,32 @@ void main()
         if(!gl_FrontFacing)
             normal=-normal;
     }
-    if(autumnLeaves!=0 && (materialLayer==1 || materialLayer==-5))
+    if(seasonalLeaves!=0 && (materialLayer==1 || materialLayer==-5))
     {
         float patches=cuticleNoise(localPosition*vec3(7.,9.,7.));
-        vec3 autumn=mix(vec3(.72,.22,.065),vec3(.96,.62,.16),smoothstep(.1,.86,patches));
-        float shade=clamp(dot(surfaceColor,vec3(.299,.587,.114))/.50,.62,1.18);
-        surfaceColor=autumn*shade;
+        if(seasonalLeaves==1)
+        {
+            vec3 autumn=mix(vec3(.72,.22,.065),vec3(.96,.62,.16),smoothstep(.1,.86,patches));
+            float shade=clamp(dot(surfaceColor,vec3(.299,.587,.114))/.50,.62,1.18);
+            surfaceColor=autumn*shade;
+        }
+        else
+        {
+            // Keep the earth-toned spring pigment and deepen the summer canopy without lifting highlights.
+            vec3 summer=mix(vec3(.81,.88,.86),vec3(.91,.98,.92),smoothstep(.12,.88,patches));
+            surfaceColor*=summer;
+        }
+    }
+    if(surfaceSnow.x>0.)
+    {
+        float upward=smoothstep(.32,.73,normalize(n).y);
+        float aboveBase=smoothstep(surfaceSnow.y,surfaceSnow.y+.08,localPosition.y);
+        float drift=cuticleNoise(localPosition*vec3(11.,8.,13.));
+        float snowAmount=smoothstep(.20,.76,surfaceSnow.x*1.27+(drift-.6)*.55);
+        float coat=upward*aboveBase*snowAmount;
+        surfaceColor=mix(surfaceColor,mix(vec3(.73,.81,.87),vec3(.94,.96,.98),drift),coat);
+        modulation=mix(modulation,vec3(1.),coat);
+        roughness=mix(roughness,.90,coat);
     }
     vec3 light=normalize(lightDirection);
     float diffuse=max(dot(normal,light),0.);

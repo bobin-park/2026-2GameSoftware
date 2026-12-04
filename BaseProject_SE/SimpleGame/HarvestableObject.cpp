@@ -1347,7 +1347,8 @@ bool HarvestableObject::Nocturnal() const
 
 bool HarvestableObject::AvailableToHarvest() const
 {
-    return !Depleted() && (!Nocturnal() || TimeWeatherManager::Instance().State().isNight);
+    const auto& weather = TimeWeatherManager::Instance().State();
+    return !Depleted() && (!Aquatic() || !weather.LakeFrozen()) && (!Nocturnal() || weather.isNight);
 }
 
 bool HarvestableObject::RefreshNocturnal()
@@ -1358,7 +1359,8 @@ bool HarvestableObject::RefreshNocturnal()
     }
 
     const auto& clock = TimeWeatherManager::Instance();
-    if (!clock.State().isNight || fruitReadyAt == -double(HarvestNight(clock) + 1))
+    if (!clock.State().isNight || (Aquatic() && clock.State().LakeFrozen()) ||
+        fruitReadyAt == -double(HarvestNight(clock) + 1))
     {
         return false;
     }

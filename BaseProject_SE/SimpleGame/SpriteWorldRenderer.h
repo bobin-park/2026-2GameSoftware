@@ -82,6 +82,7 @@ private:
     std::uint64_t walkAtlasBytes = 0;
     GLint matrixLocation = -1, timeLocation = -1, lightLocation = -1;
     GLint groundSaturationLocation = -1, nightObserverLocation = -1;
+    GLint groundWeatherLocation = -1;
     std::uint64_t atlasBytes = 0;
     std::vector<Instance> ground, shadows, sprites;
     Environment3D environment;

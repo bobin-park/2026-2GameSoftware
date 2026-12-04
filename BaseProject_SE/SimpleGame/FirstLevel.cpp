@@ -2544,7 +2544,8 @@ bool FirstLevel::AdvanceResidentDialogue(World& world)
 
 bool FirstLevel::CanFillBucket(Vec3 position) const
 {
-    if (inventory.Tool() != ResourceItem::Bucket || InBaseCamp(position))
+    if (inventory.Tool() != ResourceItem::Bucket || InBaseCamp(position) ||
+        TimeWeatherManager::Instance().State().LakeFrozen())
     {
         return false;
     }

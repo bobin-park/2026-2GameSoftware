@@ -418,7 +418,9 @@ bool Environment3D::Import(EnvironmentModel kind)
             std::cerr << "environment_skin_fallback reason=" << error << '\n';
         }
     }
-    if (kind == EnvironmentModel::Tree && data.version == 1)
+    if (data.version == 1 &&
+        (kind == EnvironmentModel::Tree || kind == EnvironmentModel::BananaTree ||
+         kind == EnvironmentModel::PalmTree))
     {
         for (size_t index = 0; index < data.vertices.size(); index += 3)
         {
@@ -427,7 +429,7 @@ bool Environment3D::Import(EnvironmentModel kind)
             {
                 for (size_t corner = 0; corner < 3; ++corner)
                 {
-                    data.vertices[index + corner].material = -5.f; // Vertex-colored broadleaf foliage.
+                    data.vertices[index + corner].material = -5.f; // Vertex-colored foliage.
                 }
             }
         }
@@ -1703,12 +1705,9 @@ bool Environment3D::Initialize()
             Crown({0, .73f, 0}, {.32f, .29f, .30f}, leaf);
             Crown({-.18f, .61f, .04f}, {.23f, .22f, .23f}, {.38f, .45f, .12f});
             Crown({.19f, .64f, -.04f}, {.23f, .24f, .23f}, {.5f, .56f, .19f});
-            if (EnvironmentModel(model) == EnvironmentModel::Tree)
+            for (size_t index = crownStart; index < vertices.size(); ++index)
             {
-                for (size_t index = crownStart; index < vertices.size(); ++index)
-                {
-                    vertices[index].material = -5.f;
-                }
+                vertices[index].material = -5.f;
             }
             break;
         }
@@ -2029,7 +2028,9 @@ bool Environment3D::Initialize()
     windLocation = glGetUniformLocation(program, "windSeconds");
     viewDirectionLocation = glGetUniformLocation(program, "viewDirection");
     materialsReadyLocation = glGetUniformLocation(program, "materialsReady");
-    autumnLeavesLocation = glGetUniformLocation(program, "autumnLeaves");
+    seasonalLeavesLocation = glGetUniformLocation(program, "seasonalLeaves");
+    surfaceSnowLocation = glGetUniformLocation(program, "surfaceSnow");
+    lakeWeatherLocation = glGetUniformLocation(program, "lakeWeather");
     materialParamsLocation = glGetUniformLocation(program, "materialParams[0]");
     skinLocation = glGetUniformLocation(program, "skinningEnabled");
     fireLightsLocation = glGetUniformLocation(program, "fireLights[0]");
@@ -2294,10 +2295,11 @@ void Environment3D::QueueShelfItem(EnvironmentModel kind, const SceneMatrix& mat
     const float scale = .36f / std::max(.01f, dimension);
     const Vec3 offset = Vec3{0, height, .055f} -
                         Vec3{bounds.center.x, bounds.center.y - bounds.half.y, bounds.center.z} * scale;
-    Queue(kind, matrix, matrix.Point(offset), scale);
+    Queue(kind, matrix, matrix.Point(offset), scale, {1, 1, 1}, preview);
 }
 
-void Environment3D::Render(const float* matrix, Vec3 light, float daylight, float seconds, Vec3 nightObserver)
+void Environment3D::Render(const float* matrix, Vec3 light, float daylight, float seconds, Vec3 nightObserver,
+                           float snowCover, LakeWeather lakeWeather)
 {
     glUseProgram(program);
     glUniform1i(fireCountLocation, fireCount);
@@ -2310,7 +2312,10 @@ void Environment3D::Render(const float* matrix, Vec3 light, float daylight, floa
     glUniform1f(windLocation, std::isfinite(seconds) ? std::fmod(std::max(0.f, seconds), 4096.f) : 0.f);
     glBindBufferBase(GL_UNIFORM_BUFFER, 3, boneBuffer);
     glUniform1i(skinLocation, 0);
-    glUniform1i(autumnLeavesLocation, 0);
+    glUniform1i(seasonalLeavesLocation, 0);
+    glUniform2f(surfaceSnowLocation, 0.f, 0.f);
+    glUniform3f(lakeWeatherLocation, lakeWeather.drawdown, lakeWeather.frozen ? 1.f : 0.f,
+                lakeWeather.raining ? 1.f : 0.f);
     const Vec3 right{matrix[0], matrix[4], matrix[8]}, up{matrix[1], matrix[5], matrix[9]};
     Vec3 view{right.y * up.z - right.z * up.y,
               right.z * up.x - right.x * up.z,
@@ -2396,18 +2401,35 @@ void Environment3D::Render(const float* matrix, Vec3 light, float daylight, floa
                                     batches[i].size() * sizeof(Instance),
                                     batches[i].data(),
                                     GL_STREAM_DRAW);
-        const bool autumnTree = treeSeason == Season::Autumn && i % ModelCount == size_t(EnvironmentModel::Tree);
-        if (autumnTree)
+        const bool summerTree = treeSeason == Season::Summer &&
+                                (model == EnvironmentModel::Tree || model == EnvironmentModel::BananaTree ||
+                                 model == EnvironmentModel::PalmTree);
+        const bool autumnTree = treeSeason == Season::Autumn && model == EnvironmentModel::Tree;
+        const int seasonalLeaves = summerTree ? 2 : autumnTree ? 1 : 0;
+        const bool fence = model == EnvironmentModel::DecorWoodFence || model == EnvironmentModel::DecorStoneFence ||
+                           model == EnvironmentModel::DecorWovenFence || model == EnvironmentModel::DecorWoodenGate ||
+                           model == EnvironmentModel::DecorWoodenGateOpen;
+        const bool snowy = snowCover > 0.f && !preview && (model == EnvironmentModel::House || fence);
+        if (snowy)
         {
-            glUniform1i(autumnLeavesLocation, 1);
+            const float snowLine = fence ? modelBounds[i % ModelCount].center.y : .52f;
+            glUniform2f(surfaceSnowLocation, snowCover, snowLine);
+        }
+        if (seasonalLeaves)
+        {
+            glUniform1i(seasonalLeavesLocation, seasonalLeaves);
         }
         DrawCallCounter::DrawArraysInstanced(GL_TRIANGLES,
                                              first[i % ModelCount],
                                              count[i % ModelCount],
                                              GLsizei(batches[i].size()));
-        if (autumnTree)
+        if (seasonalLeaves)
         {
-            glUniform1i(autumnLeavesLocation, 0);
+            glUniform1i(seasonalLeavesLocation, 0);
+        }
+        if (snowy)
+        {
+            glUniform2f(surfaceSnowLocation, 0.f, 0.f);
         }
     }
     Profiler::Set(PerfCounter::ModelCount, ModelCount + (lakeVertexCount > 0 ? 1 : 0));

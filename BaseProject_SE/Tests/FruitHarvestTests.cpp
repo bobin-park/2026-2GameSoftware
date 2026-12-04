@@ -43,8 +43,27 @@ void TestNocturnalHarvest(ResourceItem item)
     assert(clock.Configure(settings));
 }
 
+void TestFrozenLakeHarvest()
+{
+    TimeWeatherSettings settings{};
+    auto& clock = TimeWeatherManager::Instance();
+    const double winterNight = (3.0 * settings.daysPerSeason + 20.0 / 24.0) * settings.secondsPerDay;
+    HarvestableObject seaweed(ResourceItem::Seaweed, {});
+    HarvestableObject snail(ResourceItem::Snail, {});
+    assert(clock.Restore(settings, winterNight));
+    assert(clock.State().LakeFrozen());
+    assert(!seaweed.AvailableToHarvest() && !snail.AvailableToHarvest());
+
+    const double springNight = 20.0 / 24.0 * settings.secondsPerDay;
+    assert(clock.Restore(settings, springNight));
+    assert(!clock.State().LakeFrozen());
+    assert(seaweed.AvailableToHarvest() && snail.AvailableToHarvest());
+    assert(clock.Configure(settings));
+}
+
 int main()
 {
+    TestFrozenLakeHarvest();
     TestNocturnalHarvest(ResourceItem::Snail);
     TestNocturnalHarvest(ResourceItem::NightFlower);
     for (ResourceItem item : {ResourceItem::Seaweed, ResourceItem::PlantFiber,
