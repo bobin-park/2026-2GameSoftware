@@ -128,6 +128,7 @@ public:
     SceneGraph scene;
     std::unique_ptr<FirstLevel> firstLevel;
     unsigned int sceneRevision = 1;
+    bool revealRequested = false;
     Vec3 resin{-25, 0, -24}, stone{17, 0, -19}, lantern{0, 0, 0};
     std::vector<Resident> residents;
     std::vector<HumanMonster> monsters;

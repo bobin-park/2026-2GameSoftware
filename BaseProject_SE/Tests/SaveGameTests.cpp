@@ -564,17 +564,20 @@ void TestBaseCampTravel()
 
     Input input{};
     world.player = level.TravelHatch(world.player);
-    input.pressed['e'] = true;
+    input.pressed['r'] = true;
     world.Update(1.f / 60.f, input);
     assert(!level.InBaseCamp(world.player));
+    assert(world.revealRequested);
+    world.revealRequested = false;
     assert(Distance(world.player, Vec3{}) == 0.f);
     world.Update(1.f / 60.f, input);
     assert(!level.infiniteWorld.Chunks().empty());
 
     world.player = level.TravelHatch(world.player);
-    input.pressed['e'] = true;
+    input.pressed['r'] = true;
     world.Update(1.f / 60.f, input);
     assert(level.InBaseCamp(world.player));
+    assert(world.revealRequested);
     assert(level.infiniteWorld.Chunks().empty());
 
     std::string bytes, error;

@@ -246,7 +246,11 @@ void FirstLevel::TravelBetweenRegions(World& world, bool leavingBase)
     {
         infiniteWorld.Suspend(world.scene);
     }
+    seat = {};
+    giftExchange = {};
+    pickupVisual = consumeVisual = 0;
     world.player = world.camera = leavingBase ? Vec3{} : BaseCampCenter();
+    world.revealRequested = true;
     world.giraffe.Cancel();
     world.neckAction.Reset();
     world.moving = world.running = false;
@@ -841,9 +845,11 @@ void FirstLevel::Enter(World& world)
     world.dialogue.clear();
     world.speaker.clear();
     ++world.sceneRevision;
-    attackVisual = hurtVisual = deathTimer = 0;
+    seat = {};
+    attackVisual = hurtVisual = deathTimer = pickupVisual = consumeVisual = 0;
     questCompleteSoundPending = false;
     itemMadeSoundPending = false;
+    foodEatSoundPending = false;
     happyVisual = 0;
     surpriseVisual = 0;
     invulnerability = 2.f;
@@ -4518,6 +4524,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                 EnableBaseCamp();
                 world.player = world.camera = BaseCampCenter();
             }
+            world.revealRequested = true;
             world.elapsed = carriedElapsed;
             inventory.SetFreshnessContext(world.elapsed,
                                           TimeWeatherManager::Instance().Settings().secondsPerDay);
@@ -4653,6 +4660,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         if (deathTimer <= 0)
         {
             world.player = world.camera = baseCampEnabled ? BaseCampCenter() : Vec3{};
+            world.revealRequested = true;
             if (baseCampEnabled)
             {
                 infiniteWorld.Suspend(world.scene);

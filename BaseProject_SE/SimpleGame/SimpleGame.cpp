@@ -43,7 +43,9 @@ using Clock = std::chrono::steady_clock;
 Clock::time_point previous;
 double accumulator = 0;
 constexpr double newGameRevealSeconds = 1.25;
-float newGameReveal = 1.f;
+constexpr double travelRevealSeconds = .65;
+double revealDuration = newGameRevealSeconds;
+float screenReveal = 1.f;
 bool closing = false;
 bool startMenuOpen = true;
 bool hasEnteredGame = false;
@@ -460,7 +462,7 @@ void RenderScene(void)
             }
             else
             {
-                view->Render(*world, newGameReveal);
+                view->Render(*world, screenReveal);
             }
         }
         {
@@ -515,7 +517,11 @@ void Idle(void)
                 world = &tutorial::GameManager::Instance().GetWorld();
                 hasEnteredGame = true;
                 startMenuOpen = false;
-                newGameReveal = button == Button::NewGame ? 0.f : 1.f;
+#ifndef NDEBUG
+                glfwSetWindowTitle(window, view->ResetWeatherPreview());
+#endif
+                screenReveal = 0.f;
+                revealDuration = button == Button::NewGame ? newGameRevealSeconds : travelRevealSeconds;
                 input.Clear();
                 StartGameAudio();
                 accumulator = 0;
@@ -526,9 +532,9 @@ void Idle(void)
         return;
     }
 
-    if (newGameReveal < 1.f)
+    if (screenReveal < 1.f)
     {
-        newGameReveal = std::min(1.f, newGameReveal + static_cast<float>(std::min(dt, .05) / newGameRevealSeconds));
+        screenReveal = std::min(1.f, screenReveal + static_cast<float>(std::min(dt, .05) / revealDuration));
     }
 
     accumulator += std::min(dt, .1);
@@ -589,9 +595,31 @@ void Idle(void)
             accumulator = 0;
             return;
         }
-        tutorial::GameManager::Instance().Update(static_cast<float>(step), input);
+        tutorial::Input transitionInput{};
+        const bool revealing = screenReveal < 1.f;
+#ifndef NDEBUG
+        const auto previousSeason = tutorial::TimeWeatherManager::Instance().State().season;
+#endif
+        tutorial::GameManager::Instance().Update(static_cast<float>(step), revealing ? transitionInput : input);
+#ifndef NDEBUG
+        if (view && tutorial::TimeWeatherManager::Instance().State().season != previousSeason)
+        {
+            glfwSetWindowTitle(window, view->ResetWeatherPreview());
+        }
+#endif
+        if (revealing)
+        {
+            input.Consume();
+        }
         // Loading commits a new World only after complete validation.
         world = &tutorial::GameManager::Instance().GetWorld();
+        const bool beginReveal = world->revealRequested;
+        if (beginReveal)
+        {
+            world->revealRequested = false;
+            screenReveal = 0.f;
+            revealDuration = travelRevealSeconds;
+        }
         UpdateVillageMusic();
         UpdateWeatherAudio();
         if (world->firstLevel && world->firstLevel->playerHitSoundPending)
@@ -644,6 +672,11 @@ void Idle(void)
             world->firstLevel->pendingHarvestSound = HarvestSound::None;
             auto& effect = effects[static_cast<int>(sound) - 1];
             PlayEffect(effect, tutorial::Distance(world->player, world->firstLevel->harvestSoundPosition));
+        }
+        if (beginReveal)
+        {
+            accumulator = 0;
+            break;
         }
         accumulator -= step;
     }
