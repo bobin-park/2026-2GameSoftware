@@ -35,7 +35,13 @@ public:
                  bool holdingTorch = false,
                  bool happy = false,
                  double expressionTime = -1,
-                 bool holdingFood = false);
+                 bool holdingFood = false,
+                 float pickupProgress = -1.f,
+                 float consumeProgress = -1.f,
+                 bool drinking = false,
+                 float seatHeight = 0.f,
+                 float seatWeight = 0.f,
+                 float giftReach = 0.f);
     Vec3 Socket() const;
     SceneMatrix SocketMatrix() const;
     SceneMatrix RightToolMatrix() const;

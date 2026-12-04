@@ -395,7 +395,13 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                                   bool holdingTorch,
                                   bool happy,
                                   double expressionTime,
-                                  bool holdingFood)
+                                  bool holdingFood,
+                                  float pickupProgress,
+                                  float consumeProgress,
+                                  bool drinking,
+                                  float seatHeight,
+                                  float seatWeight,
+                                  float giftReach)
 {
     Transform scale;
     scale.scale = {model.scale, model.scale, model.scale};
@@ -419,9 +425,25 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                       happy);
     correction.ReachTail(model, playback, placement, tailTarget, tailReach);
     correction.HoldRightTool(model, playback, tool);
-    if (holdingFood)
+    if (holdingFood || consumeProgress >= 0.f || giftReach > 0.f)
     {
         correction.HoldLeftFood(model, playback);
+    }
+    if (giftReach > 0.f)
+    {
+        correction.OfferGift(model, playback, giftReach);
+    }
+    if (consumeProgress >= 0.f)
+    {
+        correction.Consume(model, playback, consumeProgress, drinking, tool == CharacterTool::None);
+    }
+    if (pickupProgress >= 0.f)
+    {
+        correction.PickUp(model, playback, pickupProgress, tool != CharacterTool::None);
+    }
+    if (seatWeight > 0.f)
+    {
+        correction.Sit(model, playback, seatHeight / model.scale, seatWeight);
     }
     if (holdingTorch)
     {

@@ -41,7 +41,7 @@ void Reject(const std::string& bytes)
 }
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
     try
     {
@@ -49,6 +49,77 @@ int main()
         CharacterModel model;
         std::string error;
         Require(CharacterModel::Load(path, model, error), error.c_str());
+        for (bool useLeftHand : {false, true})
+        {
+            CharacterPlayback pickup;
+            CharacterPoseCorrection correction;
+            correction.Configure(model);
+            pickup.Update(model, {}, 0, 1, false, false, false, 0);
+            const auto standing = pickup.WorldBones();
+            correction.PickUp(model, pickup, .45f, useLeftHand);
+            const int palm = character_ik::Bone(model, useLeftHand ? "hand_L" : "hand_R");
+            Require(pickup.WorldBones()[palm].Point({}).y < standing[palm].Point({}).y - .20f,
+                    "pickup hand did not lower");
+            for (const auto* name : {"foot_L", "foot_R"})
+            {
+                const int foot = character_ik::Bone(model, name);
+                Require(character_ik::Length(pickup.WorldBones()[foot].Point({}) - standing[foot].Point({})) < .02f,
+                        "pickup moved a planted foot");
+            }
+        }
+        for (bool drinking : {false, true})
+        {
+            CharacterPlayback eating;
+            CharacterPoseCorrection correction;
+            correction.Configure(model);
+            eating.Update(model, {}, 0, 1, false, false, false, 0);
+            correction.HoldLeftFood(model, eating);
+            const auto before = correction.LeftFoodSocket(eating);
+            const int head = character_ik::Bone(model, "head");
+            const Vec3 face = eating.WorldBones()[head].Point({});
+            correction.Consume(model, eating, .46f, drinking, true);
+            const auto after = correction.LeftFoodSocket(eating);
+            Require(character_ik::Length(after.Point({}) - face) <
+                        character_ik::Length(before.Point({}) - face) - .20f,
+                    "consumption did not raise the item toward the face");
+            if (drinking)
+            {
+                Require(after.Normal({0, 1, 0}).z < before.Normal({0, 1, 0}).z - .20f,
+                        "sip did not tilt the cup");
+            }
+        }
+        if (argc > 1 && std::string(argv[1]) == "--actions-only")
+        {
+            CharacterPlayback sitting;
+            CharacterPoseCorrection correction;
+            correction.Configure(model);
+            sitting.Update(model, {}, 0, 1, false, false, false, 0);
+            const int pelvis = character_ik::Bone(model, "pelvis");
+            const int knee = character_ik::Bone(model, "shin_R");
+            Require(pelvis >= 0 && knee >= 0, "seat bones missing");
+            const Vec3 standing = sitting.WorldBones()[pelvis].Point({});
+            const Vec3 standingKnee = sitting.WorldBones()[knee].Point({});
+            correction.Sit(model, sitting, .52f / model.scale, 1.f);
+            Require(sitting.WorldBones()[pelvis].Point({}).y < standing.y - .10f &&
+                        std::abs(sitting.WorldBones()[pelvis].Point({}).y - (.52f / model.scale + .085f)) < .001f &&
+                        sitting.WorldBones()[knee].Point({}).z > standingKnee.z + .075f,
+                    "seat pose did not lower hips and bend the legs");
+            CharacterPlayback exchange;
+            exchange.Update(model, {}, 0, 1, false, false, false, 0);
+            correction.HoldLeftFood(model, exchange);
+            const Vec3 idleHand = correction.LeftFoodSocket(exchange).Point({});
+            correction.OfferGift(model, exchange, 1.f);
+            Require(correction.LeftFoodSocket(exchange).Point({}).z > idleHand.z + .10f,
+                    "gift pose did not reach forward");
+            std::cout << "PASS: pickup, bite, sip, seated and gift poses.\n";
+            return 0;
+        }
+        if (argc > 1 && std::string(argv[1]) == "--pickup-only")
+        {
+            std::cout << "PASS: pickup lowers either hand and retains both foot anchors.\n";
+            return 0;
+        }
+
         Require(model.bones.size() == 80 && model.parts.size() == 8, "wrong source model");
         Require(model.bones[model.socket].name == "tail_grip", "wrong tail socket");
         bool eightWeights = false;
