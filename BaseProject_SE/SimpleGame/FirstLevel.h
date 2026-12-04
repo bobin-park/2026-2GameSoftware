@@ -339,6 +339,23 @@ public:
     std::vector<HarvestableObject> resources;
     float attackVisual = 0;
     float hurtVisual = 0;
+    static constexpr float PickupSeconds = .68f;
+    float pickupVisual = 0;
+    struct SeatState
+    {
+        std::uint64_t facility = 0;
+        Vec3 offset;
+        float height = 0.f;
+        float blend = 0.f;
+        float rockTime = 0.f;
+        bool rising = false;
+        float Weight() const { return blend * blend * (3.f - 2.f * blend); }
+        float Pitch() const { return .065f * Weight() * std::sin(rockTime * 2.6f); }
+    } seat;
+    void UpdateSeating(World& world, Input& input, float dt);
+    static constexpr float ConsumeSeconds = .85f;
+    float consumeVisual = 0.f;
+    ResourceItem consumedItem = ResourceItem::Count;
     float happyVisual = 0;
     float surpriseVisual = 0;
     float deathTimer = 0;

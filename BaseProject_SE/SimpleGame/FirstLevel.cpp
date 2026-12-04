@@ -3486,6 +3486,8 @@ bool FirstLevel::RecoverLoot(World& world)
 {
     CpuScope scope(CpuMetric::Interaction);
     bool nearby = false, recovered = false, remaining = false, deathDrop = false, harvestDrop = false;
+    Vec3 pickupPoint;
+    float closestPickup = 3.f;
     for (auto& bag : loot)
     {
         const auto* actor = world.scene.Find("loot/" + std::to_string(bag.instance));
@@ -3495,6 +3497,7 @@ bool FirstLevel::RecoverLoot(World& world)
             continue;
         }
         nearby = true;
+        bool bagRecovered = false;
         if (bag.deathDrop || bag.harvestDrop)
         {
             deathDrop = deathDrop || bag.deathDrop;
@@ -3504,7 +3507,7 @@ bool FirstLevel::RecoverLoot(World& world)
             for (int i = 0; i < Inventory::Capacity; ++i)
             {
                 const int beforeWood = inventory.Count(ResourceItem::Wood);
-                recovered = bag.contents.TransferSlotTo(i, inventory) || recovered;
+                bagRecovered = bag.contents.TransferSlotTo(i, inventory) || bagRecovered;
                 if (bag.harvestDrop)
                 {
                     const int wood = inventory.Count(ResourceItem::Wood) - beforeWood;
@@ -3520,7 +3523,7 @@ bool FirstLevel::RecoverLoot(World& world)
                 const int moved = std::min(source, std::max(0, maximum - target));
                 target += moved;
                 source -= moved;
-                recovered = recovered || moved > 0;
+                bagRecovered = bagRecovered || moved > 0;
             };
             retrieve(stats.gold, bag.gold, 1000000000);
             retrieve(stats.potions, bag.potions, 1000000);
@@ -3529,12 +3532,35 @@ bool FirstLevel::RecoverLoot(World& world)
         }
         else
         {
-            stats.gold += std::min(bag.gold, std::max(0, 1000000 - stats.gold));
-            stats.potions += std::min(bag.potions, std::max(0, 99 - stats.potions));
-            stats.charms += std::min(bag.charms, std::max(0, 5 - stats.charms));
+            const int gold = std::min(bag.gold, std::max(0, 1000000 - stats.gold));
+            const int potions = std::min(bag.potions, std::max(0, 99 - stats.potions));
+            const int charms = std::min(bag.charms, std::max(0, 5 - stats.charms));
+            stats.gold += gold;
+            stats.potions += potions;
+            stats.charms += charms;
             bag.remainingTime = 0;
-            recovered = true;
+            bagRecovered = gold > 0 || potions > 0 || charms > 0;
         }
+        if (bagRecovered)
+        {
+            recovered = true;
+            const float distance = Distance(world.player, bag.position);
+            if (distance < closestPickup)
+            {
+                closestPickup = distance;
+                pickupPoint = bag.position;
+            }
+        }
+    }
+    if (recovered && !world.neckAction.Busy() && stats.health > 0)
+    {
+        const Vec3 direction = pickupPoint - world.player;
+        if (closestPickup > .05f)
+        {
+            world.yaw = std::atan2(direction.x, direction.z);
+        }
+        world.giraffe.Cancel();
+        pickupVisual = PickupSeconds;
     }
     if (nearby)
     {
@@ -4605,6 +4631,10 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     syncFreshness();
     attackVisual = std::max(0.f, attackVisual - dt);
     hurtVisual = std::max(0.f, hurtVisual - dt);
+    pickupVisual = world.moving || world.neckAction.Busy() || deathTimer > 0 || hurtVisual > 0
+                       ? 0.f : std::max(0.f, pickupVisual - dt);
+    consumeVisual = world.neckAction.Busy() || deathTimer > 0 || hurtVisual > 0
+                        ? 0.f : std::max(0.f, consumeVisual - dt);
     invulnerability = std::max(0.f, invulnerability - dt);
     noticeTimer = std::max(0.f, noticeTimer - dt);
     for (auto& bag : loot)
