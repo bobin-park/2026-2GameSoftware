@@ -47,6 +47,6 @@ public:
 private:
     unsigned animalTraits = 0;
     double temperature = 37;
-    double pendingThermalDamage = 0;
+    double thermalTickProgress = 0;
 };
 } // namespace tutorial

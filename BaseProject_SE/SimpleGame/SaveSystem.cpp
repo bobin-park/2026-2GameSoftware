@@ -219,8 +219,9 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         out << "stats " << stats.level << ' ' << stats.experience << ' ' << stats.totalExperience << ' '
             << stats.health << ' ' << stats.gold << ' ' << stats.potions << ' ' << stats.charms << ' '
             << stats.kills << ' ' << stats.animalTraits << ' ' << stats.temperature << ' '
-            << stats.pendingThermalDamage << ' ' << stats.survival.fullness << ' '
+            << stats.thermalTickProgress << ' ' << stats.survival.fullness << ' '
             << stats.survival.healthTickProgress << '\n';
+        out << "survival_tick_clock\n";
         out << "inventory " << inventory.selected << ' ' << inventory.worn << ' '
             << inventory.protectionSeconds << ' ' << inventory.climateProtectionSeconds << '\n';
         out << "torch_clock " << inventory.torchSeconds << '\n';
@@ -554,11 +555,25 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         reader.Number(stats.kills, 0, 1000000000);
         reader.Number(stats.animalTraits, 0, 15);
         reader.Number(stats.temperature, 0, 45);
-        reader.Number(stats.pendingThermalDamage, 0, 1);
+        reader.Number(stats.thermalTickProgress, 0, 1);
         reader.Number(stats.survival.fullness, 0, 100);
         reader.Number(stats.survival.healthTickProgress, 0, 1);
-        Require(stats.pendingThermalDamage < 1 && stats.survival.healthTickProgress < 1);
-        reader.Tag("inventory");
+        Require(stats.thermalTickProgress < 1 && stats.survival.healthTickProgress < 1);
+        auto inventoryTag = reader.Text();
+        if (inventoryTag == "survival_tick_clock")
+        {
+            inventoryTag = reader.Text();
+        }
+        else
+        {
+            // Legacy saves stored fractional thermal HP and progress through ten-second hunger ticks.
+            stats.thermalTickProgress /= 5.0 * SurvivalComponent::DamageInterval;
+            if (stats.survival.fullness <= SurvivalComponent::LowFullness)
+            {
+                stats.survival.healthTickProgress *= 10.0 / SurvivalComponent::DamageInterval;
+            }
+        }
+        Require(inventoryTag == "inventory");
         auto& inventory = level.inventory;
         reader.Number(inventory.selected, -1, Inventory::Capacity - 1);
         reader.Number(inventory.worn, -1, Inventory::Capacity - 1);

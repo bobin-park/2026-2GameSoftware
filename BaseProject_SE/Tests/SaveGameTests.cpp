@@ -223,12 +223,12 @@ void TestFractionalSurvivalDamage()
     World original;
     original.StartFirstLevel(42);
     auto& stats = original.firstLevel->stats;
-    stats.health -= stats.survival.Update(666.9, stats.health);
+    assert(stats.survival.Update(739.5, stats.health) == 0);
     TimeWeatherState hot;
     hot.season = Season::Summer;
     hot.weather = SeasonalWeather::HeatWave;
     hot.temperatureCelsius = 36;
-    stats.UpdateTemperature(15.125, hot, false, false);
+    assert(stats.UpdateTemperature(34.5, hot, false, false) == 0);
     std::string bytes, error;
     assert(SaveSystem::Encode(original, bytes, error));
     TimeWeatherSettings settings;

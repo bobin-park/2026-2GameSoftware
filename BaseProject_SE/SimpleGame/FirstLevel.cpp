@@ -4759,7 +4759,8 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     if (!intro.Active())
     {
         CpuScope survivalScope(CpuMetric::Survival);
-        hungerDamage = stats.survival.Update(dt, stats.health, world.running, stats.MaxHealth());
+        const bool thermalDanger = stats.TemperatureDangerous() || thermalDamage > 0;
+        hungerDamage = stats.survival.Update(dt, stats.health, world.running, stats.MaxHealth(), thermalDanger);
         stats.health -= hungerDamage;
         Profiler::Add(PerfCounter::HungerDamage, std::max(0, hungerDamage));
         Profiler::Set(PerfCounter::Fullness, static_cast<std::uint64_t>(stats.survival.Fullness() * 1000));
