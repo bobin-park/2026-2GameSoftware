@@ -16,6 +16,12 @@ namespace
 static_assert(sizeof(LakeVertex) == 9 * sizeof(float), "Lake vertex must not inherit environment sway");
 static_assert(sizeof(EnvironmentMaterialSettings) == 4 * sizeof(float), "Material uniform layout changed");
 
+struct LakeRenderVertex
+{
+    LakeVertex vertex;
+    LakeSurface surface;
+};
+
 std::wstring AssetDirectory(const std::wstring& folder)
 {
     wchar_t executable[32768]{};
@@ -1825,11 +1831,24 @@ bool Environment3D::Initialize()
             {
                 const Vec3 waterA = edge(i, .86f, .004f);
                 const Vec3 waterB = edge(i + 1, .86f, .004f);
-                const Vec3 bankA = edge(i, 1.f, .018f);
-                const Vec3 bankB = edge(i + 1, 1.f, .018f);
+                const Vec3 bankA = edge(i, .96f, .018f);
+                const Vec3 bankB = edge(i + 1, .96f, .018f);
+                const Vec3 outerA = edge(i, 1.13f, .026f);
+                const Vec3 outerB = edge(i + 1, 1.13f, .026f);
+                const size_t begin = vertices.size();
                 Triangle({0, .004f, 0}, waterB, waterA, {.23f, .48f, .51f});
-                Triangle(waterA, waterB, bankA, {.55f, .50f, .32f});
-                Triangle(waterB, bankB, bankA, {.55f, .50f, .32f});
+                const size_t bankBegin = vertices.size();
+                Triangle(waterA, waterB, bankA, {.36f, .32f, .225f});
+                Triangle(waterB, bankB, bankA, {.36f, .32f, .225f});
+                Triangle(bankA, bankB, outerA, {.51f, .46f, .31f});
+                Triangle(bankB, outerB, outerA, {.51f, .46f, .31f});
+                for (size_t vertex = begin; vertex < vertices.size(); ++vertex)
+                {
+                    auto& row = vertices[vertex];
+                    row.material = -13.f;
+                    row.uv[0] = row.position.y >= .026f ? 0.f : 1.f;
+                    row.uv[1] = vertex == begin ? 1.f : vertex < bankBegin ? 0.f : -1.f;
+                }
             }
             break;
         }
@@ -1846,10 +1865,15 @@ bool Environment3D::Initialize()
             {
                 cells[center + int(offset.z / 4) * GeneratedWorld::Side + int(offset.x / 4)] = 2;
             }
-            const auto mesh = LakeGeometry::Build(cells, 341u + unsigned(shape));
-            for (const LakeVertex& vertex : mesh)
+            std::vector<LakeSurface> surface;
+            const auto mesh = LakeGeometry::Build(cells, 341u + unsigned(shape), &surface);
+            for (size_t index = 0; index < mesh.size(); ++index)
             {
+                const auto& vertex = mesh[index];
                 vertices.push_back({vertex.position + Vec3{0, .08f, 0}, vertex.normal, vertex.color, 0});
+                vertices.back().material = -13.f;
+                vertices.back().uv[0] = surface[index].opacity;
+                vertices.back().uv[1] = surface[index].waterDepth;
             }
             break;
         }
@@ -2137,7 +2161,14 @@ void Environment3D::SetLake(const LakeGeometry::Cells& cells,
     lakeVisible = true;
     if (lakeReady && lakeSeed == seed && lakeCells == cells)
         return;
-    const auto data = LakeGeometry::Build(cells, seed);
+    std::vector<LakeSurface> surface;
+    const auto vertices = LakeGeometry::Build(cells, seed, &surface);
+    std::vector<LakeRenderVertex> data;
+    data.reserve(vertices.size());
+    for (size_t i = 0; i < vertices.size(); ++i)
+    {
+        data.push_back({vertices[i], surface[i]});
+    }
     if (!lakeVao)
         glGenVertexArrays(1, &lakeVao);
     if (!lakeBuffer)
@@ -2145,7 +2176,7 @@ void Environment3D::SetLake(const LakeGeometry::Cells& cells,
     glBindVertexArray(lakeVao);
     glBindBuffer(GL_ARRAY_BUFFER, lakeBuffer);
     DrawCallCounter::BufferData(GL_ARRAY_BUFFER,
-                                data.size() * sizeof(LakeVertex),
+                                data.size() * sizeof(LakeRenderVertex),
                                 data.data(),
                                 GL_STATIC_DRAW);
     for (int i = 0; i < 3; ++i)
@@ -2155,11 +2186,13 @@ void Environment3D::SetLake(const LakeGeometry::Cells& cells,
                               3,
                               GL_FLOAT,
                               GL_FALSE,
-                              sizeof(LakeVertex),
+                              sizeof(LakeRenderVertex),
                               reinterpret_cast<void*>(i * sizeof(Vec3)));
     }
     glDisableVertexAttribArray(8);
-    glDisableVertexAttribArray(9);
+    glEnableVertexAttribArray(9);
+    glVertexAttribPointer(9, 2, GL_FLOAT, GL_FALSE, sizeof(LakeRenderVertex),
+                          reinterpret_cast<void*>(offsetof(LakeRenderVertex, surface)));
     glDisableVertexAttribArray(10);
     glDisableVertexAttribArray(11);
     glDisableVertexAttribArray(12);
@@ -2302,13 +2335,13 @@ void Environment3D::Render(const float* matrix, Vec3 light, float daylight, floa
         std::copy(lakeTransform.m, lakeTransform.m + 16, identity.matrix);
         for (float& c : identity.tint)
             c = 1;
-        glDisable(GL_BLEND);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_TRUE);
         glBindVertexArray(lakeVao);
-        glVertexAttrib1f(8, 0); // Lake has no sway stream; its nine-float buffer stays unchanged.
-        glVertexAttrib2f(9, 0, 0);
+        glVertexAttrib1f(8, 0);
         glVertexAttrib4f(10, 1, 0, 0, 1);
-        glVertexAttrib1f(11, -1); // Never sample tree/rock materials on the lake.
+        glVertexAttrib1f(11, -13);
         glVertexAttribI4ui(12, 0, 0, 0, 0);
         glVertexAttrib4f(13, 1, 0, 0, 0);
         glBindBuffer(GL_ARRAY_BUFFER, instances);
@@ -2321,7 +2354,9 @@ void Environment3D::Render(const float* matrix, Vec3 light, float daylight, floa
         if (batches[i].empty())
             continue;
         const bool preview = i >= ModelCount;
-        if (preview)
+        const auto model = static_cast<EnvironmentModel>(i % ModelCount);
+        const bool lake = model >= EnvironmentModel::StreamLake && model <= EnvironmentModel::StreamLakeLarge;
+        if (preview || lake)
         {
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
