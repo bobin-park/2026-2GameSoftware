@@ -418,5 +418,7 @@ private:
     std::vector<Vec3> ResidentRoute(Vec3 from, Vec3 destination) const;
     Vec3 OwlDeparture(Vec3 home) const;
     void UpdateResidents(World& world, float dt);
+    std::vector<Vec3> FindResidentShade(Vec3 from) const;
+    void ChooseVisitorFurniture(const World& world, Vec3 from, AnimalNPC& animal);
 };
 } // namespace tutorial

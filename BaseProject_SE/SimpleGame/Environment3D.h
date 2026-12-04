@@ -444,9 +444,10 @@ public:
                Vec3 position,
                float scale,
                Color tint = {1, 1, 1},
-               bool preview = false, float walkPhase = 0.f, float walkHip = 0.f);
-    void Render(const float* viewProjection, Vec3 light, float daylight, float seconds, Vec3 nightObserver);
-    void QueueShelfItem(EnvironmentModel kind, const SceneMatrix& matrix, float height);
+               bool preview = false, float walkPhase = 0.f, float walkHip = 0.f, float motionWeight = 0.f);
+    void Render(const float* viewProjection, Vec3 light, float daylight, float seconds, Vec3 nightObserver = {},
+                float snowCover = 0.f, LakeWeather lakeWeather = {0.f, false, false});
+    void QueueShelfItem(EnvironmentModel kind, const SceneMatrix& matrix, float height, bool preview = false);
     void SetLake(const LakeGeometry::Cells& cells, std::uint32_t seed, const SceneMatrix& transform);
     void SetFireLights(const std::array<std::array<float, 4>, 17>& lights, int count);
 
@@ -457,7 +458,7 @@ private:
     {
         float matrix[16];
         float tint[4];
-        float gait[2];
+        float gait[3];
     };
 
     static constexpr size_t ModelCount = size_t(EnvironmentModel::Count);

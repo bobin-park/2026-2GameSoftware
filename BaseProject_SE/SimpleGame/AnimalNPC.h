@@ -26,6 +26,37 @@ enum class ResidentSchedule
     Indoors
 };
 
+enum class ResidentShelter
+{
+    None,
+    Shade,
+    Precipitation
+};
+
+struct ResidentAppearance
+{
+    float size = 1.f;
+    Color coat{};
+
+    static ResidentAppearance Variant(AnimalSpecies species, unsigned index)
+    {
+        const unsigned variant = index % 4;
+        constexpr float sizes[] = {.91f, 1.04f, .97f, 1.09f};
+        const Color rabbit[] = {{1.f, 1.f, 1.f}, {.69f, .73f, .78f}, {1.03f, .98f, .85f}, {.87f, .89f, .92f}};
+        const Color bear[] = {{1.f, 1.f, 1.f}, {.76f, .74f, .75f}, {1.16f, 1.08f, 1.03f}, {.91f, 1.01f, 1.10f}};
+        const Color meerkat[] = {{1.f, 1.f, 1.f}, {.80f, .81f, .83f}, {1.14f, 1.08f, .94f}, {.96f, 1.02f, 1.13f}};
+        const Color owl[] = {{1.f, 1.f, 1.f}, {.80f, .83f, .89f}, {1.11f, 1.14f, 1.08f}, {1.10f, .96f, .87f}};
+        switch (species)
+        {
+        case AnimalSpecies::Rabbit: return {sizes[variant], rabbit[variant]};
+        case AnimalSpecies::Bear: return {sizes[variant], bear[variant]};
+        case AnimalSpecies::Meerkat: return {sizes[variant], meerkat[variant]};
+        case AnimalSpecies::Owl: return {sizes[variant], owl[variant]};
+        default: return {};
+        }
+    }
+};
+
 struct AnimalNPC
 {
     AnimalSpecies species = AnimalSpecies::Rabbit;
@@ -39,6 +70,7 @@ struct AnimalNPC
     std::uint32_t wanderSeed = 1;
     bool hasWanderGoal = false;
     bool walking = false;
+    bool running = false;
     float wanderWait = 0.f;
     float heading = 0.f;
     float walkPhase = 0.f;
@@ -46,6 +78,15 @@ struct AnimalNPC
     std::vector<Vec3> returnRoute;
     int returnHouse = -1;
     Vec3 activityOrigin{};
+    ResidentShelter shelter = ResidentShelter::None;
+    std::vector<Vec3> shelterRoute;
+    Vec3 shelterGoal{};
+    bool atShelter = false;
+    float shelterRetry = 0.f;
+    float stormReturnRetry = 0.f;
+    std::uint64_t furnitureVisit = 0;
+    float furniturePause = 0.f;
+    float furnitureCooldown = 0.f;
 
     int RewardConversation(unsigned day, StatComponent& stats)
     {
@@ -102,6 +143,13 @@ struct AnimalNPC
     bool IsColdWeatherGift(ResourceItem item, const TimeWeatherState& time) const
     {
         return item == ResourceItem::WinterCoat && IsCold(time);
+    }
+
+    bool IsHot(const TimeWeatherState& time) const
+    {
+        return time.season == Season::Summer && time.temperatureCelsius >= 30.f &&
+               (species == AnimalSpecies::Owl || species == AnimalSpecies::Bear ||
+                species == AnimalSpecies::Rabbit || species == AnimalSpecies::Meerkat);
     }
 
     int GiftValue(ResourceItem item, const TimeWeatherState& time) const

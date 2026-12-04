@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "FirstLevel.h"
+#include "DayNightShadowController.h"
 #include "Profiler.h"
 #include "TimeWeatherManager.h"
 #include "TreeHarvestRewards.h"
@@ -885,10 +886,19 @@ void FirstLevel::Enter(World& world)
         auto& animal = animals[i];
         animal.wanderSeed = seed ^ (static_cast<std::uint32_t>(i + 1) * 2654435761u);
         animal.hasWanderGoal = animal.walking = false;
+        animal.running = false;
         animal.walkPhase = 0.f;
         animal.schedule = ResidentSchedule::Uninitialized;
         animal.returnRoute.clear();
         animal.returnHouse = -1;
+        animal.shelter = ResidentShelter::None;
+        animal.shelterRoute.clear();
+        animal.atShelter = false;
+        animal.shelterRetry = 0.f;
+        animal.stormReturnRetry = 0.f;
+        animal.furnitureVisit = 0;
+        animal.furniturePause = 0.f;
+        animal.furnitureCooldown = 0.f;
         animal.wanderWait = .12f * static_cast<float>(i);
         animal.species = static_cast<AnimalSpecies>(residents[i].species);
         Biome residentBiome{};
@@ -2023,6 +2033,113 @@ Vec3 FirstLevel::OwlDeparture(Vec3 home) const
     return departure;
 }
 
+std::vector<Vec3> FirstLevel::FindResidentShade(Vec3 from) const
+{
+    const bool inBase = InBaseCamp(from);
+    Vec3 nearest{}, direct{};
+    float nearestDistance = 20.f;
+    float directDistance = nearestDistance;
+    bool found = false;
+    const auto consider = [&](Vec3 point)
+    {
+        const float distance = Distance(from, point);
+        if (distance >= directDistance || InBaseCamp(point) != inBase || !CanWalk(point))
+        {
+            return;
+        }
+        if (distance < nearestDistance)
+        {
+            nearest = point;
+            nearestDistance = distance;
+            found = true;
+        }
+        if (ClearSegment(from, point))
+        {
+            direct = point;
+            directDistance = distance;
+        }
+    };
+
+    DayNightShadowController light;
+    light.Update(TimeWeatherManager::Instance().State());
+    const Vec3 sun = light.State().toSun;
+    const float length = std::max(.001f, std::sqrt(sun.x * sun.x + sun.z * sun.z));
+    const Vec3 shade{-sun.x / length, 0.f, -sun.z / length};
+    const Vec3 side{shade.z, 0.f, -shade.x};
+    const auto considerTree = [&](Vec3 tree)
+    {
+        if (Distance(from, tree) < 22.f)
+        {
+            consider(tree + shade * 1.85f);
+            consider(tree + shade * 1.55f + side * .8f);
+            consider(tree + shade * 1.55f - side * .8f);
+        }
+    };
+    for (const auto& resource : resources)
+    {
+        if (resource.KeepsTree() || (resource.Item() == ResourceItem::Wood && !resource.Depleted()))
+        {
+            considerTree(resource.position);
+        }
+    }
+    if (!inBase)
+    {
+        for (int cell = 0; cell < CellCount; ++cell)
+        {
+            if (cells[cell] == 1 && IsTreeObstacle(cell))
+            {
+                considerTree(ObstaclePosition(cell));
+            }
+        }
+    }
+    if (directDistance < 20.f)
+    {
+        return {direct};
+    }
+    return found && !inBase ? ResidentRoute(from, nearest) : std::vector<Vec3>{};
+}
+
+void FirstLevel::ChooseVisitorFurniture(const World& world, Vec3 from, AnimalNPC& animal)
+{
+    float best = 12.f;
+    for (const auto& facility : home.facilities)
+    {
+        if ((!IsSeat(facility.decoration) && facility.DisplayCapacity() == 0) ||
+            !InBaseCamp(facility.position) || Distance(from, facility.position) > best + 2.f ||
+            !world.ActorActive(facility.ActorName(seed)))
+        {
+            continue;
+        }
+        const bool occupied = seat.facility == facility.id ||
+                              std::any_of(animals.begin(), animals.end(), [&](const AnimalNPC& visitor)
+                              {
+                                  return visitor.furnitureVisit == facility.id;
+                              });
+        if (occupied)
+        {
+            continue;
+        }
+
+        const Vec3 half = FurnitureSize(facility.decoration).HalfSize(facility.quarterTurns);
+        const Vec3 offsets[] = {{half.x + .55f, 0.f, 0.f}, {-half.x - .55f, 0.f, 0.f},
+                                {0.f, 0.f, half.z + .55f}, {0.f, 0.f, -half.z - .55f}};
+        for (Vec3 offset : offsets)
+        {
+            const Vec3 point = facility.position + offset;
+            const float distance = Distance(from, point);
+            if (distance >= best || !InBaseCamp(point) || NearTravelHatch(point) ||
+                !ClearSegment(from, point))
+            {
+                continue;
+            }
+            best = distance;
+            animal.furnitureVisit = facility.id;
+            animal.wanderGoal = point;
+            animal.hasWanderGoal = true;
+        }
+    }
+}
+
 void FirstLevel::UpdateResidents(World& world, float dt)
 {
     CpuScope scope(CpuMetric::Residents);
@@ -2035,17 +2152,54 @@ void FirstLevel::UpdateResidents(World& world, float dt)
             animal.lastConversationDay = -1;
         }
     }
+    // Shelter selection may use the existing route finder. Limit searches across the whole update.
+    bool searchedShelter = false;
+    bool searchedFurniture = false;
+    bool searchedStormHome = false;
+    const bool storm = climate.HasPrecipitation();
     for (size_t i = 0; i < residents.size(); ++i)
     {
         const auto name = "resident/" + std::to_string(i);
         auto& resident = residents[i];
         auto& animal = animals[i];
         animal.walking = false;
+        animal.running = false;
+        Biome habitat{};
+        const bool hasHabitatType = animal.PreferredBiome(habitat);
+        ResidentShelter shelter = ResidentShelter::None;
+        if (hasHabitatType && (animal.visitingBase || ResidentOnSchedule(animal, climate)))
+        {
+            shelter = storm ? ResidentShelter::Precipitation :
+                      climate.hour >= 12. && climate.hour < 18. && animal.IsHot(climate)
+                          ? ResidentShelter::Shade : ResidentShelter::None;
+        }
+        if (shelter != animal.shelter)
+        {
+            animal.shelter = shelter;
+            animal.shelterRoute.clear();
+            animal.atShelter = false;
+            animal.shelterRetry = 0.f;
+            animal.hasWanderGoal = false;
+            animal.furnitureVisit = 0;
+            animal.furniturePause = 0.f;
+            if (shelter == ResidentShelter::Precipitation)
+            {
+                animal.wanderWait = 0.f;
+            }
+        }
         if (!animal.visitingBase && Terrain() == WorldTerrain::CampsiteOnly && animal.hasHabitat &&
             !world.scene.WasDestroyed(name))
         {
-            const bool talking = dialogueResident == static_cast<int>(i);
-            const bool scheduled = ResidentOnSchedule(animal, climate);
+            const bool talking = dialogueResident == static_cast<int>(i) ||
+                                 (speakingResident == static_cast<int>(i) && conversationGestureRemaining > 0.f) ||
+                                 (giftExchange.resident == static_cast<int>(i) && giftExchange.remaining > 0.f);
+            const bool regularSchedule = ResidentOnSchedule(animal, climate);
+            const bool tutorialRabbit = baseTutorial.stage == BaseTutorialStage::Greeting &&
+                                        animal.species == AnimalSpecies::Rabbit;
+            // Keep roughly half of the usual outdoor residents available in a storm.
+            const bool stormRetreat = regularSchedule && storm && i % 2 == 0 && !tutorialRabbit;
+            const bool scheduled = regularSchedule && !stormRetreat;
+            animal.stormReturnRetry = stormRetreat ? std::max(0.f, animal.stormReturnRetry - dt) : 0.f;
             if (!scheduled && animal.schedule == ResidentSchedule::Uninitialized)
             {
                 animal.schedule = ResidentSchedule::Indoors;
@@ -2077,8 +2231,14 @@ void FirstLevel::UpdateResidents(World& world, float dt)
                 animal.returnHouse = -1;
                 animal.hasWanderGoal = false;
             }
-            if (!scheduled && !talking && animal.schedule == ResidentSchedule::Outdoors)
+            if (!scheduled && !talking && animal.schedule == ResidentSchedule::Outdoors &&
+                (!stormRetreat || (!searchedStormHome && animal.stormReturnRetry <= 0.f)))
             {
+                if (stormRetreat)
+                {
+                    searchedStormHome = true;
+                    animal.stormReturnRetry = 4.f;
+                }
                 animal.hasWanderGoal = false;
                 animal.returnHouse = -1;
                 float nearest = std::numeric_limits<float>::max();
@@ -2109,19 +2269,22 @@ void FirstLevel::UpdateResidents(World& world, float dt)
                     const Vec3 door = houses[animal.returnHouse].position + houseDoorOffset;
                     animal.returnRoute.insert(animal.returnRoute.begin(), door);
                 }
-                else
+                else if (!stormRetreat)
                 {
                     animal.returnRoute = ResidentRoute(resident.position, resident.home);
                 }
-                animal.schedule = animal.returnRoute.empty() ? ResidentSchedule::Indoors
-                                                             : ResidentSchedule::Returning;
+                if (!stormRetreat || !animal.returnRoute.empty())
+                {
+                    animal.schedule = animal.returnRoute.empty() ? ResidentSchedule::Indoors
+                                                                 : ResidentSchedule::Returning;
+                }
             }
             if (animal.schedule == ResidentSchedule::Returning && !talking)
             {
                 const Vec3 target = animal.returnRoute.back();
                 const Vec3 delta = target - resident.position;
                 const float remaining = Distance(target, resident.position);
-                const float stride = std::min(remaining, dt * 2.4f);
+                const float stride = std::min(remaining, dt * (storm ? 4.2f : 2.4f));
                 const Vec3 next = resident.position + delta * (stride / std::max(.0001f, remaining));
                 const bool entering = animal.returnHouse >= 0 && animal.returnRoute.size() == 1;
                 if (entering || ClearSegment(resident.position, next))
@@ -2131,7 +2294,8 @@ void FirstLevel::UpdateResidents(World& world, float dt)
                     {
                         animal.heading = std::atan2(delta.x, delta.z);
                         animal.walking = true;
-                        animal.walkPhase = std::fmod(animal.walkPhase + stride * 4.8f, 6.2831853f);
+                        animal.running = storm;
+                        animal.walkPhase = std::fmod(animal.walkPhase + stride * (storm ? 4.f : 4.8f), 6.2831853f);
                     }
                     if (remaining <= stride)
                     {
@@ -2156,11 +2320,12 @@ void FirstLevel::UpdateResidents(World& world, float dt)
                 }
                 if (animal.returnRoute.empty())
                 {
-                    animal.schedule = ResidentSchedule::Indoors;
+                    animal.schedule = stormRetreat && animal.returnHouse < 0 ? ResidentSchedule::Outdoors
+                                                                             : ResidentSchedule::Indoors;
                 }
                 continue;
             }
-            if (!scheduled)
+            if (!scheduled && !(stormRetreat && animal.schedule == ResidentSchedule::Outdoors))
             {
                 continue;
             }
@@ -2169,13 +2334,64 @@ void FirstLevel::UpdateResidents(World& world, float dt)
         {
             continue;
         }
-        if (!resident.wander || dialogueResident == static_cast<int>(i) || Distance(world.player, resident.position) < 2.3f ||
-            (speakingResident == static_cast<int>(i) && conversationGestureRemaining > 0))
+        const bool hurrying = animal.shelter == ResidentShelter::Precipitation;
+        if (!resident.wander || dialogueResident == static_cast<int>(i) ||
+            (!hurrying && Distance(world.player, resident.position) < 2.3f) ||
+            (speakingResident == static_cast<int>(i) && conversationGestureRemaining > 0) ||
+            (giftExchange.resident == static_cast<int>(i) && giftExchange.remaining > 0.f))
         {
             continue;
         }
-        Biome habitat{};
-        const bool restricted = Terrain() == WorldTerrain::CampsiteOnly && animal.PreferredBiome(habitat);
+        // Storm movement is handled by the indoor return route or continuous outdoor roaming.
+        if (animal.shelter == ResidentShelter::Shade)
+        {
+            if (animal.atShelter && Distance(resident.position, animal.shelterGoal) <= .20f)
+            {
+                continue;
+            }
+            animal.atShelter = false;
+            animal.shelterRetry -= dt;
+            if (animal.shelterRoute.empty() && animal.shelterRetry <= 0.f && !searchedShelter)
+            {
+                searchedShelter = true;
+                animal.shelterRetry = 4.f + static_cast<float>(i % 5) * .3f;
+                animal.shelterRoute = FindResidentShade(resident.position);
+                if (!animal.shelterRoute.empty())
+                {
+                    animal.shelterGoal = animal.shelterRoute.front();
+                    animal.hasWanderGoal = false;
+                }
+            }
+            if (!animal.shelterRoute.empty())
+            {
+                const Vec3 target = animal.shelterRoute.back();
+                const Vec3 delta = target - resident.position;
+                const float remaining = Distance(target, resident.position);
+                const float stride = std::min(remaining, dt * 2.1f);
+                const Vec3 next = resident.position + delta * (stride / std::max(.0001f, remaining));
+                if (ClearSegment(resident.position, next))
+                {
+                    resident.position = next;
+                    if (stride > 0.f)
+                    {
+                        animal.heading = std::atan2(delta.x, delta.z);
+                        animal.walking = true;
+                        animal.walkPhase = std::fmod(animal.walkPhase + stride * 4.8f, 6.2831853f);
+                    }
+                    if (remaining <= stride)
+                    {
+                        animal.shelterRoute.pop_back();
+                        animal.atShelter = animal.shelterRoute.empty();
+                    }
+                }
+                else
+                {
+                    animal.shelterRoute.clear();
+                }
+                continue;
+            }
+        }
+        const bool restricted = Terrain() == WorldTerrain::CampsiteOnly && hasHabitatType;
         const Vec3 origin = animal.visitingBase ? BaseCampCenter()
                             : Terrain() == WorldTerrain::CampsiteOnly ? animal.activityOrigin : resident.home;
         const auto valid = [&](Vec3 point)
@@ -2185,9 +2401,40 @@ void FirstLevel::UpdateResidents(World& world, float dt)
                 return InBaseCamp(point) && CanWalk(point);
             }
             const int cell = CellIndex(point);
-            return cell >= 0 && (!restricted || groundBiomes[cell] == habitat) && cells[cell] == 0 &&
-                   CanWalk(point);
+            return cell >= 0 && (!restricted || groundBiomes[cell] == habitat) &&
+                   (hurrying || cells[cell] == 0) && CanWalk(point);
         };
+        if (animal.visitingBase && !hurrying)
+        {
+            if (animal.furnitureVisit)
+            {
+                const auto* furniture = home.Find(animal.furnitureVisit);
+                if (!furniture || seat.facility == animal.furnitureVisit ||
+                    !world.ActorActive(furniture->ActorName(seed)))
+                {
+                    animal.furnitureVisit = 0;
+                    animal.furniturePause = 0.f;
+                    animal.hasWanderGoal = false;
+                }
+                else if (animal.furniturePause > 0.f)
+                {
+                    animal.furniturePause -= dt;
+                    if (animal.furniturePause > 0.f)
+                    {
+                        continue;
+                    }
+                    animal.furnitureVisit = 0;
+                    animal.furnitureCooldown = 5.f + static_cast<float>(i % 5);
+                }
+            }
+            animal.furnitureCooldown -= dt;
+            if (!animal.furnitureVisit && animal.furnitureCooldown <= 0.f && !searchedFurniture)
+            {
+                searchedFurniture = true;
+                animal.furnitureCooldown = 7.f + static_cast<float>(i % 5);
+                ChooseVisitorFurniture(world, resident.position, animal);
+            }
+        }
         if (!animal.hasWanderGoal)
         {
             animal.wanderWait -= dt;
@@ -2195,10 +2442,11 @@ void FirstLevel::UpdateResidents(World& world, float dt)
                 continue;
             std::minstd_rand random(animal.wanderSeed);
             std::uniform_real_distribution<float> angle(0.f, 6.2831853f);
-            std::uniform_real_distribution<float> range(3.f, 8.f);
+            std::uniform_real_distribution<float> range(hurrying ? 1.4f : 3.f, 8.f);
+            const float startAngle = hurrying ? angle(random) : 0.f;
             for (int attempt = 0; attempt < 6; ++attempt)
             {
-                const float direction = angle(random);
+                const float direction = hurrying ? startAngle + attempt * 1.04719755f : angle(random);
                 const Vec3 offset = Vec3{std::sin(direction), 0, std::cos(direction)} * range(random);
                 const Vec3 goal = resident.position + offset;
                 if (Distance(goal, origin) > 22.f || !valid(goal))
@@ -2215,25 +2463,38 @@ void FirstLevel::UpdateResidents(World& world, float dt)
                 }
             }
             animal.wanderSeed = random();
-            animal.wanderWait = .45f + static_cast<float>(animal.wanderSeed % 1200) * .001f;
+            animal.wanderWait = hurrying ? (animal.hasWanderGoal ? 0.f : .10f)
+                                        : .45f + static_cast<float>(animal.wanderSeed % 1200) * .001f;
         }
         if (!animal.hasWanderGoal)
             continue;
         const Vec3 delta = animal.wanderGoal - resident.position;
         const float remaining = Distance(animal.wanderGoal, resident.position);
-        const float stride = std::min(remaining, dt * 1.65f);
+        const float stride = std::min(remaining, dt * (hurrying ? 3.25f : 1.65f));
         const Vec3 next = resident.position + delta * (stride / std::max(.0001f, remaining));
         if (valid(next) && ClearSegment(resident.position, next))
         {
             resident.position = next;
             animal.heading = std::atan2(delta.x, delta.z);
             animal.walking = stride > 0.f;
-            animal.walkPhase = std::fmod(animal.walkPhase + stride * 4.8f, 6.2831853f);
+            animal.running = animal.walking && hurrying;
+            animal.walkPhase = std::fmod(animal.walkPhase + stride * (hurrying ? 4.f : 4.8f), 6.2831853f);
             animal.hasWanderGoal = remaining > stride;
+            if (!animal.hasWanderGoal && animal.furnitureVisit)
+            {
+                animal.furniturePause = 3.5f + static_cast<float>(i % 5) * .5f;
+                if (const auto* furniture = home.Find(animal.furnitureVisit))
+                {
+                    const Vec3 look = furniture->position - resident.position;
+                    animal.heading = std::atan2(look.x, look.z);
+                }
+            }
         }
         else
         {
             animal.hasWanderGoal = false;
+            animal.furnitureVisit = 0;
+            animal.furniturePause = 0.f;
         }
     }
 }
@@ -2430,6 +2691,10 @@ void FirstLevel::ResolveResidentInvitation(World& world, bool accepted)
     animal.wanderWait = .6f;
     animal.returnRoute.clear();
     animal.returnHouse = -1;
+    animal.shelter = ResidentShelter::None;
+    animal.shelterRoute.clear();
+    animal.atShelter = false;
+    animal.shelterRetry = 0.f;
     resident.position = position;
     resident.wander = true;
     dialogueResident = -1;
@@ -2449,7 +2714,61 @@ std::string FirstLevel::ResidentDialogueText() const
     }
     if (dialogueLine == 0)
     {
+        if (dialogueResident >= 0)
+        {
+            const auto& weather = TimeWeatherManager::Instance().State();
+            if (weather.raining)
+            {
+                return "비가 꽤 세네. 우산이 필요하겠어!";
+            }
+            if (weather.weather == SeasonalWeather::Snow)
+            {
+                return "눈이 계속 내리네. 손이 시려워!";
+            }
+        }
         return dialogueResident >= 0 ? residents[dialogueResident].line : "안녕! 이 길에서 만나다니 반가워.";
+    }
+    if (dialogueLine == 1 && dialogueResident >= 0)
+    {
+        const auto& animal = animals[dialogueResident];
+        const auto& weather = TimeWeatherManager::Instance().State();
+        if (weather.raining)
+        {
+            return "비가 꽤 오네. 서둘러 비를 피해야겠어.";
+        }
+        if (weather.weather == SeasonalWeather::Snow)
+        {
+            return "눈을 피해서 따뜻한 곳으로 가야겠어.";
+        }
+        if (animal.shelter == ResidentShelter::Shade)
+        {
+            return animal.atShelter ? "그늘에 있으니 한결 낫네. 너도 여기서 잠깐 쉬어 가."
+                                    : "햇볕이 뜨겁네. 근처 나무 그늘에서 좀 쉬어야겠어.";
+        }
+        if (animal.visitingBase)
+        {
+            const auto* furniture = home.Find(animal.furnitureVisit);
+            if (furniture && furniture->decoration == ResourceItem::WoodenShelf)
+            {
+                for (int slot = 0; slot < furniture->DisplayCapacity(); ++slot)
+                {
+                    if (furniture->storage.At(slot).count > 0)
+                    {
+                        return "선반에 진열해 둔 물건들 구경했어. 다음엔 뭐가 놓여 있을까?";
+                    }
+                }
+                return "이 선반에 네가 아끼는 물건을 진열하면 좋겠다.";
+            }
+            if (furniture && IsSeat(furniture->decoration))
+            {
+                return "여기 의자가 있으니 잠깐 쉬어 가기 좋네.";
+            }
+            if (furniture && furniture->decoration == ResourceItem::TeaTable)
+            {
+                return "이 티테이블에서 차 한 잔 나누면 좋겠다.";
+            }
+            return "이곳에 놀러 오는 게 좋아. 다음엔 어떻게 꾸며져 있을지 궁금해!";
+        }
     }
     return dialogueLine == 1 ? "어떤 곳을 둘러보고 있었어?" : "이야기 나눠서 즐거웠어. 또 만나자!";
 }

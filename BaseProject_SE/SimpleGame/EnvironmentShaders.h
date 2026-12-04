@@ -16,9 +16,10 @@ layout(location=10) in vec4 tangent;
 layout(location=11) in float material;
 layout(location=12) in uvec4 joints;
 layout(location=13) in vec4 weights;
-layout(location=14) in vec2 gait;
+layout(location=14) in vec3 gait;
 uniform mat4 viewProjection;
 uniform float windSeconds;
+uniform vec3 lakeWeather; // Drawdown, ice, visible rain.
 uniform int skinningEnabled;
 layout(std140) uniform SkinPalette
 {
@@ -64,14 +65,37 @@ void main()
         float hand=smoothstep(.44,.76,abs(p.x)/hip)*smoothstep(.40,.78,y);
         float leg=(1.-hand)*(1.-smoothstep(.35,.85,-p.z/hip));
         float swing=sin(gait.x)*side;
-        float armAngle=-.32*hand*swing*(1.-smoothstep(1.15,1.85,y));
-        float legAngle=.32*leg*swing*(1.-smoothstep(.76,1.15,y));
+        float stride=mix(.32,.48,gait.z);
+        float armAngle=-stride*hand*swing*(1.-smoothstep(1.15,1.85,y));
+        float legAngle=stride*leg*swing*(1.-smoothstep(.76,1.15,y));
         float angle=armAngle+legAngle;
         float pivot=hip*mix(1.,1.78,hand);
         float c=cos(angle), s=sin(angle);
         mat2 turn=mat2(c,s,-s,c);
         moved.yz=turn*(p.yz-vec2(pivot,0.))+vec2(pivot,0.);
-        moved.y+=.12*hip*max(0.,-side*cos(gait.x))*leg*(1.-smoothstep(.16,.90,y));
+        moved.y+=mix(.12,.18,gait.z)*hip*max(0.,-side*cos(gait.x))*leg*(1.-smoothstep(.16,.90,y));
+        localNormal[1].yz=turn[0];
+        localNormal[2].yz=turn[1];
+        localTangent=localNormal;
+    }
+    else if(gait.y<0.)
+    {
+        // Resident meshes bake the idle silhouette. Raise the arm region around the shoulder.
+        float hip=-gait.y;
+        float y=p.y/hip;
+        float arm=smoothstep(.43,.78,abs(p.x)/hip)*smoothstep(.55,.88,y)*
+                  (1.-smoothstep(1.68,2.01,y));
+        float reach=gait.x;
+        if(gait.z>0.)
+        {
+            float activeSide=smoothstep(.25,.70,p.x/hip);
+            reach=(.95+.27*sin(gait.x))*gait.z*activeSide;
+        }
+        float angle=-.95*reach*arm;
+        float c=cos(angle), s=sin(angle);
+        mat2 turn=mat2(c,s,-s,c);
+        vec2 pivot=vec2(hip*1.67,0.);
+        moved.yz=turn*(p.yz-pivot)+pivot;
         localNormal[1].yz=turn[0];
         localNormal[2].yz=turn[1];
         localTangent=localNormal;

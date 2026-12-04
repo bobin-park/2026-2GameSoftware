@@ -1088,7 +1088,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     // Negative radius identifies a torch in the shared light uniforms.
     const float torchLightRadius = world.firstLevel && world.firstLevel->inventory.Equipped(ResourceItem::NightLantern) ? 27.f : -18.f;
     int fireCount = 0;
-    enum class Emotion { Sad, Surprised, Happy, Disliked };
+    enum class Emotion { Sad, Surprised, Happy, Disliked, Hot };
     const auto showEmotion = [&](Vec3 face, Emotion emotion, float t, float size)
     {
         const float fade = std::min(1.f, std::min(t * 9.f, (1.f - t) * 6.f));
@@ -1114,6 +1114,14 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 height = .36f;
                 tilt = 0.f;
             }
+            else if (emotion == Emotion::Hot)
+            {
+                x = .60f + .23f * t;
+                y = .52f - .56f * t * t;
+                width = .24f;
+                height = .34f;
+                tilt = .25f;
+            }
             else if (emotion == Emotion::Happy)
             {
                 const float angle = .20f + i * 1.40f + .35f * t;
@@ -1127,8 +1135,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 y += .25f * std::sin(3.14159f * t);
             }
             const Vec3 anchor = face + right * (size * x) + up * (size * y);
-            sprites.push_back({anchor, 17, (right - up * tilt) * (width * size), float(emotion),
-                               (up + right * tilt) * (height * size), fade, tint, 0, SpriteFootDepth(anchor)});
+            const float icon = float(emotion == Emotion::Hot ? Emotion::Sad : emotion);
+            sprites.push_back({anchor, 17, (right - up * tilt) * (width * size), icon,
+                               (up + right * tilt) * (height * size), fade, tint, 0, footDepth(anchor)});
         }
     };
     bool player3DVisible = false;
@@ -2190,16 +2199,46 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                 pose.scale.y = .965f + .012f * std::cos(phase);
                                 matrix = SceneMatrix::FromTransform(pose);
                             }
+                            else if (world.firstLevel && !climate.raining && !world.firstLevel->animals[i].walking &&
+                                     world.firstLevel->animals[i].IsHot(climate))
+                            {
+                                const float cycle = std::fmod(world.time + static_cast<float>(i) * .73f, 3.6f);
+                                const float ramp = std::min(cycle / .45f, (2.85f - cycle) / .45f);
+                                float fanWeight = std::max(0.f, std::min(1.f, ramp));
+                                fanWeight *= fanWeight * (3.f - 2.f * fanWeight);
+                                motionWeight = fanWeight;
+                                walkPhase = cycle * 7.5f;
+                                walkHip = species == AnimalSpecies::Bear ? -.91f :
+                                          species == AnimalSpecies::Rabbit ? -.5624f :
+                                          species == AnimalSpecies::Owl ? -.45f : -.7304f;
+
+                                Transform pose;
+                                pose.position = position;
+                                pose.yaw = world.scene.WorldYaw(actor->Id());
+                                pose.pitch = -.065f * fanWeight;
+                                pose.scale.y = 1.f + .025f * fanWeight * std::sin(cycle * 4.5f);
+                                matrix = SceneMatrix::FromTransform(pose);
+
+                                const float faceHeight = species == AnimalSpecies::Owl ? 1.12f : -walkHip * 2.25f;
+                                const Vec3 face = matrix.Point({0, faceHeight * scale, 0}) + Vec3{.44f, .32f, .44f};
+                                showEmotion(face, Emotion::Hot, (cycle - .5f) / 1.7f, scale);
+                                if (fanWeight == 0.f)
+                                {
+                                    walkHip = 0.f;
+                                }
+                            }
                             else if (world.firstLevel && world.firstLevel->animals[i].walking)
                             {
                                 Transform pose;
                                 walkPhase = world.firstLevel->animals[i].walkPhase;
+                                const bool running = world.firstLevel->animals[i].running;
+                                motionWeight = running ? 1.f : 0.f;
                                 walkHip = species == AnimalSpecies::Bear ? .91f : species == AnimalSpecies::Rabbit ? .5624f : species == AnimalSpecies::Owl ? .35f : .7304f;
                                 const float step = walkPhase;
                                 pose.yaw = world.scene.WorldYaw(actor->Id());
                                 pose.position = position;
-                                pose.position.y += .035f * std::abs(std::sin(step));
-                                pose.pitch = .025f * std::sin(step);
+                                pose.position.y += (running ? .062f : .035f) * std::abs(std::sin(step));
+                                pose.pitch = (running ? .12f : 0.f) + .025f * std::sin(step);
                                 matrix = SceneMatrix::FromTransform(pose);
                             }
                             if (world.firstLevel)

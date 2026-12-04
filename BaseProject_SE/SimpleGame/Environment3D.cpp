@@ -2148,7 +2148,7 @@ bool Environment3D::Initialize()
         glVertexAttribDivisor(3 + i, 1);
     }
     glEnableVertexAttribArray(14);
-    glVertexAttribPointer(14, 2, GL_FLOAT, GL_FALSE, sizeof(Instance), reinterpret_cast<void*>(offsetof(Instance, gait)));
+    glVertexAttribPointer(14, 3, GL_FLOAT, GL_FALSE, sizeof(Instance), reinterpret_cast<void*>(offsetof(Instance, gait)));
     glVertexAttribDivisor(14, 1);
     glBindVertexArray(0);
     return true;
@@ -2239,7 +2239,7 @@ void Environment3D::Queue(EnvironmentModel kind,
                           Vec3 position,
                           float scale,
                           Color tint,
-                          bool preview, float walkPhase, float walkHip)
+                          bool preview, float walkPhase, float walkHip, float motionWeight)
 {
     if (kind == EnvironmentModel::Tree && treeSeason == Season::Winter)
     {
@@ -2272,6 +2272,7 @@ void Environment3D::Queue(EnvironmentModel kind,
     instance.matrix[14] = position.z;
     instance.gait[0] = walkPhase;
     instance.gait[1] = walkHip;
+    instance.gait[2] = motionWeight;
     instance.tint[0] = tint.r;
     instance.tint[1] = tint.g;
     instance.tint[2] = tint.b;
