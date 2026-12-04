@@ -76,6 +76,7 @@ SoundEffect playerFootstepEffect{L"player-footstep.wav", .12f};
 SoundEffect residentGreetingEffect{L"resident-greeting.wav", .13f};
 SoundEffect questCompleteEffect{L"quest-complete.wav", .17f};
 SoundEffect itemMadeEffect{L"item-made.wav", .15f};
+SoundEffect foodEatEffect{L"food-eat.wav", .13f};
 SoundEffect monsterEffects[] = {{L"bee-attack.wav", .16f},
                                {L"scorpion-sting.wav", .16f},
                                {L"pillbug-roll.wav", .16f},
@@ -107,7 +108,7 @@ void VisitSoundEffects(Visitor visit)
         visit(effect);
     }
     for (auto* effect : {&playerHitEffect, &playerFootstepEffect, &residentGreetingEffect,
-                         &questCompleteEffect, &itemMadeEffect})
+                         &questCompleteEffect, &itemMadeEffect, &foodEatEffect})
     {
         visit(*effect);
     }
@@ -619,6 +620,11 @@ void Idle(void)
             {
                 level->itemMadeSoundPending = false;
                 PlayEffect(itemMadeEffect);
+            }
+            if (level->foodEatSoundPending)
+            {
+                level->foodEatSoundPending = false;
+                PlayEffect(foodEatEffect);
             }
             for (size_t i = 0; i < level->monsterSounds.size(); ++i)
             {

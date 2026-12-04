@@ -2210,8 +2210,39 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 progress = elapsed <= .25f ? contact * elapsed / .25f
                                            : contact + (1 - contact) * (elapsed - .25f) / .35f;
             }
+            const float consumeProgress = world.firstLevel && action == 0 && world.firstLevel->consumeVisual > 0.f
+                                              ? 1.f - world.firstLevel->consumeVisual / FirstLevel::ConsumeSeconds
+                                              : -1.f;
+            const bool drinking = consumeProgress >= 0.f &&
+                                  (world.firstLevel->consumedItem == ResourceItem::NightFlowerTea ||
+                                   world.firstLevel->consumedItem == ResourceItem::HoneyNightFlowerTea);
+            const float pickupProgress = consumeProgress < 0.f && world.firstLevel && action == 0 && !world.moving &&
+                                                 world.firstLevel->pickupVisual > 0.f
+                                             ? 1.f - world.firstLevel->pickupVisual / FirstLevel::PickupSeconds
+                                             : -1.f;
+            auto playerMatrix = world.scene.WorldMatrix(playerActor->Id());
+            float seatWeight = 0.f;
+            float seatHeight = 0.f;
+            if (world.firstLevel && action == 0 && world.firstLevel->seat.facility)
+            {
+                const auto& seated = world.firstLevel->seat;
+                if (const auto* chair = world.firstLevel->home.Find(seated.facility))
+                {
+                    seatWeight = seated.Weight();
+                    seatHeight = seated.height;
+                    Transform local;
+                    local.position = chair->position;
+                    local.yaw = DecorYaw(chair->quarterTurns);
+                    local.pitch = seated.Pitch();
+                    const Vec3 point = SceneMatrix::FromTransform(local).Point(seated.offset);
+                    local.position = world.player + (point - world.player) * seatWeight;
+                    playerMatrix = SceneMatrix::FromTransform(local);
+                }
+            }
+            const float giftReach = giftHandVisible && action == 0 && !world.moving
+                                        ? world.firstLevel->giftExchange.Reach() : 0.f;
             playerModel.Prepare(
-                world.scene.WorldMatrix(playerActor->Id()),
+                playerMatrix,
                 world.time,
                 world.sceneRevision,
                 world.paused,
@@ -2469,8 +2500,40 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     }
                 };
                 const auto selected = world.firstLevel->inventory.Selected();
-                if (!world.neckAction.Busy() && HeldItemUsesLeftHand(selected))
+                const bool consuming = world.firstLevel->consumeVisual > 0 && world.firstLevel->hurtVisual <= 0 &&
+                                       world.firstLevel->deathTimer <= 0 && !world.neckAction.Busy();
+                const bool gifting = giftHandVisible && !world.moving && !world.neckAction.Busy() &&
+                                     world.firstLevel->hurtVisual <= 0.f;
+                if (gifting)
+                {
+                    const auto& exchange = world.firstLevel->giftExchange;
+                    const Vec3 playerHand = playerModel.LeftFoodMatrix().Point({});
+                    const Vec3 from = exchange.playerReceives ? residentGiftHand : playerHand;
+                    const Vec3 to = exchange.playerReceives ? playerHand : residentGiftHand;
+                    const float flight = std::max(0.f, std::min(1.f, (exchange.Progress() - .39f) / .20f));
+                    auto gift = SceneMatrix::Identity();
+                    const Vec3 position = from + (to - from) * flight +
+                                          Vec3{0, .13f * std::sin(flight * 3.14159265f), 0};
+                    gift.m[12] = position.x;
+                    gift.m[13] = position.y;
+                    gift.m[14] = position.z;
+                    if (exchange.Progress() < .85f)
+                    {
+                        environment.QueueShelfItem(EnvironmentModelForDrop(exchange.item), gift, 0.f);
+                    }
+                }
+                else if (consuming)
+                {
+                    constexpr float propTime = FirstLevel::ConsumeSeconds * .44f;
+                    if (world.firstLevel->consumeVisual > propTime)
+                    {
+                        queueCarried(world.firstLevel->consumedItem);
+                    }
+                }
+                else if (!world.neckAction.Busy() && HeldItemUsesLeftHand(selected))
+                {
                     queueCarried(selected);
+                }
                 const auto tool = world.firstLevel->inventory.Tool();
                 if ((!world.neckAction.Busy() || tool == ResourceItem::VenomSpear) &&
                     !HeldItemUsesLeftHand(tool))

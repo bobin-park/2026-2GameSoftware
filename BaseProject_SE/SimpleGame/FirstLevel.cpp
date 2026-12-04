@@ -1242,6 +1242,10 @@ bool FirstLevel::EatSelectedFood()
     {
         return true;
     }
+    consumedItem = item;
+    consumeVisual = ConsumeSeconds;
+    foodEatSoundPending = item != ResourceItem::NightFlowerTea && item != ResourceItem::HoneyNightFlowerTea;
+    pickupVisual = 0;
     const int recovery = nutrition.health + (stats.HasAnimalTrait(0) ? 4 : 0);
     stats.health = std::min(stats.MaxHealth(), stats.health + recovery);
     stats.survival.Feed(nutrition.fullness);

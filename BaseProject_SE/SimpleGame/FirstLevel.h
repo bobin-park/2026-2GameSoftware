@@ -223,6 +223,7 @@ public:
     bool playerHitSoundPending = false;
     bool questCompleteSoundPending = false;
     bool itemMadeSoundPending = false;
+    bool foodEatSoundPending = false;
     enum class MonsterSound : size_t
     {
         Bee,
