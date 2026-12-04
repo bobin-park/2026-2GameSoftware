@@ -14,6 +14,7 @@
 #include "DayNightShadowController.h"
 #include "DrawCallCounter.h"
 #include "GpuProfiler.h"
+#include "CameraView.h"
 #include <Windows.h>
 #include <wincodec.h>
 #include <wrl/client.h>
@@ -1323,7 +1324,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix, float wetnes
             }
             const Vec3 point = resource.position + Vec3{0.f, .58f, 0.f};
             sprites.push_back({point, 18.f, right * .52f, 0.f, up * .52f, 1.f, {1, 1, 1},
-                               resource.position.x + resource.position.z, SpriteFootDepth(point)});
+                               resource.position.x + resource.position.z, footDepth(point)});
         };
         const float wingPhase = world.time * 10.f;
         auto bee = [&](Vec3 position, float yaw, int health, float cooldown, float deathRemaining, float hitFlash)
@@ -1488,8 +1489,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix, float wetnes
                     found->second.previous = p;
                     found->second.seen = walkFrame;
                     const float phase = name == "player" ? world.movementPhase : found->second.phase;
-                    walkPhase = float(WalkSheetFrame(phase,
-                                                     name == "player" ? world.yaw : found->second.yaw));
+                    const float facing = name == "player" ? world.yaw : found->second.yaw;
+                    walkPhase = float(WalkSheetFrame(phase, facing - view.yaw));
                     if (name != "player" && walkAmount > 0 && found->second.lastFrame != int(walkPhase))
                         Profiler::Add(PerfCounter::SpriteNpcFrameChanges);
                     found->second.lastFrame = int(walkPhase);
@@ -1504,7 +1505,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix, float wetnes
                 if (!world.moving || world.neckAction.Busy() || walkAmount == 0)
                 {
                     walkPhase =
-                        float(IdleSheetFrame(world.neckAction.Busy() ? 0.f : world.idleTime, world.yaw));
+                        float(IdleSheetFrame(world.neckAction.Busy() ? 0.f : world.idleTime, world.yaw - view.yaw));
                     walkAmount = 9;
                 }
             }
@@ -1523,7 +1524,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix, float wetnes
                                1,
                                {1, 1, 1},
                                0,
-                               SpriteFootDepth(p),
+                               footDepth(p),
                                walkPhase,
                                walkAmount});
             if (ShouldCastSpriteShadow(name, size, p, world.player, world.ViewZoom(), sun.shadowsEnabled))
@@ -1677,7 +1678,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix, float wetnes
                                                1,
                                                {1, 1, 1},
                                                p.x * .31f + p.z * .21f,
-                                               SpriteFootDepth(p) + .002f});
+                                               footDepth(p) + .002f});
                         }
                     }
                 }
@@ -2073,7 +2074,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix, float wetnes
                     {
                         Profiler::Add(PerfCounter::InstancesVisible);
                         const auto sample = SampleGrizzlySprite(boss, world.time);
-                        const float flip = boss.direction.x - boss.direction.z > 0 ? 1.f : 0.f;
+                        const float flip = boss.direction.x * right.x + boss.direction.z * right.z > 0 ? 1.f : 0.f;
                         const float alpha = boss.stage == GrizzlyStage::Defeated
                                                 ? std::min(1.f, boss.deathVisualRemaining / .25f)
                                                 : 1.f;
@@ -2089,7 +2090,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix, float wetnes
                              alpha,
                              tint,
                              flip,
-                             SpriteFootDepth(foot)});
+                             footDepth(foot)});
                         if (sun.shadowsEnabled &&
                             SpriteShadowWithinRange(foot, world.player, world.ViewZoom()))
                         {
@@ -2375,7 +2376,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix, float wetnes
                 }
             }
         }
-        // World yaw zero points +Z; camera is on +X/+Z.
+        // World yaw zero points +Z.
         float x = std::sin(world.yaw), z = std::cos(world.yaw);
         size_t playerBegin = sprites.size();
         sprite("player", 16, 3.6f);
@@ -2884,7 +2885,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix, float wetnes
                                    1,
                                    {1, 1, 1},
                                    0,
-                                   SpriteFootDepth(world.scene.WorldPosition(actor->Id()))});
+                                   footDepth(world.scene.WorldPosition(actor->Id()))});
             }
         }
         std::stable_sort(sprites.begin(),
