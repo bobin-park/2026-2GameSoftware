@@ -38,6 +38,35 @@ void TestWeather()
     assert(clock.Configure(TimeWeatherSettings{}));
 }
 
+#ifndef NDEBUG
+void TestDebugWeather()
+{
+    auto& clock = TimeWeatherManager::Instance();
+    constexpr TimeWeatherSettings settings{24, 1};
+    assert(clock.Configure(settings, 42));
+    const double springMorning = clock.CalendarSeconds();
+    assert(clock.CycleDebugWeather() && clock.State().weather == SeasonalWeather::YellowDust);
+    assert(clock.CycleDebugWeather() && clock.State().raining && clock.State().HasPrecipitation());
+    assert(clock.State().groundWetness > 0.f && clock.CalendarSeconds() == springMorning);
+    clock.Update(1);
+    assert(clock.State().raining);
+    assert(!clock.CycleDebugWeather() && clock.State().weather == SeasonalWeather::Clear);
+    clock.AdvanceDebugSeason();
+    assert(clock.CycleDebugWeather() && clock.State().raining);
+    assert(clock.CycleDebugWeather() && clock.State().weather == SeasonalWeather::HeatWave);
+    clock.AdvanceDebugSeason();
+    assert(clock.CycleDebugWeather() && clock.State().raining);
+    clock.AdvanceDebugSeason();
+    assert(clock.CycleDebugWeather() && clock.State().weather == SeasonalWeather::Snow);
+    assert(clock.State().HasPrecipitation() && clock.State().snowCover > 0.f);
+    const auto winterSeconds = clock.CalendarSeconds();
+    clock.Update(24);
+    assert(clock.State().season == Season::Spring && !clock.State().HasPrecipitation());
+    assert(clock.Restore(settings, winterSeconds, 42));
+    assert(clock.State().weather == SeasonalWeather::Clear);
+}
+#endif
+
 void TestForecast()
 {
     auto& clock = TimeWeatherManager::Instance();
@@ -365,6 +394,9 @@ int main(int argc, char** argv)
         TestWeather();
         TestForecast();
         TestSeasonalWeatherBoundaries();
+#ifndef NDEBUG
+        TestDebugWeather();
+#endif
         return 0;
     }
 #ifndef NDEBUG
@@ -383,6 +415,14 @@ int main(int argc, char** argv)
         input.Key(Input::DebugNextSeason, false);
     }
     assert(clock.State().revision == revision + 4);
+    input.Key(Input::DebugNextWeather, true);
+    game.Update(0.f, input);
+    assert(clock.State().weather == SeasonalWeather::YellowDust);
+    input.Key(Input::DebugNextWeather, false);
+    input.Key(Input::DebugNextWeather, true);
+    game.Update(0.f, input);
+    assert(clock.State().raining && clock.State().HasPrecipitation());
+    input.Key(Input::DebugNextWeather, false);
     auto& level = *game.GetWorld().firstLevel;
     level.baseTutorial.stage = BaseTutorialStage::NightExploration;
     game.Update(0.f, input);

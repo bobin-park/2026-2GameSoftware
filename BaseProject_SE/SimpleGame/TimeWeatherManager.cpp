@@ -12,6 +12,14 @@ namespace
 constexpr float SeasonTemperatures[] = {18.f, 36.f, 14.f, -16.f};
 }
 
+float TimeWeatherState::LakeDrawdown(unsigned daysPerSeason) const
+{
+    const float seasonDay = static_cast<float>(dayOfYear % std::max(1u, daysPerSeason) + hour / 24.);
+    const float seasonalDrawdown = season == Season::Summer ? std::min(1.f, seasonDay)
+                                   : season == Season::Autumn ? std::max(0.f, 1.f - seasonDay) : 0.f;
+    return seasonalDrawdown * (1.f - .72f * groundWetness);
+}
+
 TimeWeatherManager& TimeWeatherManager::Instance()
 {
     static TimeWeatherManager manager;
@@ -46,6 +54,12 @@ void TimeWeatherManager::Update(double seconds)
     CpuScope scope(CpuMetric::TimeWeather);
     if (!std::isfinite(seconds) || seconds <= 0)
         return;
+#ifndef NDEBUG
+    if (seconds >= settings.secondsPerDay)
+    {
+        debugWeatherActive = false;
+    }
+#endif
     const double yearLength = settings.secondsPerDay * settings.daysPerSeason * 4;
     yearSeconds = std::fmod(yearSeconds + std::fmod(seconds, yearLength), yearLength);
     Refresh();
@@ -71,10 +85,45 @@ void TimeWeatherManager::AdvanceDebugSeason()
     yearSeconds = std::max(firstInstant, std::min(lastInstant, start + std::fmod(yearSeconds, dayLength)));
     Refresh();
 }
+
+bool TimeWeatherManager::CycleDebugWeather()
+{
+    CpuScope scope(CpuMetric::TimeWeather);
+    if (!debugWeatherActive)
+    {
+        debugWeatherDay = state.dayOfYear;
+        debugWeatherActive = true;
+        switch (state.season)
+        {
+        case Season::Spring: debugWeather = SeasonalWeather::YellowDust; break;
+        case Season::Summer:
+        case Season::Autumn: debugWeather = SeasonalWeather::Rain; break;
+        case Season::Winter: debugWeather = SeasonalWeather::Snow; break;
+        }
+    }
+    else if (debugWeather == SeasonalWeather::YellowDust)
+    {
+        debugWeather = SeasonalWeather::Rain;
+    }
+    else if (state.season == Season::Summer && debugWeather == SeasonalWeather::Rain)
+    {
+        debugWeather = SeasonalWeather::HeatWave;
+    }
+    else
+    {
+        debugWeatherActive = false;
+    }
+
+    Refresh();
+    return debugWeatherActive;
+}
 #endif
 
 void TimeWeatherManager::BuildWeatherCalendar()
 {
+#ifndef NDEBUG
+    debugWeatherActive = false;
+#endif
     const unsigned days = settings.daysPerSeason * 4;
     weatherCalendar.assign(days, SeasonalWeather::Clear);
     std::mt19937 random(weatherSeed ^ 0x29e1d483u);
@@ -109,6 +158,16 @@ void TimeWeatherManager::Refresh()
     unsigned int index = state.dayOfYear / settings.daysPerSeason;
     state.season = static_cast<Season>(index);
     state.weather = weatherCalendar[state.dayOfYear];
+#ifndef NDEBUG
+    if (debugWeatherActive && state.dayOfYear == debugWeatherDay)
+    {
+        state.weather = debugWeather;
+    }
+    else
+    {
+        debugWeatherActive = false;
+    }
+#endif
     state.raining = state.weather == SeasonalWeather::Rain;
     state.isNight = state.hour < 6 || state.hour >= 18;
     float sun = static_cast<float>(std::sin((state.hour - 6) / 24 * 6.283185307));
@@ -124,7 +183,7 @@ void TimeWeatherManager::Refresh()
     {
         const unsigned day = (state.dayOfYear + days - static_cast<unsigned>(daysAgo)) % days;
         const bool freezing = day / settings.daysPerSeason == static_cast<unsigned>(Season::Winter);
-        const auto weather = weatherCalendar[day];
+        const auto weather = daysAgo == 0 ? state.weather : weatherCalendar[day];
         const float hours = daysAgo == 0 ? static_cast<float>(state.hour) : 24.f;
         const float moistureRate = weather == SeasonalWeather::Rain ? 1.f / 3.f : -1.f / 8.f;
         const float snowRate = weather == SeasonalWeather::Snow ? 1.f / 8.f :

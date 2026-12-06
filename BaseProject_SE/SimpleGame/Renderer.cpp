@@ -361,16 +361,7 @@ void Renderer::Render(World& world, float revealProgress)
     glClearColor(.001f + .419f * skyLight, .002f + .448f * skyLight, .005f + .245f * skyLight, 1);
     glDepthMask(GL_TRUE);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    float wetness = climate.groundWetness;
-    float snowCover = climate.snowCover;
-#ifndef NDEBUG
-    if (weatherPreview != WeatherPreview::Automatic)
-    {
-        wetness = ShowsRain() ? 1.f : 0.f;
-        snowCover = ShowsSnow() ? 1.f : 0.f;
-    }
-#endif
-    spriteWorld.Render(world, matrix, wetness, snowCover, ShowsRain());
+    spriteWorld.Render(world, matrix, climate.groundWetness, climate.snowCover, climate.raining);
     Postprocess(world, matrix);
     UpdateInventoryPortrait(world);
     Profiler::Set(PerfCounter::RenderTargetBytes,
@@ -463,72 +454,19 @@ void Renderer::UpdateInventoryPortrait(const World& world)
     portraitVisible = true;
 }
 
-#ifndef NDEBUG
-const char* Renderer::CycleWeatherPreview()
-{
-    const auto season = TimeWeatherManager::Instance().State().season;
-    if (season == Season::Spring && weatherPreview == WeatherPreview::Automatic)
-    {
-        weatherPreview = WeatherPreview::YellowDust;
-        return u8"몽그리 — 날씨 미리보기: 황사 (F8)";
-    }
-    if (((season == Season::Summer || season == Season::Autumn) && weatherPreview == WeatherPreview::Automatic) ||
-        (season == Season::Spring && weatherPreview == WeatherPreview::YellowDust))
-    {
-        weatherPreview = WeatherPreview::Rain;
-        return u8"몽그리 — 날씨 미리보기: 비 (F8)";
-    }
-    if (season == Season::Summer && weatherPreview == WeatherPreview::Rain)
-    {
-        weatherPreview = WeatherPreview::HeatHaze;
-        return u8"몽그리 — 날씨 미리보기: 아지랑이 (F8)";
-    }
-    if (season == Season::Winter && weatherPreview == WeatherPreview::Automatic)
-    {
-        weatherPreview = WeatherPreview::Snow;
-        return u8"몽그리 — 날씨 미리보기: 눈 (F8)";
-    }
-    return ResetWeatherPreview();
-}
-
-const char* Renderer::ResetWeatherPreview()
-{
-    weatherPreview = WeatherPreview::Automatic;
-    return u8"몽그리";
-}
-#endif
-
 bool Renderer::ShowsYellowDust() const
 {
-#ifndef NDEBUG
-    if (weatherPreview != WeatherPreview::Automatic)
-    {
-        return weatherPreview == WeatherPreview::YellowDust;
-    }
-#endif
     const auto& climate = TimeWeatherManager::Instance().State();
     return climate.weather == SeasonalWeather::YellowDust;
 }
 
 bool Renderer::ShowsRain() const
 {
-#ifndef NDEBUG
-    if (weatherPreview != WeatherPreview::Automatic)
-    {
-        return weatherPreview == WeatherPreview::Rain;
-    }
-#endif
     return TimeWeatherManager::Instance().State().raining;
 }
 
 bool Renderer::ShowsSnow() const
 {
-#ifndef NDEBUG
-    if (weatherPreview != WeatherPreview::Automatic)
-    {
-        return weatherPreview == WeatherPreview::Snow;
-    }
-#endif
     return TimeWeatherManager::Instance().State().weather == SeasonalWeather::Snow;
 }
 
@@ -585,19 +523,11 @@ void Renderer::Postprocess(const World& world, const float* matrix)
     }
 
     // Keep rain on the world composite so the HUD stays clear.
-    float rainStrength = ShowsRain() ? (climate.season == Season::Summer ? 1.f : .65f) : 0.f;
-    float snowStrength = ShowsSnow() ? 1.f : 0.f;
+    const float rainStrength = ShowsRain() ? (climate.season == Season::Summer ? 1.f : .65f) : 0.f;
+    const float snowStrength = ShowsSnow() ? 1.f : 0.f;
     const float heat = std::max(0.f, std::min(1.f, (climate.temperatureCelsius - 34.f) / 6.f));
-    float shimmer = climate.season == Season::Summer && !dusty && rainStrength == 0.f && snowStrength == 0.f
+    const float shimmer = climate.season == Season::Summer && !dusty && rainStrength == 0.f && snowStrength == 0.f
                         ? heat * climate.daylight : 0.f;
-#ifndef NDEBUG
-    if (weatherPreview != WeatherPreview::Automatic)
-    {
-        rainStrength = ShowsRain() ? 1.f : 0.f;
-        snowStrength = ShowsSnow() ? 1.f : 0.f;
-        shimmer = weatherPreview == WeatherPreview::HeatHaze ? 1.f : 0.f;
-    }
-#endif
     if (dusty || shimmer > 0.f)
     {
         glActiveTexture(GL_TEXTURE2);

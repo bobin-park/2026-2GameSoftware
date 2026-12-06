@@ -47,6 +47,8 @@ struct TimeWeatherState
         return season == Season::Winter;
     }
 
+    float LakeDrawdown(unsigned daysPerSeason) const;
+
     bool HasPrecipitation() const
     {
         return (season != Season::Winter && raining) ||
@@ -80,6 +82,7 @@ public:
 #ifndef NDEBUG
     void AdvanceDebugSeason();
     void ToggleDebugDayNight();
+    bool CycleDebugWeather();
 #endif
     const TimeWeatherState& State() const;
     const TimeWeatherSettings& Settings() const;
@@ -99,5 +102,10 @@ private:
     TimeWeatherSettings settings;
     TimeWeatherState state;
     double yearSeconds = 0;
+#ifndef NDEBUG
+    bool debugWeatherActive = false;
+    unsigned debugWeatherDay = 0;
+    SeasonalWeather debugWeather = SeasonalWeather::Clear;
+#endif
 };
 } // namespace tutorial

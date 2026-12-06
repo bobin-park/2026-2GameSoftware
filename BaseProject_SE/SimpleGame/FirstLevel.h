@@ -11,6 +11,7 @@
 #include "GrizzlyBoss.h"
 #include <array>
 #include <cstdint>
+#include <deque>
 
 namespace tutorial
 {
@@ -270,11 +271,13 @@ public:
     Vec3 placementPosition;
     int placementQuarterTurns = 0;
     bool placementValid = false;
+    PlacementFailure placementFailure = PlacementFailure::None;
     bool placementPreviewVisible = false;
     std::uint64_t openStorage = 0;
     bool CanPlaceFacility(Vec3 position, Vec3 player, bool restoring = false,
                           ResourceItem decoration = ResourceItem::Count, int quarterTurns = 0,
                           std::uint64_t ignoredFacility = 0) const;
+    static const char* PlacementFailureText(PlacementFailure failure);
     bool PlaceFacility(World& world, Vec3 position);
     ResourceItem PlacementItem() const;
     bool HandleFurnitureMove(World& world, Input& input);
@@ -376,7 +379,37 @@ public:
     std::string notice;
     float noticeTimer = 0;
 
+    struct SurvivalHealthChange
+    {
+        std::int64_t timestampMs;
+        int delta;
+        const char* reason;
+    };
+    const std::deque<SurvivalHealthChange>& SurvivalHealthHistory() const
+    {
+        return survivalHealthHistory;
+    }
+
+    struct MonitorEvent
+    {
+        const char* category;
+        std::string label;
+        std::string detail;
+    };
+    const std::deque<MonitorEvent>& MonitorEvents() const
+    {
+        return monitorEvents;
+    }
+
 private:
+    PlacementFailure CheckFacilityPlacement(Vec3 position, Vec3 player, bool restoring,
+                                             ResourceItem decoration, int quarterTurns,
+                                             std::uint64_t ignoredFacility = 0) const;
+    void ReportPlacementFailure(ResourceItem item, Vec3 position, PlacementFailure failure, bool moving);
+    std::deque<MonitorEvent> monitorEvents;
+    void RecordMonitorEvent(const char* category, std::string label, std::string detail);
+    std::deque<SurvivalHealthChange> survivalHealthHistory;
+    void RecordSurvivalHealthChange(int delta, const char* reason);
     float dragStartX = 0, dragStartY = 0;
     ItemSlot dragOriginal;
     int cookingConfirmation = 0;
@@ -422,6 +455,7 @@ private:
     std::vector<Vec3> ResidentRoute(Vec3 from, Vec3 destination) const;
     Vec3 OwlDeparture(Vec3 home) const;
     void UpdateResidents(World& world, float dt);
+    void EnsureResidentBiomes();
     std::vector<Vec3> FindResidentShade(Vec3 from) const;
     void ChooseVisitorFurniture(const World& world, Vec3 from, AnimalNPC& animal);
 };

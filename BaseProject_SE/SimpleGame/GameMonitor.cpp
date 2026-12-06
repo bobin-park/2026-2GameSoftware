@@ -9,6 +9,7 @@
 #include <exception>
 #include <iostream>
 #include <algorithm>
+#include <cmath>
 
 namespace tutorial
 {
@@ -57,6 +58,112 @@ const char* MonsterName(MonsterSpecies species)
         return "콩벌레";
     default:
         return "벌";
+    }
+}
+
+const char* MonsterCombatState(const HumanNPC& npc, bool paused)
+{
+    if (paused)
+    {
+        return "일시정지";
+    }
+    if (npc.hitFlash > 0.f)
+    {
+        return "피격 · 경직";
+    }
+    if (npc.species == MonsterSpecies::Pillbug)
+    {
+        switch (npc.pillbug.phase)
+        {
+        case PillbugAttack::Phase::Curling: return "공격 준비 · 몸 말기";
+        case PillbugAttack::Phase::Rolling: return "공격 · 구르기";
+        case PillbugAttack::Phase::Uncurling: return "회복 · 몸 펴기";
+        default: break;
+        }
+    }
+    else if (npc.attackCooldown > 0.f)
+    {
+        const bool bee = npc.species == MonsterSpecies::Bee;
+        const float impact = bee ? HumanNPC::BeeImpact : HumanNPC::ScorpionImpact;
+        const float recovery = bee ? HumanNPC::BeeRecoveryEnd : HumanNPC::ScorpionRecoveryEnd;
+        return npc.attackCooldown > impact ? "공격 준비" : npc.attackCooldown > recovery ? "공격" : "회복";
+    }
+    switch (npc.state)
+    {
+    case HumanState::Chase: return "추적";
+    case HumanState::Return: return "복귀";
+    case HumanState::Flee: return "도주";
+    default: return "배회";
+    }
+}
+
+std::string ItemStackLabel(const ItemSlot& slot)
+{
+    return slot.count > 0 && slot.item != ResourceItem::Count
+               ? std::string(HarvestableObject::Name(slot.item)) + " ×" + std::to_string(slot.count)
+               : "비어 있음";
+}
+
+std::string NutritionLabel(ConsumableEffect effect)
+{
+    return "체력 +" + std::to_string(effect.health) + " · 포만감 +" + std::to_string(effect.fullness);
+}
+
+void CollectFacilities(const FirstLevel& level, double elapsed, monitoring::Snapshot& snapshot)
+{
+    constexpr const char* names[] = {"보관함", "제작대", "텃밭", "모닥불", "건조대", "장식"};
+    for (const auto& facility : level.home.facilities)
+    {
+        if (!level.InBaseCamp(facility.position))
+        {
+            continue;
+        }
+        std::string detail;
+        const int display = facility.DisplayCapacity();
+        if (display > 0 || facility.HasStorage())
+        {
+            const int capacity = display > 0 ? display : HomeFacility::StorageCapacity;
+            int used = 0;
+            for (int i = 0; i < capacity; ++i)
+            {
+                used += facility.storage.At(i).count > 0;
+                if (display > 0)
+                {
+                    detail += " · " + ItemStackLabel(facility.storage.At(i));
+                }
+            }
+            detail = std::to_string(used) + "/" + std::to_string(capacity) + "칸" + detail;
+        }
+        else if (facility.kind == FacilityKind::Campfire)
+        {
+            detail = facility.fuelSeconds > 0
+                         ? "연료 " + std::to_string(static_cast<int>(std::ceil(facility.fuelSeconds))) + "초"
+                         : "꺼짐";
+            detail += facility.clayPot ? " · 냄비 설치됨" : " · 냄비 없음";
+        }
+        else if (facility.kind == FacilityKind::DryingRack || facility.kind == FacilityKind::Garden)
+        {
+            const auto remaining = std::max(0., facility.readyAt - elapsed);
+            detail = facility.crop == ResourceItem::Count ? "비어 있음" :
+                std::string(HarvestableObject::Name(facility.crop)) +
+                    (remaining == 0 ? " · 회수 가능" :
+                     " · 남은 게임 진행 시간 " + std::to_string(static_cast<int>(std::ceil(remaining))) + "초");
+        }
+        else if (facility.decoration == ResourceItem::FlowerPot)
+        {
+            detail = facility.flower == ResourceItem::Count ? "빈 화분" : HarvestableObject::Name(facility.flower);
+        }
+        else if (facility.decoration == ResourceItem::WoodenGate)
+        {
+            detail = facility.gateOpen ? "열림" : "닫힘";
+        }
+        else
+        {
+            continue;
+        }
+        const char* name = facility.decoration == ResourceItem::Count ? names[static_cast<unsigned>(facility.kind)]
+                           : HarvestableObject::Name(facility.decoration);
+        snapshot.gameplay.push_back({"facility-live", std::string(name) + " #" + std::to_string(facility.id), detail});
     }
 }
 
@@ -136,7 +243,7 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
     snapshot.gameInfo = {
         {"거점과 탐사지역", "바닥 문으로 왕복하거나 거점에서 H로 탐사지역에 이동합니다.", "구현", "FirstLevel"},
         {"시작 튜토리얼", "도구 제작 → 첫 끼니 → 밤 탐사 → 주민 대화", "구현", "BaseTutorial"},
-        {"야간 채집", "호수 다슬기는 밤에만 채집할 수 있으며 다음 밤에 다시 나옵니다.", "구현", "HarvestableObject"},
+        {"야간 채집", "다슬기는 호수가 얼지 않은 계절의 밤에 채집할 수 있으며 다음 밤에 다시 나옵니다. 겨울에는 호수가 얼어 미역·다슬기 채집과 양동이 물 담기가 막힙니다.", "구현", "HarvestableObject"},
         {"목재와 수지", "목재 2~3개, 수지 기본 낮 35%·밤 65% 및 계절 보정", "구현", "TreeHarvestRewards"},
         {"주민 초대", "호감도 99%부터 수락·거절을 선택하고 수락한 주민은 거점에서 배회합니다.", "구현", "AnimalNPC"},
         {"생존", "포만감·체온·HP와 횃불, 기후 장비가 생존에 영향을 줍니다.", "구현", "SurvivalComponent"},
@@ -159,6 +266,124 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
         }
         return description;
     };
+    constexpr struct
+    {
+        ResourceItem item;
+        const char* habitat;
+        const char* location;
+        const char* gathering;
+    } gatherables[] = {
+        {ResourceItem::Wood, "숲", "목재 나무",
+         "도끼로 베면 목재 2~3개가 바닥에 떨어집니다. R로 회수합니다."},
+        {ResourceItem::Twig, "숲", "목재 나무의 추가 드롭",
+         "나무를 베면 확률적으로 떨어집니다. R로 회수합니다."},
+        {ResourceItem::Resin, "숲", "목재 나무의 추가 드롭",
+         "밤에 나무를 베면 낮보다 더 잘 나옵니다. 기본 확률은 낮 35%, 밤 65%이며 계절 보정이 적용될 수 있습니다."},
+        {ResourceItem::Banana, "숲", "바나나 나무의 열매",
+         "열매를 하나씩 채집합니다. 봄·여름에는 재생에 3~5일, 가을에는 5~7일 걸리며 겨울에는 재생이 멈춥니다."},
+        {ResourceItem::PlantFiber, "초원", "초원에 난 풀",
+         "도구 없이 채집할 수 있습니다. 밧줄과 섬유 가방 등 제작에 씁니다."},
+        {ResourceItem::Mushroom, "초원", "초원과 일부 호숫가",
+         "도구 없이 채집할 수 있습니다. 버섯 수프 등 요리 재료입니다."},
+        {ResourceItem::Carrot, "초원", "중앙 탐사지역의 초원",
+         "도구 없이 뽑으며 한 포기에서 당근 1개를 얻습니다."},
+        {ResourceItem::NightFlower, "초원", "밤의 초원",
+         "밤에만 나타나 은은하게 빛납니다. 한 송이씩 채집하며 다음 밤에 다시 자랍니다."},
+        {ResourceItem::Stone, "사막", "바위",
+         "곡괭이를 장착하고 바위를 클릭해 캡니다. 내구도가 남아 있으면 여러 번 클릭해야 합니다."},
+        {ResourceItem::Clay, "사막", "사막의 점토와 일부 호숫가",
+         "도구 없이 채집할 수 있습니다. 점토 냄비나 타일 제작에 씁니다."},
+        {ResourceItem::Coconut, "사막", "사막 오아시스의 코코넛 나무",
+         "열매를 하나씩 채집합니다. 봄·여름에는 재생에 3~5일, 가을에는 5~7일 걸리며 겨울에는 재생이 멈춥니다."},
+        {ResourceItem::Seaweed, "호수", "호수 안",
+         "물가에서 닿는 위치의 미역을 채집합니다. 호수가 얼어 있는 겨울에는 채집할 수 없습니다."},
+        {ResourceItem::Snail, "호수", "밤의 호수 안",
+         "밤에만 채집할 수 있습니다. 한 지점에서 1개를 얻고 다음 밤에 다시 나옵니다. 겨울에는 결빙으로 채집할 수 없습니다."}
+    };
+    for (const auto& entry : gatherables)
+    {
+        const char* name = HarvestableObject::Name(entry.item);
+        snapshot.gameInfo.push_back({name, entry.location, entry.habitat, "채집 도감"});
+        snapshot.gameplay.push_back({"item-icon", name, std::to_string(static_cast<unsigned>(entry.item))});
+        snapshot.gameplay.push_back({"gathering-condition", name, entry.gathering});
+    }
+    for (unsigned i = 0; i < static_cast<unsigned>(ResourceItem::Count); ++i)
+    {
+        const auto item = static_cast<ResourceItem>(i);
+        const auto effect = ItemNutrition(item);
+        const double shelfLife = Inventory::ShelfLifeDays(item);
+        const bool edible = effect.health || effect.fullness;
+        if (!edible && shelfLife == 0)
+        {
+            continue;
+        }
+        std::string detail = edible ? NutritionLabel(effect) : "요리·보존 재료";
+        if (shelfLife > 0)
+        {
+            detail += " · 기본 보존 " + std::to_string(static_cast<int>(shelfLife)) + "일";
+            if (edible)
+            {
+                detail += " · 신선도 1~25%: " + NutritionLabel(ItemNutrition(item, .25f)) +
+                          " · 신선도 0%: " + NutritionLabel(ItemNutrition(item, 0.f));
+            }
+        }
+        snapshot.gameplay.push_back({"food-reference", HarvestableObject::Name(item), detail});
+    }
+    constexpr struct
+    {
+        ResourceItem item;
+        const char* effect;
+    } clothingEffects[] = {
+        {ResourceItem::WinterCoat, "의류 칸 · 기온이 8°C 미만일 때 추위로 인한 체온 하락을 막습니다."},
+        {ResourceItem::RainCover, "의류 칸 · 비를 맞았을 때 생기는 체온 하락을 막습니다."},
+        {ResourceItem::ShellVest, "의류 칸 · 물리 방어력이 3 올라갑니다."},
+        {ResourceItem::OwlCloak, "의류 칸 · 밤에 추위나 비로 체온이 떨어지는 속도를 25% 줄입니다. 올빼미 호감도 2단계 보상입니다."}
+    };
+    for (const auto& entry : clothingEffects)
+    {
+        snapshot.gameplay.push_back({"clothing-reference", HarvestableObject::Name(entry.item), entry.effect});
+    }
+
+    const auto torchEffect = [](ResourceItem item)
+    {
+        return "꼬리 칸 · 주변을 비춥니다. 새 횃불은 장착 중 " +
+               std::to_string(Inventory::MaxDurability(item)) + "초 동안 연소합니다.";
+    };
+    for (const auto item : {ResourceItem::Torch, ResourceItem::ResinTorch})
+    {
+        snapshot.gameplay.push_back({"tool-reference", HarvestableObject::Name(item), torchEffect(item)});
+    }
+
+    const auto equipmentEffect = [](ResourceItem item, const char* effect)
+    {
+        return std::string(effect) + " · 최대 내구도 " + std::to_string(Inventory::MaxDurability(item));
+    };
+    const auto poultice = "선택해 사용 · " + NutritionLabel(ItemNutrition(ResourceItem::HerbalPoultice));
+    const std::pair<ResourceItem, std::string> survivalEffects[] = {
+        {ResourceItem::Umbrella, equipmentEffect(ResourceItem::Umbrella,
+            "꼬리 칸 · 비와 낮 30°C 이상의 더위로 생기는 체온 변화를 막습니다")},
+        {ResourceItem::IceBag, equipmentEffect(ResourceItem::IceBag,
+            "의류 칸 · 낮과 밤 모두 기온이 30°C 이상일 때 더위로 인한 체온 상승을 막습니다")},
+        {ResourceItem::NightLantern, "꼬리 칸 · 횃불보다 넓은 범위를 비추며 연료를 소모하지 않습니다. 올빼미 호감도 3단계 보상입니다."},
+        {ResourceItem::FiberBag, "가방 칸 · Tab 인벤토리의 일반 칸이 7→13칸으로 늘고, 일반 재료 묶음 한도가 64→128개로 늘어납니다."},
+        {ResourceItem::HerbalPoultice, poultice},
+        {ResourceItem::ClimateHerb, "선택해 사용 · 60초 동안 더위와 추위로 인한 체온 변화를 완화합니다."},
+        {ResourceItem::Bucket, "도구 칸 · 얼지 않은 호숫가에서 R을 눌러 물을 담습니다."},
+        {ResourceItem::WaterBucket, "밤꽃차 같은 조리법에 쓰입니다. 제작에 물을 쓰면 빈 양동이로 돌아옵니다."},
+        {ResourceItem::CampfireKit, "설치형 · 주변을 밝히고 체온을 보호합니다. 목재 1개로 연료 60초를 보충하며 최대 240초까지 채웁니다. 과일을 굽거나 냄비를 올릴 수 있습니다."},
+        {ResourceItem::ClayPot, "선택 후 모닥불에서 R · 불이 켜진 모닥불에 올리면 수프와 차를 조리할 수 있습니다. 빈손으로 R을 눌러 회수합니다."},
+        {ResourceItem::CookingKit, "설치형 · 가까이에서 R로 음식 제작창을 열고 조리대가 필요한 요리를 만들 수 있습니다."},
+        {ResourceItem::StorageKit, "설치형 · R로 12칸 보관함을 엽니다. 음식의 남은 보존 시간은 가방에 둘 때의 두 배입니다."},
+        {ResourceItem::DryingRackKit, "설치형 · R로 바나나·버섯·미역을 건조합니다. 신선도 25% 초과가 필요하며 게임 내 반나절 뒤 회수할 수 있습니다."},
+        {ResourceItem::GardenKit, "설치형 · 최대 2개. 바나나나 코코넛을 선택해 R로 심습니다. 바나나는 2일, 코코넛은 3일 뒤 수확하며 여름 바나나와 가을 코코넛은 수확량이 1개 늘어납니다."},
+        {ResourceItem::Rope, "제작 재료 · 식물 섬유로 만들며 가방, 건조대, 양동이 등에 사용합니다."},
+        {ResourceItem::FieldNotebook, "선택하거나 소지 중 J로 탐사 기록을 열고 닫습니다."}
+    };
+    for (const auto& entry : survivalEffects)
+    {
+        snapshot.gameplay.push_back({"survival-reference", HarvestableObject::Name(entry.first), entry.second});
+    }
+
     constexpr const char* recipeGroups[] = {"도구", "의류", "음식", "생존"};
     for (const auto& recipe : CraftingSystem::Recipes())
     {
@@ -285,6 +510,37 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
     const char* area = atBase ? "거점 마을" : "탐사지역";
     const auto& stats = level->stats;
     const auto& inventory = level->inventory;
+    constexpr const char* equipmentNames[] = {"도구", "꼬리 광원", "가방", "의류"};
+    const auto addSlot = [&](int index, std::string label)
+    {
+        const auto& slot = inventory.At(index);
+        if (index == inventory.SelectedIndex())
+        {
+            label += " · 선택";
+        }
+        std::string detail = ItemStackLabel(slot);
+        if (slot.count > 0 && slot.durability > 0)
+        {
+            detail += " · 내구도 " + std::to_string(slot.durability);
+        }
+        if (slot.count > 0 && slot.freshSpan > 0)
+        {
+            detail += " · 신선도 " + std::to_string(std::lround(inventory.Freshness(index) * 100.f)) + "%";
+        }
+        snapshot.gameplay.push_back({"inventory-live", std::move(label), std::move(detail)});
+    };
+    for (int i = 0; i < inventory.OrdinaryCapacity(); ++i)
+    {
+        addSlot(i, "가방 " + std::to_string(i + 1));
+    }
+    for (int i = 0; i < Inventory::EquipmentSlots; ++i)
+    {
+        addSlot(Inventory::EquipmentIndex(i), equipmentNames[i]);
+    }
+    for (const auto& event : level->MonitorEvents())
+    {
+        snapshot.gameplay.push_back({event.category, event.label, event.detail});
+    }
     auto& player = snapshot.player;
     player.statsAvailable = true;
     player.health = stats.health;
@@ -308,6 +564,7 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
             return level->InBaseCamp(facility.position);
         });
         snapshot.gameplay.push_back({"base", "설치된 시설·장식", std::to_string(facilities) + "개"});
+        CollectFacilities(*level, world.elapsed, snapshot);
         const auto* cost = level->BaseExpansionCost();
         snapshot.gameplay.push_back({"base", "다음 확장", cost ? ingredients(*cost) : "최대 확장"});
         snapshot.regionMap = {true, position(level->TravelHatch(world.player)),
@@ -319,6 +576,31 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
     snapshot.gameplay.push_back({"climate", "날짜·시각", ClockLabel(time) + (time.isNight ? " · 밤" : " · 낮")});
     snapshot.gameplay.push_back({"climate", "계절·날씨", std::string(TimeWeatherManager::SeasonName(time.season)) +
                                  " · " + TimeWeatherManager::WeatherName(time.weather)});
+    const bool frozen = time.LakeFrozen();
+    const auto percent = [](float value)
+    {
+        return std::to_string(std::lround(value * 100.f)) + "%";
+    };
+    const auto daysPerSeason = TimeWeatherManager::Instance().Settings().daysPerSeason;
+    snapshot.gameplay.push_back({"environment", "강수",
+                                 time.HasPrecipitation() ? (time.raining ? "비" : "눈") : "없음"});
+    snapshot.gameplay.push_back({"environment", "지면 습윤도", percent(time.groundWetness)});
+    snapshot.gameplay.push_back({"environment", "적설도", percent(time.snowCover)});
+    snapshot.gameplay.push_back({"environment", "호수 결빙", frozen ? "얼어 있음" : "얼지 않음"});
+    snapshot.gameplay.push_back({"environment", "호수 수위 감소 효과",
+                                 frozen ? "결빙 중" : percent(time.LakeDrawdown(daysPerSeason))});
+    const bool canFillBucket = inventory.At(Inventory::EquipmentIndex(0)).count == 1 &&
+                               level->CanFillBucket(world.player);
+    const char* bucketStatus = atBase ? "탐사지역 호숫가에서 가능"
+                               : frozen ? "결빙으로 불가"
+                               : canFillBucket ? "가능" : "빈 양동이 장착·호숫가 접근 필요";
+    snapshot.gameplay.push_back({"environment", "현재 위치에서 물 담기",
+                                 bucketStatus});
+    for (const auto& change : level->SurvivalHealthHistory())
+    {
+        snapshot.gameplay.push_back({"survival-health", std::to_string(change.timestampMs),
+                                     std::string(change.reason) + "|" + std::to_string(change.delta)});
+    }
     const auto stage = level->baseTutorial.stage;
     const char* timeMode = stage == BaseTutorialStage::NightExploration ? "튜토리얼 밤 유지"
                            : stage == BaseTutorialStage::Greeting ? "튜토리얼 아침 유지" : "정상 진행";
@@ -347,28 +629,100 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
 
     int snailSites = 0;
     int availableSnails = 0;
-    const auto countSnail = [&](const HarvestableObject& resource)
+    struct ResourceCount
     {
-        if (resource.Item() == ResourceItem::Snail && atBase == level->InBaseCamp(resource.position))
+        int sites = 0;
+        int available = 0;
+        int fruitWaiting = 0;
+        int fruitAvailable = 0;
+        double earliest = 0;
+    };
+    std::array<ResourceCount, static_cast<size_t>(ResourceItem::Count)> resourceCounts{};
+    const auto countResource = [&](const HarvestableObject& resource)
+    {
+        const bool base = level->InBaseCamp(resource.position);
+        const bool available = resource.AvailableToHarvest();
+        if (resource.Item() == ResourceItem::Snail && atBase == base)
         {
             ++snailSites;
-            availableSnails += resource.AvailableToHarvest();
+            availableSnails += available;
+        }
+        if (base || resource.Item() == ResourceItem::Count)
+        {
+            return;
+        }
+        auto& count = resourceCounts[static_cast<size_t>(resource.Item())];
+        ++count.sites;
+        count.available += available;
+        if (resource.KeepsTree())
+        {
+            for (unsigned i = 0; i < resource.FruitCount(); ++i)
+            {
+                const bool hasFruit = resource.FruitAvailable(i);
+                count.fruitAvailable += hasFruit;
+                count.fruitWaiting += !hasFruit;
+            }
+            const double readyAt = resource.FruitReadyAt();
+            if (readyAt > 0 && (count.earliest == 0 || readyAt < count.earliest))
+            {
+                count.earliest = readyAt;
+            }
         }
     };
     for (const auto& resource : level->resources)
     {
-        countSnail(resource);
+        countResource(resource);
     }
     for (const auto& chunk : level->infiniteWorld.Chunks())
     {
         for (const auto& resource : chunk.second.resources)
         {
-            countSnail(resource.harvest);
+            countResource(resource.harvest);
         }
+    }
+    for (const auto& entry : gatherables)
+    {
+        const auto& count = resourceCounts[static_cast<size_t>(entry.item)];
+        std::string detail = std::to_string(count.available) + "/" + std::to_string(count.sites) + "지점 채집 가능";
+        if (entry.item == ResourceItem::Banana || entry.item == ResourceItem::Coconut)
+        {
+            detail += " · 열매 " + std::to_string(count.fruitAvailable) + "개 · 재생 대기 " +
+                      std::to_string(count.fruitWaiting) + "개";
+            if (count.fruitWaiting && time.season == Season::Winter)
+            {
+                detail += " · 겨울 재생 중지";
+            }
+            else if (count.earliest > 0)
+            {
+                const double day = TimeWeatherManager::Instance().Settings().secondsPerDay;
+                const auto hours = std::lround(std::ceil(std::max(0., count.earliest - world.elapsed) * 24. / day));
+                detail += " · 가장 빠른 재생까지 게임 내 " + std::to_string(hours) + "시간";
+            }
+        }
+        else if (entry.item == ResourceItem::Snail || entry.item == ResourceItem::Seaweed)
+        {
+            if (frozen)
+            {
+                detail += " · 겨울 결빙";
+            }
+            else if (entry.item == ResourceItem::Snail && !time.isNight)
+            {
+                detail += " · 밤에 채집 가능";
+            }
+        }
+        else if (entry.item == ResourceItem::NightFlower && !time.isNight)
+        {
+            detail += " · 밤에 채집 가능";
+        }
+        if (entry.item == ResourceItem::Twig || entry.item == ResourceItem::Resin)
+        {
+            detail = "목재 나무의 확률 드롭";
+        }
+        snapshot.gameplay.push_back({"gathering-live", HarvestableObject::Name(entry.item), detail});
     }
     snapshot.gameplay.push_back({"resources", "로드된 다슬기 채집 가능 지점",
                                  std::to_string(availableSnails) + " / " + std::to_string(snailSites)});
-    snapshot.gameplay.push_back({"resources", "수지 드롭 확률 · 기본 / 중앙·거점",
+    snapshot.gameplay.push_back({"resources", "수지 드롭 확률 · 기본 / 현재 적용",
                                  std::to_string(TreeResinDropChance(time, false)) + "% / " +
                                      std::to_string(TreeResinDropChance(time, level->Terrain() == WorldTerrain::CampsiteOnly)) +
                                      "%"});
@@ -404,6 +758,9 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
 
     int invited = 0;
     int eligible = 0;
+    int outdoors = 0;
+    int indoors = 0;
+    int running = 0;
     const std::string revision = "scene/" + std::to_string(world.sceneRevision) + "/";
     for (size_t i = 0; i < level->residents.size(); ++i)
     {
@@ -416,11 +773,16 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
         }
         const auto id = "resident/" + std::to_string(i);
         const bool active = world.scene.Find(id) && world.ActorActive(id);
+        const bool indoor = !animal.visitingBase && animal.schedule == ResidentSchedule::Indoors;
+        indoors += indoor;
+        outdoors += active && !indoor;
+        running += active && !indoor && animal.running;
         const bool pending = level->ResidentInvitationPending() && level->dialogueResident == static_cast<int>(i);
         const bool canInvite = level->HasBaseCamp() && animal.affection >= 99 && !animal.visitingBase;
         invited += animal.visitingBase;
         eligible += canInvite;
-        const char* behavior = !active ? "비활동"
+        const char* behavior = indoor ? "실내"
+                               : !active ? "비활동"
                                : world.paused ? "일시정지"
                                : level->dialogueResident == static_cast<int>(i) ? "대화 중"
                                : animal.running ? "비·눈을 피해 뛰는 중"
@@ -445,6 +807,21 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
             snapshot.gameplay.push_back({"reaction", std::string(name) + " · " + id, reaction});
         }
         const char* home = animal.visitingBase ? "거점 마을" : "탐사지역";
+        std::string nextReward = "모두 지급";
+        if (animal.rewardStage >= 0 && animal.rewardStage < 3)
+        {
+            const auto target = AnimalNPC::RewardThresholds[animal.rewardStage];
+            nextReward = animal.affection >= target ? "조건 충족 · 대화로 수령"
+                         : "다음 보상까지 호감도 " + std::to_string(target - animal.affection) +
+                               "점 (기준 " + std::to_string(target) + ")";
+        }
+        snapshot.gameplay.push_back({"resident-next-reward", revision + id, std::move(nextReward)});
+        if (animal.appearance.number != 0)
+        {
+            snapshot.gameplay.push_back({"resident-appearance", revision + id,
+                                         std::to_string(animal.appearance.number) + "번 · " +
+                                             percent(animal.appearance.size)});
+        }
         snapshot.relationships.push_back({revision + id, name, species, home, std::to_string(animal.affection),
                                           behavior, std::to_string(animal.rewardStage) + "/3",
                                           level->stats.HasAnimalTrait(static_cast<unsigned>(animal.species))
@@ -458,6 +835,10 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
                                          false, position(resident.position)});
         }
     }
+    snapshot.gameplay.push_back({"resident-activity", "야외 활동", std::to_string(outdoors) + "명"});
+    snapshot.gameplay.push_back({"resident-activity", "실내", std::to_string(indoors) + "명"});
+    snapshot.gameplay.push_back({"resident-activity", "야외 중 비·눈을 피해 뛰는 주민",
+                                 std::to_string(running) + "명"});
     snapshot.gameplay.push_back({"residents", "거점 방문 주민", std::to_string(invited) + "명"});
     snapshot.gameplay.push_back({"residents", "초대 조건 충족", std::to_string(eligible) + "명"});
     snapshot.gameplay.push_back({"residents", "초대 선택", level->ResidentInvitationPending() ? "수락·거절 대기" : "—"});
@@ -470,6 +851,10 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
         {
             snapshot.entities.push_back({revision + id, "의뢰 몬스터", world.paused ? "일시정지" : "활동",
                                          "exploration", true, position(enemy.actor.position)});
+            snapshot.gameplay.push_back({"combat-live", "의뢰 몬스터 · " + id,
+                                         "체력 " + std::to_string(enemy.health) + "/" +
+                                             std::to_string(enemy.maxHealth) +
+                                             (enemy.hitFlash > 0 ? " · 피격" : " · 활동")});
         }
     }
     for (const auto& entry : level->infiniteWorld.Chunks())
@@ -484,12 +869,24 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
             const char* name = monster ? MonsterName(human.species)
                                : entry.second.biome == Biome::Forest ? "곰 주민"
                                : entry.second.biome == Biome::Desert ? "미어캣 주민" : "토끼 주민";
-            snapshot.entities.push_back({human.id, name, world.paused ? "일시정지" : HumanStateName(human.state),
+            const char* state = monster ? MonsterCombatState(human, world.paused)
+                                : world.paused ? "일시정지" : HumanStateName(human.state);
+            snapshot.entities.push_back({human.id, name, state,
                                          "exploration", monster, position(human.position)});
+            if (monster)
+            {
+                snapshot.gameplay.push_back({"combat-live", std::string(name) + " · " + human.id,
+                                             "체력 " + std::to_string(human.health) + "/" +
+                                                 std::to_string(MonsterHealth(human.species)) + " · " + state});
+            }
         }
     }
     if (level->grizzly.Active() && world.scene.Find(GrizzlyBoss::Id(level->seed)))
     {
+        snapshot.gameplay.push_back({"combat-live", "거대 그리즐리",
+                                     "체력 " + std::to_string(level->grizzly.health) + "/" +
+                                         std::to_string(GrizzlyBoss::MaximumHealth) + " · " +
+                                         level->grizzly.PatternName()});
         snapshot.entities.push_back({GrizzlyBoss::Id(level->seed), "거대 그리즐리",
                                      level->grizzly.PatternName(), "exploration", true,
                                      position(level->grizzly.position)});

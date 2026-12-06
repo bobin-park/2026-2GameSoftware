@@ -23,10 +23,6 @@ public:
     bool ShowsYellowDust() const;
     bool ShowsRain() const;
     bool ShowsSnow() const;
-#ifndef NDEBUG
-    const char* CycleWeatherPreview();
-    const char* ResetWeatherPreview();
-#endif
     void Shutdown();
 
     bool IsInitialized() const
@@ -64,10 +60,6 @@ private:
     GLuint sceneFbo = 0, sceneColor = 0, sceneDepth = 0;
     GLuint bloomFbo[2]{}, bloomColor[2]{};
     GLint postDepthLocation = -1, postDustOriginLocation = -1, postDustSpanLocation = -1;
-#ifndef NDEBUG
-    enum class WeatherPreview { Automatic, YellowDust, Rain, Snow, HeatHaze };
-    WeatherPreview weatherPreview = WeatherPreview::Automatic;
-#endif
     GLint postDustStrengthLocation = -1, postRainLocation = -1;
     GLint postHeatHazeLocation = -1;
     GLint postSceneLocation = -1, postBloomLocation = -1, postPixelLocation = -1;

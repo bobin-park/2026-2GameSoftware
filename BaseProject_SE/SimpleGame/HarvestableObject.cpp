@@ -961,7 +961,7 @@ const std::array<CraftRecipe, 31>& CraftingSystem::Recipes()
           0,
           0,
           "survival.torch",
-          RecipeCategory::Survival,
+          RecipeCategory::Tools,
           RecipeUnlock::AfterTutorial,
           false,
           "기초 생존 제작",

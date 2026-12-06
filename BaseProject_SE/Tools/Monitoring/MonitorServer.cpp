@@ -380,7 +380,8 @@ struct MonitorServer::Impl
                      (path == "/markers-small-v4.png" || path == "/resource-markers-v1.png" ||
                       path == "/ui/Items/item-model-icons-v1.png" ||
                       path == "/game-ui-inventory.png" || path == "/game-ui-crafting.png" ||
-                      path == "/game-ui-shop.png" ||
+                      path == "/game-ui-clock.png" ||
+                      path == "/game-ui-shop.png" || path == "/resident-appearance.png" ||
                       path == "/motion-player.png" || path == "/motion-monsters.png" ||
                       path == "/motion-interactions.png" || path == "/motion-resident-reactions.png" ||
                       path == "/grizzly-cutout-v2.png" ||
@@ -390,7 +391,8 @@ struct MonitorServer::Impl
                 body.clear();
                 const bool guide = path.compare(0, 4, "/ui/") == 0;
                 const bool dashboardAsset = path.compare(0, 8, "/motion-") == 0 ||
-                                            path.compare(0, 9, "/game-ui-") == 0;
+                                            path.compare(0, 9, "/game-ui-") == 0 ||
+                                            path == "/resident-appearance.png";
                 const bool grizzly = path == "/grizzly-cutout-v2.png";
                 const auto& folder = dashboardAsset || grizzly ? dashboardFolder : guide ? uiFolder : minimapFolder;
                 if (!folder.empty())

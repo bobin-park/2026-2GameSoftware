@@ -37,6 +37,7 @@ struct ResidentAppearance
 {
     float size = 1.f;
     Color coat{};
+    unsigned number = 0;
 
     static ResidentAppearance Variant(AnimalSpecies species, unsigned index)
     {
@@ -48,10 +49,10 @@ struct ResidentAppearance
         const Color owl[] = {{1.f, 1.f, 1.f}, {.80f, .83f, .89f}, {1.11f, 1.14f, 1.08f}, {1.10f, .96f, .87f}};
         switch (species)
         {
-        case AnimalSpecies::Rabbit: return {sizes[variant], rabbit[variant]};
-        case AnimalSpecies::Bear: return {sizes[variant], bear[variant]};
-        case AnimalSpecies::Meerkat: return {sizes[variant], meerkat[variant]};
-        case AnimalSpecies::Owl: return {sizes[variant], owl[variant]};
+        case AnimalSpecies::Rabbit: return {sizes[variant], rabbit[variant], variant + 1};
+        case AnimalSpecies::Bear: return {sizes[variant], bear[variant], variant + 1};
+        case AnimalSpecies::Meerkat: return {sizes[variant], meerkat[variant], variant + 1};
+        case AnimalSpecies::Owl: return {sizes[variant], owl[variant], variant + 1};
         default: return {};
         }
     }
@@ -59,6 +60,7 @@ struct ResidentAppearance
 
 struct AnimalNPC
 {
+    static constexpr int RewardThresholds[] = {25, 50, 100};
     AnimalSpecies species = AnimalSpecies::Rabbit;
     int house = -1;
     int affection = 0;

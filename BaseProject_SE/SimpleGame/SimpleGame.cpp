@@ -378,10 +378,9 @@ void Key(GLFWwindow*, int key, int, int action, int)
         input.Key(tutorial::Input::DebugNextSeason, action == GLFW_PRESS);
         return;
     }
-    if (!startMenuOpen && key == GLFW_KEY_F8 && action == GLFW_PRESS && view)
+    if (!startMenuOpen && key == GLFW_KEY_F8)
     {
-        glfwSetWindowTitle(window, view->CycleWeatherPreview());
-        UpdateWeatherAudio();
+        input.Key(tutorial::Input::DebugNextWeather, action == GLFW_PRESS);
         return;
     }
 #endif
@@ -523,9 +522,6 @@ void Idle(void)
                 world = &tutorial::GameManager::Instance().GetWorld();
                 hasEnteredGame = true;
                 startMenuOpen = false;
-#ifndef NDEBUG
-                glfwSetWindowTitle(window, view->ResetWeatherPreview());
-#endif
                 screenReveal = 0.f;
                 revealDuration = button == Button::NewGame ? newGameRevealSeconds : travelRevealSeconds;
                 input.Clear();
@@ -603,16 +599,7 @@ void Idle(void)
         }
         tutorial::Input transitionInput{};
         const bool revealing = screenReveal < 1.f;
-#ifndef NDEBUG
-        const auto previousSeason = tutorial::TimeWeatherManager::Instance().State().season;
-#endif
         tutorial::GameManager::Instance().Update(static_cast<float>(step), revealing ? transitionInput : input);
-#ifndef NDEBUG
-        if (view && tutorial::TimeWeatherManager::Instance().State().season != previousSeason)
-        {
-            glfwSetWindowTitle(window, view->ResetWeatherPreview());
-        }
-#endif
         if (revealing)
         {
             input.Consume();

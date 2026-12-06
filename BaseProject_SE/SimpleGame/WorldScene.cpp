@@ -22,6 +22,7 @@ float World::ViewZoom() const
 void World::ResetScene()
 {
     hoveredTarget = {};
+    travelHatchHovered = false;
     hoverUpdateDelay = 0;
     scene.Clear();
     scenePositions.clear();
@@ -491,6 +492,13 @@ void World::Update(float dt, Input& input)
     }
     const bool hoverWorld = canAct && firstLevel && input.pointerValid && !input.pointerCancelled &&
                             !input.pressed[27] && firstLevel->CanShowWorldHover(input);
+    travelHatchHovered = false;
+    if (hoverWorld && firstLevel->HasBaseCamp())
+    {
+        const Vec3 offset = input.cursorWorld - firstLevel->TravelHatch(player);
+        travelHatchHovered = std::abs(offset.x) <= 1.35f && std::abs(offset.z) <= 1.45f;
+    }
+
     if (!hoverWorld)
     {
         hoveredTarget = {};

@@ -5,19 +5,52 @@
 #include "TimeWeatherManager.h"
 #include "TreeHarvestRewards.h"
 #include <algorithm>
+#include <chrono>
+#include <iomanip>
 #include <limits>
 #include <queue>
 #include <random>
+#include <sstream>
 
 namespace tutorial
 {
 constexpr float FirstLevel::CellSize;
 constexpr float FirstLevel::HalfSize;
+constexpr int AnimalNPC::RewardThresholds[];
 
 namespace
 {
 const Vec3 houseApproachOffset{0.f, 0.f, 2.65f};
 const Vec3 houseDoorOffset{0.f, 0.f, 1.72f};
+}
+
+void FirstLevel::RecordMonitorEvent(const char* category, std::string label, std::string detail)
+{
+    constexpr size_t limit = 100;
+    if (monitorEvents.size() == limit)
+    {
+        monitorEvents.pop_front();
+    }
+
+    const auto& clock = TimeWeatherManager::Instance().State();
+    const auto hour = static_cast<int>(clock.hour);
+    const auto minutes = static_cast<int>(clock.hour * 60) % 60;
+    const auto time = std::to_string(clock.dayOfYear + 1) + "일 " + std::to_string(hour) + ":" +
+                      (minutes < 10 ? "0" : "") + std::to_string(minutes);
+    monitorEvents.push_back({category, time + " · " + label, std::move(detail)});
+}
+
+void FirstLevel::RecordSurvivalHealthChange(int delta, const char* reason)
+{
+    constexpr size_t limit = 40;
+    if (survivalHealthHistory.size() == limit)
+    {
+        survivalHealthHistory.pop_front();
+    }
+
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+    survivalHealthHistory.push_back({timestamp, delta, reason});
 }
 
 int PlayerStats::Attack() const
@@ -436,6 +469,84 @@ bool FirstLevel::ClearSegment(Vec3 from, Vec3 to) const
     return true;
 }
 
+void FirstLevel::EnsureResidentBiomes()
+{
+    constexpr int tiles = InfiniteWorldManager::TilesPerChunk;
+    struct HabitatChunk
+    {
+        int x;
+        int z;
+        int openSites;
+        bool reserved = false;
+    };
+    std::vector<HabitatChunk> chunks;
+    for (int z = 0; z + tiles <= Side; z += tiles)
+    {
+        for (int x = 0; x + tiles <= Side; x += tiles)
+        {
+            int openSites = 0;
+            for (int row = z; row < z + tiles; ++row)
+            {
+                for (int column = x; column < x + tiles; ++column)
+                {
+                    const int cell = row * Side + column;
+                    openSites += cells[cell] == 0 && Distance(CellCenter(cell), {}) >= 12.f;
+                }
+            }
+            chunks.push_back({x, z, openSites});
+        }
+    }
+    std::stable_sort(chunks.begin(), chunks.end(), [](const HabitatChunk& a, const HabitatChunk& b)
+    {
+        return a.openSites > b.openSites;
+    });
+
+    constexpr int minimumSites = 16;
+    const Biome habitats[] = {Biome::Forest, Biome::Grassland, Biome::Desert};
+    std::vector<Biome> missing;
+    // A large biome region can cover the entire central map. Keep one usable chunk
+    // for each resident habitat before assigning unreserved chunks to missing biomes.
+    for (const auto biome : habitats)
+    {
+        const auto existing = std::find_if(chunks.begin(), chunks.end(), [&](const HabitatChunk& chunk)
+        {
+            return chunk.openSites >= minimumSites && groundBiomes[chunk.z * Side + chunk.x] == biome;
+        });
+        if (existing == chunks.end())
+        {
+            missing.push_back(biome);
+        }
+        else
+        {
+            existing->reserved = true;
+        }
+    }
+    for (const auto biome : missing)
+    {
+        const auto replacement = std::find_if(chunks.begin(), chunks.end(), [](const HabitatChunk& chunk)
+        {
+            return !chunk.reserved;
+        });
+        if (replacement == chunks.end())
+        {
+            break;
+        }
+        replacement->reserved = true;
+        const int corner = replacement->z * Side + replacement->x;
+        const auto coordinate = InfiniteWorldManager::Coordinate(CellCenter(corner));
+        const auto color = InfiniteWorldManager::GroundColor(seed, coordinate, biome);
+        for (int row = replacement->z; row < replacement->z + tiles; ++row)
+        {
+            for (int column = replacement->x; column < replacement->x + tiles; ++column)
+            {
+                const int cell = row * Side + column;
+                groundBiomes[cell] = biome;
+                groundColors[cell] = color;
+            }
+        }
+    }
+}
+
 void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain terrain)
 {
     GeneratedWorld generated = worldManager.Generate(newSeed, legacyStart, terrain);
@@ -498,6 +609,11 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
         cells[middle] = cells[(Side - 1) * Side + middle] = 0;
         cells[middle * Side] = cells[middle * Side + Side - 1] = 0;
     }
+    if (Terrain() == WorldTerrain::CampsiteOnly)
+    {
+        EnsureResidentBiomes();
+    }
+
     std::mt19937 random(seed);
     auto nearestGround = [&](Vec3 target)
     {
@@ -1017,25 +1133,45 @@ void FirstLevel::Enter(World& world)
 bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
                                   ResourceItem decoration, int quarterTurns, std::uint64_t ignoredFacility) const
 {
+    return CheckFacilityPlacement(position, player, restoring, decoration, quarterTurns, ignoredFacility) ==
+           PlacementFailure::None;
+}
+
+PlacementFailure FirstLevel::CheckFacilityPlacement(Vec3 position, Vec3 player, bool restoring,
+                                                     ResourceItem decoration, int quarterTurns,
+                                                     std::uint64_t ignoredFacility) const
+{
     CpuScope scope(CpuMetric::HomeBase);
+    if (!restoring && decoration == ResourceItem::GardenKit &&
+        std::count_if(home.facilities.begin(), home.facilities.end(),
+                      [](const HomeFacility& facility)
+                      {
+                          return facility.kind == FacilityKind::Garden;
+                      }) >= 2)
+    {
+        return PlacementFailure::GardenCapacity;
+    }
     if (!std::isfinite(position.x) || !std::isfinite(position.z) || std::abs(position.x) > 1000000 ||
         std::abs(position.z) > 1000000)
     {
-        return false;
+        return PlacementFailure::InvalidGround;
     }
     const bool floor = IsFloorDecor(decoration);
     const auto furniture = FurnitureSize(decoration);
     const Vec3 footprint = furniture.HalfSize(quarterTurns);
     if (IsBaseDecor(decoration) && !InBaseCamp(position))
     {
-        return false;
+        return PlacementFailure::OutsideBase;
     }
     const int cell = CellIndex(position);
     const bool outside = InfiniteWorldManager::OutsideVillageMap(position);
-    if ((!outside && (cell < 0 || cells[cell] != 0)) || position.y != 0 ||
-        (!ignoredFacility && home.facilities.size() >= HomeBase::MaximumFacilities))
+    if ((!outside && (cell < 0 || cells[cell] != 0)) || position.y != 0)
     {
-        return false;
+        return cell >= 0 && cells[cell] == 2 ? PlacementFailure::Lake : PlacementFailure::InvalidGround;
+    }
+    if (!ignoredFacility && home.facilities.size() >= HomeBase::MaximumFacilities)
+    {
+        return PlacementFailure::Capacity;
     }
     if (!IsBaseDecor(decoration) &&
         std::count_if(home.facilities.begin(), home.facilities.end(),
@@ -1044,11 +1180,15 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
                           return facility.kind != FacilityKind::Decoration;
                       }) >= HomeBase::MaximumUtilityFacilities)
     {
-        return false;
+        return PlacementFailure::UtilityCapacity;
     }
-    if (!restoring && ((!intro.survivalMode && intro.Active()) || Distance(position, player) < 1.5f))
+    if (!restoring && !intro.survivalMode && intro.Active())
     {
-        return false;
+        return PlacementFailure::Tutorial;
+    }
+    if (!restoring && Distance(position, player) < 1.5f)
+    {
+        return PlacementFailure::Player;
     }
     const auto overlapsFootprint = [&](Vec3 point, float clearance)
     {
@@ -1059,27 +1199,27 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
     };
     if (overlapsFootprint(player, .30f))
     {
-        return false;
+        return PlacementFailure::Player;
     }
     for (const auto& resource : resources)
     {
         if ((!resource.Depleted() || resource.KeepsTree()) &&
             (Distance(position, resource.position) < 2.f || overlapsFootprint(resource.position, .65f)))
         {
-            return false;
+            return PlacementFailure::Resource;
         }
     }
     for (size_t i = 0; errandActive && i < herbSites.size(); ++i)
     {
         if (!herbsCollected[i] && Distance(position, herbSites[i]) < 2.f)
         {
-            return false;
+            return PlacementFailure::Resource;
         }
     }
     if (welcomeActive && ((!welcomeResin && Distance(position, welcomeResinPosition) < 2.f) ||
                           (!welcomeStone && Distance(position, welcomeStonePosition) < 2.f)))
     {
-        return false;
+        return PlacementFailure::Resource;
     }
     for (const auto& facility : home.facilities)
     {
@@ -1108,7 +1248,7 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
             const Vec3 delta = position - facility.position;
             if (std::abs(delta.x) < clearance.x && std::abs(delta.z) < clearance.z)
             {
-                return false;
+                return PlacementFailure::Facility;
             }
             continue;
         }
@@ -1135,14 +1275,14 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
             const Vec3 delta = position - facility.position;
             if (std::abs(delta.x) < clearance.x && std::abs(delta.z) < clearance.z)
             {
-                return false;
+                return PlacementFailure::Facility;
             }
             continue;
         }
         const bool adjacent = floor || (IsFenceDecor(decoration) && IsFenceDecor(facility.decoration));
         if (Distance(position, facility.position) < (adjacent ? 1.95f : 2.2f))
         {
-            return false;
+            return PlacementFailure::Facility;
         }
     }
     if (InBaseCamp(position) && !restoring)
@@ -1151,7 +1291,7 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
         {
             if (animals[index].visitingBase && Distance(position, residents[index].position) < 1.6f)
             {
-                return false;
+                return PlacementFailure::Resident;
             }
         }
     }
@@ -1165,7 +1305,7 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
             const int occupied = CellIndex(position + Vec3{x, 0, z});
             if (occupied >= 0 && cells[occupied] != 0)
             {
-                return false;
+                return cells[occupied] == 2 ? PlacementFailure::Lake : PlacementFailure::InvalidGround;
             }
         }
     }
@@ -1174,40 +1314,69 @@ bool FirstLevel::CanPlaceFacility(Vec3 position, Vec3 player, bool restoring,
         if (Distance(position, TravelHatch(position)) < 3.6f ||
             Distance(position, InBaseCamp(position) ? BaseCampCenter() : Vec3{}) < 2.1f)
         {
-            return false;
+            return PlacementFailure::Portal;
         }
         const Vec3 offset = position - BaseCampCenter();
         if (std::abs(offset.x) <= CurrentBaseCampHalfSize() + 8.f && std::abs(offset.z) <= CurrentBaseCampHalfSize() + 8.f)
         {
-            return std::abs(offset.x) <= CurrentBaseCampHalfSize() - std::max(1.5f, checkX) &&
-                   std::abs(offset.z) <= CurrentBaseCampHalfSize() - std::max(1.5f, checkZ);
+            const bool fits = std::abs(offset.x) <= CurrentBaseCampHalfSize() - std::max(1.5f, checkX) &&
+                              std::abs(offset.z) <= CurrentBaseCampHalfSize() - std::max(1.5f, checkZ);
+            return fits ? PlacementFailure::None : PlacementFailure::OutsideBase;
         }
     }
-    return infiniteWorld.CanPlaceFacility(position, restoring);
+    return infiniteWorld.CheckFacilityPlacement(position, restoring);
+}
+
+const char* FirstLevel::PlacementFailureText(PlacementFailure failure)
+{
+    switch (failure)
+    {
+    case PlacementFailure::OutsideBase: return "거점 경계 안쪽에 놓으세요.";
+    case PlacementFailure::Lake: return "호수 또는 물가와 겹칩니다.";
+    case PlacementFailure::Resource: return "채집물과 겹칩니다.";
+    case PlacementFailure::Facility: return "이미 설치한 시설이나 장식과 겹칩니다.";
+    case PlacementFailure::Player: return "플레이어와 너무 가깝습니다.";
+    case PlacementFailure::Resident: return "주민과 너무 가깝습니다.";
+    case PlacementFailure::Portal: return "바닥 문이나 지역 입구와 너무 가깝습니다.";
+    case PlacementFailure::Capacity: return "전체 설치 한도에 도달했습니다.";
+    case PlacementFailure::UtilityCapacity: return "시설 설치 한도에 도달했습니다.";
+    case PlacementFailure::GardenCapacity: return "텃밭은 최대 2개까지 설치할 수 있습니다.";
+    case PlacementFailure::Tutorial: return "현재 튜토리얼 단계에서는 설치할 수 없습니다.";
+    case PlacementFailure::Unloaded: return "아직 로드되지 않은 지역입니다.";
+    case PlacementFailure::ItemUnavailable: return "설치할 물품을 가방에서 다시 선택하세요.";
+    case PlacementFailure::InvalidGround: return "건물이나 장애물이 없는 평평한 땅을 선택하세요.";
+    case PlacementFailure::None: return "";
+    }
+    return "";
+}
+
+void FirstLevel::ReportPlacementFailure(ResourceItem item, Vec3 position, PlacementFailure failure, bool moving)
+{
+    const std::string action = moving ? "이동 실패" : "설치 실패";
+    const char* reason = PlacementFailureText(failure);
+    Notify(action + " · " + reason);
+
+    std::ostringstream detail;
+    detail << std::fixed << std::setprecision(1) << "X " << position.x << " / Z " << position.z << " · " << reason;
+    const char* name = item == ResourceItem::Count ? "선택한 물품" : HarvestableObject::Name(item);
+    RecordMonitorEvent("placement-event", action + " · " + name, detail.str());
 }
 
 bool FirstLevel::PlaceFacility(World& world, Vec3 position)
 {
     const ResourceItem kit = pendingPlacement;
-    if (kit == ResourceItem::GardenKit && std::count_if(home.facilities.begin(),
-                                                        home.facilities.end(),
-                                                        [](const HomeFacility& facility)
-                                                        {
-                                                            return facility.kind == FacilityKind::Garden;
-                                                        }) >= 2)
+    const auto failure = !IsFacilityKit(kit) || inventory.Selected() != kit
+                             ? PlacementFailure::ItemUnavailable
+                             : CheckFacilityPlacement(position, world.player, false, kit, placementQuarterTurns);
+    if (failure != PlacementFailure::None)
     {
-        Notify("텃밭은 최대 2개까지 설치할 수 있습니다. 꾸러미는 소비하지 않습니다.");
-        return false;
-    }
-    if (!IsFacilityKit(kit) || inventory.Selected() != kit || !CanPlaceFacility(position, world.player, false, kit, placementQuarterTurns))
-    {
-        Notify(IsBaseDecor(kit) ? "설치 불가 · 거점 안에서 설치 가능한 위치를 선택하세요."
-                                 : "설치 불가 · 호수나 채집물, 기존 시설과 겹치지 않는 빈 땅을 선택하세요.");
+        ReportPlacementFailure(kit, position, failure, false);
         return false;
     }
     Inventory next = inventory;
     if (!next.RemoveSelected())
     {
+        ReportPlacementFailure(kit, position, PlacementFailure::ItemUnavailable, false);
         return false;
     }
     HomeFacility facility;
@@ -1825,6 +1994,10 @@ bool FirstLevel::TryGiftToResident(World& world, int slot, Vec3 cursor)
         return true;
     }
     StartGiftExchange(world, target, gift, false);
+    RecordMonitorEvent("resident-event", residents[target].name ? residents[target].name : "주민",
+                       std::string(HarvestableObject::Name(gift)) + " 선물 · " +
+                           (disliked ? "비선호" : "수락") + " · 호감도 " +
+                           (gain > 0 ? "+" : "") + std::to_string(gain));
     if (disliked)
     {
         speakingResident = target;
@@ -2184,6 +2357,7 @@ void FirstLevel::UpdateResidents(World& world, float dt)
     bool searchedFurniture = false;
     bool searchedStormHome = false;
     const bool storm = climate.HasPrecipitation();
+    std::array<bool, 6> stormOutdoorSpecies{};
     for (size_t i = 0; i < residents.size(); ++i)
     {
         const auto name = "resident/" + std::to_string(i);
@@ -2223,13 +2397,21 @@ void FirstLevel::UpdateResidents(World& world, float dt)
             const bool regularSchedule = ResidentOnSchedule(animal, climate);
             const bool tutorialRabbit = baseTutorial.stage == BaseTutorialStage::Greeting &&
                                         animal.species == AnimalSpecies::Rabbit;
-            // Keep roughly half of the usual outdoor residents available in a storm.
-            const bool stormRetreat = regularSchedule && storm && i % 2 == 0 && !tutorialRabbit;
+            // Keep an outdoor resident of each scheduled species, then split the rest.
+            const auto species = static_cast<unsigned>(animal.species);
+            const bool firstOutdoor = regularSchedule && storm && !stormOutdoorSpecies[species];
+            stormOutdoorSpecies[species] |= regularSchedule && storm;
+            const bool stormRetreat = regularSchedule && storm && !firstOutdoor && i % 2 == 0 && !tutorialRabbit;
             const bool scheduled = regularSchedule && !stormRetreat;
             animal.stormReturnRetry = stormRetreat ? std::max(0.f, animal.stormReturnRetry - dt) : 0.f;
-            if (!scheduled && animal.schedule == ResidentSchedule::Uninitialized)
+            if (!regularSchedule && animal.schedule == ResidentSchedule::Uninitialized)
             {
                 animal.schedule = ResidentSchedule::Indoors;
+            }
+            if (stormRetreat && animal.schedule == ResidentSchedule::Uninitialized)
+            {
+                animal.schedule = ResidentSchedule::Outdoors;
+                animal.activityOrigin = resident.home;
             }
             if (scheduled && animal.schedule != ResidentSchedule::Outdoors)
             {
@@ -2550,6 +2732,11 @@ std::string FirstLevel::ConversationReward(World& world, size_t resident, std::s
     auto& animal = animals[resident];
     const auto& weather = TimeWeatherManager::Instance().State();
     const int gain = animal.RewardConversation(weather.dayOfYear, stats);
+    const char* name = residents[resident].name ? residents[resident].name : "주민";
+    if (gain)
+    {
+        RecordMonitorEvent("resident-event", name, "하루 첫 대화 · 호감도 +" + std::to_string(gain));
+    }
     const bool completesTutorial = gain > 0 && baseTutorial.stage == BaseTutorialStage::Greeting;
     CompleteBaseGreeting(gain);
     ReactToAffectionGain(resident, gain);
@@ -2560,7 +2747,6 @@ std::string FirstLevel::ConversationReward(World& world, size_t resident, std::s
         ResourceItem item;
         int count;
     };
-    constexpr int thresholds[] = {25, 50, 100};
     constexpr StageReward bear[] = {
         {ResourceItem::Wood, 10}, {ResourceItem::HoneySkewer, 2}, {ResourceItem::WinterCoat, 1}
     };
@@ -2594,22 +2780,25 @@ std::string FirstLevel::ConversationReward(World& world, size_t resident, std::s
     }
     bool receivedReward = false;
     bool bagFull = false;
-    while (stages && animal.rewardStage < 3 && animal.affection >= thresholds[animal.rewardStage])
+    while (stages && animal.rewardStage < 3 && animal.affection >= AnimalNPC::RewardThresholds[animal.rewardStage])
     {
         const auto& stage = stages[animal.rewardStage];
+        const auto items = std::string(HarvestableObject::Name(stage.item)) + " ×" + std::to_string(stage.count);
         if (!inventory.Add(stage.item, stage.count))
         {
             bagFull = true;
+            RecordMonitorEvent("resident-event", name, "보상 지급 보류 · 가방 공간 부족 · " + items);
             reward += " · 선물을 주고 싶은데 공간이 없네. 자리가 생기면 다시 와!";
             break;
         }
         ++animal.rewardStage;
+        RecordMonitorEvent("resident-event", name, "보상 지급 · " + items);
         if (!receivedReward)
         {
             StartGiftExchange(world, resident, stage.item, true);
         }
         receivedReward = true;
-        reward += " · 보상: " + std::string(HarvestableObject::Name(stage.item)) + " ×" + std::to_string(stage.count);
+        reward += " · 보상: " + items;
     }
     if (rewardLine)
     {
@@ -3586,6 +3775,7 @@ bool FirstLevel::InteractBoss(World& world)
         if (inventory.Add(ResourceItem::WinterFur, 3))
         {
             grizzly.progress = 3;
+            RecordMonitorEvent("combat-event", "거대 그리즐리", "굴 보상 수령 · 거수의 겨울털 ×3");
             Notify("거수의 겨울털 3개 획득. 강화 장비 제작은 후속 단계입니다.");
         }
         else
@@ -3673,6 +3863,10 @@ void FirstLevel::Attack(World& world, Vec3 head)
         if (grizzly.Hit(stats.Attack(), world.neckAction.StrikeId()))
         {
             Profiler::Add(PerfCounter::NeckHits);
+            if (grizzly.progress == 2)
+            {
+                RecordMonitorEvent("combat-event", "거대 그리즐리", "격파 · 굴 표식에서 보상 수령 가능");
+            }
             Notify(grizzly.progress == 2 ? "거대 그리즐리 격파! 굴 표식에서 R로 보상을 회수하세요."
                    : grizzly.stage == GrizzlyStage::Transition
                        ? "분노의 포효! 2페이즈 시작 · 거리를 벌리세요."
@@ -3755,6 +3949,10 @@ void FirstLevel::DropMonsterReward(MonsterSpecies species, Vec3 position)
     drop.remainingTime = 0;
     drop.contents.Add(item, 1);
     loot.push_back(std::move(drop));
+    const char* name = species == MonsterSpecies::Bee ? "벌"
+                       : species == MonsterSpecies::Scorpion ? "전갈" : "콩벌레";
+    RecordMonitorEvent("combat-event", name,
+                       "처치 · 바닥 보상 " + std::string(HarvestableObject::Name(item)) + " ×1");
 }
 
 void FirstLevel::BeginDeath(World& world)
@@ -4329,9 +4527,11 @@ bool FirstLevel::HandleFurnitureMove(World& world, Input& input)
     placementPreviewVisible = input.pointerValid && !overMenu(input.pointerUIX, input.pointerUIY);
     const Vec3 point = input.moveClicked ? input.moveTarget : input.cursorWorld;
     placementPosition = {point.x, 0.f, point.z};
-    placementValid = placementPreviewVisible &&
-                     CanPlaceFacility(placementPosition, world.player, false, furniture->decoration,
-                                      placementQuarterTurns, furniture->id);
+    placementFailure = placementPreviewVisible
+                           ? CheckFacilityPlacement(placementPosition, world.player, false, furniture->decoration,
+                                                    placementQuarterTurns, furniture->id)
+                           : PlacementFailure::None;
+    placementValid = placementPreviewVisible && placementFailure == PlacementFailure::None;
     if (input.moveClicked && placementPreviewVisible && !overMenu(input.clickUIX, input.clickUIY))
     {
         if (placementValid)
@@ -4346,7 +4546,7 @@ bool FirstLevel::HandleFurnitureMove(World& world, Input& input)
         }
         else
         {
-            Notify("이동 불가 · 거점 안의 빈 공간을 선택하세요.");
+            ReportPlacementFailure(furniture->decoration, placementPosition, placementFailure, true);
         }
     }
     input.Consume();
@@ -4856,18 +5056,9 @@ void FirstLevel::HandleInventoryInput(World& world, Input& input)
                 placementPosition.x = center.x + step * std::round((placementPosition.x - center.x) / step);
                 placementPosition.z = center.z + step * std::round((placementPosition.z - center.z) / step);
             }
-            placementValid = CanPlaceFacility(placementPosition, world.player, false,
-                                              pendingPlacement, placementQuarterTurns);
-            if (pendingPlacement == ResourceItem::GardenKit)
-            {
-                placementValid =
-                    placementValid && std::count_if(home.facilities.begin(),
-                                                    home.facilities.end(),
-                                                    [](const HomeFacility& facility)
-                                                    {
-                                                        return facility.kind == FacilityKind::Garden;
-                                                    }) < 2;
-            }
+            placementFailure = CheckFacilityPlacement(placementPosition, world.player, false,
+                                                       pendingPlacement, placementQuarterTurns);
+            placementValid = placementFailure == PlacementFailure::None;
             if (input.moveClicked)
             {
                 if (!craftingOpen && !notebookOpen)
@@ -5176,6 +5367,11 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                 nearCampfire,
                                 inventory.ProtectsFromRain() || inventory.ClimateProtectionRemaining() > 0,
                                 inventory.Equipped(ResourceItem::OwlCloak));
+    if (thermalDamage > 0)
+    {
+        RecordSurvivalHealthChange(-thermalDamage, stats.Temperature() < 37. ? "추위" : "더위");
+    }
+
     inventory.UpdateProtection(dt, weather.temperatureCelsius, !weather.isNight, weather.raining);
     if (stats.health > 0 && !seat.facility && !world.journal && humanInteractionTarget.empty())
     {
@@ -5193,6 +5389,10 @@ void FirstLevel::Update(World& world, Input& input, float dt)
         const bool thermalDanger = stats.TemperatureDangerous() || thermalDamage > 0;
         hungerDamage = stats.survival.Update(dt, stats.health, world.running, stats.MaxHealth(), thermalDanger);
         stats.health -= hungerDamage;
+        if (hungerDamage != 0)
+        {
+            RecordSurvivalHealthChange(-hungerDamage, hungerDamage > 0 ? "허기" : "포만감 회복");
+        }
         Profiler::Add(PerfCounter::HungerDamage, std::max(0, hungerDamage));
         Profiler::Set(PerfCounter::Fullness, static_cast<std::uint64_t>(stats.survival.Fullness() * 1000));
     }

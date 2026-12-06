@@ -142,6 +142,13 @@
     .ui-guide-card li + li { margin-top: .35rem; }
     .ui-capture a { display: block; width: fit-content; max-width: 100%; margin: auto; }
     .ui-capture img { display: block; max-width: 100%; height: auto; border-radius: .55rem; }
+    .hud-gauge-example { display: grid; grid-template-columns: max-content 1fr; gap: .5rem .65rem;
+        align-items: center; max-width: 19rem; margin: 0 0 .75rem; }
+    .hud-gauge-track { height: .65rem; padding: 2px; background: #472b18;
+        border: 2px solid #28180e; border-radius: 5px; }
+    .hud-gauge-track span { display: block; height: 100%; border-radius: 2px; }
+    .hud-gauge-fullness { width: 74%; background: #f2b033; }
+    .hud-gauge-health { width: 58%; background: #c73d33; }
 </style>
 </head>
 <body>
@@ -168,6 +175,7 @@
 <section class="board-view" id="live-view" aria-label="실시간 플레이">
     <div class="section-links"><a href="#map">위치 지도</a><a href="#play-controls">조작키</a><a href="#flow">튜토리얼</a>
         <a href="#save-status">저장·이어하기</a>
+        <a href="#inventory-live">인벤토리</a><a href="#environment-live">환경 상태</a><a href="#health-history">체력 기록</a>
         <a href="#diagnostics">주민 상태</a><a href="#changes">변화 기록</a></div>
 <div id="data" class="stale">
     <div class="cards">
@@ -190,7 +198,7 @@
             <p id="mapInfo">위치 수신 대기</p>
             <small>위쪽 −Z · 오른쪽 +X · 배경은 좌표 격자이며 지형/장애물 지도는 아닙니다.</small>
         </section>
-        <section class="panel player-panel">
+        <section class="panel player-panel" id="player-status">
             <h2>플레이어 상태</h2>
             <p id="playerStats">상태 수신 대기</p>
             <label>HP <span id="hpText">—</span><meter id="hp" min="0" max="1" value="0"></meter></label>
@@ -214,12 +222,18 @@
     <label>초대 상태 <select id="residentFilter"><option value="">전체</option>
         <option>초대 가능</option><option>응답 대기</option><option>방문 중</option><option>미충족</option>
     </select></label>
+    <p id="residentActivity">주민 활동 인원 수신 대기</p>
     <p id="relationshipInfo">수신 대기</p>
+    <p><a class="panel-link" href="#resident-guide">주민 도감에서 외형 번호 비교</a></p>
     <div class="table-wrap"><table>
         <thead><tr><th>ID</th><th>주민</th><th>종</th><th>거주지</th><th>호감도</th>
-        <th>활동</th><th>보상 단계</th><th>종족 특성</th><th>초대 상태</th></tr></thead>
+        <th>활동</th><th>보상 단계</th><th>종족 특성</th><th>초대 상태</th><th>외형 · 기본 크기 대비</th><th>다음 보상</th></tr></thead>
         <tbody id="relationships"></tbody>
     </table></div>
+    <h3>대화·선물·보상 이력</h3>
+    <p>호감도가 바뀐 이유와 지급 또는 보류된 보상을 최근 순으로 확인합니다.</p>
+    <div class="table-wrap history-wrap"><table><thead><tr><th>게임 시각 · 주민</th><th>결과</th></tr></thead>
+        <tbody id="residentEvents"></tbody></table></div>
     </details>
     <details class="detail-block"><summary>마을 요약</summary>
     <div class="table-wrap"><table>
@@ -228,7 +242,7 @@
     </table></div>
     </details>
     <details class="detail-block"><summary>NPC · 몬스터 상태</summary>
-    <label>이름 / ID / 상태 검색<input id="filter" type="search" placeholder="예: chasing, 곰, resident-01"></label>
+    <label>이름 / ID / 상태 검색<input id="filter" type="search" placeholder="예: 추적, 곰, resident-01"></label>
     <p id="shown"></p>
     <div class="table-wrap"><table>
         <thead><tr><th>ID</th><th>이름</th><th>종류</th><th>현재 상태</th><th>마을 ID</th></tr></thead>
@@ -268,6 +282,7 @@
                 <dt>가구 배치 중 <kbd>R</kbd></dt><dd>가구 90° 회전</dd>
                 <dt>가구 근처 <kbd>M</kbd></dt><dd>거점 가구 이동 미리보기. 선반·티테이블 진열품도 함께 이동</dd>
                 <dt><kbd>H</kbd></dt><dd>거점에서 탐사지역으로 이동</dd>
+                <dt>개발 빌드 <kbd>F8</kbd></dt><dd>현재 날짜의 실제 날씨 전환. 다음 날짜나 계절로 넘어가면 자동 날씨로 돌아갑니다.</dd>
                 <dt><kbd>Esc</kbd></dt><dd>열린 창 닫기 또는 일시정지 메뉴</dd>
                 <dt>일시정지 중 <kbd>S</kbd> / <kbd>L</kbd></dt><dd>저장 / 시작 화면으로 이동</dd>
             </dl>
@@ -287,9 +302,26 @@
         <tbody id="saveActivity"><tr><td colspan="3">게임 연결 후 표시</td></tr></tbody>
     </table></div>
 </section>
+<section class="panel field-guide" id="inventory-live">
+    <h2>실시간 인벤토리·장비</h2>
+    <div class="table-wrap"><table><thead><tr><th>슬롯</th><th>아이템 · 수량 · 상태</th></tr></thead>
+        <tbody id="inventoryLiveRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+</section>
+<section class="panel field-guide" id="environment-live">
+    <h2>실시간 환경 상태</h2>
+    <p>지면 습윤도와 적설도는 강수가 끝난 뒤에도 남을 수 있습니다. 수위 감소 효과는 화면에 적용되는 정도입니다.</p>
+    <div class="table-wrap"><table><thead><tr><th>항목</th><th>현재 상태</th></tr></thead>
+        <tbody id="environmentRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+</section>
+<section class="panel field-guide" id="health-history">
+    <h2>생존 체력 변화</h2>
+    <p>허기·체온 피해와 포만감 회복을 최근 40건까지 표시합니다. 간격은 앞선 같은 원인의 기록과 비교한 실제 경과 시간입니다.</p>
+    <div class="table-wrap history-wrap"><table><thead><tr><th>시각</th><th>원인</th><th>체력 변화</th><th>같은 원인 간격</th></tr></thead>
+        <tbody id="healthRows"><tr><td colspan="4">게임 연결 후 표시</td></tr></tbody></table></div>
+</section>
 <section class="panel field-guide" id="changes">
-    <h2>계절·지형·확률·주민 반응 기록</h2>
-    <p>연결 중 받은 스냅샷에서 변화한 항목을 최근 100건까지 표시합니다. 새 연결과 월드 전환 때 초기화됩니다.</p>
+    <h2>계절·지형·환경·확률·주민 반응 기록</h2>
+    <p>연결 중 받은 스냅샷에서 변화한 항목을 최근 100건까지 표시합니다. 환경 비율은 10%p 구간으로 기록합니다. 새 연결과 월드 전환 때 초기화됩니다.</p>
     <div class="table-wrap history-wrap"><table><thead><tr><th>관측 시각</th><th>항목</th><th>변화</th></tr></thead>
         <tbody id="changeHistory"></tbody></table></div>
 </section>
@@ -300,14 +332,19 @@
     </details>
 </section>
 <section class="board-view" id="base-view" aria-label="거점지역" hidden>
-    <div class="section-links"><a href="#base-status">거점 현황</a><a href="#base-shop">상점·꾸미기</a>
-        <a href="#base-placement">설치·철거</a><a href="#base-invitation">주민 초대</a></div>
+    <div class="section-links"><a href="#base-status">거점 현황</a><a href="#facility-live">시설 상태</a><a href="#base-shop">상점·꾸미기</a>
+        <a href="#base-placement">설치·이동·철거</a><a href="#placement-history">설치 실패 기록</a><a href="#base-invitation">주민 초대</a></div>
     <section class="panel field-guide" id="base-status">
         <h2>거점 현황</h2>
         <p>새 게임은 바닥 문, 기본 나무 한 그루와 돌이 있는 거점에서 시작합니다.</p>
         <p>바닥 문에서 <kbd>R</kbd>을 누르거나 거점에서 <kbd>H</kbd>를 눌러 탐사지역으로 나갑니다.</p>
         <div class="table-wrap"><table><thead><tr><th>항목</th><th>현재 상태</th></tr></thead>
             <tbody id="baseStats"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+    </section>
+    <section class="panel field-guide" id="facility-live">
+        <h2>설치한 시설 상태</h2>
+        <div class="table-wrap"><table><thead><tr><th>거점 시설</th><th>현재 상태</th></tr></thead>
+            <tbody id="facilityLiveRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
     </section>
     <section class="panel field-guide" id="base-shop">
         <h2>상점·꾸미기</h2>
@@ -323,17 +360,27 @@
         <div id="baseShopItems"></div>
     </section>
     <section class="panel field-guide" id="base-placement">
-        <h2>가구 설치와 철거</h2>
+        <h2>가구 설치·이동·철거</h2>
+        <p>교환한 가구는 가방에서 선택해 거점에 설치할 수 있습니다. <a class="panel-link" href="game-ui-shop.png" target="_blank" rel="noopener">게임 속 거점 상점 화면 보기</a></p>
         <div class="key-guide">
             <div>
                 <h3>설치 미리보기</h3>
                 <ol>
                     <li>가방에서 가구, 울타리 또는 바닥 타일을 선택합니다.</li>
-                    <li>마우스를 놓을 지면으로 옮기면 예상 위치에 반투명 모델이 표시됩니다. 초록색은 설치 가능, 빨간색은 설치 불가입니다.</li>
+                    <li>마우스를 놓을 지면으로 옮기면 예상 위치에 반투명 모델이 표시됩니다. 빨간색이면 화면 하단에서 설치가 막힌 이유를 확인할 수 있습니다.</li>
                     <li>회전 가능한 가구나 울타리는 <kbd>R</kbd>을 누를 때마다 미리보기가 90° 회전합니다.</li>
                     <li>왼쪽 클릭으로 확정하거나 <kbd>Esc</kbd>로 취소합니다.</li>
                 </ol>
                 <p>가방에서 지면으로 아이템을 드래그해 놓으면 바닥에 떨어뜨립니다.</p>
+            </div>
+            <div>
+                <h3>배치한 가구 옮기기</h3>
+                <ol>
+                    <li>거점에서 옮길 가구 가까이 다가가 <kbd>M</kbd>을 눌러 이동 미리보기를 엽니다.</li>
+                    <li>마우스로 새 위치를 고르고, 회전 가능한 가구는 <kbd>R</kbd>로 90°씩 돌립니다.</li>
+                    <li>설치 가능한 위치를 왼쪽 클릭해 확정합니다. <kbd>Esc</kbd>로 취소하면 원래 배치를 유지합니다.</li>
+                </ol>
+                <p>선반과 낮은 티테이블을 옮기면 위에 놓인 진열품도 함께 이동합니다.</p>
             </div>
             <div>
                 <h3>철거와 회수</h3>
@@ -345,6 +392,12 @@
             </div>
         </div>
     </section>
+    <section class="panel field-guide" id="placement-history">
+        <h2>설치·이동 실패 기록</h2>
+        <p>실패한 클릭의 게임 시각, 물품, 목표 좌표와 사유를 최근 순으로 표시합니다. 미리보기에서 마우스만 움직인 경우에는 기록하지 않습니다.</p>
+        <div class="table-wrap history-wrap"><table><thead><tr><th>게임 시각 · 실패한 물품</th><th>목표 좌표 · 사유</th></tr></thead>
+            <tbody id="placementEvents"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+    </section>
     <section class="panel field-guide" id="base-invitation">
         <h2>주민 초대</h2>
         <p>호감도 99 이상인 주민의 방문 요청을 수락하면 거점 주변을 돌아다닙니다.</p>
@@ -353,26 +406,49 @@
     </section>
 </section>
 <section class="board-view" id="world-view" aria-label="탐사지역" hidden>
-    <div class="section-links"><a href="#seasons">계절·자원</a><a href="#season-weather">계절별 날씨</a><a href="#resident-guide">주민</a>
+    <div class="section-links"><a href="#gathering-guide">채집 도감</a><a href="#seasons">계절·자원</a><a href="#season-weather">계절별 날씨·호수</a><a href="#resident-guide">주민</a>
         <a href="#monster-guide">몬스터</a></div>
 <section class="panel field-guide">
     <h2>탐사지역 이동과 생존</h2>
     <p>바닥 문에서 <kbd>R</kbd>을 누르거나 집 아이콘을 클릭해 거점으로 돌아갑니다. 밤에는 횃불로 시야를 확보할 수 있습니다.</p>
     <p id="explorationStatus">현재 탐사 지형과 청크 상태 수신 대기</p>
 </section>
+<section class="panel field-guide" id="gathering-guide">
+    <h2>채집 도감</h2>
+    <p>자원 가까이에서 왼쪽 클릭으로 채집합니다. 목재는 도끼, 돌은 곡괭이를 장착하고 바닥에 떨어진 자원은 <kbd>R</kbd>로 줍습니다.</p>
+    <p>카드는 게임의 3D 자원 모델로 만든 인벤토리 이미지를 사용합니다. 지형은 주로 찾을 수 있는 곳이며, 중앙 지도와 외곽 청크의 배치는 다를 수 있습니다.</p>
+    <div class="controls catalog-filters">
+        <label>자원 검색<input id="gatheringFilter" type="search" placeholder="예: 밤꽃, 열매, 도끼"></label>
+        <label>지형 <select id="gatheringHabitat">
+            <option value="">전체</option><option>숲</option><option>초원</option><option>사막</option><option>호수</option>
+        </select></label>
+    </div>
+    <p id="gatheringCount">게임 연결 후 채집 자원이 표시됩니다.</p>
+    <div id="gatheringItems"></div>
+    <details><summary>로드된 탐사지역의 채집 가능 수·열매 재생</summary>
+        <p>중앙 탐사지역과 현재 로드된 외곽 청크를 집계합니다. 거리, 장착 도구, 가방 공간에 따라 실제 채집 여부가 달라질 수 있습니다.</p>
+        <div class="table-wrap"><table><thead><tr><th>자원</th><th>현재 채집 상태</th></tr></thead>
+            <tbody id="gatheringLiveRows"></tbody></table></div>
+    </details>
+    <p><a class="panel-link" href="#seasons">계절별 자원 가중치</a> · <a class="panel-link" href="#environment-live">실시간 환경 상태</a></p>
+</section>
 <section class="panel field-guide" id="seasons">
     <h2>계절과 탐사 지역</h2>
     <div class="guide-grid" id="seasonCards"></div>
     <p>실제 나무 모델로 렌더링한 계절별 지형 예시입니다. 탐사 청크의 기본 지형 추첨 비율은 숲 30%, 초원 50%, 사막 20%입니다.</p>
     <details open><summary>자원별 계절 가중치</summary>
-        <p>100%는 기본값, 30%는 기본값의 0.3배입니다. 가중치는 자원마다 스폰·드롭 규칙에 반영됩니다.</p>
-        <p id="seasonLive">계절·날씨와 수지 드롭 확률 수신 대기</p>
-        <div class="table-wrap"><table><thead><tr><th>자원</th><th>봄</th><th>여름</th><th>가을</th><th>겨울</th></tr></thead>
-            <tbody id="seasonRates"><tr><td colspan="5">게임 연결 후 표시</td></tr></tbody></table></div>
+        <p id="seasonLive">현재 계절·날씨 수신 대기</p>
+        <p>100%는 기본 가중치, 150%는 기본의 1.5배입니다. 생성 가중치는 새로 생성되는 청크의 자원 배치에 적용되며, 이미 배치된 자원은 계절이 바뀌어도 그 자리에서 다시 추첨되지 않습니다. 나뭇가지와 수지의 가중치는 나무를 벨 때의 드롭 계산에 사용됩니다.</p>
+        <div class="table-wrap"><table><thead><tr><th>자원</th><th>현재 가중치</th><th>봄</th><th>여름</th><th>가을</th><th>겨울</th></tr></thead>
+            <tbody id="seasonRates"><tr><td colspan="6">게임 연결 후 표시</td></tr></tbody></table></div>
+        <h3>수지 드롭 확률</h3>
+        <p>나무 한 그루를 벨 때 수지가 떨어질 확률입니다. 기본 확률은 낮 35%, 밤 65%이며, 현재 적용 확률은 월드의 계절 보정 규칙까지 반영합니다.</p>
+        <div class="table-wrap"><table><thead><tr><th>시간대</th><th>기본 확률</th><th>현재 적용 확률</th></tr></thead>
+            <tbody id="resinRates"><tr><td colspan="3">게임 연결 후 표시</td></tr></tbody></table></div>
     </details>
 </section>
 <section class="panel field-guide" id="season-weather">
-    <h2>계절별 날씨</h2>
+    <h2>계절별 날씨와 호수</h2>
     <p>새해 첫날은 맑습니다. 발생 가능한 날마다 30% 확률로 날씨 이벤트가 시작되며, 2~4일 지속되고 끝난 뒤 하루는 맑습니다. 이벤트 종류는 시작일의 계절을 기준으로 정해집니다.</p>
     <div class="table-wrap"><table>
         <thead><tr><th scope="col">계절</th><th scope="col">이벤트 발생 시 75%</th>
@@ -384,6 +460,13 @@
             <tr><th scope="row">겨울</th><td>눈</td><td>혹한</td><td>눈이 내리면 눈발과 강설 환경음이 나타납니다. 겨울에는 방한복과 모닥불로 추위에 대비할 수 있습니다.</td></tr>
         </tbody>
     </table></div>
+    <h3>지면과 호수 변화</h3>
+    <ul>
+        <li><strong>비</strong>가 오면 지면이 점차 젖고 호수에 빗물 파문이 생깁니다. 마른 날에는 지면이 서서히 마릅니다.</li>
+        <li><strong>여름</strong>에는 계절이 진행될수록 호수 수위가 낮아져 물가가 드러납니다. 비로 지면이 젖으면 수위가 일부 회복되며, 가을에는 계절이 지나면서 수위가 돌아옵니다.</li>
+        <li><strong>눈</strong>이 내리면 지면에 눈이 쌓이고, 겨울이 지나면 더 빠르게 녹습니다. 겨울 동안 호수가 얼어 미역·다슬기를 채집하거나 양동이에 물을 담을 수 없습니다.</li>
+        <li><strong>다슬기</strong>는 호수가 얼지 않은 계절에 밤에만 채집할 수 있으며, 채집한 자리에는 다음 밤에 다시 나옵니다.</li>
+    </ul>
     <p><a class="panel-link" href="#audio-guide">황사·비·눈 환경음 듣기</a> · <a class="panel-link" href="#changes">실시간 날씨 변화 기록</a></p>
 </section>
 <section class="panel field-guide" id="resident-guide">
@@ -391,12 +474,33 @@
     <p>하루 첫 대화 완료 +5, 비선호 선물 −5, 호감도 99 이상에서 거점 초대 가능. 보상 기준은 25 / 50 / 100입니다.</p>
     <p>8°C 이하의 보온복 선물은 곰·토끼·미어캣 +25, 부엉이 +15입니다. 곰·토끼·미어캣에게는 낮 30°C 이상에서 우산·얼음주머니, 비가 올 때 우산·비가리개를 주면 +25입니다.</p>
     <div class="guide-grid" id="residentCards"></div>
+    <details class="field-guide" open>
+        <summary>주민 외형 변형 · 4종 16가지</summary>
+        <p>같은 종도 털색과 크기가 다릅니다. 외형 1~4번은 아래 목록의 색상 순서이며, 크기는 종별 기본 크기 대비 각각 91%, 104%, 97%, 109%입니다. 같은 주민의 외형은 저장을 불러와도 유지됩니다.</p>
+        <ul>
+            <li>곰 · 기본 갈색, 짙은 갈색, 따뜻한 밤색, 차분한 갈색</li>
+            <li>토끼 · 흰색, 밝은 회색, 크림색, 옅은 회백색</li>
+            <li>미어켓 · 기본 모래색, 짙은 모래색, 밝은 모래색, 옅은 회갈색</li>
+            <li>부엉이 · 기본 갈색, 짙은 회갈색, 밝은 갈색, 따뜻한 갈색</li>
+        </ul>
+        <a href="resident-appearance.png" target="_blank" rel="noopener">
+            <img src="resident-appearance.png" width="1400" height="1970" loading="lazy"
+                 style="display:block;max-width:min(100%, 880px);height:auto"
+                 alt="게임 모델을 동일한 조명과 배율로 렌더링한 곰, 토끼, 미어켓, 부엉이 외형 비교. 클릭하면 원본 크기로 열립니다.">
+        </a>
+    </details>
 </section>
 <section class="panel field-guide" id="monster-guide">
     <h2>몬스터 도감</h2>
     <p>탐사지역의 각 지형에서 조건에 맞는 청크에 배치됩니다. 밤에는 공격력이 낮의 125%입니다.</p>
     <div class="guide-grid" id="monsterCards"></div>
-    <p><strong>거대 그리즐리</strong> · 탐사지역 겨울잠 굴에서 겨울에 도전할 수 있습니다. 격파 후 굴 표식에서 거수의 겨울털 3개를 받습니다.</p>
+    <details><summary>로드된 몬스터의 전투 상태와 처치 보상</summary>
+        <div class="table-wrap"><table><thead><tr><th>몬스터</th><th>체력 · 행동</th></tr></thead>
+            <tbody id="combatLiveRows"></tbody></table></div>
+        <h3>최근 처치·보상</h3>
+        <div class="table-wrap history-wrap"><table><thead><tr><th>게임 시각 · 몬스터</th><th>결과</th></tr></thead>
+            <tbody id="combatEvents"></tbody></table></div>
+    </details>
 </section>
 </section>
 <section class="board-view" id="items-view" aria-label="제작도감" hidden>
@@ -411,15 +515,41 @@
         <a class="panel-link" href="#base-shop">거점 상점</a>
     </div>
     <p id="catalogCount">게임 연결 후 품목과 재료를 표시합니다.</p>
+    <div class="section-links"><a href="#tool-effects">도구 효과</a><a href="#food-preservation">음식 효과·보존</a>
+        <a href="#clothing-effects">의류 효과</a><a href="#survival-items">생존 물품</a></div>
     <div id="gameInfo"></div>
+    </section>
+    <section class="panel field-guide" id="tool-effects">
+        <h2>도구 효과</h2>
+        <div class="table-wrap"><table><thead><tr><th>도구</th><th>효과와 사용 방법</th></tr></thead>
+            <tbody id="toolEffectRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+    </section>
+    <section class="panel field-guide" id="food-preservation">
+        <h2>음식 효과·보존</h2>
+        <p>보관함과 낮은 수납장은 음식의 남은 보존 시간을 가방의 두 배로 유지합니다. 건조대에는 신선도가 25%를 넘는 바나나·버섯·미역을 올릴 수 있습니다. 게임 내 반나절이 지나면 빈 가방 칸으로 회수할 수 있고, 기본 보존 기간은 6일입니다.</p>
+        <div class="table-wrap"><table><thead><tr><th>음식·재료</th><th>섭취 효과 · 기본 보존 기간</th></tr></thead>
+            <tbody id="foodRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+    </section>
+    <section class="panel field-guide" id="clothing-effects">
+        <h2>의류 효과</h2>
+        <p>Tab 인벤토리의 의류 칸에 장착합니다. 방한복, 비가리개, 얼음주머니와 우산은 보호 효과가 발동한 시간 10초마다 내구도 1을 소모합니다. 우산은 꼬리 칸에 장착합니다.</p>
+        <div class="table-wrap"><table><thead><tr><th>의류</th><th>효과와 착용 조건</th></tr></thead>
+            <tbody id="clothingRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+    </section>
+    <section class="panel field-guide" id="survival-items">
+        <h2>생존 물품 효과·사용법</h2>
+        <p>설치형 물품은 가방에서 선택하고 미리보기 위치를 왼쪽 클릭해 배치합니다. 설치한 시설의 상태는 거점지역 탭에서 확인할 수 있습니다.</p>
+        <div class="table-wrap"><table><thead><tr><th>생존 물품</th><th>효과와 사용 방법</th></tr></thead>
+            <tbody id="survivalItemRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+        <p><a class="panel-link" href="#facility-live">실시간 시설 상태</a></p>
     </section>
 </section>
 <section class="board-view" id="media-view" aria-label="UI·모션·사운드" hidden>
     <div class="section-links"><a href="#game-ui-guide">게임 UI</a><a href="#motion-guide">애니메이션</a>
         <a href="#audio-guide">음악·효과음</a></div>
-<section class="panel field-guide" id="game-ui-guide">
+    <section class="panel field-guide" id="game-ui-guide">
     <h2>게임 UI 안내</h2>
-    <p>실제 게임 화면입니다. 이미지를 클릭하면 원본 크기로 볼 수 있습니다.</p>
+    <p>게임 화면 이미지와 HUD 게이지 예시입니다. 게임 화면 이미지를 클릭하면 원본 크기로 볼 수 있습니다.</p>
     <div class="ui-guide-grid">
         <article class="ui-guide-card">
             <h3>캐릭터 인벤토리</h3>
@@ -434,6 +564,34 @@
                 <li>일반 소지품은 7칸입니다. 섬유 가방을 장착하면 Tab에서 총 13칸을 쓸 수 있고 하단 바에는 일반 7칸이 표시됩니다.</li>
                 <li>오른쪽 장비 칸은 도구, 꼬리 장비, 가방, 의류 순서입니다. 소지품을 드래그해 장비 칸으로 옮기거나 월드에 버릴 수 있습니다.</li>
             </ul>
+        </article>
+        <article class="ui-guide-card">
+            <h3>계절·날짜·날씨</h3>
+            <figure class="ui-capture">
+                <a href="game-ui-clock.png" target="_blank" rel="noopener">
+                    <img src="game-ui-clock.png" width="280" height="137" loading="lazy"
+                         alt="네 계절을 가리키는 바늘과 날짜·시각·기온이 보이는 게임 시계">
+                </a>
+            </figure>
+            <ul>
+                <li>오른쪽 위 원형 시계의 바늘이 현재 계절인 봄·여름·가을·겨울을 가리킵니다.</li>
+                <li>위쪽 칸에는 날짜가 표시됩니다. 비·황사·눈 같은 실제 날씨가 발생하면 <strong>3일 · 비</strong>처럼 날짜 옆에 표시됩니다. 맑은 날에는 날짜만 나옵니다.</li>
+                <li>아래쪽 칸에는 게임 시각과 현재 바깥 기온(°C)이 표시됩니다.</li>
+            </ul>
+            <p><a class="panel-link" href="#environment-live">실시간 환경 상태</a></p>
+        </article>
+        <article class="ui-guide-card">
+            <h3>HP·포만감 게이지</h3>
+            <div class="hud-gauge-example" aria-label="포만감은 노란색, HP는 붉은색인 게이지 예시">
+                <span>포만감</span><div class="hud-gauge-track" aria-hidden="true"><span class="hud-gauge-fullness"></span></div>
+                <span>HP</span><div class="hud-gauge-track" aria-hidden="true"><span class="hud-gauge-health"></span></div>
+            </div>
+            <ul>
+                <li>시계 아래의 <strong>위 아이콘과 노란 막대</strong>는 포만감입니다. 시간이 지나면 줄고 달릴 때는 두 배 빠르게 줄어듭니다. 음식을 먹으면 채워집니다.</li>
+                <li><strong>아래 하트와 붉은 막대</strong>는 최대 체력 대비 남은 HP입니다. 피격·위험한 체온·허기로 줄어들 수 있습니다.</li>
+                <li>포만감이 <strong>10 이하</strong>면 달릴 수 없고, 허기 피해가 적용되는 동안 20초마다 HP가 5 감소합니다. 포만감이 <strong>97 이상</strong>이고 HP가 부족하면 10초마다 HP가 5 회복됩니다.</li>
+            </ul>
+            <p><a class="panel-link" href="#player-status">실시간 HP·포만감</a> · <a class="panel-link" href="#health-history">생존 체력 변화 기록</a></p>
         </article>
         <article class="ui-guide-card">
             <h3>제작창</h3>
@@ -554,17 +712,6 @@ const motionGroups = [
         ["콩벌레 · 걷기", [7, 8, 7, 9], 8, true, "다리 위치가 번갈아 변하는 보행입니다."],
         ["콩벌레 · 몸 말기와 구르기", [7, 10, 11, 12, 12, 12, 12, 12, 12, 12, 12, 11, 10, 7], 12, false,
             "등껍질을 말아 공 모양을 만든 뒤 구릅니다. 미리보기에서는 제자리에서 회전합니다."]
-    ]],
-    ["겨울잠 굴 보스", [
-        ["거대 그리즐리 · 대기", 0, 8, true, "전투 대기 자세입니다."],
-        ["거대 그리즐리 · 추격", 8, 8, true, "플레이어를 추격하는 보행입니다."],
-        ["거대 그리즐리 · 휩쓸기", 16, 16, false, "팔을 들어올린 뒤 옆으로 휘두릅니다."],
-        ["거대 그리즐리 · 내려찍기", 32, 16, false, "상체를 들어올린 뒤 땅을 내려칩니다."],
-        ["거대 그리즐리 · 도약 공격", 48, 16, false, "도약 준비 후 몸을 던집니다."],
-        ["거대 그리즐리 · 회복", 64, 8, false, "공격이 끝나 자세를 되돌립니다."],
-        ["거대 그리즐리 · 포효", 72, 8, false, "포효하며 위협합니다."],
-        ["거대 그리즐리 · 피격", 80, 8, false, "타격을 받고 몸을 움츠립니다."],
-        ["거대 그리즐리 · 쓰러짐", 88, 8, false, "격파 시 지면으로 쓰러집니다."]
     ]]
 ];
 const motionChoice = document.getElementById("motionChoice");
@@ -592,12 +739,11 @@ for (const [label, entries] of motionGroups)
     {
         const monster = Array.isArray(start);
         const frames = monster ? start : start === null ? null : Array.from({length: count}, (_, i) => start + i);
-        const boss = label === "겨울잠 굴 보스";
-        const url = monster ? "motion-monsters.png" : boss ? "grizzly-cutout-v2.png"
+        const url = monster ? "motion-monsters.png"
             : label === "주민" || (effect && title.startsWith("주민")) ? "motion-resident-reactions.png"
             : label === "플레이어 상호작용" ? "motion-interactions.png" : "motion-player.png";
         motionClips.push({title, frames, loop, description, fps: duration ? count / duration : monster ? count : 12,
-            url, columns: boss ? 8 : 10, tile: boss ? 256 : 160, effect,
+            url, columns: 10, tile: 160, effect,
             roll: title === "콩벌레 · 몸 말기와 구르기"});
         group.append(new Option(title, motionClips.length - 1));
     }
@@ -843,6 +989,27 @@ let previousChanges = new Map();
 let changeHistory = [];
 let previousRateTable = "";
 
+function renderSeasonRates(gameplay)
+{
+    const activeWeights = new Map(gameplay.filter(([type]) => type === "season-active")
+        .map(([, name, weight]) => [name, weight]));
+    const rates = gameplay.filter(([type]) => type === "season-reference")
+        .map(([, name, value]) => [name, activeWeights.get(`${name} 계절 가중치`) ?? "—", ...value.split("|")]);
+    const rateTable = JSON.stringify(rates);
+    if (previousRateTable !== rateTable)
+    {
+        rows("seasonRates", rates.length ? rates : [["수신 대기", "—", "—", "—", "—", "—"]]);
+        previousRateTable = rateTable;
+    }
+
+    const climate = gameplay.find(([type, label]) => type === "climate" && label === "계절·날씨");
+    $("seasonLive").textContent = climate ? `현재 계절·날씨 · ${climate[2]}` : "현재 계절·날씨 수신 대기";
+    const time = gameplay.find(([type, label]) => type === "observed" && label === "시간대");
+    const resin = gameplay.find(([type, label]) => type === "resources" && label.startsWith("수지 드롭 확률 · "));
+    const [baseChance, appliedChance] = resin ? resin[2].split(" / ") : [];
+    rows("resinRates", [[time?.[2] ?? "—", baseChance ?? "—", appliedChance ?? "—"]]);
+}
+
 function renderChanges(data)
 {
     const worldKey = `${data.world_id}/${data.channel_id}`;
@@ -853,29 +1020,25 @@ function renderChanges(data)
         changeHistory = [];
     }
     const gameplay = data.gameplay || [];
-    const rates = gameplay.filter(([type]) => type === "season-reference");
-    const rateTable = JSON.stringify(rates);
-    if (rates.length && previousRateTable !== rateTable)
-    {
-        rows("seasonRates", rates.map(([, name, value]) => [name, ...value.split("|")]));
-        previousRateTable = rateTable;
-    }
+    renderSeasonRates(gameplay);
 
     const selected = gameplay.filter(([type, name]) => type === "observed" || type === "reaction" || type === "season-active" ||
-        ["현재 구역", "계절·날씨", "몬스터 공격력", "수지 드롭 확률 · 기본 / 중앙·거점"].includes(name));
-    $("seasonLive").textContent = selected.filter(([type]) => type === "climate" || type === "resources")
-        .map(([, label, value]) => `${label} ${value}`).join(" · ") || "계절·확률 수신 대기";
+        type === "environment" ||
+        name.startsWith("수지 드롭 확률 · ") || ["현재 구역", "계절·날씨", "몬스터 공격력"].includes(name));
     const current = new Map();
     const timestamp = new Date(data.timestamp_ms).toLocaleString();
     for (const [type, label, value] of selected)
     {
         const key = `${type}/${label}`;
-        current.set(key, value);
+        const observed = type === "environment" && value.endsWith("%")
+            ? `${Math.floor(parseFloat(value) / 10) * 10}%` : value;
+        // Group gradual surface changes into ten-point steps to preserve room for other events.
         const before = previousChanges.get(key);
-        if (type === "reaction" ? value !== "—" && value !== before : before !== undefined && value !== before)
+        current.set(key, observed);
+        if (type === "reaction" ? observed !== "—" && observed !== before : before !== undefined && observed !== before)
         {
             changeHistory.unshift([timestamp, type === "reaction" ? `주민 반응 · ${label}` : label,
-                before && before !== "—" ? `${before} → ${value}` : value]);
+                before && before !== "—" ? `${before} → ${observed}` : observed]);
         }
     }
     previousChanges = current;
@@ -1146,8 +1309,14 @@ function renderBaseShop()
     renderItemCards("거점 상점", "baseShopItems", "baseShopCount", "baseShopFilter", "baseShopCategory");
 }
 
+function renderGatheringGuide()
+{
+    renderItemCards("채집 도감", "gatheringItems", "gatheringCount", "gatheringFilter", "gatheringHabitat",
+        "gathering-condition");
+}
+
 const itemCardSignatures = new Map();
-function renderItemCards(source, targetId, countId, filterId, categoryId)
+function renderItemCards(source, targetId, countId, filterId, categoryId, conditionType = "recipe-condition")
 {
     if (!snapshot)
     {
@@ -1158,10 +1327,11 @@ function renderItemCards(source, targetId, countId, filterId, categoryId)
     const gameplay = snapshot.gameplay || [];
     const icons = new Map(gameplay.filter(([type]) => type === "item-icon" || type === "shop-icon")
         .map(([, name, index]) => [name, Number(index)]));
-    const conditions = new Map(gameplay.filter(([type]) => type === "recipe-condition")
+    const conditions = new Map(gameplay.filter(([type]) => type === conditionType)
         .map(([, name, condition]) => [name, condition]));
     const items = snapshot.game_info.filter(([name, materials, group, origin]) => origin === source &&
-        (!category || group === category) && `${name} ${materials} ${group}`.toLocaleLowerCase().includes(query))
+        (!category || group === category) &&
+        `${name} ${materials} ${group} ${conditions.get(name) || ""}`.toLocaleLowerCase().includes(query))
         .map(([name, materials, group]) => [name, materials, group, icons.get(name), conditions.get(name)]);
     const signature = JSON.stringify(items);
     if (signature === itemCardSignatures.get(targetId))
@@ -1349,6 +1519,60 @@ function renderOverview(data)
     }
 }
 
+function renderEnvironmentAndHealth(data)
+{
+    const gameplay = data.gameplay || [];
+    const environment = gameplay.filter(([type]) => type === "environment").map(row => row.slice(1));
+    const climate = gameplay.find(([type, label]) => type === "climate" && label === "계절·날씨");
+    if (climate)
+    {
+        environment.unshift(climate.slice(1));
+    }
+    rows("environmentRows", environment.length ? environment : [["환경 상태", "수신 대기"]]);
+
+    const lastByReason = new Map();
+    const changes = [];
+    for (const [, time, detail] of gameplay.filter(([type]) => type === "survival-health"))
+    {
+        const timestamp = Number(time);
+        const [reason, amount] = detail.split("|");
+        const delta = Number(amount);
+        if (!Number.isFinite(timestamp) || !Number.isFinite(delta))
+        {
+            continue;
+        }
+        const previous = lastByReason.get(reason);
+        lastByReason.set(reason, timestamp);
+        const interval = previous === undefined || timestamp < previous ? "—" :
+            `${((timestamp - previous) / 1000).toFixed(1)}초`;
+        changes.push([new Date(timestamp).toLocaleTimeString(), reason, delta > 0 ? `+${delta}` : `${delta}`, interval]);
+    }
+    rows("healthRows", changes.length ? changes.reverse() : [["—", "기록 없음", "—", "—"]]);
+}
+
+function renderDiagnosticsTables(data)
+{
+    const gameplay = data.gameplay || [];
+    const sections = [
+        ["inventory-live", "inventoryLiveRows", "인벤토리 수신 대기"],
+        ["facility-live", "facilityLiveRows", "표시할 거점 시설 없음"],
+        ["placement-event", "placementEvents", "설치·이동 실패 기록 없음", true],
+        ["gathering-live", "gatheringLiveRows", "채집 현황 수신 대기"],
+        ["combat-live", "combatLiveRows", "로드된 몬스터 없음"],
+        ["combat-event", "combatEvents", "처치·보상 기록 없음", true],
+        ["resident-event", "residentEvents", "대화·선물·보상 기록 없음", true],
+        ["food-reference", "foodRows", "음식 정보 수신 대기"],
+        ["clothing-reference", "clothingRows", "의류 정보 수신 대기"],
+        ["tool-reference", "toolEffectRows", "도구 정보 수신 대기"],
+        ["survival-reference", "survivalItemRows", "생존 물품 정보 수신 대기"]
+    ];
+    for (const [type, target, empty, newestFirst] of sections)
+    {
+        const entries = gameplay.filter(row => row[0] === type).map(row => row.slice(1));
+        rows(target, entries.length ? (newestFirst ? entries.reverse() : entries) : [["—", empty]]);
+    }
+}
+
 function renderRelationships()
 {
     if (!snapshot)
@@ -1358,7 +1582,13 @@ function renderRelationships()
     const filter = $("residentFilter").value;
     const residents = snapshot.relationships;
     const visible = filter ? residents.filter(row => row[8] === filter) : residents;
-    rows("relationships", visible.map(row => row.length === 9 ? row : [...row, "—"]));
+    const gameplay = snapshot.gameplay || [];
+    const appearances = new Map(gameplay.filter(([type]) => type === "resident-appearance").map(row => row.slice(1)));
+    const rewards = new Map(gameplay.filter(([type]) => type === "resident-next-reward").map(row => row.slice(1)));
+    rows("relationships", visible.map(row =>
+        [...row.slice(0, 8), row[8] ?? "—", appearances.get(row[0]) ?? "—", rewards.get(row[0]) ?? "—"]));
+    $("residentActivity").textContent = gameplay.filter(([type]) => type === "resident-activity")
+        .map(([, label, value]) => `${label} ${value}`).join(" · ") || "주민 활동 정보 수신 대기";
     $("relationshipInfo").textContent = residents.length
         ? `${visible.length} / ${residents.length}명 표시 · 초대 기준 99%`
         : "표시할 동물 주민 정보가 없습니다.";
@@ -1554,8 +1784,11 @@ async function poll(session, endpoint, token)
         renderPlayer();
         renderOverview(data);
         renderChanges(data);
+        renderEnvironmentAndHealth(data);
+        renderDiagnosticsTables(data);
         renderInfo();
         renderBaseShop();
+        renderGatheringGuide();
         renderStoryboard(data);
         renderQuests(data);
         renderRelationships();
@@ -1598,6 +1831,10 @@ $("connect").addEventListener("click", () =>
     previousChanges.clear();
     changeHistory = [];
     rows("changeHistory", []);
+    renderSeasonRates([]);
+    renderEnvironmentAndHealth({});
+    renderDiagnosticsTables({});
+    $("residentActivity").textContent = "주민 활동 인원 수신 대기";
     status("연결 중…");
     $("summaryContent").replaceChildren();
     $("summaryNav").replaceChildren();
@@ -1611,6 +1848,8 @@ $("infoFilter").addEventListener("input", renderInfo);
 $("catalogSource").addEventListener("change", renderInfo);
 $("baseShopFilter").addEventListener("input", renderBaseShop);
 $("baseShopCategory").addEventListener("change", renderBaseShop);
+$("gatheringFilter").addEventListener("input", renderGatheringGuide);
+$("gatheringHabitat").addEventListener("change", renderGatheringGuide);
 $("range").addEventListener("input", renderMap);
 $("mapResources").addEventListener("change", renderMap);
 window.addEventListener("resize", renderMap);

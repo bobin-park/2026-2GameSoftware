@@ -86,6 +86,7 @@ void GameManager::Update(float seconds, Input& input)
 #ifndef NDEBUG
     const bool nextSeason = input.pressed[Input::DebugNextSeason];
     const bool toggleDayNight = input.pressed[Input::DebugToggleDayNight];
+    const bool nextWeather = input.pressed[Input::DebugNextWeather];
 #endif
     world->Update(seconds, input);
     if (!wasPaused && !world->paused && (!world->firstLevel || !world->firstLevel->intro.speaking))
@@ -116,6 +117,17 @@ void GameManager::Update(float seconds, Input& input)
             if (world->firstLevel)
             {
                 world->firstLevel->notice = std::string("[F7] 계절 변경 · ") + clock.SeasonName(clock.State().season);
+                world->firstLevel->noticeTimer = 3.f;
+            }
+            return;
+        }
+        if (nextWeather)
+        {
+            const bool overridden = clock.CycleDebugWeather();
+            if (world->firstLevel)
+            {
+                world->firstLevel->notice = std::string(overridden ? "[F8] 날씨 변경 · " : "[F8] 자동 날씨 · ") +
+                                            clock.WeatherName(clock.State().weather);
                 world->firstLevel->noticeTimer = 3.f;
             }
             return;

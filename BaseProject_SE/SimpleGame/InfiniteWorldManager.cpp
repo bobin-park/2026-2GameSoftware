@@ -634,18 +634,18 @@ bool InfiniteWorldManager::Loaded(Vec3 p) const
     return active.count(Coordinate(p)) != 0;
 }
 
-bool InfiniteWorldManager::CanPlaceFacility(Vec3 position, bool restoring) const
+PlacementFailure InfiniteWorldManager::CheckFacilityPlacement(Vec3 position, bool restoring) const
 {
     const auto center = Coordinate(position);
     if (OutsideVillageMap(position) && !restoring && active.find(center) == active.end())
     {
-        return false;
+        return PlacementFailure::Unloaded;
     }
     const auto clear = [&](const WorldChunk& chunk)
     {
         if (chunk.lakeRadius > 0 && Distance(position, chunk.lakeCenter) < chunk.lakeRadius + 1.5f)
         {
-            return false;
+            return PlacementFailure::Lake;
         }
         if (chunk.lakeShape >= 0)
         {
@@ -654,17 +654,18 @@ bool InfiniteWorldManager::CanPlaceFacility(Vec3 position, bool restoring) const
                 const Vec3 delta = position - (chunk.lakeCenter + offset);
                 if (std::abs(delta.x) < 3.1f && std::abs(delta.z) < 3.1f)
                 {
-                    return false;
+                    return PlacementFailure::Lake;
                 }
             }
         }
-        return std::none_of(chunk.resources.begin(),
+        const bool noResources = std::none_of(chunk.resources.begin(),
                             chunk.resources.end(),
                             [&](const StreamResource& resource)
                             {
                                 return (!resource.harvest.Depleted() || resource.harvest.KeepsTree()) &&
                                        Distance(position, resource.harvest.position) < 1.75f;
                             });
+        return noResources ? PlacementFailure::None : PlacementFailure::Resource;
     };
     constexpr float margin = 3.5f;
     const auto first = Coordinate(position - Vec3{margin, 0, margin});
@@ -675,14 +676,15 @@ bool InfiniteWorldManager::CanPlaceFacility(Vec3 position, bool restoring) const
         {
             const ChunkCoordinate coordinate{x, z};
             const auto loaded = active.find(coordinate);
-            if (loaded != active.end() ? !clear(loaded->second)
-                                       : restoring && !clear(Generate(coordinate, false)))
+            const auto failure = loaded != active.end() ? clear(loaded->second)
+                                 : restoring ? clear(Generate(coordinate, false)) : PlacementFailure::None;
+            if (failure != PlacementFailure::None)
             {
-                return false;
+                return failure;
             }
         }
     }
-    return true;
+    return PlacementFailure::None;
 }
 
 bool InfiniteWorldManager::IsLakeWater(Vec3 position) const

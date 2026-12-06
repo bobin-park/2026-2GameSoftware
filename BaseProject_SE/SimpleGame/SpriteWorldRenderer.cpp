@@ -2960,11 +2960,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix, float wetnes
     // Scenery writes a fresh depth layer; 2D characters/items test against real 3D volumes.
     glDepthMask(GL_TRUE);
     glClear(GL_DEPTH_BUFFER_BIT);
-    const float drawdown = (climate.season == Season::Summer ? std::min(1.f, seasonDay) :
-                            climate.season == Season::Autumn ? std::max(0.f, 1.f - seasonDay) : 0.f) *
-                           (1.f - .72f * climate.groundWetness);
     environment.Render(matrix, sun.toSun, climate.daylight, world.time, world.player, snowCover,
-                       {drawdown, climate.LakeFrozen(), rainVisible});
+                       {climate.LakeDrawdown(daysPerSeason), climate.LakeFrozen(), rainVisible});
     Profiler::Set(PerfCounter::PlayerModelVertices, 0);
     Profiler::Set(PerfCounter::PlayerModelTextureBytes, 0);
     if (player3DVisible)

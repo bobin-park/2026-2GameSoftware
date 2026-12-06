@@ -211,7 +211,15 @@ void EnvironmentPanel(GLuint texture, const TimeWeatherState& weather)
     const std::string clock = std::string(hour < 12 ? "오전 " : "오후 ") +
                               std::to_string(hour % 12 == 0 ? 12 : hour % 12) + ":" +
                               (minute < 10 ? "0" : "") + std::to_string(minute);
-    Label(x + 188, y + 79, std::to_string(weather.dayOfYear + 1) + "일", 22, ink);
+    std::string date = std::to_string(weather.dayOfYear + 1) + "일";
+    if (weather.weather != SeasonalWeather::Clear)
+    {
+        date += " · ";
+        date += TimeWeatherManager::WeatherName(weather.weather);
+    }
+    int dateSize = 22;
+    const auto dateLabel = FitLabel(std::move(date), dateSize, 125.f);
+    Label(x + 188, y + 79, dateLabel, dateSize, ink);
     Label(x + 184,
           y + 121,
           clock + "  " + std::to_string(static_cast<int>(weather.temperatureCelsius)) + "°C",
@@ -1844,9 +1852,7 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
                 }
                 else
                 {
-                    status = IsBaseDecor(kit) && !level.InBaseCamp(level.placementPosition)
-                                 ? "설치 불가 · 거점 안에 배치하세요"
-                                 : "설치 불가 · 다른 위치를 선택하세요";
+                    status = FirstLevel::PlacementFailureText(level.placementFailure);
                     statusColor = {1.f, .62f, .55f};
                 }
             }
@@ -1855,8 +1861,17 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
             const std::string title = std::string(HarvestableObject::Name(kit)) +
                                       (moving ? " · 가구 이동" : " · 남은 수량 " + std::to_string(remaining));
             Label(464, top + 19, title, 15, {1.f, .88f, .66f});
-            Label(464, top + 39, status, 14, statusColor);
+            int statusSize = 14;
+            const auto statusLabel = FitLabel(status, statusSize, 352.f);
+            Label(464, top + 39, statusLabel, statusSize, statusColor);
             Label(464, top + 57, controls, 14, {1.f, .93f, .8f});
+        }
+        else if (world.travelHatchHovered)
+        {
+            const char* hint = !level.NearTravelHatch(world.player) ? "바닥 문 · 가까이 이동"
+                               : level.InBaseCamp(world.player) ? "R 바닥 문 열기 · 탐사지역으로"
+                               : "R 바닥 문 열기 · 거점 마을로";
+            showHint(level.TravelHatch(world.player), hint);
         }
         else if (!hover.name.empty() && world.ActorActive(hover.name) && !world.neckAction.Busy())
         {
@@ -1864,12 +1879,6 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
                      hover.action == NeckAction::Gather && Distance(world.player, hover.position) > 5.f
                          ? "가까이 이동"
                          : hover.hint);
-        }
-        else if (level.NearTravelHatch(world.player))
-        {
-            showHint(level.TravelHatch(world.player), level.InBaseCamp(world.player)
-                         ? "R 바닥 문 열기 · 탐사지역으로"
-                         : "R 바닥 문 열기 · 거점 마을로");
         }
         else if (const auto* display = level.FindInteractionFacility(world, true))
         {

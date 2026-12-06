@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>로컬 월드 모니터</title>
+<title>몽그리 플레이 모니터</title>
 <style>
     :root { color-scheme: light; font-family: "Segoe UI", "Malgun Gothic", sans-serif; background: #eef3f8; color: #22354b; }
     * { box-sizing: border-box; }
@@ -12,7 +12,7 @@
     p, small { color: #63758a; line-height: 1.6; }
     .controls, .cards { display: flex; flex-wrap: wrap; gap: 14px; margin: 22px 0; }
     label { display: grid; gap: 6px; }
-    input, button { background: #fff; color: inherit; border: 1px solid #cad6e2; border-radius: 7px; padding: 10px; min-width: 0; }
+    input, button, select { background: #fff; color: inherit; border: 1px solid #cad6e2; border-radius: 7px; padding: 10px; min-width: 0; }
     button { cursor: pointer; align-self: end; }
     button:focus-visible, input:focus-visible { outline: 2px solid #7fe0bf; }
     .card { flex: 1; min-width: 150px; border: 1px solid #dce5ee; background: #fff; padding: 16px 20px; border-radius: 12px; box-shadow: 0 3px 12px #21354d06; }
@@ -29,10 +29,19 @@
     .step { padding: 7px 10px; border: 1px solid #d6e0eb; border-radius: 6px; background: #f7f9fc; font-size: 12px; }
     .step.current { border: 1px solid #32a483; background: #e8f8f1; color: #167758; font-weight: 600; }
     .quest { padding: 14px; border: 1px solid #dce5ee; border-radius: 10px; margin: 12px 0; background: #fff; }
-    #data { display: grid; grid-template-columns: 260px minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+    #data { display: grid; grid-template-columns: 218px minmax(0, 1fr) 306px; gap: 14px; align-items: start; }
+    #data .card { padding: 10px 14px; font-size: 12px; }
+    #data .card strong { font-size: clamp(14px, 1.4vw, 21px); margin-top: 3px; }
     #data > * { grid-column: 1 / -1; min-width: 0; }
     #data > .cards { grid-row: 1; margin: 0; }
     #updated { grid-row: 2; font-size: 12px; }
+    #data > .live { grid-row: 4; display: grid; grid-template-columns: repeat(auto-fit, minmax(204px, 1fr)); gap: 12px; }
+    .live .panel { padding: 15px; border-top: 3px solid #498777; }
+    .live h2 { margin-bottom: 8px; }
+    .live dl { margin: 0; }
+    .live dt { margin-top: 8px; color: #607285; font-size: 12px; }
+    .live dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+    #residentFilter { width: min(100%, 240px); margin-bottom: 12px; }
     .panels { display: contents; }
     .panel { background: #fff; padding: 20px; border: 1px solid #dce5ee; border-radius: 12px; min-width: 0; }
     .map-panel { grid-column: 2; grid-row: 3; }
@@ -71,7 +80,7 @@
     #storyboard .quest { margin: 0; }
     @media (max-width: 1250px) {
         #data { grid-template-columns: 230px minmax(0, 1fr); }
-        #data > .quest-panel { grid-column: 1 / -1; grid-row: 4; max-height: none; }
+        #data > .quest-panel { grid-column: 1 / -1; grid-row: 5; max-height: none; }
         #quests { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
         .topbar { flex-wrap: wrap; }
     }
@@ -84,11 +93,67 @@
         .map-panel { order: 0; }
         .player-panel { order: 1; }
     }
+    .board-nav { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: 1rem .5rem;
+        background: #dfe8e2; padding: .35rem; border: 1px solid #cedbd2; border-radius: .75rem; }
+    .board-nav a { flex: 1 0 auto; text-align: center; color: #284c40; border-radius: .5rem;
+        padding: .65rem .8rem; text-decoration: none; font-weight: 600; }
+    .board-nav a:hover { background: #f6faf7; }
+    .board-nav a[aria-current="page"] { color: white; background: #255b48; }
+    .board-view[hidden] { display: none; }
+    .section-links { display: flex; gap: .8rem; flex-wrap: wrap; margin: .8rem 0; font-size: 13px; }
+    .section-links a, .panel-link { color: #255b48; }
+    .key-guide { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 1rem; }
+    .key-guide h3 { margin: 0 0 .6rem; color: #255b48; }
+    .key-guide dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .6rem .75rem; }
+    .key-guide dt, .key-guide dd { margin: 0; font-size: 13px; line-height: 1.55; }
+    .key-guide kbd { display: inline-block; padding: 0 .32rem; border: 1px solid #cddad2;
+        border-radius: .25rem; background: #f3f7f4; color: #284c40; }
+    .catalog-filters { align-items: end; margin: 12px 0; }
+    .catalog-filters label:first-child { flex: 1; min-width: min(100%, 200px); }
+    #live-view :is(#diagnostics, #changes) { scroll-margin-top: 1rem; }
+    .field-guide { margin-block: 1rem; }
+    .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: .75rem; }
+    .guide-card { margin: 0; background: #faf9f2; border: 1px solid #d7dfd3; border-radius: 12px; overflow: hidden; }
+    .guide-image { aspect-ratio: 1; max-height: 200px; width: min(100%, 200px); margin: auto;
+        background: #dce5d5 url("monitor-reference.png") no-repeat; background-size: 400% 300%; }
+    .guide-card figcaption { padding: .7rem; line-height: 1.55; }
+    .guide-card figcaption strong { display: block; color: #164b38; }
+    .item-group + .item-group { margin-top: 1.4rem; }
+    .item-group h3 { color: #255b48; margin-bottom: .65rem; }
+    .item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: .75rem; }
+    .item-model-icon { display: block; background: #e7efe5 url("ui/Items/item-model-icons-v1.png") no-repeat;
+        background-size: 800% 1000%; width: min(100%, 144px); aspect-ratio: 1; margin: .6rem auto 0;
+        border-radius: .65rem; }
+    .item-materials, .item-condition { display: block; margin-top: .32rem; }
+    .item-condition { color: #795123; }
+    .history-wrap { max-height: 24rem; overflow: auto; }
+    .field-guide h2, #flow h2 { margin-top: 0; }
+    .motion-view { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 1rem; }
+    .motion-stage { display: grid; place-items: center; border-radius: .7rem; background: #e1e6db; min-height: 240px; }
+    #motionCanvas, #motionVideo { width: min(100%, 260px); height: auto; }
+    #motionCanvas[hidden], #motionVideo[hidden] { display: none; }
+    .ui-guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
+    @media (max-width: 750px) { .ui-guide-grid { grid-template-columns: minmax(0, 1fr); } }
+    .ui-guide-card:first-child { grid-column: 1 / -1; }
+    .ui-guide-card { background: #faf9f2; border: 1px solid #d7dfd3; border-radius: 12px; padding: 1rem; }
+    .ui-guide-card h3 { margin: 0 0 .8rem; color: #164b38; }
+    .ui-guide-card figure { margin: 0 0 .75rem; }
+    .ui-guide-card ul { padding-inline-start: 1.2rem; margin-bottom: 0; }
+    .ui-guide-card li + li { margin-top: .35rem; }
+    .ui-capture a { display: block; width: fit-content; max-width: 100%; margin: auto; }
+    .ui-capture img { display: block; max-width: 100%; height: auto; border-radius: .55rem; }
+    .hud-gauge-example { display: grid; grid-template-columns: max-content 1fr; gap: .5rem .65rem;
+        align-items: center; max-width: 19rem; margin: 0 0 .75rem; }
+    .hud-gauge-track { height: .65rem; padding: 2px; background: #472b18;
+        border: 2px solid #28180e; border-radius: 5px; }
+    .hud-gauge-track span { display: block; height: 100%; border-radius: 2px; }
+    .hud-gauge-fullness { width: 74%; background: #f2b033; }
+    .hud-gauge-health { width: 58%; background: #c73d33; }
 </style>
 </head>
 <body>
 <header class="topbar"><div>
-<h1>로컬 월드 모니터</h1>
+<h1>몽그리 플레이 모니터</h1>
 <p>읽기 전용 · 0.5초 주기 · 현재 로드된 생존 개체 기준</p>
 </div>
 <div class="controls">
@@ -99,6 +164,19 @@
 </div>
 </header>
 <p id="status" role="status" aria-live="polite">서버 실행 후 토큰을 입력하세요. 표시된 숫자는 연결 전까지 미확인입니다.</p>
+<nav class="board-nav" aria-label="모니터링 보기">
+    <a href="#live-view" data-board-tab aria-current="page">실시간 플레이</a>
+    <a href="#base-view" data-board-tab>거점지역</a>
+    <a href="#world-view" data-board-tab>탐사지역</a>
+    <a href="#items-view" data-board-tab>제작도감</a>
+    <a href="#media-view" data-board-tab>UI·모션·사운드</a>
+</nav>
+<main>
+<section class="board-view" id="live-view" aria-label="실시간 플레이">
+    <div class="section-links"><a href="#map">위치 지도</a><a href="#play-controls">조작키</a><a href="#flow">튜토리얼</a>
+        <a href="#save-status">저장·이어하기</a>
+        <a href="#inventory-live">인벤토리</a><a href="#environment-live">환경 상태</a><a href="#health-history">체력 기록</a>
+        <a href="#diagnostics">주민 상태</a><a href="#changes">변화 기록</a></div>
 <div id="data" class="stale">
     <div class="cards">
         <div class="card">World ID<strong id="world">—</strong></div>
@@ -110,61 +188,52 @@
     <div class="panels">
         <section class="panel map-panel">
             <h2>실시간 위치 지도</h2>
-            <div class="legend"><span style="color:#2376d2">▲ 플레이어</span>
-                <span style="color:#16865f">● NPC</span><span style="color:#d84056">◆ 적</span></div>
+            <div class="legend"><span>플레이어 · 주민 · 적 · 바닥 문 · 모닥불</span>
+                <span>나무 · 돌 · 열매 · 식물 섬유 · 버섯 · 점토 · 미역 · 다슬기</span></div>
             <div class="controls">
-                <label>표시 범위 (플레이어 중심)<input id="range" type="range" min="30" max="400" value="120"></label>
+                <label>표시 범위 (플레이어 중심)<input id="range" type="range" min="14" max="400" value="120"></label>
+                <label><input id="mapResources" type="checkbox" checked>채집 자원</label>
             </div>
             <canvas id="map" aria-label="플레이어 중심 XZ 평면 위치 지도"></canvas>
             <p id="mapInfo">위치 수신 대기</p>
             <small>위쪽 −Z · 오른쪽 +X · 배경은 좌표 격자이며 지형/장애물 지도는 아닙니다.</small>
         </section>
-        <section class="panel player-panel">
+        <section class="panel player-panel" id="player-status">
             <h2>플레이어 상태</h2>
             <p id="playerStats">상태 수신 대기</p>
             <label>HP <span id="hpText">—</span><meter id="hp" min="0" max="1" value="0"></meter></label>
+            <label>포만감 <span id="fullnessText">—</span><meter id="fullness" min="0" max="100" value="0"></meter></label>
             <p>체온 · <span id="temperatureText">—</span></p>
             <div class="thermal" id="thermal" role="img" aria-label="체온 미확인"><div id="temperatureBar"></div></div>
             <p id="playerPosition">좌표 미확인</p>
         </section>
     </div>
-    <details class="detail-block" open><summary>전체 게임 데이터 요약 · 기획/개발 현황</summary>
-    <p id="summaryStatus" role="status">서버 연결 후 요약 문서를 불러옵니다.</p>
-    <nav id="summaryNav" class="controls" aria-label="요약 분야 이동"></nav>
-    <div id="summaryContent"></div>
-    </details>
-    <details class="detail-block"><summary>게임 정보 빠른 보기</summary>
-    <label>정보 검색<input id="infoFilter" type="search" placeholder="세계관, 지역, 생존, 스토리 등"></label>
-    <p>현재 구현과 기획을 함께 확인합니다. 출처는 프로젝트 문서/코드 기준이며 웹 페이지에서 파일을 실행하지 않습니다.</p>
-    <div class="table-wrap"><table><thead><tr><th>항목</th><th>설명</th><th>구현 상태</th><th>출처</th></tr></thead>
-        <tbody id="gameInfo"></tbody></table></div>
-    </details>
-    <details class="detail-block"><summary>시작 튜토리얼 스토리보드 · 가시울의 첫 하루</summary>
-    <p>박박사의 안내로 채집·제작·생존·관계·탐험을 배우는 8단계입니다. 현재 단계와 박박사 설명 대기 여부를 표시합니다. 목표 4분40초는 플레이 테스트 전 기획값입니다.</p>
-    <div id="storyboard"></div>
-    </details>
-    <section class="panel quest-panel">
-    <h2>현재 모드 퀘스트 흐름</h2>
-    <p>초록 테두리가 현재 단계입니다. 단계 사이의 실제 발생 시각은 게임 이벤트 데이터가 제공될 때 확인할 수 있습니다.</p>
-    <div id="quests"></div>
+    <div class="live" id="live" aria-label="현재 플레이 요약"></div>
+    <section class="panel quest-panel" id="flow">
+    <h2>플레이 흐름</h2>
+    <div id="storyboard"><p>거점에서 도구 제작 → 첫 끼니 → 횃불을 들고 밤 탐사·귀환 → 아침에 주민과 대화 → 자유 플레이</p></div>
+    <details><summary>퀘스트 진행 조건</summary><div id="quests"></div></details>
     <details><summary>수신 이후 관측한 퀘스트 상태 변화</summary>
         <p>브라우저가 관측한 변화이며 게임 이벤트 이력은 아닙니다. 조회 사이에 건너뛴 단계와 개발자 키 사용 여부는 알 수 없습니다. 연결/월드 전환 시 초기화, 최대 100건.</p>
         <div class="table-wrap"><table><thead><tr><th>관측 시각</th><th>퀘스트 ID</th><th>변화</th></tr></thead><tbody id="questHistory"></tbody></table></div>
     </details>
     </section>
-    <details class="detail-block"><summary>퀘스트 · 스토리 상세</summary>
-    <p>현재 게임 상태 기준입니다. 과거 이벤트 기록이나 미구현 스토리는 포함하지 않습니다.</p>
-    <div class="table-wrap"><table>
-        <thead><tr><th>항목</th><th>진행 내용</th></tr></thead><tbody id="story"></tbody>
-    </table></div>
-    </details>
-    <details class="detail-block" open><summary>동물 주민 호감도 · 패시브</summary>
+        <details class="detail-block" id="diagnostics" open><summary>실시간 주민 · 호감도와 거점 초대</summary>
+    <label>초대 상태 <select id="residentFilter"><option value="">전체</option>
+        <option>초대 가능</option><option>응답 대기</option><option>방문 중</option><option>미충족</option>
+    </select></label>
+    <p id="residentActivity">주민 활동 인원 수신 대기</p>
     <p id="relationshipInfo">수신 대기</p>
+    <p><a class="panel-link" href="#resident-guide">주민 도감에서 외형 번호 비교</a></p>
     <div class="table-wrap"><table>
         <thead><tr><th>ID</th><th>주민</th><th>종</th><th>거주지</th><th>호감도</th>
-        <th>선물 시간</th><th>보상 특성</th><th>해금 여부</th></tr></thead>
+        <th>활동</th><th>보상 단계</th><th>종족 특성</th><th>초대 상태</th><th>외형 · 기본 크기 대비</th><th>다음 보상</th></tr></thead>
         <tbody id="relationships"></tbody>
     </table></div>
+    <h3>대화·선물·보상 이력</h3>
+    <p>호감도가 바뀐 이유와 지급 또는 보류된 보상을 최근 순으로 확인합니다.</p>
+    <div class="table-wrap history-wrap"><table><thead><tr><th>게임 시각 · 주민</th><th>결과</th></tr></thead>
+        <tbody id="residentEvents"></tbody></table></div>
     </details>
     <details class="detail-block"><summary>마을 요약</summary>
     <div class="table-wrap"><table>
@@ -173,7 +242,7 @@
     </table></div>
     </details>
     <details class="detail-block"><summary>NPC · 몬스터 상태</summary>
-    <label>이름 / ID / 상태 검색<input id="filter" type="search" placeholder="예: chasing, 곰, resident-01"></label>
+    <label>이름 / ID / 상태 검색<input id="filter" type="search" placeholder="예: 추적, 곰, resident-01"></label>
     <p id="shown"></p>
     <div class="table-wrap"><table>
         <thead><tr><th>ID</th><th>이름</th><th>종류</th><th>현재 상태</th><th>마을 ID</th></tr></thead>
@@ -181,9 +250,801 @@
     </table></div>
 </details>
 </div>
+<section class="panel field-guide" id="play-controls">
+    <h2>게임 조작키</h2>
+    <div class="key-guide">
+        <div>
+            <h3>이동과 카메라</h3>
+            <dl>
+                <dt><kbd>WASD</kbd></dt><dd>화면 방향을 기준으로 이동</dd>
+                <dt>바닥 왼쪽 클릭</dt><dd>클릭한 위치로 이동</dd>
+                <dt><kbd>Shift</kbd> + 이동</dt><dd>달리기</dd>
+                <dt><kbd>Q</kbd> / <kbd>E</kbd></dt><dd>카메라 왼쪽 / 오른쪽으로 45° 회전</dd>
+                <dt>마우스 휠</dt><dd>카메라 확대·축소</dd>
+            </dl>
+        </div>
+        <div>
+            <h3>상호작용과 아이템</h3>
+            <dl>
+                <dt><kbd>R</kbd></dt><dd>대화, 줍기, 시설 사용, 음식 섭취</dd>
+                <dt><kbd>Shift</kbd> + <kbd>R</kbd></dt><dd>음식을 선택한 상태에서 시설 등과 상호작용</dd>
+                <dt>대상 왼쪽 클릭</dt><dd>채집하거나 적 공격</dd>
+                <dt><kbd>1</kbd>–<kbd>7</kbd></dt><dd>하단 소지품 선택</dd>
+                <dt>아이템 드래그</dt><dd>칸 이동, 주민 선물, 바닥에 버리기</dd>
+                <dt><kbd>Shift</kbd> + <kbd>Q</kbd></dt><dd>회복약 사용</dd>
+            </dl>
+        </div>
+        <div>
+            <h3>가방·꾸미기·메뉴</h3>
+            <dl>
+                <dt><kbd>Tab</kbd></dt><dd>캐릭터 인벤토리 열기·닫기</dd>
+                <dt>왼쪽 아래 책 아이콘</dt><dd>제작도감 열기</dd>
+                <dt>가구 배치 중 <kbd>R</kbd></dt><dd>가구 90° 회전</dd>
+                <dt>가구 근처 <kbd>M</kbd></dt><dd>거점 가구 이동 미리보기. 선반·티테이블 진열품도 함께 이동</dd>
+                <dt><kbd>H</kbd></dt><dd>거점에서 탐사지역으로 이동</dd>
+                <dt>개발 빌드 <kbd>F8</kbd></dt><dd>현재 날짜의 실제 날씨 전환. 다음 날짜나 계절로 넘어가면 자동 날씨로 돌아갑니다.</dd>
+                <dt><kbd>Esc</kbd></dt><dd>열린 창 닫기 또는 일시정지 메뉴</dd>
+                <dt>일시정지 중 <kbd>S</kbd> / <kbd>L</kbd></dt><dd>저장 / 시작 화면으로 이동</dd>
+            </dl>
+        </div>
+    </div>
+</section>
+<section class="panel field-guide" id="save-status">
+    <h2>저장·이어하기</h2>
+    <ul>
+        <li><kbd>Esc</kbd>로 일시정지한 뒤 <kbd>S</kbd>를 누르면 현재 게임을 저장합니다. 기존 저장을 덮어쓸 때는 이전 파일이 백업됩니다.</li>
+        <li>저장한 게임은 시작 화면의 <strong>이전 게임 이어하기</strong>로 불러옵니다. 위치, 시간·계절, 인벤토리, 거점 시설, 튜토리얼과 주민 관계를 복원합니다.</li>
+        <li>일시정지 중 <kbd>L</kbd>로 시작 화면에 돌아가거나 <kbd>Q</kbd>로 종료할 때는 먼저 <kbd>S</kbd>로 저장하세요.</li>
+    </ul>
+    <p>이번 게임 실행에서 마지막으로 시도한 저장과 불러오기를 각각 표시합니다.</p>
+    <div class="table-wrap"><table>
+        <thead><tr><th scope="col">작업</th><th scope="col">시각</th><th scope="col">결과</th></tr></thead>
+        <tbody id="saveActivity"><tr><td colspan="3">게임 연결 후 표시</td></tr></tbody>
+    </table></div>
+</section>
+<section class="panel field-guide" id="inventory-live">
+    <h2>실시간 인벤토리·장비</h2>
+    <div class="table-wrap"><table><thead><tr><th>슬롯</th><th>아이템 · 수량 · 상태</th></tr></thead>
+        <tbody id="inventoryLiveRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+</section>
+<section class="panel field-guide" id="environment-live">
+    <h2>실시간 환경 상태</h2>
+    <p>지면 습윤도와 적설도는 강수가 끝난 뒤에도 남을 수 있습니다. 수위 감소 효과는 화면에 적용되는 정도입니다.</p>
+    <div class="table-wrap"><table><thead><tr><th>항목</th><th>현재 상태</th></tr></thead>
+        <tbody id="environmentRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+</section>
+<section class="panel field-guide" id="health-history">
+    <h2>생존 체력 변화</h2>
+    <p>허기·체온 피해와 포만감 회복을 최근 40건까지 표시합니다. 간격은 앞선 같은 원인의 기록과 비교한 실제 경과 시간입니다.</p>
+    <div class="table-wrap history-wrap"><table><thead><tr><th>시각</th><th>원인</th><th>체력 변화</th><th>같은 원인 간격</th></tr></thead>
+        <tbody id="healthRows"><tr><td colspan="4">게임 연결 후 표시</td></tr></tbody></table></div>
+</section>
+<section class="panel field-guide" id="changes">
+    <h2>계절·지형·환경·확률·주민 반응 기록</h2>
+    <p>연결 중 받은 스냅샷에서 변화한 항목을 최근 100건까지 표시합니다. 환경 비율은 10%p 구간으로 기록합니다. 새 연결과 월드 전환 때 초기화됩니다.</p>
+    <div class="table-wrap history-wrap"><table><thead><tr><th>관측 시각</th><th>항목</th><th>변화</th></tr></thead>
+        <tbody id="changeHistory"></tbody></table></div>
+</section>
+    <details class="detail-block"><summary>게임 데이터 요약</summary>
+    <p id="summaryStatus" role="status">서버 연결 후 요약 문서를 불러옵니다.</p>
+    <nav id="summaryNav" class="controls" aria-label="요약 분야 이동"></nav>
+    <div id="summaryContent"></div>
+    </details>
+</section>
+<section class="board-view" id="base-view" aria-label="거점지역" hidden>
+    <div class="section-links"><a href="#base-status">거점 현황</a><a href="#facility-live">시설 상태</a><a href="#base-shop">상점·꾸미기</a>
+        <a href="#base-placement">설치·이동·철거</a><a href="#placement-history">설치 실패 기록</a><a href="#base-invitation">주민 초대</a></div>
+    <section class="panel field-guide" id="base-status">
+        <h2>거점 현황</h2>
+        <p>새 게임은 바닥 문, 기본 나무 한 그루와 돌이 있는 거점에서 시작합니다.</p>
+        <p>바닥 문에서 <kbd>R</kbd>을 누르거나 거점에서 <kbd>H</kbd>를 눌러 탐사지역으로 나갑니다.</p>
+        <div class="table-wrap"><table><thead><tr><th>항목</th><th>현재 상태</th></tr></thead>
+            <tbody id="baseStats"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+    </section>
+    <section class="panel field-guide" id="facility-live">
+        <h2>설치한 시설 상태</h2>
+        <div class="table-wrap"><table><thead><tr><th>거점 시설</th><th>현재 상태</th></tr></thead>
+            <tbody id="facilityLiveRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+    </section>
+    <section class="panel field-guide" id="base-shop">
+        <h2>상점·꾸미기</h2>
+        <p>거점의 집 아이콘으로 상점을 엽니다. 재료로 부지를 확장하거나 바닥 타일·울타리·가구를 교환해 설치합니다.</p>
+        <div class="controls catalog-filters">
+            <label>교환 품목 검색<input id="baseShopFilter" type="search" placeholder="예: 의자, 울타리, 목재"></label>
+            <label>분류 <select id="baseShopCategory">
+                <option value="">전체</option><option>바닥</option><option>울타리</option><option>가구</option>
+                <option>식탁·의자</option><option>휴식 가구</option>
+            </select></label>
+        </div>
+        <p id="baseShopCount">게임 연결 후 교환 품목과 재료를 표시합니다.</p>
+        <div id="baseShopItems"></div>
+    </section>
+    <section class="panel field-guide" id="base-placement">
+        <h2>가구 설치·이동·철거</h2>
+        <p>교환한 가구는 가방에서 선택해 거점에 설치할 수 있습니다. <a class="panel-link" href="game-ui-shop.png" target="_blank" rel="noopener">게임 속 거점 상점 화면 보기</a></p>
+        <div class="key-guide">
+            <div>
+                <h3>설치 미리보기</h3>
+                <ol>
+                    <li>가방에서 가구, 울타리 또는 바닥 타일을 선택합니다.</li>
+                    <li>마우스를 놓을 지면으로 옮기면 예상 위치에 반투명 모델이 표시됩니다. 빨간색이면 화면 하단에서 설치가 막힌 이유를 확인할 수 있습니다.</li>
+                    <li>회전 가능한 가구나 울타리는 <kbd>R</kbd>을 누를 때마다 미리보기가 90° 회전합니다.</li>
+                    <li>왼쪽 클릭으로 확정하거나 <kbd>Esc</kbd>로 취소합니다.</li>
+                </ol>
+                <p>가방에서 지면으로 아이템을 드래그해 놓으면 바닥에 떨어뜨립니다.</p>
+            </div>
+            <div>
+                <h3>배치한 가구 옮기기</h3>
+                <ol>
+                    <li>거점에서 옮길 가구 가까이 다가가 <kbd>M</kbd>을 눌러 이동 미리보기를 엽니다.</li>
+                    <li>마우스로 새 위치를 고르고, 회전 가능한 가구는 <kbd>R</kbd>로 90°씩 돌립니다.</li>
+                    <li>설치 가능한 위치를 왼쪽 클릭해 확정합니다. <kbd>Esc</kbd>로 취소하면 원래 배치를 유지합니다.</li>
+                </ol>
+                <p>선반과 낮은 티테이블을 옮기면 위에 놓인 진열품도 함께 이동합니다.</p>
+            </div>
+            <div>
+                <h3>철거와 회수</h3>
+                <ul>
+                    <li>가구·울타리는 <strong>도끼</strong>, 바닥 타일은 <strong>곡괭이</strong>를 장착합니다.</li>
+                    <li>대상 가까이에서 왼쪽 클릭으로 철거합니다.</li>
+                    <li>철거한 물품과 시설에 들어 있던 아이템은 발밑에 떨어집니다. <kbd>R</kbd>로 회수합니다.</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+    <section class="panel field-guide" id="placement-history">
+        <h2>설치·이동 실패 기록</h2>
+        <p>실패한 클릭의 게임 시각, 물품, 목표 좌표와 사유를 최근 순으로 표시합니다. 미리보기에서 마우스만 움직인 경우에는 기록하지 않습니다.</p>
+        <div class="table-wrap history-wrap"><table><thead><tr><th>게임 시각 · 실패한 물품</th><th>목표 좌표 · 사유</th></tr></thead>
+            <tbody id="placementEvents"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+    </section>
+    <section class="panel field-guide" id="base-invitation">
+        <h2>주민 초대</h2>
+        <p>호감도 99 이상인 주민의 방문 요청을 수락하면 거점 주변을 돌아다닙니다.</p>
+        <a class="panel-link" href="#diagnostics">실시간 초대 상태</a> ·
+        <a class="panel-link" href="#resident-guide">주민별 선물·보상</a>
+    </section>
+</section>
+<section class="board-view" id="world-view" aria-label="탐사지역" hidden>
+    <div class="section-links"><a href="#gathering-guide">채집 도감</a><a href="#seasons">계절·자원</a><a href="#season-weather">계절별 날씨·호수</a><a href="#resident-guide">주민</a>
+        <a href="#monster-guide">몬스터</a></div>
+<section class="panel field-guide">
+    <h2>탐사지역 이동과 생존</h2>
+    <p>바닥 문에서 <kbd>R</kbd>을 누르거나 집 아이콘을 클릭해 거점으로 돌아갑니다. 밤에는 횃불로 시야를 확보할 수 있습니다.</p>
+    <p id="explorationStatus">현재 탐사 지형과 청크 상태 수신 대기</p>
+</section>
+<section class="panel field-guide" id="gathering-guide">
+    <h2>채집 도감</h2>
+    <p>자원 가까이에서 왼쪽 클릭으로 채집합니다. 목재는 도끼, 돌은 곡괭이를 장착하고 바닥에 떨어진 자원은 <kbd>R</kbd>로 줍습니다.</p>
+    <p>카드는 게임의 3D 자원 모델로 만든 인벤토리 이미지를 사용합니다. 지형은 주로 찾을 수 있는 곳이며, 중앙 지도와 외곽 청크의 배치는 다를 수 있습니다.</p>
+    <div class="controls catalog-filters">
+        <label>자원 검색<input id="gatheringFilter" type="search" placeholder="예: 밤꽃, 열매, 도끼"></label>
+        <label>지형 <select id="gatheringHabitat">
+            <option value="">전체</option><option>숲</option><option>초원</option><option>사막</option><option>호수</option>
+        </select></label>
+    </div>
+    <p id="gatheringCount">게임 연결 후 채집 자원이 표시됩니다.</p>
+    <div id="gatheringItems"></div>
+    <details><summary>로드된 탐사지역의 채집 가능 수·열매 재생</summary>
+        <p>중앙 탐사지역과 현재 로드된 외곽 청크를 집계합니다. 거리, 장착 도구, 가방 공간에 따라 실제 채집 여부가 달라질 수 있습니다.</p>
+        <div class="table-wrap"><table><thead><tr><th>자원</th><th>현재 채집 상태</th></tr></thead>
+            <tbody id="gatheringLiveRows"></tbody></table></div>
+    </details>
+    <p><a class="panel-link" href="#seasons">계절별 자원 가중치</a> · <a class="panel-link" href="#environment-live">실시간 환경 상태</a></p>
+</section>
+<section class="panel field-guide" id="seasons">
+    <h2>계절과 탐사 지역</h2>
+    <div class="guide-grid" id="seasonCards"></div>
+    <p>실제 나무 모델로 렌더링한 계절별 지형 예시입니다. 탐사 청크의 기본 지형 추첨 비율은 숲 30%, 초원 50%, 사막 20%입니다.</p>
+    <details open><summary>자원별 계절 가중치</summary>
+        <p id="seasonLive">현재 계절·날씨 수신 대기</p>
+        <p>100%는 기본 가중치, 150%는 기본의 1.5배입니다. 생성 가중치는 새로 생성되는 청크의 자원 배치에 적용되며, 이미 배치된 자원은 계절이 바뀌어도 그 자리에서 다시 추첨되지 않습니다. 나뭇가지와 수지의 가중치는 나무를 벨 때의 드롭 계산에 사용됩니다.</p>
+        <div class="table-wrap"><table><thead><tr><th>자원</th><th>현재 가중치</th><th>봄</th><th>여름</th><th>가을</th><th>겨울</th></tr></thead>
+            <tbody id="seasonRates"><tr><td colspan="6">게임 연결 후 표시</td></tr></tbody></table></div>
+        <h3>수지 드롭 확률</h3>
+        <p>나무 한 그루를 벨 때 수지가 떨어질 확률입니다. 기본 확률은 낮 35%, 밤 65%이며, 현재 적용 확률은 월드의 계절 보정 규칙까지 반영합니다.</p>
+        <div class="table-wrap"><table><thead><tr><th>시간대</th><th>기본 확률</th><th>현재 적용 확률</th></tr></thead>
+            <tbody id="resinRates"><tr><td colspan="3">게임 연결 후 표시</td></tr></tbody></table></div>
+    </details>
+</section>
+<section class="panel field-guide" id="season-weather">
+    <h2>계절별 날씨와 호수</h2>
+    <p>새해 첫날은 맑습니다. 발생 가능한 날마다 30% 확률로 날씨 이벤트가 시작되며, 2~4일 지속되고 끝난 뒤 하루는 맑습니다. 이벤트 종류는 시작일의 계절을 기준으로 정해집니다.</p>
+    <div class="table-wrap"><table>
+        <thead><tr><th scope="col">계절</th><th scope="col">이벤트 발생 시 75%</th>
+            <th scope="col">이벤트 발생 시 25%</th><th scope="col">화면과 플레이 변화</th></tr></thead>
+        <tbody>
+            <tr><th scope="row">봄</th><td>황사</td><td>비</td><td>황사 때는 먼 곳에 뿌연 먼지 효과가 나타나고 황사 환경음이 재생됩니다.</td></tr>
+            <tr><th scope="row">여름</th><td>비</td><td>폭염</td><td>비가 내리면 빗줄기와 빗소리가 나고, 방수 장비 없이 비를 맞으면 체온이 떨어질 수 있습니다. 더운 낮에는 우산과 얼음주머니로 체온 상승을 줄일 수 있습니다.</td></tr>
+            <tr><th scope="row">가을</th><td>단풍</td><td>비</td><td>활엽수가 가을색으로 바뀝니다. 비가 오면 화면 효과와 환경음, 비에 따른 체온 변화가 적용됩니다.</td></tr>
+            <tr><th scope="row">겨울</th><td>눈</td><td>혹한</td><td>눈이 내리면 눈발과 강설 환경음이 나타납니다. 겨울에는 방한복과 모닥불로 추위에 대비할 수 있습니다.</td></tr>
+        </tbody>
+    </table></div>
+    <h3>지면과 호수 변화</h3>
+    <ul>
+        <li><strong>비</strong>가 오면 지면이 점차 젖고 호수에 빗물 파문이 생깁니다. 마른 날에는 지면이 서서히 마릅니다.</li>
+        <li><strong>여름</strong>에는 계절이 진행될수록 호수 수위가 낮아져 물가가 드러납니다. 비로 지면이 젖으면 수위가 일부 회복되며, 가을에는 계절이 지나면서 수위가 돌아옵니다.</li>
+        <li><strong>눈</strong>이 내리면 지면에 눈이 쌓이고, 겨울이 지나면 더 빠르게 녹습니다. 겨울 동안 호수가 얼어 미역·다슬기를 채집하거나 양동이에 물을 담을 수 없습니다.</li>
+        <li><strong>다슬기</strong>는 호수가 얼지 않은 계절에 밤에만 채집할 수 있으며, 채집한 자리에는 다음 밤에 다시 나옵니다.</li>
+    </ul>
+    <p><a class="panel-link" href="#audio-guide">황사·비·눈 환경음 듣기</a> · <a class="panel-link" href="#changes">실시간 날씨 변화 기록</a></p>
+</section>
+<section class="panel field-guide" id="resident-guide">
+    <h2>주민 도감</h2>
+    <p>하루 첫 대화 완료 +5, 비선호 선물 −5, 호감도 99 이상에서 거점 초대 가능. 보상 기준은 25 / 50 / 100입니다.</p>
+    <p>8°C 이하의 보온복 선물은 곰·토끼·미어캣 +25, 부엉이 +15입니다. 곰·토끼·미어캣에게는 낮 30°C 이상에서 우산·얼음주머니, 비가 올 때 우산·비가리개를 주면 +25입니다.</p>
+    <div class="guide-grid" id="residentCards"></div>
+    <details class="field-guide" open>
+        <summary>주민 외형 변형 · 4종 16가지</summary>
+        <p>같은 종도 털색과 크기가 다릅니다. 외형 1~4번은 아래 목록의 색상 순서이며, 크기는 종별 기본 크기 대비 각각 91%, 104%, 97%, 109%입니다. 같은 주민의 외형은 저장을 불러와도 유지됩니다.</p>
+        <ul>
+            <li>곰 · 기본 갈색, 짙은 갈색, 따뜻한 밤색, 차분한 갈색</li>
+            <li>토끼 · 흰색, 밝은 회색, 크림색, 옅은 회백색</li>
+            <li>미어켓 · 기본 모래색, 짙은 모래색, 밝은 모래색, 옅은 회갈색</li>
+            <li>부엉이 · 기본 갈색, 짙은 회갈색, 밝은 갈색, 따뜻한 갈색</li>
+        </ul>
+        <a href="resident-appearance.png" target="_blank" rel="noopener">
+            <img src="resident-appearance.png" width="1400" height="1970" loading="lazy"
+                 style="display:block;max-width:min(100%, 880px);height:auto"
+                 alt="게임 모델을 동일한 조명과 배율로 렌더링한 곰, 토끼, 미어켓, 부엉이 외형 비교. 클릭하면 원본 크기로 열립니다.">
+        </a>
+    </details>
+</section>
+<section class="panel field-guide" id="monster-guide">
+    <h2>몬스터 도감</h2>
+    <p>탐사지역의 각 지형에서 조건에 맞는 청크에 배치됩니다. 밤에는 공격력이 낮의 125%입니다.</p>
+    <div class="guide-grid" id="monsterCards"></div>
+    <details><summary>로드된 몬스터의 전투 상태와 처치 보상</summary>
+        <div class="table-wrap"><table><thead><tr><th>몬스터</th><th>체력 · 행동</th></tr></thead>
+            <tbody id="combatLiveRows"></tbody></table></div>
+        <h3>최근 처치·보상</h3>
+        <div class="table-wrap history-wrap"><table><thead><tr><th>게임 시각 · 몬스터</th><th>결과</th></tr></thead>
+            <tbody id="combatEvents"></tbody></table></div>
+    </details>
+</section>
+</section>
+<section class="board-view" id="items-view" aria-label="제작도감" hidden>
+    <section class="panel field-guide" id="catalog"><h2>제작도감</h2>
+    <div class="controls catalog-filters">
+        <label>항목 검색<input id="infoFilter" type="search" placeholder="이름, 분류 또는 재료로 검색"></label>
+        <label>목록 <select id="catalogSource">
+            <option value="">전체</option><option value="도구">도구</option><option value="의류">의류</option>
+            <option value="음식">음식</option><option value="생존">생존</option>
+        </select></label>
+        <a class="panel-link" href="#game-ui-guide">게임 화면과 조작 안내</a>
+        <a class="panel-link" href="#base-shop">거점 상점</a>
+    </div>
+    <p id="catalogCount">게임 연결 후 품목과 재료를 표시합니다.</p>
+    <div class="section-links"><a href="#tool-effects">도구 효과</a><a href="#food-preservation">음식 효과·보존</a>
+        <a href="#clothing-effects">의류 효과</a><a href="#survival-items">생존 물품</a></div>
+    <div id="gameInfo"></div>
+    </section>
+    <section class="panel field-guide" id="tool-effects">
+        <h2>도구 효과</h2>
+        <div class="table-wrap"><table><thead><tr><th>도구</th><th>효과와 사용 방법</th></tr></thead>
+            <tbody id="toolEffectRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+    </section>
+    <section class="panel field-guide" id="food-preservation">
+        <h2>음식 효과·보존</h2>
+        <p>보관함과 낮은 수납장은 음식의 남은 보존 시간을 가방의 두 배로 유지합니다. 건조대에는 신선도가 25%를 넘는 바나나·버섯·미역을 올릴 수 있습니다. 게임 내 반나절이 지나면 빈 가방 칸으로 회수할 수 있고, 기본 보존 기간은 6일입니다.</p>
+        <div class="table-wrap"><table><thead><tr><th>음식·재료</th><th>섭취 효과 · 기본 보존 기간</th></tr></thead>
+            <tbody id="foodRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+    </section>
+    <section class="panel field-guide" id="clothing-effects">
+        <h2>의류 효과</h2>
+        <p>Tab 인벤토리의 의류 칸에 장착합니다. 방한복, 비가리개, 얼음주머니와 우산은 보호 효과가 발동한 시간 10초마다 내구도 1을 소모합니다. 우산은 꼬리 칸에 장착합니다.</p>
+        <div class="table-wrap"><table><thead><tr><th>의류</th><th>효과와 착용 조건</th></tr></thead>
+            <tbody id="clothingRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+    </section>
+    <section class="panel field-guide" id="survival-items">
+        <h2>생존 물품 효과·사용법</h2>
+        <p>설치형 물품은 가방에서 선택하고 미리보기 위치를 왼쪽 클릭해 배치합니다. 설치한 시설의 상태는 거점지역 탭에서 확인할 수 있습니다.</p>
+        <div class="table-wrap"><table><thead><tr><th>생존 물품</th><th>효과와 사용 방법</th></tr></thead>
+            <tbody id="survivalItemRows"><tr><td colspan="2">게임 연결 후 표시</td></tr></tbody></table></div>
+        <p><a class="panel-link" href="#facility-live">실시간 시설 상태</a></p>
+    </section>
+</section>
+<section class="board-view" id="media-view" aria-label="UI·모션·사운드" hidden>
+    <div class="section-links"><a href="#game-ui-guide">게임 UI</a><a href="#motion-guide">애니메이션</a>
+        <a href="#audio-guide">음악·효과음</a></div>
+    <section class="panel field-guide" id="game-ui-guide">
+    <h2>게임 UI 안내</h2>
+    <p>게임 화면 이미지와 HUD 게이지 예시입니다. 게임 화면 이미지를 클릭하면 원본 크기로 볼 수 있습니다.</p>
+    <div class="ui-guide-grid">
+        <article class="ui-guide-card">
+            <h3>캐릭터 인벤토리</h3>
+            <figure class="ui-capture">
+                <a href="game-ui-inventory.png" target="_blank" rel="noopener">
+                    <img src="game-ui-inventory.png" width="1079" height="348" loading="lazy"
+                         alt="캐릭터 상태, 소지품 7칸과 장비 4칸이 보이는 실제 Tab 인벤토리 화면">
+                </a>
+            </figure>
+            <ul>
+                <li><kbd>Tab</kbd>으로 캐릭터와 체력·포만감·체온, 소지품과 장비를 확인합니다.</li>
+                <li>일반 소지품은 7칸입니다. 섬유 가방을 장착하면 Tab에서 총 13칸을 쓸 수 있고 하단 바에는 일반 7칸이 표시됩니다.</li>
+                <li>오른쪽 장비 칸은 도구, 꼬리 장비, 가방, 의류 순서입니다. 소지품을 드래그해 장비 칸으로 옮기거나 월드에 버릴 수 있습니다.</li>
+            </ul>
+        </article>
+        <article class="ui-guide-card">
+            <h3>계절·날짜·날씨</h3>
+            <figure class="ui-capture">
+                <a href="game-ui-clock.png" target="_blank" rel="noopener">
+                    <img src="game-ui-clock.png" width="280" height="137" loading="lazy"
+                         alt="네 계절을 가리키는 바늘과 날짜·시각·기온이 보이는 게임 시계">
+                </a>
+            </figure>
+            <ul>
+                <li>오른쪽 위 원형 시계의 바늘이 현재 계절인 봄·여름·가을·겨울을 가리킵니다.</li>
+                <li>위쪽 칸에는 날짜가 표시됩니다. 비·황사·눈 같은 실제 날씨가 발생하면 <strong>3일 · 비</strong>처럼 날짜 옆에 표시됩니다. 맑은 날에는 날짜만 나옵니다.</li>
+                <li>아래쪽 칸에는 게임 시각과 현재 바깥 기온(°C)이 표시됩니다.</li>
+            </ul>
+            <p><a class="panel-link" href="#environment-live">실시간 환경 상태</a></p>
+        </article>
+        <article class="ui-guide-card">
+            <h3>HP·포만감 게이지</h3>
+            <div class="hud-gauge-example" aria-label="포만감은 노란색, HP는 붉은색인 게이지 예시">
+                <span>포만감</span><div class="hud-gauge-track" aria-hidden="true"><span class="hud-gauge-fullness"></span></div>
+                <span>HP</span><div class="hud-gauge-track" aria-hidden="true"><span class="hud-gauge-health"></span></div>
+            </div>
+            <ul>
+                <li>시계 아래의 <strong>위 아이콘과 노란 막대</strong>는 포만감입니다. 시간이 지나면 줄고 달릴 때는 두 배 빠르게 줄어듭니다. 음식을 먹으면 채워집니다.</li>
+                <li><strong>아래 하트와 붉은 막대</strong>는 최대 체력 대비 남은 HP입니다. 피격·위험한 체온·허기로 줄어들 수 있습니다.</li>
+                <li>포만감이 <strong>10 이하</strong>면 달릴 수 없고, 허기 피해가 적용되는 동안 20초마다 HP가 5 감소합니다. 포만감이 <strong>97 이상</strong>이고 HP가 부족하면 10초마다 HP가 5 회복됩니다.</li>
+            </ul>
+            <p><a class="panel-link" href="#player-status">실시간 HP·포만감</a> · <a class="panel-link" href="#health-history">생존 체력 변화 기록</a></p>
+        </article>
+        <article class="ui-guide-card">
+            <h3>제작창</h3>
+            <figure class="ui-capture">
+                <a href="game-ui-crafting.png" target="_blank" rel="noopener">
+                    <img src="game-ui-crafting.png" width="523" height="604" loading="lazy"
+                         alt="곡괭이와 필요 재료, 만들기 버튼이 보이는 실제 제작 도감 화면">
+                </a>
+            </figure>
+            <ul>
+                <li>왼쪽 아래 책 아이콘으로 엽니다.</li>
+                <li>분류와 아이템을 고르면 필요 재료와 제작 조건이 표시됩니다. 조건을 충족하면 <strong>만들기</strong>를 눌러 가방에 받습니다.</li>
+                <li>창 바깥을 클릭하거나 <kbd>C</kbd> 또는 <kbd>Esc</kbd>로 닫습니다.</li>
+            </ul>
+        </article>
+        <article class="ui-guide-card">
+            <h3>구매창</h3>
+            <figure class="ui-capture">
+                <a href="game-ui-shop.png" target="_blank" rel="noopener">
+                    <img src="game-ui-shop.png" width="525" height="614" loading="lazy"
+                         alt="부지 확장과 울타리 교환 품목이 보이는 실제 거점 마을 상점 화면">
+                </a>
+            </figure>
+            <ul>
+                <li>거점에서 오른쪽 아래 집 모양 <strong>꾸미기</strong> 버튼을 누르면 열립니다.</li>
+                <li>상단에서 재료로 부지를 확장하고, 아래 분류에서 타일·울타리·가구 등을 재료로 교환합니다.</li>
+                <li>교환한 물품은 가방에서 선택해 거점에 설치합니다. 창 바깥을 클릭하거나 <kbd>Esc</kbd>로 닫습니다.</li>
+            </ul>
+        </article>
+    </div>
+</section>
+<section class="panel field-guide" id="motion-guide">
+    <h2>애니메이션 도감</h2>
+    <div class="motion-view">
+        <div class="motion-stage">
+            <canvas id="motionCanvas" width="160" height="160" role="img" aria-label="선택한 동작의 미리보기"></canvas>
+            <video id="motionVideo" controls preload="none" playsinline hidden aria-label="주민 대기 동작"></video>
+        </div>
+        <div>
+            <label>동작 선택 <select id="motionChoice"></select></label>
+            <p id="motionDescription"></p>
+            <div id="motionControls">
+                <button type="button" id="motionPlay" disabled>재생</button>
+                <button type="button" id="motionReset" disabled>처음으로</button>
+                <label><input id="motionLoop" type="checkbox">반복</label>
+                <label>진행 위치 <input id="motionSeek" type="range" min="0" max="100" value="0" disabled></label>
+            </div>
+            <p id="motionStatus" role="status"></p>
+        </div>
+    </div>
+    <details>
+        <summary>플레이 중 상호작용과 주민 반응</summary>
+        <p id="motionLive">플레이어 동작 수신 대기</p>
+        <ul>
+            <li>아이템 줍기 — 지면의 아이템을 집고 일어납니다.</li>
+            <li>먹기·마시기 — 손을 입으로 올립니다. 차를 마실 때는 가능한 경우 다른 손으로 컵을 받칩니다.</li>
+            <li>앉기·일어나기 — 좌석 높이에 맞춰 자세를 낮추고 상호작용 종료 시 일어납니다.</li>
+            <li>선물 전달·수령 — 플레이어와 주민이 손을 뻗어 아이템을 주고받습니다.</li>
+            <li>주민 반응 — 이동·귀가, 선물에 대한 기쁨·싫어함, 저온에서 추워하는 동작이 상황에 따라 나타납니다.</li>
+        </ul>
+    </details>
+</section>
+<section class="panel field-guide" id="audio-guide">
+    <h2>음악과 효과음</h2>
+    <p>게임에 연결된 WAV 원본입니다. 항목을 선택한 뒤 재생 버튼을 누르세요.</p>
+    <label>소리 선택 <select id="audioChoice"></select></label>
+    <audio id="audioPreview" controls preload="none" aria-label="선택한 게임 오디오"></audio>
+    <p id="audioStatus" role="status"></p>
+</section>
+</section>
+</main>
 <p>파일 직접 열기가 브라우저 정책으로 차단되면 같은 C++ 서버의
     <code>http://127.0.0.1:포트/</code>에서 여세요. 브라우저 보안 기능은 끄지 마세요.</p>
 <script>
+const motionGroups = [
+    ["플레이어", [
+        ["대기", 0, 24, true, "제자리에서 숨을 쉬며 자세를 유지합니다."],
+        ["걷기", 24, 12, true, "팔과 다리가 번갈아 움직이는 보행 주기입니다."],
+        ["달리기", 135, 10, true, "보폭과 팔 스윙이 커지는 달리기 주기입니다."],
+        ["채집", 36, 25, false, "채집 동작의 시작부터 자세 복귀까지 보여줍니다."],
+        ["도구 사용", 61, 25, false, "장착 도구로 작업할 때 쓰는 기본 동작입니다."],
+        ["피격", 86, 9, false, "충격을 받는 순간 움찔합니다."],
+        ["쓰러지기", 95, 40, false, "체력을 잃은 플레이어가 쓰러지는 동작입니다."]
+    ]],
+    ["주민", [
+        ["공용 대기", null, null, true, "곰·토끼·미어캣 공용 대기의 제작 검토 영상입니다."],
+        ["이동·귀가", 0, 12, true, "주민의 보행 자세를 보여줍니다. 귀가할 때도 같은 동작을 사용합니다."],
+        ["첫 인사·기쁨", 12, 12, false, "주민이 웃고 몸을 살짝 앞으로 기울입니다."],
+        ["싫어하는 선물", 24, 12, false, "몸을 뒤로 물리고 고개를 흔듭니다."],
+        ["추워함", 36, 12, true, "몸을 움츠리고 떱니다."],
+        ["선물 주고받기", 48, 12, false, "주민이 상대를 향해 몸을 기울이는 자세입니다."]
+    ]],
+    ["플레이어 상호작용", [
+        ["아이템 줍기", 0, 12, false, "손을 지면으로 내리고 자세를 복구합니다.", .68],
+        ["먹기", 12, 12, false, "음식을 손에 들고 입 쪽으로 올립니다.", .85],
+        ["마시기", 24, 12, false, "컵을 입으로 가져가고 빈손으로 컵을 받칩니다. 현재 게임에서 이 자세는 밤꽃차를 마실 때 재생됩니다.", .85],
+        ["앉기", 36, 12, false, "무릎을 굽혀 나무 의자의 높이로 자세를 낮춥니다.", .46],
+        ["일어나기", 48, 12, false, "앉은 상태에서 몸을 들어 올립니다.", .38],
+        ["선물 전달", 60, 12, false, "플레이어가 손을 뻗고 선물이 주민에게 이동합니다.", .90],
+        ["선물 수령", 72, 12, false, "주민에게서 플레이어의 손으로 선물이 이동합니다.", .90]
+    ]],
+    ["표정·감정 효과", [
+        ["플레이어 · 슬픔", 0, 16, false, "얼굴 옆에 눈물이 떨어집니다.", 1.4, "tears"],
+        ["플레이어 · 놀람", 0, 12, false, "얼굴 위에 느낌표가 나타납니다.", .8, "surprise"],
+        ["플레이어 · 기쁨", 0, 12, false, "얼굴 주변에 꽃이 떠오릅니다.", .9, "flowers"],
+        ["주민 · 슬픔", 0, 12, false, "주민 얼굴 옆에 눈물이 떨어집니다.", 1.4, "tears"],
+        ["주민 · 놀람", 0, 12, false, "주민 얼굴 위에 느낌표가 나타납니다.", .8, "surprise"],
+        ["주민 · 기쁨", 12, 12, false, "웃는 주민 얼굴 주변에 꽃이 떠오릅니다.", 1.35, "flowers"],
+        ["주민 · 불쾌함", 24, 12, false, "싫어하는 반응 위에 불쾌한 표정 효과가 나타납니다.", 1.35, "dislike"]
+    ]],
+    ["몬스터", [
+        ["벌 · 날갯짓", [0, 1, 2, 1], 16, true, "날개를 올리고 내리는 반복 포즈입니다."],
+        ["벌 · 벌침 공격", [1, 3, 3, 3, 4, 4, 5, 5, 1], 10, false, "공격 준비 → 침 뻗기 → 회복 순서입니다."],
+        ["벌 · 죽음", [1, 2, 6, 6, 6, 6], 10, false, "비행 포즈에서 죽음 포즈로 전환됩니다."],
+        ["전갈 · 걷기", [13, 18, 13, 19], 8, true, "다리 관절이 번갈아 움직이는 전갈의 이동 자세입니다."],
+        ["전갈 · 독침 찌르기", [13, 14, 14, 15, 15, 16, 16, 20, 17, 17, 13], 10, false,
+            "꼬리를 들어 준비한 뒤 일자로 펴서 앞으로 찌르고 회수합니다."],
+        ["콩벌레 · 걷기", [7, 8, 7, 9], 8, true, "다리 위치가 번갈아 변하는 보행입니다."],
+        ["콩벌레 · 몸 말기와 구르기", [7, 10, 11, 12, 12, 12, 12, 12, 12, 12, 12, 11, 10, 7], 12, false,
+            "등껍질을 말아 공 모양을 만든 뒤 구릅니다. 미리보기에서는 제자리에서 회전합니다."]
+    ]]
+];
+const motionChoice = document.getElementById("motionChoice");
+const motionCanvas = document.getElementById("motionCanvas");
+const motionVideo = document.getElementById("motionVideo");
+const motionPlay = document.getElementById("motionPlay");
+const motionReset = document.getElementById("motionReset");
+const motionLoop = document.getElementById("motionLoop");
+const motionSeek = document.getElementById("motionSeek");
+const motionStatus = document.getElementById("motionStatus");
+const motionContext = motionCanvas.getContext("2d");
+const motionAtlases = new Map();
+const motionClips = [];
+let motionClip;
+let motionImage;
+let motionTime = 0;
+let motionRequest = 0;
+let motionStart = 0;
+
+for (const [label, entries] of motionGroups)
+{
+    const group = document.createElement("optgroup");
+    group.label = label;
+    for (const [title, start, count, loop, description, duration, effect] of entries)
+    {
+        const monster = Array.isArray(start);
+        const frames = monster ? start : start === null ? null : Array.from({length: count}, (_, i) => start + i);
+        const url = monster ? "motion-monsters.png"
+            : label === "주민" || (effect && title.startsWith("주민")) ? "motion-resident-reactions.png"
+            : label === "플레이어 상호작용" ? "motion-interactions.png" : "motion-player.png";
+        motionClips.push({title, frames, loop, description, fps: duration ? count / duration : monster ? count : 12,
+            url, columns: 10, tile: 160, effect,
+            roll: title === "콩벌레 · 몸 말기와 구르기"});
+        group.append(new Option(title, motionClips.length - 1));
+    }
+    motionChoice.append(group);
+}
+
+function stopMotion()
+{
+    cancelAnimationFrame(motionRequest);
+    motionRequest = 0;
+    motionPlay.textContent = "재생";
+}
+
+function paintMotion()
+{
+    if (!motionImage?.naturalWidth)
+    {
+        return;
+    }
+    const index = Math.min(motionClip.frames.length - 1, Math.floor(motionTime * motionClip.fps));
+    const frame = motionClip.frames[index];
+    const size = motionCanvas.width;
+    motionContext.clearRect(0, 0, size, size);
+    motionContext.save();
+    let offset = 0;
+    if (motionClip.roll && frame === 12)
+    {
+        motionContext.translate(size / 2, size / 2);
+        motionContext.rotate((index - 3) * Math.PI / 4);
+        offset = -size / 2;
+    }
+    const {columns, tile} = motionClip;
+    motionContext.drawImage(motionImage, (frame % columns) * tile, Math.floor(frame / columns) * tile, tile, tile,
+        offset, offset, size, size);
+    motionContext.restore();
+    const effect = motionClip.effect;
+    if (effect)
+    {
+        const progress = motionTime * motionClip.fps / motionClip.frames.length;
+        const glyph = {tears: "💧", surprise: "❗", flowers: "🌸", dislike: "😠"}[effect];
+        const offsets = effect === "flowers" ? [-23, 1, 23] : effect === "tears" ? [-11, 13] : [0];
+        motionContext.save();
+        motionContext.globalAlpha = Math.sin(Math.PI * Math.min(1, progress));
+        motionContext.font = "17px Segoe UI Emoji";
+        motionContext.textAlign = "center";
+        for (const [i, x] of offsets.entries())
+        {
+            const direction = effect === "tears" ? 1 : -1;
+            const y = (effect === "tears" ? 48 : 35) + direction * progress * 19 + (i % 2) * 7;
+            motionContext.fillText(glyph, size / 2 + x, y);
+        }
+        motionContext.restore();
+    }
+    motionSeek.value = Math.round(motionTime * motionClip.fps / motionClip.frames.length * 100);
+}
+
+function updateMotion(timestamp)
+{
+    const duration = motionClip.frames.length / motionClip.fps;
+    motionTime = (timestamp - motionStart) / 1000;
+    if (motionTime >= duration && !motionLoop.checked)
+    {
+        motionTime = duration;
+        paintMotion();
+        stopMotion();
+        return;
+    }
+    motionTime %= duration;
+    paintMotion();
+    motionRequest = requestAnimationFrame(updateMotion);
+}
+
+function selectMotion()
+{
+    stopMotion();
+    motionVideo.pause();
+    motionClip = motionClips[Number(motionChoice.value)];
+    motionTime = 0;
+    motionSeek.value = 0;
+    motionLoop.checked = motionClip.loop;
+    motionStatus.textContent = "";
+    document.getElementById("motionDescription").textContent = motionClip.description +
+        (motionClip.frames ? " · 모델 동작 미리보기" : "");
+    motionCanvas.hidden = !motionClip.frames;
+    motionVideo.hidden = Boolean(motionClip.frames);
+    document.getElementById("motionControls").hidden = !motionClip.frames;
+    if (!motionClip.frames)
+    {
+        motionVideo.src = "motion-residents.mp4";
+        return;
+    }
+    motionContext.clearRect(0, 0, motionCanvas.width, motionCanvas.height);
+    motionPlay.disabled = motionReset.disabled = motionSeek.disabled = true;
+    if (!motionAtlases.has(motionClip.url))
+    {
+        const image = new Image();
+        image.addEventListener("load", () =>
+        {
+            if (motionImage === image && !motionCanvas.hidden)
+            {
+                motionPlay.disabled = motionReset.disabled = motionSeek.disabled = false;
+                paintMotion();
+            }
+        });
+        image.addEventListener("error", () =>
+        {
+            if (motionImage === image && !motionCanvas.hidden)
+            {
+                motionStatus.textContent = "동작 이미지를 불러오지 못했습니다.";
+            }
+        });
+        motionAtlases.set(motionClip.url, image);
+        image.src = motionClip.url;
+    }
+    motionImage = motionAtlases.get(motionClip.url);
+    if (motionImage.naturalWidth)
+    {
+        motionPlay.disabled = motionReset.disabled = motionSeek.disabled = false;
+        paintMotion();
+    }
+}
+
+motionChoice.addEventListener("change", selectMotion);
+motionPlay.addEventListener("click", () =>
+{
+    if (motionRequest)
+    {
+        stopMotion();
+        return;
+    }
+    if (motionTime >= motionClip.frames.length / motionClip.fps)
+    {
+        motionTime = 0;
+    }
+    motionStart = performance.now() - motionTime * 1000;
+    motionPlay.textContent = "일시정지";
+    motionRequest = requestAnimationFrame(updateMotion);
+});
+motionReset.addEventListener("click", () =>
+{
+    stopMotion();
+    motionTime = 0;
+    paintMotion();
+});
+motionSeek.addEventListener("input", () =>
+{
+    stopMotion();
+    motionTime = Number(motionSeek.value) / 100 * motionClip.frames.length / motionClip.fps;
+    paintMotion();
+});
+motionVideo.addEventListener("error", () =>
+{
+    if (!motionVideo.hidden)
+    {
+        motionStatus.textContent = "주민 대기 영상을 불러오지 못했습니다.";
+    }
+});
+selectMotion();
+
+const audioGroups = [
+    ["배경음악", [["낮 배경음악", "village-afternoon"], ["밤 배경음악", "village-night"]]],
+    ["날씨 환경음", [["황사", "yellow-dust"], ["비", "rain-shower"], ["눈", "snowfall"]]],
+    ["이동·생활", [["발걸음", "player-footstep"], ["음식 섭취", "food-eat"],
+        ["주민 인사", "resident-greeting"], ["퀘스트 완료", "quest-complete"], ["제작·교환 완료", "item-made"]]],
+    ["채집·설치", [["채집", "harvest"], ["돌 타격", "stone-hit"], ["돌 파괴", "stone-break"],
+        ["나무 타격", "wood-chop"], ["나무 쓰러짐", "wood-split"], ["당근 뽑기", "carrot-pull"],
+        ["양동이에 물 담기", "bucket-fill"], ["가구 설치", "furniture-place"], ["타일 설치", "tile-place"]]],
+    ["전투", [["플레이어 피격", "player-hit"], ["벌 공격", "bee-attack"], ["전갈 독침", "scorpion-sting"],
+        ["콩벌레 구르기", "pillbug-roll"], ["콩벌레 충돌", "pillbug-impact"]]]
+];
+const audioChoice = document.getElementById("audioChoice");
+const audioPreview = document.getElementById("audioPreview");
+const audioStatus = document.getElementById("audioStatus");
+audioChoice.append(new Option("오디오 선택", ""));
+for (const [label, entries] of audioGroups)
+{
+    const group = document.createElement("optgroup");
+    group.label = label;
+    for (const [title, file] of entries)
+    {
+        group.append(new Option(title, file));
+    }
+    audioChoice.append(group);
+}
+audioChoice.addEventListener("change", () =>
+{
+    audioPreview.pause();
+    audioPreview.removeAttribute("src");
+    audioStatus.textContent = "";
+    if (audioChoice.value)
+    {
+        audioPreview.src = `audio/${audioChoice.value}.wav`;
+        audioStatus.textContent = `${audioChoice.value}.wav`;
+    }
+    audioPreview.load();
+});
+audioPreview.addEventListener("error", () =>
+{
+    audioStatus.textContent = "오디오를 불러올 수 없습니다. 게임에서 열린 모니터링 페이지와 실행 폴더의 오디오 파일을 확인하세요.";
+});
+function guideCards(id, offset, cards)
+{
+    for (const [index, [title, description]] of cards.entries())
+    {
+        const cell = offset + index;
+        const card = document.createElement("figure");
+        card.className = "guide-card";
+        const image = document.createElement("div");
+        image.className = "guide-image";
+        image.setAttribute("role", "img");
+        image.setAttribute("aria-label", title + " 렌더");
+        image.style.backgroundPosition = `${(cell % 4) * 100 / 3}% ${Math.floor(cell / 4) * 50}%`;
+        const caption = document.createElement("figcaption");
+        const heading = document.createElement("strong");
+        heading.textContent = title;
+        caption.append(heading, description);
+        card.append(image, caption);
+        document.getElementById(id).appendChild(card);
+    }
+}
+
+guideCards("seasonCards", 0, [
+    ["봄", "새잎과 선명한 지면 · 식물 섬유와 미역 증가"],
+    ["여름", "짙은 녹음 · 목재, 바나나, 수지 증가"],
+    ["가을", "단풍과 한층 낮아진 지면 채도 · 버섯과 나뭇가지 증가"],
+    ["겨울", "앙상한 활엽수와 낮은 지면 채도 · 바나나와 버섯 가중치 0%"]
+]);
+guideCards("residentCards", 4, [
+    ["곰", "숲 · 06–18시 · 꿀방울 +15. 보상은 목재 ×10 → 꿀 바나나 꼬치 ×2 → 가죽 잠바 ×1."],
+    ["토끼", "초원 · 12–다음 날 06시 · 식물 섬유 +15. 보상은 식물 섬유 ×10 → 버섯 미역 수프 ×2 → 섬유 가방 ×1."],
+    ["미어캣", "사막 · 06–18시 · 코코넛 +15. 보상은 점토 ×10 → 코코넛 과자 ×2 → 우산 ×1."],
+    ["부엉이", "숲 · 18–다음 날 06시 · 수지 +8, 버섯 미역 수프 +10. 보상은 목재 ×10 → 부엉이 망토 ×1 → 야간 랜턴 ×1."]
+]);
+guideCards("monsterCards", 8, [
+    ["벌", "초원 · 벌침 돌진 · 꿀방울 ×1"],
+    ["전갈", "사막 · 꼬리 독침 찌르기 · 독주머니 ×1"],
+    ["콩벌레", "숲 · 몸을 말아 구르며 돌진 · 등껍질 ×1"]
+]);
+
+
+let changeWorld = "";
+let previousChanges = new Map();
+let changeHistory = [];
+let previousRateTable = "";
+
+function renderSeasonRates(gameplay)
+{
+    const activeWeights = new Map(gameplay.filter(([type]) => type === "season-active")
+        .map(([, name, weight]) => [name, weight]));
+    const rates = gameplay.filter(([type]) => type === "season-reference")
+        .map(([, name, value]) => [name, activeWeights.get(`${name} 계절 가중치`) ?? "—", ...value.split("|")]);
+    const rateTable = JSON.stringify(rates);
+    if (previousRateTable !== rateTable)
+    {
+        rows("seasonRates", rates.length ? rates : [["수신 대기", "—", "—", "—", "—", "—"]]);
+        previousRateTable = rateTable;
+    }
+
+    const climate = gameplay.find(([type, label]) => type === "climate" && label === "계절·날씨");
+    $("seasonLive").textContent = climate ? `현재 계절·날씨 · ${climate[2]}` : "현재 계절·날씨 수신 대기";
+    const time = gameplay.find(([type, label]) => type === "observed" && label === "시간대");
+    const resin = gameplay.find(([type, label]) => type === "resources" && label.startsWith("수지 드롭 확률 · "));
+    const [baseChance, appliedChance] = resin ? resin[2].split(" / ") : [];
+    rows("resinRates", [[time?.[2] ?? "—", baseChance ?? "—", appliedChance ?? "—"]]);
+}
+
+function renderChanges(data)
+{
+    const worldKey = `${data.world_id}/${data.channel_id}`;
+    if (changeWorld !== worldKey)
+    {
+        changeWorld = worldKey;
+        previousChanges.clear();
+        changeHistory = [];
+    }
+    const gameplay = data.gameplay || [];
+    renderSeasonRates(gameplay);
+
+    const selected = gameplay.filter(([type, name]) => type === "observed" || type === "reaction" || type === "season-active" ||
+        type === "environment" ||
+        name.startsWith("수지 드롭 확률 · ") || ["현재 구역", "계절·날씨", "몬스터 공격력"].includes(name));
+    const current = new Map();
+    const timestamp = new Date(data.timestamp_ms).toLocaleString();
+    for (const [type, label, value] of selected)
+    {
+        const key = `${type}/${label}`;
+        const observed = type === "environment" && value.endsWith("%")
+            ? `${Math.floor(parseFloat(value) / 10) * 10}%` : value;
+        // Group gradual surface changes into ten-point steps to preserve room for other events.
+        const before = previousChanges.get(key);
+        current.set(key, observed);
+        if (type === "reaction" ? observed !== "—" && observed !== before : before !== undefined && observed !== before)
+        {
+            changeHistory.unshift([timestamp, type === "reaction" ? `주민 반응 · ${label}` : label,
+                before && before !== "—" ? `${before} → ${observed}` : observed]);
+        }
+    }
+    previousChanges = current;
+    changeHistory.length = Math.min(changeHistory.length, 100);
+    rows("changeHistory", changeHistory);
+}
 "use strict";
 const $ = id => document.getElementById(id);
 let generation = 0;
@@ -196,6 +1057,7 @@ let observedQuests = new Map();
 let questHistory = [];
 let observedWorld = "";
 let summaryController;
+let previousArea;
 
 function inlineSummary(element, value)
 {
@@ -404,15 +1266,26 @@ function validate(data)
     const summaryRows = (value, columns) => Array.isArray(value) && value.length <= 10000 &&
         value.every(row => Array.isArray(row) && row.length === columns &&
             row.every(cell => typeof cell === "string" && cell.length <= 4096));
-    if (data.schema_version !== 5 || !summaryRows(data.storyboard, 6) ||
+    const modern = data.schema_version === 6;
+    const region = data.region_map;
+    const markers = data.map_markers;
+    if ((markers !== undefined && (!Array.isArray(markers) || markers.length > 10000 ||
+        !markers.every(row => Array.isArray(row) && row.length === 3 &&
+            Number.isInteger(row[0]) && row[0] >= 4 && row[0] <= 15 && row.slice(1).every(Number.isFinite)))) ||
+        (!modern && data.schema_version !== 5) || !summaryRows(data.storyboard, 6) ||
+        (modern && (!summaryRows(data.gameplay, 3) || !(region === null ||
+            (region && position(region.hatch) && position(region.center) &&
+                Number.isFinite(region.half_size) && region.half_size >= 0 && region.half_size <= 1000)))) ||
         !summaryRows(data.game_info, 4) || !summaryRows(data.quests, 9) ||
         !data.quests.every(q => /^\d+$/.test(q[3]) && Number(q[3]) < q[4].split("|").length) ||
-        !summaryRows(data.relationships, 8) || !summaryRows(data.story, 2) ||
+        !summaryRows(data.relationships, modern ? 9 : 8) || !summaryRows(data.story, 2) ||
         !position(data.player?.position) ||
         !(stats === null || (stats && [stats.hp, stats.max_hp, stats.level, stats.exp,
             stats.required_exp, stats.attack, stats.defense].every(count) && stats.max_hp > 0 &&
             stats.hp <= stats.max_hp && stats.level > 0 && stats.required_exp >= 0 &&
-            Number.isFinite(stats.temperature_celsius))) || data.count_scope !== "loaded_alive" ||
+            Number.isFinite(stats.temperature_celsius) && (!modern ||
+                (Number.isFinite(stats.fullness_pct) && stats.fullness_pct >= 0 && stats.fullness_pct <= 100)))) ||
+        data.count_scope !== "loaded_alive" ||
         !text(data.world_id) || !text(data.channel_id) || !count(data.sequence) ||
         !count(data.timestamp_ms) || !data.counts || !count(data.counts.npc) ||
         !count(data.counts.monster) || !Array.isArray(data.entities) || data.entities.length > 10000 ||
@@ -428,24 +1301,105 @@ function validate(data)
 
 function renderInfo()
 {
-    if (snapshot)
+    renderItemCards("제작도감", "gameInfo", "catalogCount", "infoFilter", "catalogSource");
+}
+
+function renderBaseShop()
+{
+    renderItemCards("거점 상점", "baseShopItems", "baseShopCount", "baseShopFilter", "baseShopCategory");
+}
+
+function renderGatheringGuide()
+{
+    renderItemCards("채집 도감", "gatheringItems", "gatheringCount", "gatheringFilter", "gatheringHabitat",
+        "gathering-condition");
+}
+
+const itemCardSignatures = new Map();
+function renderItemCards(source, targetId, countId, filterId, categoryId, conditionType = "recipe-condition")
+{
+    if (!snapshot)
     {
-        const query = $("infoFilter").value.toLocaleLowerCase();
-        rows("gameInfo", snapshot.game_info.filter(row => row.join(" ").toLocaleLowerCase().includes(query)));
+        return;
     }
+    const query = $(filterId).value.trim().toLocaleLowerCase();
+    const category = $(categoryId).value;
+    const gameplay = snapshot.gameplay || [];
+    const icons = new Map(gameplay.filter(([type]) => type === "item-icon" || type === "shop-icon")
+        .map(([, name, index]) => [name, Number(index)]));
+    const conditions = new Map(gameplay.filter(([type]) => type === conditionType)
+        .map(([, name, condition]) => [name, condition]));
+    const items = snapshot.game_info.filter(([name, materials, group, origin]) => origin === source &&
+        (!category || group === category) &&
+        `${name} ${materials} ${group} ${conditions.get(name) || ""}`.toLocaleLowerCase().includes(query))
+        .map(([name, materials, group]) => [name, materials, group, icons.get(name), conditions.get(name)]);
+    const signature = JSON.stringify(items);
+    if (signature === itemCardSignatures.get(targetId))
+    {
+        return;
+    }
+    itemCardSignatures.set(targetId, signature);
+    $(countId).textContent = items.length ? `${items.length}개 품목` : "검색 결과가 없습니다.";
+    const fragment = document.createDocumentFragment();
+    const groups = new Map();
+    for (const [name, materials, group, index, condition] of items)
+    {
+        if (!groups.has(group))
+        {
+            const section = document.createElement("section");
+            section.className = "item-group";
+            const title = document.createElement("h3");
+            title.textContent = group;
+            const grid = document.createElement("div");
+            grid.className = "item-grid";
+            section.append(title, grid);
+            fragment.appendChild(section);
+            groups.set(group, grid);
+        }
+        const card = document.createElement("figure");
+        card.className = "guide-card";
+        if (Number.isInteger(index) && index >= 0 && index < 80)
+        {
+            // Item model atlas follows the ResourceItem order in the game UI (8 × 10).
+            const icon = document.createElement("div");
+            icon.className = "item-model-icon";
+            icon.role = "img";
+            icon.setAttribute("aria-label", name + " 3D 모델 미리보기");
+            icon.style.backgroundPosition = `${(index % 8) * 100 / 7}% ${Math.floor(index / 8) * 100 / 9}%`;
+            card.appendChild(icon);
+        }
+        const caption = document.createElement("figcaption");
+        const title = document.createElement("strong");
+        title.textContent = name;
+        const cost = document.createElement("small");
+        cost.className = "item-materials";
+        cost.textContent = materials;
+        caption.append(title, cost);
+        if (condition)
+        {
+            const note = document.createElement("small");
+            note.className = "item-condition";
+            note.textContent = condition;
+            caption.appendChild(note);
+        }
+        card.appendChild(caption);
+        groups.get(group).appendChild(card);
+    }
+    $(targetId).replaceChildren(fragment);
 }
 
 function renderStoryboard(data)
 {
     const fragment = document.createDocumentFragment();
-    for (const [order, title, description, duration, state, source] of data.storyboard)
+    for (const [order, title, description, duration, state] of data.storyboard)
     {
         const card = document.createElement("article");
         card.className = "quest";
         const heading = document.createElement("h3");
         heading.textContent = `${order}. ${title}`;
         card.appendChild(heading);
-        for (const text of [description, `기획 목표 ${duration} · ${state}`, `출처: ${source}`])
+        const detail = data.schema_version === 6 ? `${state} · ${duration}` : `기획 목표 ${duration} · ${state}`;
+        for (const text of [description, detail])
         {
             const paragraph = document.createElement("p");
             paragraph.textContent = text;
@@ -504,6 +1458,144 @@ function renderQuests(data)
     rows("questHistory", questHistory);
 }
 
+function renderOverview(data)
+{
+    const gameplay = data.gameplay || [];
+    const operations = [["save-result", "저장"], ["load-result", "불러오기"]];
+    rows("saveActivity", operations.map(([type, label]) =>
+    {
+        const operation = gameplay.find(([category]) => category === type);
+        if (!operation)
+        {
+            return [label, "—", "시도 기록 없음"];
+        }
+        const date = new Date(Number(operation[1]));
+        return [label, Number.isFinite(date.getTime()) ? date.toLocaleString() : "—", operation[2]];
+    }));
+    const base = gameplay.filter(([type]) => type === "base" || type === "residents")
+        .map(([, label, value]) => [label, value]);
+    rows("baseStats", base.length ? base : [["거점 상태", "정보 수신 대기"]]);
+    const exploration = gameplay.filter(([, label]) => label === "탐사 지형" || label === "활성 탐험 청크");
+    $("explorationStatus").textContent = exploration.length
+        ? exploration.map(([, label, value]) => `${label} ${value}`).join(" · ")
+        : "현재 탐사 지형과 청크 상태 수신 대기";
+    const gesture = gameplay.find(([type]) => type === "animation");
+    $("motionLive").textContent = gesture ? `현재 상호작용 동작 · ${gesture[2]}` : "플레이어 동작 수신 대기";
+    const categories = [["region", "지역과 이동"], ["progress", "시작 진행"],
+        ["climate", "시각과 기후"], ["survival", "생존과 조명"],
+        ["resources", "채집"], ["residents", "주민 초대"]];
+    const fragment = document.createDocumentFragment();
+    for (const [category, title] of categories)
+    {
+        const entries = (data.gameplay || []).filter(row => row[0] === category);
+        if (!entries.length)
+        {
+            continue;
+        }
+        const card = document.createElement("section");
+        card.className = "panel";
+        const heading = document.createElement("h2");
+        heading.textContent = title;
+        card.appendChild(heading);
+        const list = document.createElement("dl");
+        for (const [, label, value] of entries)
+        {
+            const term = document.createElement("dt");
+            term.textContent = label;
+            const detail = document.createElement("dd");
+            detail.textContent = value;
+            list.append(term, detail);
+        }
+        card.appendChild(list);
+        fragment.appendChild(card);
+    }
+    $("live").replaceChildren(fragment);
+
+    const area = data.region_map?.half_size > 0 ? "base" : data.region_map ? "exploration" : "other";
+    if (area !== previousArea)
+    {
+        $("range").value = area === "base" ? 16 : 120;
+        previousArea = area;
+    }
+}
+
+function renderEnvironmentAndHealth(data)
+{
+    const gameplay = data.gameplay || [];
+    const environment = gameplay.filter(([type]) => type === "environment").map(row => row.slice(1));
+    const climate = gameplay.find(([type, label]) => type === "climate" && label === "계절·날씨");
+    if (climate)
+    {
+        environment.unshift(climate.slice(1));
+    }
+    rows("environmentRows", environment.length ? environment : [["환경 상태", "수신 대기"]]);
+
+    const lastByReason = new Map();
+    const changes = [];
+    for (const [, time, detail] of gameplay.filter(([type]) => type === "survival-health"))
+    {
+        const timestamp = Number(time);
+        const [reason, amount] = detail.split("|");
+        const delta = Number(amount);
+        if (!Number.isFinite(timestamp) || !Number.isFinite(delta))
+        {
+            continue;
+        }
+        const previous = lastByReason.get(reason);
+        lastByReason.set(reason, timestamp);
+        const interval = previous === undefined || timestamp < previous ? "—" :
+            `${((timestamp - previous) / 1000).toFixed(1)}초`;
+        changes.push([new Date(timestamp).toLocaleTimeString(), reason, delta > 0 ? `+${delta}` : `${delta}`, interval]);
+    }
+    rows("healthRows", changes.length ? changes.reverse() : [["—", "기록 없음", "—", "—"]]);
+}
+
+function renderDiagnosticsTables(data)
+{
+    const gameplay = data.gameplay || [];
+    const sections = [
+        ["inventory-live", "inventoryLiveRows", "인벤토리 수신 대기"],
+        ["facility-live", "facilityLiveRows", "표시할 거점 시설 없음"],
+        ["placement-event", "placementEvents", "설치·이동 실패 기록 없음", true],
+        ["gathering-live", "gatheringLiveRows", "채집 현황 수신 대기"],
+        ["combat-live", "combatLiveRows", "로드된 몬스터 없음"],
+        ["combat-event", "combatEvents", "처치·보상 기록 없음", true],
+        ["resident-event", "residentEvents", "대화·선물·보상 기록 없음", true],
+        ["food-reference", "foodRows", "음식 정보 수신 대기"],
+        ["clothing-reference", "clothingRows", "의류 정보 수신 대기"],
+        ["tool-reference", "toolEffectRows", "도구 정보 수신 대기"],
+        ["survival-reference", "survivalItemRows", "생존 물품 정보 수신 대기"]
+    ];
+    for (const [type, target, empty, newestFirst] of sections)
+    {
+        const entries = gameplay.filter(row => row[0] === type).map(row => row.slice(1));
+        rows(target, entries.length ? (newestFirst ? entries.reverse() : entries) : [["—", empty]]);
+    }
+}
+
+function renderRelationships()
+{
+    if (!snapshot)
+    {
+        return;
+    }
+    const filter = $("residentFilter").value;
+    const residents = snapshot.relationships;
+    const visible = filter ? residents.filter(row => row[8] === filter) : residents;
+    const gameplay = snapshot.gameplay || [];
+    const appearances = new Map(gameplay.filter(([type]) => type === "resident-appearance").map(row => row.slice(1)));
+    const rewards = new Map(gameplay.filter(([type]) => type === "resident-next-reward").map(row => row.slice(1)));
+    rows("relationships", visible.map(row =>
+        [...row.slice(0, 8), row[8] ?? "—", appearances.get(row[0]) ?? "—", rewards.get(row[0]) ?? "—"]));
+    $("residentActivity").textContent = gameplay.filter(([type]) => type === "resident-activity")
+        .map(([, label, value]) => `${label} ${value}`).join(" · ") || "주민 활동 정보 수신 대기";
+    $("relationshipInfo").textContent = residents.length
+        ? `${visible.length} / ${residents.length}명 표시 · 초대 기준 99%`
+        : "표시할 동물 주민 정보가 없습니다.";
+}
+
+$("residentFilter").addEventListener("change", renderRelationships);
+
 function renderPlayer()
 {
     const player = snapshot.player;
@@ -514,6 +1606,8 @@ function renderPlayer()
     $("hpText").textContent = stats ? `${stats.hp} / ${stats.max_hp}` : "—";
     $("hp").max = stats?.max_hp || 1;
     $("hp").value = stats?.hp || 0;
+    $("fullness").value = stats?.fullness_pct ?? 0;
+    $("fullnessText").textContent = stats?.fullness_pct == null ? "—" : `${stats.fullness_pct.toFixed(1)}%`;
     const temperature = stats?.temperature_celsius;
     const label = !stats ? "미제공" : temperature <= 10 ? "저온 위험" : temperature >= 40 ? "고온 위험" : "적정";
     $("temperatureText").textContent = label;
@@ -522,9 +1616,38 @@ function renderPlayer()
     $("temperatureBar").style.background = temperature <= 10 ? "#68baff" : temperature >= 40 ? "#ff6d7c" : "#f4d35e";
 }
 
+const mapImages = ["markers-small-v4.png", "resource-markers-v1.png"].map(source =>
+{
+    const image = new Image();
+    image.addEventListener("load", renderMap);
+    image.src = source;
+    return image;
+});
+const mapIconRects = [[18, 338, 320, 273], [337, 337, 274, 272], [663, 344, 239, 268],
+    [970, 344, 233, 269], [40, 679, 291, 312], [350, 738, 289, 247],
+    [659, 714, 273, 256], [979, 712, 240, 247]];
+
+function drawMapIcon(ctx, icon, x, y, size, fallback)
+{
+    const image = mapImages[icon < 8 ? 0 : 1];
+    if (icon === 15 || !image.naturalWidth)
+    {
+        ctx.fillStyle = fallback;
+        const dot = icon === 15 ? 4 : size / 2;
+        ctx.fillRect(x - dot / 2, y - dot / 2, dot, dot);
+        return;
+    }
+    const index = icon - 8;
+    const [sx, sy, sw, sh] = icon < 8 ? mapIconRects[icon] :
+        [index % 4 * 64 + 16, Math.floor(index / 4) * 64 + 16, 32, 32];
+    const u = image.naturalWidth / (icon < 8 ? 1280 : 256);
+    const v = image.naturalHeight / (icon < 8 ? 1280 : 128);
+    ctx.drawImage(image, sx * u, sy * v, sw * u, sh * v, x - size / 2, y - size / 2, size, size);
+}
+
 function renderMap()
 {
-    if (!snapshot)
+    if (!snapshot || $("live-view").hidden)
     {
         return;
     }
@@ -539,6 +1662,7 @@ function renderMap()
     const radius = Number($("range").value);
     const scale = Math.min(width, height) / (radius * 2);
     const center = snapshot.player.position;
+    const inside = (x, y) => x >= 6 && x <= width - 6 && y >= 6 && y <= height - 6;
     ctx.strokeStyle = "#dce6f0";
     ctx.lineWidth = 1;
     // Bound loop count independently of world position, including negative coordinates.
@@ -554,6 +1678,41 @@ function renderMap()
         ctx.lineTo(width, y);
         ctx.stroke();
     }
+    let shownResources = 0;
+    for (const [icon, px, pz] of snapshot.map_markers || [])
+    {
+        if (icon !== 14 && !$("mapResources").checked)
+        {
+            continue;
+        }
+        const x = width / 2 + (px - center.x) * scale;
+        const y = height / 2 + (pz - center.z) * scale;
+        if (inside(x, y))
+        {
+            drawMapIcon(ctx, icon, x, y, icon === 14 ? 19 : 13, "#b08736");
+            shownResources += icon !== 14 ? 1 : 0;
+        }
+    }
+    const region = snapshot.region_map;
+    if (region)
+    {
+        if (region.half_size > 0)
+        {
+            const size = region.half_size * scale;
+            const baseX = width / 2 + (region.center.x - center.x) * scale;
+            const baseY = height / 2 + (region.center.z - center.z) * scale;
+            ctx.fillStyle = "#dcece080";
+            ctx.fillRect(baseX - size, baseY - size, size * 2, size * 2);
+            ctx.strokeStyle = "#498777";
+            ctx.strokeRect(baseX - size, baseY - size, size * 2, size * 2);
+        }
+        const hatchX = width / 2 + (region.hatch.x - center.x) * scale;
+        const hatchY = height / 2 + (region.hatch.z - center.z) * scale;
+        if (hatchX >= 6 && hatchX <= width - 6 && hatchY >= 6 && hatchY <= height - 6)
+        {
+            drawMapIcon(ctx, 7, hatchX, hatchY, 20, "#a46724");
+        }
+    }
     let shown = 0;
     for (const entity of snapshot.entities)
     {
@@ -564,32 +1723,11 @@ function renderMap()
             continue;
         }
         ++shown;
-        ctx.fillStyle = entity.kind === "monster" ? "#d84056" : "#16865f";
-        ctx.beginPath();
-        if (entity.kind === "monster")
-        {
-            ctx.moveTo(x, y - 6);
-            ctx.lineTo(x + 6, y);
-            ctx.lineTo(x, y + 6);
-            ctx.lineTo(x - 6, y);
-            ctx.closePath();
-        }
-        else
-        {
-            ctx.arc(x, y, 4, 0, Math.PI * 2);
-        }
-        ctx.fill();
+        const enemy = entity.kind === "monster";
+        drawMapIcon(ctx, enemy ? 2 : 1, x, y, 18, enemy ? "#d84056" : "#16865f");
     }
-    ctx.fillStyle = "#2376d2";
-    ctx.strokeStyle = "#174b85";
-    ctx.beginPath();
-    ctx.moveTo(width / 2, height / 2 - 10);
-    ctx.lineTo(width / 2 + 8, height / 2 + 7);
-    ctx.lineTo(width / 2 - 8, height / 2 + 7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    $("mapInfo").textContent = `세로/가로 중 짧은 축 ±${radius} 월드 단위 · 표시 ${shown} / ${snapshot.entities.length}개 · ▲는 방향이 아닌 위치 표식`;
+    drawMapIcon(ctx, 0, width / 2, height / 2, 24, "#2376d2");
+    $("mapInfo").textContent = `표시 범위 ±${radius} · 주민·적 ${shown}개 · 채집 자원 ${shownResources}개`;
 }
 
 function stop()
@@ -644,14 +1782,16 @@ async function poll(session, endpoint, token)
         rows("villages", data.villages.map(v => [v.id, v.name, v.state, v.npc_count, v.monster_count]));
         renderEntities();
         renderPlayer();
-        rows("story", data.story);
+        renderOverview(data);
+        renderChanges(data);
+        renderEnvironmentAndHealth(data);
+        renderDiagnosticsTables(data);
         renderInfo();
+        renderBaseShop();
+        renderGatheringGuide();
         renderStoryboard(data);
         renderQuests(data);
-        rows("relationships", data.relationships);
-        $("relationshipInfo").textContent = data.relationships.length ?
-            `${data.relationships.length}명 · 개인 호감도와 종족 공유 패시브를 구분합니다. 선물에는 거리·아이템 조건도 필요합니다.` :
-            "이 모드는 동물 호감도 데이터를 제공하지 않습니다.";
+        renderRelationships();
         renderMap();
         const fresh = performance.now() - lastProgress < 3000;
         status(fresh ? "연결됨 · 실시간 스냅샷 수신 중" : "갱신 중단 · 마지막 수신 기록", fresh);
@@ -687,6 +1827,14 @@ $("connect").addEventListener("click", () =>
     observedWorld = "";
     observedQuests.clear();
     questHistory = [];
+    changeWorld = "";
+    previousChanges.clear();
+    changeHistory = [];
+    rows("changeHistory", []);
+    renderSeasonRates([]);
+    renderEnvironmentAndHealth({});
+    renderDiagnosticsTables({});
+    $("residentActivity").textContent = "주민 활동 인원 수신 대기";
     status("연결 중…");
     $("summaryContent").replaceChildren();
     $("summaryNav").replaceChildren();
@@ -697,9 +1845,64 @@ $("connect").addEventListener("click", () =>
 $("disconnect").addEventListener("click", stop);
 $("filter").addEventListener("input", renderEntities);
 $("infoFilter").addEventListener("input", renderInfo);
+$("catalogSource").addEventListener("change", renderInfo);
+$("baseShopFilter").addEventListener("input", renderBaseShop);
+$("baseShopCategory").addEventListener("change", renderBaseShop);
+$("gatheringFilter").addEventListener("input", renderGatheringGuide);
+$("gatheringHabitat").addEventListener("change", renderGatheringGuide);
 $("range").addEventListener("input", renderMap);
+$("mapResources").addEventListener("change", renderMap);
 window.addEventListener("resize", renderMap);
 window.addEventListener("beforeunload", stop);
+
+const boardViews = Array.from(document.querySelectorAll(".board-view"));
+const boardTabs = Array.from(document.querySelectorAll("[data-board-tab]"));
+function showBoardView()
+{
+    const target = document.getElementById(location.hash.slice(1));
+    const view = target?.closest(".board-view") || boardViews[0];
+    for (const panel of boardViews)
+    {
+        panel.hidden = panel !== view;
+    }
+    for (const tab of boardTabs)
+    {
+        if (tab.hash === `#${view.id}`)
+        {
+            tab.setAttribute("aria-current", "page");
+        }
+        else
+        {
+            tab.removeAttribute("aria-current");
+        }
+    }
+    if (view.id !== "media-view")
+    {
+        stopMotion();
+        motionVideo.pause();
+        audioPreview.pause();
+    }
+    if (view.id === "live-view")
+    {
+        renderMap();
+    }
+    if (target && target !== view && view.contains(target))
+    {
+        target.scrollIntoView({block: "start"});
+    }
+}
+window.addEventListener("hashchange", showBoardView);
+if (location.protocol === "http:" && location.hostname === "127.0.0.1")
+{
+    const launch = /^#connect=([0-9a-f]{32})$/.exec(location.hash);
+    if (launch)
+    {
+        history.replaceState(null, "", location.pathname + location.search);
+        $("token").value = launch[1];
+        $("connect").click();
+    }
+}
+showBoardView();
 </script>
 </body>
 </html>

@@ -349,7 +349,11 @@
           DestinationFiles="$(TargetDir)dashboard.html" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\monitor-reference.png"
           DestinationFiles="$(TargetDir)monitor-reference.png" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\resident-appearance.png"
+          DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\game-ui-inventory.png;$(ProjectDir)..\Tools\Monitoring\game-ui-crafting.png;$(ProjectDir)..\Tools\Monitoring\game-ui-shop.png"
+          DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\game-ui-clock.png"
           DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\motion-player.png;$(ProjectDir)..\Tools\Monitoring\motion-monsters.png;$(ProjectDir)..\Tools\Monitoring\motion-interactions.png;$(ProjectDir)..\Tools\Monitoring\motion-resident-reactions.png"
           DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />

@@ -423,6 +423,10 @@ public:
 
     void SetFruitCount(unsigned count);
     unsigned FruitCount() const;
+    double FruitReadyAt() const
+    {
+        return KeepsTree() ? fruitReadyAt : 0;
+    }
     void ScheduleFruitRegrowth(double now, unsigned variation);
     bool RefreshFruit(double now);
     void ClearFruit();

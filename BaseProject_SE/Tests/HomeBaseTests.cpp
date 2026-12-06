@@ -74,6 +74,15 @@ void TestPlacementAndSave()
     const Vec3 offGrid = tile + Vec3{.15f, 0, .15f};
     assert(level.CanPlaceFacility(offGrid, approach + Vec3{20, 0, 0}));
     const Vec3 site = offGrid;
+    world.player = site;
+    assert(!level.PlaceFacility(world, site));
+    assert(level.inventory.Count(ResourceItem::StorageKit) == 1);
+    const auto& failure = level.MonitorEvents().back();
+    assert(std::string(failure.category) == "placement-event");
+    assert(failure.label.find(HarvestableObject::Name(ResourceItem::StorageKit)) != std::string::npos);
+    assert(failure.detail.find("X ") != std::string::npos && failure.detail.find(" / Z ") != std::string::npos);
+    assert(failure.detail.find(FirstLevel::PlacementFailureText(PlacementFailure::Player)) != std::string::npos);
+    world.player = approach;
     assert(!world.scene.Blocks(site)); // Warm the collision snapshot before adding the facility.
     assert(level.PlaceFacility(world, site));
     assert(level.home.facilities.size() == 1 && level.inventory.Count(ResourceItem::StorageKit) == 0);
@@ -143,6 +152,37 @@ void TestPlacementAndSave()
     assert(oldCopy && oldCopy->firstLevel->home.facilities[0].storage.Freshness(1) == .5f);
     assert(oldCopy->firstLevel->home.facilities[0].storage.At(1).freshSpan == 960);
     assert(!copy.CanWalk(site) && copy.openStorage == 0);
+}
+
+void TestResidentSpawnBiomes()
+{
+    const AnimalSpecies expected[] = {AnimalSpecies::Bear, AnimalSpecies::Rabbit,
+                                      AnimalSpecies::Meerkat, AnimalSpecies::Owl};
+    for (const unsigned seed : {1u, 3u, 26u, 33u, 41u, 67u, 79u, 124u})
+    {
+        World world;
+        world.StartFirstLevel(seed);
+        const auto& level = *world.firstLevel;
+        for (const auto species : expected)
+        {
+            bool found = false;
+            for (size_t i = 0; i < level.animals.size(); ++i)
+            {
+                const auto& animal = level.animals[i];
+                if (animal.species != species || !animal.hasHabitat)
+                {
+                    continue;
+                }
+                Biome habitat{};
+                const int cell = level.CellIndex(level.residents[i].home);
+                assert(animal.PreferredBiome(habitat));
+                assert(cell >= 0 && level.groundBiomes[cell] == habitat);
+                assert(level.CanWalk(level.residents[i].home));
+                found = true;
+            }
+            assert(found);
+        }
+    }
 }
 
 void TestCookingStation()
@@ -344,6 +384,7 @@ int main()
     assert(gardenLevel.inventory.Count(ResourceItem::GardenKit) == 1);
     TestStorageTransaction();
     TestPlacementAndSave();
+    TestResidentSpawnBiomes();
     World expedition;
     expedition.StartFirstLevel(42);
     auto& level = *expedition.firstLevel;

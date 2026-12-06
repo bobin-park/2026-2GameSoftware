@@ -29,6 +29,25 @@ constexpr Biome BiomeFromRoll(unsigned roll)
     return roll % 100 < 20 ? Biome::Desert : roll % 100 < 70 ? Biome::Grassland : Biome::Forest;
 }
 
+enum class PlacementFailure
+{
+    None,
+    InvalidGround,
+    OutsideBase,
+    Lake,
+    Resource,
+    Facility,
+    Player,
+    Resident,
+    Portal,
+    Capacity,
+    UtilityCapacity,
+    GardenCapacity,
+    Tutorial,
+    Unloaded,
+    ItemUnavailable
+};
+
 struct ChunkCoordinate
 {
     int x = 0, z = 0;
@@ -80,7 +99,7 @@ public:
     bool Loaded(Vec3 position) const;
     bool CanWalk(Vec3 position) const;
     bool IsLakeWater(Vec3 position) const;
-    bool CanPlaceFacility(Vec3 position, bool restoring) const;
+    PlacementFailure CheckFacilityPlacement(Vec3 position, bool restoring) const;
     bool CanHarvest(const StreamResource& resource, Vec3 from, Vec3 head, const SceneGraph& scene) const;
     HarvestResult Harvest(const std::string& id,
                           Vec3 from,
