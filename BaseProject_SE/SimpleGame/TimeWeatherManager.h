@@ -30,6 +30,8 @@ struct TimeWeatherSettings
 
 struct TimeWeatherState
 {
+    double sunrise = 6.;
+    double sunset = 18.;
     Season season = Season::Spring;
     SeasonalWeather weather = SeasonalWeather::Clear;
     unsigned int dayOfYear = 0;

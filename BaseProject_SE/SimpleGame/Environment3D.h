@@ -155,6 +155,44 @@ enum class EnvironmentModel
     MenuCloudWest,
     MenuCloudEast,
     AutumnLeafLitter,
+    BananaBoomerang,
+    Staff,
+    CoconutBomb,
+    WaspCrown,
+    WaspNest,
+    BossStinger,
+    BossPoison,
+    QueenWax,
+    Antidote,
+    QueenWingMid,
+    QueenWingUp,
+    QueenWingDown,
+    QueenWindup,
+    QueenStingReach,
+    QueenSting,
+    QueenRecover,
+    QueenDead,
+    ScorpionStingerIdle,
+    ScorpionStingerWalkA,
+    ScorpionStingerWalkB,
+    ScorpionStingerWindup,
+    ScorpionStingerStraighten,
+    ScorpionStingerThrust,
+    ScorpionStingerSting,
+    ScorpionStingerRecover,
+    CarpenterCap,
+    MasonCap,
+    CookCap,
+    HunterCap,
+    PatrolCap,
+    BlacksmithGoggles,
+    HerbalistHat,
+    MayorCap,
+    VillageCrest,
+    WaxTorch,
+    VillageThatchHouse,
+    VillageTimberHouse,
+    BrickHouse,
     Count
 };
 
@@ -210,6 +248,12 @@ inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
     }
     switch (item)
     {
+    case ResourceItem::BananaBoomerang:
+        return EnvironmentModel::BananaBoomerang;
+    case ResourceItem::Staff:
+        return EnvironmentModel::Staff;
+    case ResourceItem::CoconutBomb:
+        return EnvironmentModel::CoconutBomb;
     case ResourceItem::MosaicTile:
         return EnvironmentModel::DecorMosaicTile;
     case ResourceItem::FlowerPot:
@@ -266,6 +310,10 @@ inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
         return EnvironmentModel::FoodSkewer;
     case ResourceItem::HoneyDrop:
         return EnvironmentModel::HoneyDrop;
+    case ResourceItem::QueenWax:
+        return EnvironmentModel::QueenWax;
+    case ResourceItem::Antidote:
+        return EnvironmentModel::Antidote;
     case ResourceItem::HoneySkewer:
         return EnvironmentModel::HoneySkewer;
     case ResourceItem::VenomSpear:
@@ -295,7 +343,8 @@ inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
 // Ground drops use item identity, never the legacy loot sprite cell.
 inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
 {
-    if (item == ResourceItem::Bucket || item == ResourceItem::WaterBucket ||
+    if (IsCraftedWeapon(item) || item == ResourceItem::QueenWax || item == ResourceItem::Antidote ||
+        item == ResourceItem::Bucket || item == ResourceItem::WaterBucket ||
         item == ResourceItem::NightFlowerTea || item == ResourceItem::HoneyNightFlowerTea ||
         item == ResourceItem::MosaicTile || item == ResourceItem::FlowerPot ||
         item == ResourceItem::ShellInlayTile || item == ResourceItem::TealGlazedTile ||
@@ -329,6 +378,8 @@ inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
     case ResourceItem::Torch:
     case ResourceItem::ResinTorch:
         return EnvironmentModel::Torch;
+    case ResourceItem::WaxTorch:
+        return EnvironmentModel::WaxTorch;
     case ResourceItem::PlantFiber:
     case ResourceItem::ClimateHerb:
         return EnvironmentModel::FiberPlant;
@@ -431,6 +482,11 @@ public:
         return size_t(kind) < ModelCount && count[size_t(kind)] > 0;
     }
 
+    const EnvironmentBounds& Bounds(EnvironmentModel kind) const
+    {
+        return modelBounds[size_t(kind)];
+    }
+
     Environment3D() = default;
     ~Environment3D();
     Environment3D(const Environment3D&) = delete;
@@ -444,10 +500,12 @@ public:
                Vec3 position,
                float scale,
                Color tint = {1, 1, 1},
-               bool preview = false, float walkPhase = 0.f, float walkHip = 0.f, float motionWeight = 0.f);
+               bool preview = false, float walkPhase = 0.f, float walkHip = 0.f, float motionWeight = 0.f,
+               bool bossScorpionShell = false);
     void Render(const float* viewProjection, Vec3 light, float daylight, float seconds, Vec3 nightObserver = {},
                 float snowCover = 0.f, LakeWeather lakeWeather = {0.f, false, false});
-    void QueueShelfItem(EnvironmentModel kind, const SceneMatrix& matrix, float height, bool preview = false);
+    void QueueShelfItem(EnvironmentModel kind, const SceneMatrix& matrix, float height, bool preview = false,
+                        float lateral = 0.f, float size = .36f);
     void SetLake(const LakeGeometry::Cells& cells, std::uint32_t seed, const SceneMatrix& transform);
     void SetFireLights(const std::array<std::array<float, 4>, 17>& lights, int count);
 

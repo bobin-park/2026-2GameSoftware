@@ -279,6 +279,22 @@ struct FurnitureDimensions
     constexpr float SeatHeight() const { return seatHeight * scale; }
 };
 
+// Measured bounds of the shared models used in both player bases and settlements.
+inline FurnitureDimensions SurvivalFacilitySize(FacilityKind kind)
+{
+    switch (kind)
+    {
+    case FacilityKind::Storage: return {2.6f, {.475f, 0, .32f}, .62f};
+    case FacilityKind::Cooking: return {2.6f, {.475f, 0, .29f}, .86f};
+    case FacilityKind::Garden: return {2.6f, {.475f, 0, .34f}, .33f};
+    case FacilityKind::Campfire: return {2.6f, {.50f, 0, .495f}, .23f};
+    case FacilityKind::DryingRack: return {2.6f, {.475f, 0, .225f}, .95f};
+    default: return {};
+    }
+}
+
+constexpr float InstalledClayPotScale = 1.6f;
+
 // Mesh extents are measured from the shipped decor meshes in world coordinates.
 // Tiles and fences keep their two-unit grid pitch.
 inline FurnitureDimensions FurnitureSize(ResourceItem item)

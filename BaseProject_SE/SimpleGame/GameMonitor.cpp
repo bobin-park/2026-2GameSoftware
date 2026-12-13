@@ -15,6 +15,65 @@ namespace tutorial
 {
 namespace
 {
+const char* HouseStyleName(WorldDevelopment::VillageHouseStyle style)
+{
+    using Style = WorldDevelopment::VillageHouseStyle;
+    switch (style)
+    {
+    case Style::Thatch:
+        return "0단계 짚 움집";
+    case Style::Timber:
+        return "1단계 나무 오두막";
+    case Style::Tiled:
+        return "2단계 기와지붕 집";
+    case Style::Brick:
+        return "3단계 벽돌집";
+    }
+    return "";
+}
+
+std::string NextVillageProject(WorldDevelopment::VillageFunds funds)
+{
+    if (funds.NextProjectCost() == 0)
+    {
+        ++funds.fundedProjects;
+    }
+
+    constexpr const char* projects[] = {"광장 모닥불", "건조대", "나무 타일 포장", "나무 선반·점토 냄비",
+                                         "흔들의자", "마을 외곽 등불", "마을 확장·새 주택", "",
+                                         "외곽 울타리·개방 통로", "당근 텃밭·물통"};
+    const auto project = funds.fundedProjects + 1;
+    const char* name = funds.fundedProjects < static_cast<std::int64_t>(std::size(projects))
+        ? projects[funds.fundedProjects] :
+        project == WorldDevelopment::VillageStonePavingStage ? "석재 타일 포장" :
+        project == WorldDevelopment::VillageStoneFenceStage ? "돌 울타리 교체" :
+        project == WorldDevelopment::VillageShellPavingStage ? "조개 장식 타일 포장" : "마을 정비";
+    const auto level = project * WorldDevelopment::VillageFunds::LevelsPerProject;
+    const int cost = funds.NextProjectCost();
+    const int shortage = std::max(0, cost - funds.savedGold);
+    return "Lv." + std::to_string(level) + " · " + name + " · " + std::to_string(cost) + "골드" +
+           (shortage > 0 ? " (금고 " + std::to_string(shortage) + " 부족)" : "");
+}
+
+const char* FacilityActivity(const ResidentFacilityRest& rest)
+{
+    if (rest.prop < 0)
+    {
+        return nullptr;
+    }
+    if (rest.remaining <= 0.f)
+    {
+        return "마을 시설로 이동 중";
+    }
+    switch (rest.activity)
+    {
+    case ResidentFacilityActivity::Seat: return "흔들의자에 앉아 쉬는 중";
+    case ResidentFacilityActivity::Warm: return "모닥불 곁에서 쉬는 중";
+    case ResidentFacilityActivity::Garden: return "텃밭을 살피는 중";
+    }
+    return nullptr;
+}
+
 const char* HumanStateName(HumanState state)
 {
     switch (state)
@@ -29,36 +88,6 @@ const char* HumanStateName(HumanState state)
         return "fleeing";
     }
     return "unknown";
-}
-
-const char* SpeciesName(AnimalSpecies species)
-{
-    switch (species)
-    {
-    case AnimalSpecies::Bear:
-        return "곰";
-    case AnimalSpecies::Rabbit:
-        return "토끼";
-    case AnimalSpecies::Meerkat:
-        return "미어캣";
-    case AnimalSpecies::Owl:
-        return "올빼미";
-    default:
-        return nullptr;
-    }
-}
-
-const char* MonsterName(MonsterSpecies species)
-{
-    switch (species)
-    {
-    case MonsterSpecies::Scorpion:
-        return "전갈";
-    case MonsterSpecies::Pillbug:
-        return "콩벌레";
-    default:
-        return "벌";
-    }
 }
 
 const char* MonsterCombatState(const HumanNPC& npc, bool paused)
@@ -188,8 +217,8 @@ void CollectTutorial(const FirstLevel& level, monitoring::Snapshot& snapshot)
     const char* titles[] = {"첫 도구 제작", "첫 끼니", "밤 탐사와 귀환", "주민과 첫 인사"};
     const char* instructions[] = {
         "도끼와 곡괭이를 제작하고 바나나 또는 코코넛을 받습니다.",
-        "거점의 목재와 돌을 채집해 모닥불을 설치하고 과일을 구워 먹습니다.",
-        "밤에 탐사지역에서 자원을 하나 채집한 뒤 바닥 문으로 돌아옵니다.",
+        "거점에서 목재와 돌을 채집하고 생존 탭에서 모닥불을 제작합니다. 모닥불을 설치해 과일을 구워 먹습니다.",
+        "미니맵 목표를 따라 자원을 채집하고 집 버튼 또는 바닥 문으로 돌아옵니다. 첫 탐사 중 기본 횃불의 연료가 유지됩니다.",
         "아침에 탐사지역 주민과 대화를 마쳐 호감도를 한 번 올립니다."};
     const unsigned stage = static_cast<unsigned>(tutorial.stage);
     const auto mark = [](bool complete) { return complete ? "완료" : "대기"; };
@@ -240,12 +269,61 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
     };
     addSaveOperation("save-result", manager.LastSave());
     addSaveOperation("load-result", manager.LastLoad());
+    using Profession = WorldDevelopment::ResidentProfession;
+    for (const auto profession : {Profession::Mayor, Profession::Carpenter, Profession::Mason, Profession::Cook,
+                                  Profession::PatrolGuard, Profession::WanderingHunter, Profession::Blacksmith,
+                                  Profession::Herbalist})
+    {
+        const auto stats = WorldDevelopment::ProfessionStats(profession);
+        std::string detail = "체력 " + std::to_string(stats.health) + "% · 공격 속도 " +
+                             std::to_string(stats.attackSpeed) + "% · 이동 속도 " +
+                             std::to_string(stats.moveSpeed) + "%";
+        const auto bonus = [&](const char* label, int percent)
+        {
+            detail += " · " + std::string(label) + " +" + std::to_string(percent - 100) + "%";
+        };
+        if (stats.defense > 100)
+        {
+            bonus("방어", stats.defense);
+        }
+        if (stats.monsterDamage > 100)
+        {
+            bonus("몬스터 공격력", stats.monsterDamage);
+        }
+        if (stats.gathering > 100)
+        {
+            bonus(profession == Profession::Carpenter ? "벌목 속도" :
+                  profession == Profession::Mason ? "채석 속도" : "약초 채집 속도", stats.gathering);
+        }
+        if (stats.production > 100)
+        {
+            bonus(profession == Profession::Cook ? "조리 속도" : "장비 제작 속도", stats.production);
+        }
+        if (profession == Profession::Mayor)
+        {
+            detail += " · 몬스터 피해 면역";
+        }
+        snapshot.gameplay.push_back({"resident-profession-stats", WorldDevelopment::ProfessionName(profession), detail});
+    }
     snapshot.gameInfo = {
         {"거점과 탐사지역", "바닥 문으로 왕복하거나 거점에서 H로 탐사지역에 이동합니다.", "구현", "FirstLevel"},
         {"시작 튜토리얼", "도구 제작 → 첫 끼니 → 밤 탐사 → 주민 대화", "구현", "BaseTutorial"},
         {"야간 채집", "다슬기는 호수가 얼지 않은 계절의 밤에 채집할 수 있으며 다음 밤에 다시 나옵니다. 겨울에는 호수가 얼어 미역·다슬기 채집과 양동이 물 담기가 막힙니다.", "구현", "HarvestableObject"},
         {"목재와 수지", "목재 2~3개, 수지 기본 낮 35%·밤 65% 및 계절 보정", "구현", "TreeHarvestRewards"},
-        {"주민 초대", "호감도 99%부터 수락·거절을 선택하고 수락한 주민은 거점에서 배회합니다.", "구현", "AnimalNPC"},
+        {"주민 초대", "종별 호감도 99부터 대화한 주민 한 명을 초대할 수 있습니다. 수락 시 해당 종 호감도는 0이 됩니다.", "구현", "AnimalNPC"},
+        {"주민 호감도", "주민 한 명당 하루 첫 대화 +5가 같은 종의 공유 호감도에 누적됩니다.", "구현", "FirstLevel"},
+        {"주민 장비 성장", "손채집 가능 · 벌목 3레벨 이상 및 도끼 보유 · 채석 5레벨 이상 및 곡괭이 보유 · 7레벨 전투봉(반격 피해 +6) · 등껍질 조끼는 대장장이 제작 후 진열대에서 수령(기본 피해 감소 3, 최소 피해 1)", "구현", "WorldDevelopment"},
+        {"주민 체력 회복", "체력 60% 이하인 주민은 음식이나 의자 휴식을 우선합니다. 의자에서 5초 휴식하면 최대 체력의 25%를 회복하고, 체력 25% 이하에서는 땀이 보입니다.", "구현", "ResidentFacilityRest"},
+        {"주민 직업", "기본 직업은 한 명씩 배정하고, 추가 주민은 석공·목수·약초꾼·순찰대원 순서로 배정합니다. 대장장이와 약초꾼은 12레벨에 직업을 얻습니다. 이장은 대화로 같은 종 떠돌이 사냥꾼을 마을 금화로 영입할 수 있습니다.", "구현", "WorldDevelopment"},
+        {"약초꾼 텃밭 일과", "50레벨 텃밭 공사가 끝나면 물통을 들고 가까운 연못으로 이동합니다. 물을 길어 5초간 텃밭을 돌본 뒤 당근 3개를 공동 상자에 보관합니다. 연못이 얼거나 접근할 수 없으면 기존 일과를 합니다.", "구현", "VillageEconomy"},
+        {"약초꾼", "마을에서 별도로 배정된 주민이 12레벨에 약초꾼이 됩니다. 식물 섬유, 버섯, 밤꽃과 기후 약초를 우선 채집합니다.", "구현", "WorldDevelopment"},
+        {"이장", "마을 이장은 1레벨부터 초록색 금장 모자를 씁니다. 몬스터에게 피해를 받지 않으며 전투봉으로 강하게 반격합니다.", "구현", "WorldDevelopment"},
+        {"주민 거래", "아이템을 주민에게 드래그한 뒤 1 판매·2 선물. 곰–꿀방울, 토끼–당근, 미어켓–점토, 부엉이–목재는 판매가 2배입니다.", "구현", "FirstLevel"},
+        {"몬스터 전투 성장", "일반 몬스터는 레벨당 추적 거리와 이동 속도가 1.5%, 공격 진행 속도가 2% 증가합니다. 21레벨에서 전투 속도 보너스가 상한에 도달하며 피격 경직은 짧아집니다.", "구현", "HumanNPC"},
+        {"월드 성장", "주민과 일반 몬스터의 경험치에 경과한 월드 하루당 8 XP의 기준치를 적용합니다.", "구현", "InfiniteWorldManager"},
+        {"마을 레벨과 공사", "금고 수입 1골드당 마을 경험치 1을 얻고 12 경험치마다 레벨이 오릅니다. 5레벨 단위로 공사가 열리고 금고에서 비용을 지불합니다. 개발 빌드 F10은 모든 마을을 5레벨 올리고 해당 공사를 즉시 완료합니다.", "구현", "WorldDevelopment"},
+        {"주민과 몬스터의 전투", "일반 몬스터가 선공하고 주민은 피격 시 반격합니다. 주민의 반격 간격은 1레벨 2.30초에서 21레벨 1.15초까지 줄어듭니다.", "구현", "InfiniteWorldManager"},
+        {"보스 등장 효과음", "계절 보스 최초 등장, 겨울 굴 전투 시작, F5 테스트 소환 때 재생됩니다.", "구현", "boss-appearance.wav"},
         {"생존", "포만감·체온·HP와 횃불, 기후 장비가 생존에 영향을 줍니다.", "구현", "SurvivalComponent"},
         {"저장", "지역·튜토리얼·채집·방문 주민을 복원합니다.", "구현", "SaveSystem"}};
     const auto ingredients = [](const auto& cost)
@@ -349,7 +427,7 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
         return "꼬리 칸 · 주변을 비춥니다. 새 횃불은 장착 중 " +
                std::to_string(Inventory::MaxDurability(item)) + "초 동안 연소합니다.";
     };
-    for (const auto item : {ResourceItem::Torch, ResourceItem::ResinTorch})
+    for (const auto item : {ResourceItem::Torch, ResourceItem::ResinTorch, ResourceItem::WaxTorch})
     {
         snapshot.gameplay.push_back({"tool-reference", HarvestableObject::Name(item), torchEffect(item)});
     }
@@ -393,6 +471,10 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
         }
         snapshot.gameInfo.push_back({HarvestableObject::Name(recipe.output), ingredients(recipe.Ingredients()),
                                      recipeGroups[static_cast<unsigned>(recipe.category)], "제작도감"});
+        if (IsCraftedWeapon(recipe.output))
+        {
+            snapshot.gameplay.push_back({"tool-reference", HarvestableObject::Name(recipe.output), recipe.description});
+        }
         snapshot.gameplay.push_back({"item-icon", HarvestableObject::Name(recipe.output),
                                      std::to_string(static_cast<unsigned>(recipe.output))});
         std::string condition = recipe.needsCookingStation ? "조리대 필요" : "";
@@ -418,7 +500,7 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
         {
             if (offer.kit != ResourceItem::Count)
             {
-                snapshot.gameInfo.push_back({HarvestableObject::Name(offer.kit), ingredients(offer.cost),
+                snapshot.gameInfo.push_back({HarvestableObject::Name(offer.kit), std::to_string(offer.price) + "코인",
                                              shopGroups[category], "거점 상점"});
                 snapshot.gameplay.push_back({"item-icon", HarvestableObject::Name(offer.kit),
                                              std::to_string(static_cast<unsigned>(offer.kit))});
@@ -479,7 +561,7 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
     for (const auto& resource : level->resources)
     {
         const int cell = level->CellIndex(resource.position);
-        if (resource.KeepsTree() && cell >= 0)
+        if (resource.ReplacesScenery() && cell >= 0)
         {
             fruitTreeCells[cell] = true;
         }
@@ -501,9 +583,16 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
         }
         for (const auto& chunk : level->infiniteWorld.Chunks())
         {
+            if (!chunk.second.village.houses.empty())
+            {
+                addMarker(16, chunk.second.village.center);
+            }
             for (const auto& resource : chunk.second.resources)
             {
-                addResource(resource.harvest);
+                if (!resource.loose)
+                {
+                    addResource(resource.harvest);
+                }
             }
         }
     }
@@ -546,8 +635,37 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
     player.health = stats.health;
     player.maxHealth = stats.MaxHealth();
     player.level = stats.level;
+    player.experience = stats.experience;
+    player.requiredExperience = stats.RequiredExperience();
     player.attack = stats.Attack();
     player.defense = level->Defense();
+    const auto tool = inventory.Tool();
+    snapshot.gameplay.push_back({"player-combat", "장착 도구",
+                                 tool == ResourceItem::Count ? "맨손" : HarvestableObject::Name(tool)});
+    snapshot.gameplay.push_back({"player-combat", "부메랑",
+                                 !level->boomerang.active ? "투척 대기" :
+                                 level->boomerang.returning ? "돌아오는 중" : "날아가는 중"});
+    snapshot.gameplay.push_back({"player-combat", "코코넛 폭탄",
+                                 level->coconutBomb.active ? "투척 중" : level->bombFlash > 0.f ? "폭발" : "투척 대기"});
+    snapshot.gameplay.push_back({"player-combat", "중독",
+                                 level->playerVenom.remaining > 0.f
+                                     ? std::to_string(static_cast<int>(std::ceil(level->playerVenom.remaining))) + "초 남음"
+                                     : "정상"});
+
+    const auto arrivals = level->infiniteWorld.BossArrivals();
+    constexpr const char* bossNames[] = {"여왕 말벌", "대왕 전갈"};
+    for (size_t i = 0; i < arrivals.size(); ++i)
+    {
+        const auto& arrival = arrivals[i];
+        const std::string kills = std::to_string(arrival.kills) + " / " +
+                                  std::to_string(InfiniteWorldManager::BossArrivalKills);
+        const std::string state = arrival.inProgress ? "조우 진행 중" :
+            (arrival.kills >= InfiniteWorldManager::BossArrivalKills || arrival.hoursUntilEligible <= 0.)
+                ? "등장 조건 충족 · 탐사지역 외곽에서 자리 탐색"
+                : "시간 조건까지 게임 내 약 " +
+                    std::to_string(static_cast<std::int64_t>(std::ceil(arrival.hoursUntilEligible))) + "시간";
+        snapshot.gameplay.push_back({"boss-arrival", bossNames[i], kills + "|" + state});
+    }
     player.temperature = stats.Temperature();
     player.fullness = stats.survival.Fullness();
     snapshot.gameplay.push_back({"region", "현재 구역", area});
@@ -558,6 +676,7 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
     {
         const auto side = static_cast<int>(level->CurrentBaseCampHalfSize() * 2.f);
         snapshot.gameplay.push_back({"base", "부지 크기", std::to_string(side) + " × " + std::to_string(side)});
+        snapshot.gameplay.push_back({"base", "보유 코인", std::to_string(stats.gold) + "코인"});
         const auto facilities = std::count_if(level->home.facilities.begin(), level->home.facilities.end(),
                                                [&](const HomeFacility& facility)
         {
@@ -565,14 +684,101 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
         });
         snapshot.gameplay.push_back({"base", "설치된 시설·장식", std::to_string(facilities) + "개"});
         CollectFacilities(*level, world.elapsed, snapshot);
-        const auto* cost = level->BaseExpansionCost();
-        snapshot.gameplay.push_back({"base", "다음 확장", cost ? ingredients(*cost) : "최대 확장"});
+        const int price = level->BaseExpansionPrice();
+        snapshot.gameplay.push_back({"base", "다음 확장", price > 0 ? std::to_string(price) + "코인" : "최대 확장"});
         snapshot.regionMap = {true, position(level->TravelHatch(world.player)),
                               position(atBase ? FirstLevel::BaseCampCenter() : Vec3{}),
                               atBase ? level->CurrentBaseCampHalfSize() : 0.f};
         snapshot.villages.push_back({"base-camp", "거점 마을", atBase ? "현재 구역" : "이동 가능"});
     }
     snapshot.villages.push_back({"exploration", "탐사지역", atBase ? "이동 가능" : "현재 구역"});
+    const auto suppliesText = [](const VillageEconomy::Supplies& supplies)
+    {
+        std::string result;
+        for (size_t i = 0; i < supplies.size(); ++i)
+        {
+            if (supplies[i] > 0)
+            {
+                result += (result.empty() ? "" : " · ") +
+                          std::string(HarvestableObject::Name(static_cast<ResourceItem>(i))) +
+                          " ×" + std::to_string(supplies[i]);
+            }
+        }
+        return result.empty() ? std::string("비어 있음") : result;
+    };
+    const auto addVillageSupplies = [&](const std::string& id, const VillageEconomy& economy)
+    {
+        const std::string drying = economy.drying == ResourceItem::Count ? "비어 있음" :
+                                   std::string(HarvestableObject::Name(economy.drying)) +
+                                   (world.elapsed >= economy.dryingReadyAt ? " (회수 가능)" : " (건조 중)");
+        snapshot.gameplay.push_back({"settlement-stock", id, suppliesText(economy.stock)});
+        snapshot.gameplay.push_back({"settlement-drying", id, drying});
+        snapshot.gameplay.push_back({"settlement-display", id, suppliesText(economy.display)});
+    };
+    for (const auto& village : level->settlements)
+    {
+        const auto mayor = village.mayor >= 0 ? level->residents[village.mayor].name : "공석";
+        using Kind = FirstLevel::Settlement::PropKind;
+        const auto extraHouses = std::count_if(village.props.begin(), village.props.end(), [&](const auto& prop)
+        {
+            return prop.kind == Kind::House && prop.IsPresent(village.funds.fundedProjects);
+        });
+        const std::string development = "주택 " + std::to_string(village.houseCount + extraHouses) + "채 · 금고 " +
+                                        std::to_string(village.funds.savedGold) + "G · Lv." +
+                                        std::to_string(village.funds.Level()) + " · 공사 " +
+                                        std::to_string(village.funds.fundedProjects) + "단계 · 이장 " + mayor;
+        const auto id = village.Id(level->seed);
+        snapshot.villages.push_back({id, village.Name(), development});
+
+        constexpr const char* names[] = {"울타리", "열린 문", "모닥불", "흔들의자",
+                                         "등불", "건조대", "나무 선반", "당근 텃밭", "물통", "확장 주택"};
+        std::array<int, std::size(names)> counts{};
+        for (const auto& prop : village.props)
+        {
+            if (prop.IsPresent(village.funds.fundedProjects))
+            {
+                ++counts[static_cast<size_t>(prop.kind)];
+            }
+        }
+        std::string installed = village.funds.fundedProjects >= WorldDevelopment::VillagePavingStage
+                                    ? HarvestableObject::Name(WorldDevelopment::VillagePavingMaterial(village.funds.fundedProjects))
+                                    : "";
+        if (village.funds.fundedProjects >= WorldDevelopment::VillageClayPotStage)
+        {
+            installed += " · 점토 냄비";
+        }
+        for (size_t i = 0; i < counts.size(); ++i)
+        {
+            if (counts[i] > 0)
+            {
+                const char* name = i == static_cast<size_t>(FirstLevel::Settlement::PropKind::Fence)
+                    ? HarvestableObject::Name(WorldDevelopment::VillageFenceMaterial(village.funds.fundedProjects))
+                    : names[i];
+                installed += (installed.empty() ? "" : " · ") + std::string(name);
+                if (counts[i] > 1)
+                {
+                    installed += " ×" + std::to_string(counts[i]);
+                }
+            }
+        }
+        snapshot.gameplay.push_back({"settlement-installed", id, installed.empty() ? "공사 시설 없음" : installed});
+        snapshot.gameplay.push_back({"settlement-house-style", id,
+                                     HouseStyleName(WorldDevelopment::HouseStyleForLevel(village.funds.Level()))});
+        snapshot.gameplay.push_back({"settlement-next", id, NextVillageProject(village.funds)});
+        addVillageSupplies(id, village);
+    }
+    for (size_t i = 0; i < level->houses.size(); ++i)
+    {
+        if (level->HouseSettlement(i) || !world.ActorActive("house/" + std::to_string(i)))
+        {
+            continue;
+        }
+        const auto residentLevel = level->HouseResidentLevel(i);
+        const auto style = WorldDevelopment::StandaloneHouseStyleForLevel(residentLevel);
+        const auto title = "단독 주택 " + std::to_string(i + 1);
+        const auto resident = residentLevel > 0 ? "거주 주민 Lv." + std::to_string(residentLevel) : "빈집";
+        snapshot.gameplay.push_back({"standalone-house", title, resident + " · " + HouseStyleName(style)});
+    }
     snapshot.gameplay.push_back({"climate", "날짜·시각", ClockLabel(time) + (time.isNight ? " · 밤" : " · 낮")});
     snapshot.gameplay.push_back({"climate", "계절·날씨", std::string(TimeWeatherManager::SeasonName(time.season)) +
                                  " · " + TimeWeatherManager::WeatherName(time.weather)});
@@ -776,19 +982,32 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
         const bool indoor = !animal.visitingBase && animal.schedule == ResidentSchedule::Indoors;
         indoors += indoor;
         outdoors += active && !indoor;
-        running += active && !indoor && animal.running;
+        const bool stormRunning = animal.running && time.HasPrecipitation() &&
+                                  animal.encounter == ResidentEncounter::None;
+        running += active && !indoor && stormRunning;
         const bool pending = level->ResidentInvitationPending() && level->dialogueResident == static_cast<int>(i);
-        const bool canInvite = level->HasBaseCamp() && animal.affection >= 99 && !animal.visitingBase;
+        const bool canInvite = level->HasBaseCamp() && animal.affection >= 99 && !animal.visitingBase &&
+                               animal.successorAt < 0.;
         invited += animal.visitingBase;
         eligible += canInvite;
+        const char* facilityActivity = FacilityActivity(animal.facilityRest);
+        const char* gardenActivity = animal.gardenDuty.Activity();
+        const bool producing = animal.production.Weight(world.elapsed) > 0.f;
         const char* behavior = indoor ? "실내"
                                : !active ? "비활동"
                                : world.paused ? "일시정지"
                                : level->dialogueResident == static_cast<int>(i) ? "대화 중"
-                               : animal.running ? "비·눈을 피해 뛰는 중"
+                               : stormRunning ? "비·눈을 피해 뛰는 중"
                                : animal.schedule == ResidentSchedule::Returning && !animal.visitingBase ? "귀가 중"
                                : animal.atShelter && animal.shelter == ResidentShelter::Shade ? "나무 그늘에서 쉬는 중"
                                : !animal.shelterRoute.empty() ? "날씨를 피해 이동 중"
+                               : gardenActivity ? gardenActivity
+                               : producing ? "공동 작업 제작 중"
+                               : animal.expedition.phase == ResidentExpedition::Phase::Scout ? "마을 밖 탐사 중"
+                               : animal.expedition.phase == ResidentExpedition::Phase::Return ? "탐사 후 귀환 중"
+                               : animal.cargo == ResidentCargo::Prepared && animal.carriedSupply != ResourceItem::Count
+                                   ? "완성품을 진열대로 운반 중"
+                               : facilityActivity ? facilityActivity
                                : animal.furniturePause > 0.f ? "거점 가구 둘러보는 중"
                                : animal.furnitureVisit ? "거점 가구로 이동 중"
                                : animal.walking ? "이동 중" : "대기";
@@ -816,6 +1035,33 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
                                "점 (기준 " + std::to_string(target) + ")";
         }
         snapshot.gameplay.push_back({"resident-next-reward", revision + id, std::move(nextReward)});
+        if (level->ResidentSettlement(i))
+        {
+            std::string equipment;
+            const auto addEquipment = [&](bool equipped, const char* text)
+            {
+                if (equipped)
+                {
+                    equipment += (equipment.empty() ? "" : " · ") + std::string(text);
+                }
+            };
+            addEquipment(animal.hasVillageAxe, "도끼 (나무 채집 ×1.5)");
+            addEquipment(animal.hasVillagePickaxe, "곡괭이 (돌 채집 ×1.5)");
+            addEquipment(animal.hasVillageWeapon, "전투봉 (타격 +6)");
+            addEquipment(animal.hasVillageArmor, "방어 조끼 (피해 −3)");
+            snapshot.gameplay.push_back({"resident-village-equipment", revision + id,
+                                         equipment.empty() ? "수령 장비 없음" : equipment});
+        }
+        snapshot.gameplay.push_back({"resident-daily", revision + id,
+            "Lv." + std::to_string(animal.growth.Level()) + " · XP " + std::to_string(animal.growth.experience) + " · " + WorldDevelopment::ProfessionName(level->ResidentProfessionAt(i)) + " · " +
+                (animal.successorAt >= 0. ? "후임 대기" : level->ResidentDailyActivity(i))});
+        if (animal.encounter != ResidentEncounter::None)
+        {
+            snapshot.gameplay.push_back({"resident-encounter", revision + id,
+                                         std::string(animal.EncounterActivity()) + " · HP " +
+                                             std::to_string(animal.vitality) + "/" +
+                                             std::to_string(level->ResidentMaxVitality(i))});
+        }
         if (animal.appearance.number != 0)
         {
             snapshot.gameplay.push_back({"resident-appearance", revision + id,
@@ -830,8 +1076,10 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
                                                               : canInvite ? "초대 가능" : "미충족"});
         if (active)
         {
+            const auto* village = level->ResidentSettlement(i);
             snapshot.entities.push_back({revision + id, name, behavior,
-                                         animal.visitingBase ? "base-camp" : "exploration",
+                                         animal.visitingBase ? "base-camp" :
+                                         village ? village->Id(level->seed) : "exploration",
                                          false, position(resident.position)});
         }
     }
@@ -859,25 +1107,120 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
     }
     for (const auto& entry : level->infiniteWorld.Chunks())
     {
-        for (const auto& human : entry.second.humans)
+        const auto& chunk = entry.second;
+        const bool hasVillage = !chunk.village.houses.empty();
+        const std::string villageId = hasVillage ? chunk.id + "/village" : "exploration";
+        if (hasVillage)
+        {
+            const char* biome = chunk.biome == Biome::Forest ? "숲" :
+                                chunk.biome == Biome::Desert ? "사막" : "초원";
+            const auto* economy = level->infiniteWorld.VillageEconomyAt(entry.first);
+            const WorldDevelopment::VillageFunds funds = economy ? economy->funds : WorldDevelopment::VillageFunds{};
+            using Kind = StreamVillage::Facility;
+            constexpr const char* names[] = {"모닥불", "건조대", "나무 선반", "흔들의자", "등불",
+                                             "울타리", "확장 주택", "텃밭", "물통"};
+            std::array<int, std::size(names)> installed{};
+            size_t houses = chunk.village.houses.size();
+            for (const auto& prop : chunk.village.props)
+            {
+                if (prop.Active(funds.fundedProjects))
+                {
+                    ++installed[static_cast<size_t>(prop.kind)];
+                    houses += prop.kind == Kind::House;
+                }
+            }
+            std::string facilities = funds.fundedProjects >= WorldDevelopment::VillagePavingStage
+                ? HarvestableObject::Name(WorldDevelopment::VillagePavingMaterial(funds.fundedProjects)) : "";
+            if (installed[static_cast<size_t>(Kind::Fire)] &&
+                funds.fundedProjects >= WorldDevelopment::VillageClayPotStage)
+            {
+                facilities += " · 점토 냄비";
+            }
+            for (size_t i = 0; i < installed.size(); ++i)
+            {
+                if (installed[i])
+                {
+                    const char* name = i == static_cast<size_t>(Kind::Fence)
+                        ? HarvestableObject::Name(WorldDevelopment::VillageFenceMaterial(funds.fundedProjects))
+                        : names[i];
+                    facilities += (facilities.empty() ? "" : " · ") + std::string(name);
+                    if (installed[i] > 1)
+                    {
+                        facilities += " ×" + std::to_string(installed[i]);
+                    }
+                }
+            }
+            snapshot.villages.push_back({villageId, std::string(biome) + " 외곽 마을",
+                                         "Lv." + std::to_string(funds.Level()) + " · " +
+                                         std::to_string(funds.savedGold) + "G · 공사 " +
+                                         std::to_string(funds.fundedProjects) + "단계 · 주택 " +
+                                         std::to_string(houses) + "채"});
+            snapshot.gameplay.push_back({"settlement-installed", villageId,
+                                         facilities.empty() ? "공사 시설 없음" : facilities});
+            snapshot.gameplay.push_back({"settlement-house-style", villageId,
+                                         HouseStyleName(WorldDevelopment::HouseStyleForLevel(funds.Level()))});
+            snapshot.gameplay.push_back({"settlement-next", villageId, NextVillageProject(funds)});
+            if (economy)
+            {
+                addVillageSupplies(villageId, *economy);
+            }
+            else
+            {
+                addVillageSupplies(villageId, VillageEconomy{});
+            }
+        }
+        for (const auto& human : chunk.humans)
         {
             if (human.health <= 0 || !world.ActorActive(human.id))
             {
                 continue;
             }
             const bool monster = human.role == HumanRole::Hunter;
-            const char* name = monster ? MonsterName(human.species)
+            const char* name = monster ? human.DisplayName()
                                : entry.second.biome == Biome::Forest ? "곰 주민"
                                : entry.second.biome == Biome::Desert ? "미어캣 주민" : "토끼 주민";
-            const char* state = monster ? MonsterCombatState(human, world.paused)
-                                : world.paused ? "일시정지" : HumanStateName(human.state);
-            snapshot.entities.push_back({human.id, name, state,
-                                         "exploration", monster, position(human.position)});
+            const char* facilityActivity = FacilityActivity(human.facilityRest);
+            const char* gardenActivity = human.gardenDuty.Activity();
+            const auto* economy = level->infiniteWorld.VillageEconomyAt(entry.first);
+            const auto* worker = economy && human.villageSlot >= 0 ? &economy->workers[human.villageSlot] : nullptr;
+            const char* state = world.paused ? "일시정지"
+                                : !monster && !human.retaliateAgainst.empty()
+                                    ? (human.growth.Level() >= WorldDevelopment::ResidentProfessionLevel
+                                           ? "몬스터 사냥 중" : "반격 중")
+                                : gardenActivity ? gardenActivity
+                                : worker && worker->production.Weight(world.elapsed) > 0.f ? "공동 작업 제작 중"
+                                : human.expedition.phase == ResidentExpedition::Phase::Scout ? "마을 밖 탐사 중"
+                                : human.expedition.phase == ResidentExpedition::Phase::Return ? "탐사 후 귀환 중"
+                                : worker && worker->item != ResourceItem::Count && worker->cargo == ResidentCargo::Prepared
+                                    ? "완성품을 진열대로 운반 중"
+                                : facilityActivity ? facilityActivity
+                                : human.forage.progress > 0.f ? "채집 중"
+                                : human.forage.target >= 0 ? "채집물로 이동 중"
+                                : monster ? MonsterCombatState(human, false) : HumanStateName(human.state);
+            const std::string actorName = human.villageSlot >= 0 ?
+                std::string(name) + " · " + WorldDevelopment::ProfessionName(InfiniteWorldManager::VillageProfession(human)) :
+                name;
+            snapshot.entities.push_back({human.id, actorName, state,
+                                         monster ? "exploration" : villageId, monster, position(human.position)});
             if (monster)
             {
                 snapshot.gameplay.push_back({"combat-live", std::string(name) + " · " + human.id,
-                                             "체력 " + std::to_string(human.health) + "/" +
-                                                 std::to_string(MonsterHealth(human.species)) + " · " + state});
+                                             "Lv." + std::to_string(human.growth.Level()) + " · XP " + std::to_string(human.growth.experience) + (human.seasonalBoss ? (human.Enraged() ? " · 격노" : " · 일반 단계") : "") + " · 체력 " +
+                                                 std::to_string(human.health) + "/" +
+                                                 std::to_string(human.MaxHealth()) + " · " + state});
+            }
+            else
+            {
+                std::string detail = "Lv." + std::to_string(human.growth.Level()) + " · XP " + std::to_string(human.growth.experience) + " · HP " +
+                                     std::to_string(human.health) + "/" + std::to_string(human.MaxHealth()) +
+                                     " · " + state;
+                detail += " · ";
+                detail += WorldDevelopment::ProfessionName(human.Profession());
+                if (!human.retaliateAgainst.empty())
+                {
+                    detail += " · 대상 " + human.retaliateAgainst;
+                }
+                snapshot.gameplay.push_back({"stream-resident-live", std::string(name) + " · " + human.id, detail});
             }
         }
     }

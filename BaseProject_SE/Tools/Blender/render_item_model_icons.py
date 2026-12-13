@@ -12,7 +12,7 @@ from mathutils import Vector
 ROOT = Path(__file__).resolve().parents[2] / "SimpleGame/Assets"
 SIZE = 128
 COLUMNS = 8
-ROWS = 10
+ROWS = 11
 MESHES = {
     "Snail": "Food_v1/freshwater-snail",
     "Banana": "Food_v1/banana", "Seaweed": "Food_v1/seaweed", "Coconut": "Food_v1/coconut",
@@ -55,6 +55,7 @@ MESHES = {
     "NightFlowerTea": "Environment_v2/night-flower-tea",
     "HoneyNightFlowerTea": "Environment_v2/night-flower-tea",
     "ResinTorch": "Torch_v1/torch",
+    "WaxTorch": "Torch_v1/wax-torch",
     "MosaicTile": "Environment_v2/decor-mosaic-tile",
     "FlowerPot": "Environment_v2/decor-flower-pot",
     "ShellInlayTile": "Environment_v2/decor-shell-inlay-tile",
@@ -71,6 +72,9 @@ MESHES = {
     "DoubleSofa": "Environment_v2/decor-double-sofa",
     "RockingChair": "Environment_v2/decor-rocking-chair",
     "TeaTable": "Environment_v2/decor-tea-table",
+    "BananaBoomerang": "Tools_v1/banana-boomerang",
+    "Staff": "Tools_v1/staff",
+    "CoconutBomb": "Tools_v1/coconut-bomb",
 }
 
 
@@ -84,6 +88,12 @@ def imported_mesh(name):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(points.tolist(), [], [(i, i + 1, i + 2) for i in range(0, count, 3)])
     mesh.update()
+    if name in {"BananaBoomerang", "Staff", "CoconutBomb"}:
+        normals = rows[:, [3, 5, 4]].copy()
+        normals[:, 1] *= -1
+        for polygon in mesh.polygons:
+            polygon.use_smooth = True
+        mesh.normals_split_custom_set(normals.tolist())
     colors = rows[:, 6:9]
     if name == "RoastedBanana":
         colors = colors * np.array([.83, .63, .37])

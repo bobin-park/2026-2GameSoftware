@@ -268,14 +268,21 @@ bool Environment3D::Import(EnvironmentModel kind)
         importedVertices += data.vertices.size();
         return true;
     }
-    if (kind == EnvironmentModel::Torch || kind == EnvironmentModel::Axe || kind == EnvironmentModel::Pickaxe)
+    const bool torchMesh = kind == EnvironmentModel::Torch || kind == EnvironmentModel::WaxTorch;
+    if (torchMesh || kind == EnvironmentModel::Axe || kind == EnvironmentModel::Pickaxe ||
+        kind == EnvironmentModel::BananaBoomerang || kind == EnvironmentModel::Staff ||
+        kind == EnvironmentModel::CoconutBomb)
     {
         EnvironmentMeshData data;
         std::string error;
-        const auto directory = AssetDirectory(kind == EnvironmentModel::Torch ? L"Torch_v1" : L"Tools_v1");
+        const auto directory = AssetDirectory(torchMesh ? L"Torch_v1" : L"Tools_v1");
         const wchar_t* file = kind == EnvironmentModel::Torch ? L"torch.sgmesh"
+                              : kind == EnvironmentModel::WaxTorch ? L"wax-torch.sgmesh"
                               : kind == EnvironmentModel::Axe ? L"axe.sgmesh"
-                                                              : L"pickaxe.sgmesh";
+                              : kind == EnvironmentModel::Pickaxe ? L"pickaxe.sgmesh"
+                              : kind == EnvironmentModel::BananaBoomerang ? L"banana-boomerang.sgmesh"
+                              : kind == EnvironmentModel::Staff ? L"staff.sgmesh"
+                                                               : L"coconut-bomb.sgmesh";
         if (!EnvironmentMesh::Load(directory + file, data, error))
         {
             std::cerr << "held_tool_mesh_fallback model=" << int(kind) << " reason=" << error << '\n';
@@ -298,6 +305,14 @@ bool Environment3D::Import(EnvironmentModel kind)
                            : kind == EnvironmentModel::BeeWingDown   ? L"bee-wing-down.sgmesh"
                            : kind == EnvironmentModel::BeeSting      ? L"bee-sting.sgmesh"
                            : kind == EnvironmentModel::BeeWingMid    ? L"bee-wing-mid.sgmesh"
+                           : kind == EnvironmentModel::QueenWingMid ? L"queen-wasp-wing-mid.sgmesh"
+                           : kind == EnvironmentModel::QueenWingUp ? L"queen-wasp-wing-up.sgmesh"
+                           : kind == EnvironmentModel::QueenWingDown ? L"queen-wasp-wing-down.sgmesh"
+                           : kind == EnvironmentModel::QueenWindup ? L"queen-wasp-windup.sgmesh"
+                           : kind == EnvironmentModel::QueenStingReach ? L"queen-wasp-sting-reach.sgmesh"
+                           : kind == EnvironmentModel::QueenSting ? L"queen-wasp-sting.sgmesh"
+                           : kind == EnvironmentModel::QueenRecover ? L"queen-wasp-recover.sgmesh"
+                           : kind == EnvironmentModel::QueenDead ? L"queen-wasp-dead.sgmesh"
                            : kind == EnvironmentModel::BeeStingReach ? L"bee-sting-reach.sgmesh"
                            : kind == EnvironmentModel::BeeWindup     ? L"bee-windup.sgmesh"
                            : kind == EnvironmentModel::BeeRecover    ? L"bee-recover.sgmesh"
@@ -367,6 +382,8 @@ bool Environment3D::Import(EnvironmentModel kind)
                            : kind == EnvironmentModel::DecorTent      ? L"decor-tent.sgmesh"
                            : kind == EnvironmentModel::DecorSleepingBag ? L"decor-sleeping-bag.sgmesh"
                            : kind == EnvironmentModel::BareBroadleaf ? L"broadleaf-winter.sgmesh"
+                           : kind == EnvironmentModel::VillageThatchHouse ? L"village-house-thatch.sgmesh"
+                           : kind == EnvironmentModel::VillageTimberHouse ? L"village-house-timber.sgmesh"
                            : kind == EnvironmentModel::Tree          ? L"broadleaf.sgmesh"
                            : kind == EnvironmentModel::Rock          ? L"moss_rock.sgmesh"
                                                                      : nullptr;
@@ -384,7 +401,8 @@ bool Environment3D::Import(EnvironmentModel kind)
         const bool resident = (kind >= EnvironmentModel::ResidentBear &&
                                kind <= EnvironmentModel::ResidentMeerkatCold) ||
                               kind == EnvironmentModel::ResidentOwl;
-        const auto bounds = face ? EnvironmentMesh::Bounds::Face : resident
+        const bool flyingQueen = kind >= EnvironmentModel::QueenWingMid && kind <= EnvironmentModel::QueenDead;
+        const auto bounds = (face || flyingQueen) ? EnvironmentMesh::Bounds::Face : resident
                             ? EnvironmentMesh::Bounds::Resident : EnvironmentMesh::Bounds::GroundProp;
         if (!directory.empty() && EnvironmentMesh::Load(directory + asset, data, error, bounds))
         {
@@ -466,6 +484,46 @@ bool Environment3D::Import(EnvironmentModel kind)
         {
             vertex.material = smile ? -15.f : rabbit ? -14.f :
                               bear && vertex.uv[0] > .5f ? -3.f : -16.f;
+        }
+    }
+    const bool queen = kind >= EnvironmentModel::QueenWingMid && kind <= EnvironmentModel::QueenDead;
+    const bool bee = kind == EnvironmentModel::BeeWingUp || kind == EnvironmentModel::BeeWingMid ||
+                     kind == EnvironmentModel::BeeWingDown || kind == EnvironmentModel::BeeWindup ||
+                     kind == EnvironmentModel::BeeStingReach || kind == EnvironmentModel::BeeSting ||
+                     kind == EnvironmentModel::BeeRecover || kind == EnvironmentModel::BeeDead;
+    if (bee || queen)
+    {
+        const auto linear = [](float channel)
+        {
+            return channel <= .04045f ? channel / 12.92f : std::pow((channel + .055f) / 1.055f, 2.4f);
+        };
+        const auto classify = [&](Color color)
+        {
+            // The exporter varies pigment intensity but preserves these source-material channel ratios.
+            const float red = std::max(.001f, linear(color.r));
+            const float green = linear(color.g) / red;
+            const float blue = linear(color.b) / red;
+            if (queen ? green > .98f && blue > 1.f : green > .75f && green < .81f && blue > .46f)
+            {
+                return -21.f;
+            }
+            if (red < .030f)
+            {
+                return -20.f;
+            }
+            if (green > .36f && green < .41f && blue < .075f)
+            {
+                return -19.f;
+            }
+            return -18.f;
+        };
+        for (size_t i = 0; i + 2 < data.vertices.size(); i += 3)
+        {
+            const float surface = classify(data.vertices[i].color);
+            for (size_t corner = 0; corner < 3; ++corner)
+            {
+                data.vertices[i + corner].material = surface;
+            }
         }
     }
     vertices.insert(vertices.end(), data.vertices.begin(), data.vertices.end());
@@ -644,6 +702,43 @@ bool Environment3D::Initialize()
     for (size_t model = 0; model < ModelCount; ++model)
     {
         first[model] = GLint(vertices.size());
+        constexpr auto firstStinger = size_t(EnvironmentModel::ScorpionStingerIdle);
+        constexpr auto lastStinger = size_t(EnvironmentModel::ScorpionStingerRecover);
+        if (model >= firstStinger && model <= lastStinger)
+        {
+            constexpr EnvironmentModel poses[] = {
+                EnvironmentModel::ScorpionIdle, EnvironmentModel::ScorpionWalkA, EnvironmentModel::ScorpionWalkB,
+                EnvironmentModel::ScorpionWindup, EnvironmentModel::ScorpionStraighten, EnvironmentModel::ScorpionThrust,
+                EnvironmentModel::ScorpionSting, EnvironmentModel::ScorpionRecover
+            };
+            static_assert(sizeof(poses) / sizeof(poses[0]) == lastStinger - firstStinger + 1,
+                          "Each scorpion stinger overlay needs one source pose");
+            const auto source = size_t(poses[model - firstStinger]);
+            // The Telson object occupies this same vertex range in the eight exported poses.
+            const auto rest = size_t(EnvironmentModel::ScorpionIdle);
+            if (count[source] == 40128 && count[rest] == 40128)
+            {
+                for (int i = 27816; i < 28524; ++i)
+                {
+                    auto vertex = vertices[first[source] + i];
+                    vertex.position = vertex.position + vertex.normal * .003f;
+                    // Paint the rest pose so the same pigment follows every articulated pose.
+                    const auto& restPoint = vertices[first[rest] + i].position;
+                    const Vec3 fromJoint = restPoint - Vec3{0, .64f, -.29f};
+                    const float reach = std::sqrt(fromJoint.y * fromJoint.y + fromJoint.z * fromJoint.z);
+                    const float ramp = std::max(0.f, std::min(1.f, (reach - .05f) / .28f));
+                    const float tip = ramp * ramp * (3.f - 2.f * ramp);
+                    const float ridge = 1.f - std::min(1.f, std::abs(restPoint.x) / .065f);
+                    vertex.color = {.34f + .50f * tip + .09f * ridge,
+                                    .055f + .13f * tip + .025f * ridge,
+                                    .095f + .055f * tip};
+                    vertex.material = -17.f;
+                    vertices.push_back(vertex);
+                }
+            }
+            count[model] = GLsizei(vertices.size()) - first[model];
+            continue;
+        }
         if (Import(EnvironmentModel(model)))
         {
             count[model] = GLsizei(vertices.size()) - first[model];
@@ -651,6 +746,761 @@ bool Environment3D::Initialize()
         }
         switch (EnvironmentModel(model))
         {
+        case EnvironmentModel::CookCap:
+        {
+            struct Ring
+            {
+                float height;
+                float radius;
+                float fold;
+                Color color;
+            };
+            // The first rings turn the lower hem inward to give the cloth band thickness.
+            const Ring profile[] = {
+                {.105f, .270f, 0.f, {.72f, .70f, .65f}},
+                {-.018f, .267f, 0.f, {.75f, .72f, .67f}},
+                {-.032f, .279f, 0.f, {.87f, .85f, .80f}},
+                {-.023f, .291f, 0.f, {.95f, .93f, .87f}},
+                {-.008f, .294f, 0.f, {.88f, .85f, .80f}},
+                {.014f, .293f, 0.f, {.97f, .95f, .90f}},
+                {.090f, .294f, 0.f, {.96f, .94f, .89f}},
+                {.109f, .298f, 0.f, {.89f, .86f, .81f}},
+                {.119f, .304f, .003f, {.96f, .94f, .90f}},
+                {.155f, .331f, .017f, {.98f, .96f, .92f}},
+                {.198f, .377f, .025f, {.98f, .97f, .94f}},
+                {.249f, .403f, .026f, {.99f, .98f, .95f}},
+                {.303f, .399f, .021f, {.99f, .98f, .96f}},
+                {.350f, .364f, .016f, {.99f, .98f, .96f}},
+                {.383f, .303f, .011f, {.99f, .98f, .96f}},
+                {.405f, .225f, .006f, {.99f, .98f, .96f}},
+                {.419f, .123f, .003f, {.99f, .98f, .96f}},
+                {.425f, 0.f, 0.f, {.99f, .98f, .96f}},
+            };
+            constexpr int segments = 120;
+            const auto point = [](const Ring& ring, float angle)
+            {
+                const float phase = angle * 10.f + ring.height * 3.f + .45f * std::sin(angle * 3.f);
+                const float pleat = .72f * std::cos(phase) - .22f * std::cos(phase * 2.f);
+                const float radius = ring.radius + ring.fold * (pleat + .22f * std::sin(angle * 3.f));
+                const float rise = ring.fold * (.48f * std::sin(angle * 2.f) + .22f * std::cos(phase));
+                return Vec3{radius * std::sin(angle), ring.height + rise, .89f * radius * std::cos(angle)};
+            };
+            for (size_t ring = 0; ring + 1 < sizeof(profile) / sizeof(profile[0]); ++ring)
+            {
+                for (int i = 0; i < segments; ++i)
+                {
+                    const float a = 6.2831853f * i / segments;
+                    const float b = 6.2831853f * (i + 1) / segments;
+                    const auto lowA = point(profile[ring], a);
+                    const auto lowB = point(profile[ring], b);
+                    const auto highA = point(profile[ring + 1], a);
+                    const auto highB = point(profile[ring + 1], b);
+                    Triangle(lowA, lowB, highB, profile[ring].color);
+                    Triangle(lowA, highB, highA, profile[ring].color);
+                }
+            }
+            break;
+        }
+        case EnvironmentModel::MasonCap:
+        {
+            const Color shell{1.f, .75f, .035f};
+            const Color lip{1.f, .80f, .085f};
+            const Color underside{.66f, .40f, .025f};
+            const size_t firstHelmetVertex = vertices.size();
+            constexpr int segments = 96;
+            constexpr int rings = 20;
+            constexpr float pi = 3.14159265f;
+            const auto dome = [&](float angle, int ring)
+            {
+                const float latitude = .5f * pi * ring / rings;
+                const float t = std::cos(latitude);
+                const float x = .304f * t * std::sin(angle);
+                const float z = .309f * t * std::cos(angle);
+                const float centerRib = std::exp(-std::pow(x / .030f, 4.f));
+                const float flankRibs = std::exp(-std::pow((std::abs(x) - .098f) / .019f, 2.f));
+                const float ribFade = std::sin(latitude) * std::sin(latitude);
+                const float y = .018f + .32f * std::sin(latitude) +
+                                ribFade * (.026f * centerRib + .015f * flankRibs);
+                return Vec3{x, y, z};
+            };
+            const auto outerBrim = [](float angle)
+            {
+                const float forward = std::cos(angle);
+                const float peak = std::pow(std::max(0.f, forward), 3.f);
+                const float radius = .34f + .145f * peak;
+                return Vec3{.332f * std::sin(angle), .009f - .048f * peak, radius * forward};
+            };
+            for (int i = 0; i < segments; ++i)
+            {
+                const float a = 2.f * pi * i / segments;
+                const float b = 2.f * pi * (i + 1) / segments;
+                for (int ring = 0; ring < rings; ++ring)
+                {
+                    const Vec3 lowA = dome(a, ring), lowB = dome(b, ring);
+                    const Vec3 highA = dome(a, ring + 1), highB = dome(b, ring + 1);
+                    Triangle(lowA, lowB, highB, shell);
+                    Triangle(lowA, highB, highA, shell);
+                }
+                const Vec3 innerA = dome(a, 0), innerB = dome(b, 0);
+                const Vec3 brimA = outerBrim(a), brimB = outerBrim(b);
+                const Vec3 thickness{0, .021f, 0};
+                Triangle(innerA, brimA, brimB, lip);
+                Triangle(innerA, brimB, innerB, lip);
+                Triangle(brimA, brimA - thickness, brimB - thickness, shell);
+                Triangle(brimA, brimB - thickness, brimB, shell);
+                Triangle(innerA - thickness, brimB - thickness, brimA - thickness, underside);
+                Triangle(innerA - thickness, innerB - thickness, brimB - thickness, underside);
+            }
+            for (const float side : {-1.f, 1.f})
+            {
+                Box({side * .282f, .043f, .133f}, {.054f, .066f, .100f}, lip);
+                Box({side * .282f, .043f, -.133f}, {.054f, .066f, .100f}, shell);
+                Box({side * .278f, -.024f, -.085f}, {.040f, .046f, .070f}, {.24f, .20f, .13f});
+            }
+            for (size_t i = firstHelmetVertex; i < vertices.size(); ++i)
+            {
+                vertices[i].material = -22.f;
+            }
+            break;
+        }
+        case EnvironmentModel::CarpenterCap:
+        case EnvironmentModel::MayorCap:
+        case EnvironmentModel::PatrolCap:
+        {
+            const bool patrol = EnvironmentModel(model) == EnvironmentModel::PatrolCap;
+            const bool mayor = EnvironmentModel(model) == EnvironmentModel::MayorCap;
+            const Color canvas = mayor ? Color{.095f, .42f, .30f} :
+                                 patrol ? Color{.16f, .20f, .31f} : Color{.58f, .37f, .20f};
+            const Color band = mayor ? Color{.048f, .28f, .20f} :
+                               patrol ? Color{.095f, .12f, .21f} : Color{.40f, .23f, .12f};
+            const Color seam = mayor ? Color{.07f, .34f, .24f} :
+                               patrol ? Color{.12f, .15f, .26f} : Color{.43f, .26f, .14f};
+            const Color brim = mayor ? Color{.085f, .38f, .265f} :
+                               patrol ? Color{.13f, .17f, .28f} : Color{.48f, .30f, .16f};
+            const Color thread = mayor ? Color{.22f, .54f, .40f} :
+                                 patrol ? Color{.31f, .34f, .44f} : Color{.75f, .58f, .37f};
+            const Color gold{.94f, .71f, .25f}, goldShadow{.76f, .47f, .13f};
+            constexpr int segments = 96;
+            constexpr float circle = 6.2831853f;
+            constexpr float radii[] = {.285f, .295f, .303f, .292f, .263f, .199f, .102f, 0.f};
+            constexpr float heights[] = {-.037f, -.024f, .040f, .115f, .170f, .197f, .207f, .211f};
+            const auto crown = [&](float angle, int row)
+            {
+                const float panel = .004f * std::cos(6.f * angle) * (radii[row] / .303f);
+                const float radius = radii[row] + panel;
+                return Vec3{radius * std::sin(angle), heights[row], .91f * radius * std::cos(angle)};
+            };
+            for (int segment = 0; segment < segments; ++segment)
+            {
+                const float a = circle * segment / segments;
+                const float b = circle * (segment + 1) / segments;
+                for (int row = 0; row < 7; ++row)
+                {
+                    const Color color = row == 0 ? seam : row == 1 ? band :
+                                        segment % 16 == 0 ? seam : canvas;
+                    Triangle(crown(a, row), crown(b, row), crown(b, row + 1), color);
+                    Triangle(crown(a, row), crown(b, row + 1), crown(a, row + 1), color);
+                }
+                if (patrol || mayor)
+                {
+                    const auto braid = [](float angle, float height)
+                    {
+                        return Vec3{.309f * std::sin(angle), height, .282f * std::cos(angle)};
+                    };
+                    const Color color = segment % 3 == 0 ? goldShadow : gold;
+                    Triangle(braid(a, .020f), braid(b, .020f), braid(b, .038f), color);
+                    Triangle(braid(a, .020f), braid(b, .038f), braid(a, .038f), color);
+                }
+            }
+            const auto bill = [](float u, float length)
+            {
+                const float arch = std::cos(u * 1.5707963f);
+                return Vec3{u * (.234f + .037f * length),
+                            .004f - .034f * length - .018f * u * u,
+                            .273f - .104f * u * u + .188f * length * arch};
+            };
+            const Vec3 thickness{0, .027f, 0};
+            for (int i = 0; i < 36; ++i)
+            {
+                const float a = -1.f + 2.f * i / 36.f;
+                const float b = -1.f + 2.f * (i + 1) / 36.f;
+                const Vec3 innerA = bill(a, 0), outerA = bill(a, 1);
+                const Vec3 innerB = bill(b, 0), outerB = bill(b, 1);
+                Triangle(innerA, outerA, outerB, brim);
+                Triangle(innerA, outerB, innerB, brim);
+                Triangle(outerA, outerA - thickness, outerB - thickness, band);
+                Triangle(outerA, outerB - thickness, outerB, band);
+                Triangle(innerA - thickness, outerB - thickness, outerA - thickness, seam);
+                Triangle(innerA - thickness, innerB - thickness, outerB - thickness, seam);
+                if (i % 2 == 0)
+                {
+                    const Vec3 offset{0, .002f, 0};
+                    const Vec3 start = bill(a, .87f) + offset;
+                    const Vec3 end = bill(b, .87f) + offset;
+                    const Vec3 edge = bill(b, .91f) + offset;
+                    Triangle(start, edge, end, thread);
+                }
+            }
+            if (mayor)
+            {
+                const Vec3 center{0, .123f, .29f};
+                for (int i = 0; i < 32; ++i)
+                {
+                    const float a = circle * i / 32.f;
+                    const float b = circle * (i + 1) / 32.f;
+                    const Vec3 p{.064f * std::cos(a), .056f * std::sin(a), -.006f};
+                    const Vec3 q{.064f * std::cos(b), .056f * std::sin(b), -.006f};
+                    Triangle(center, center + p, center + q, i % 4 == 0 ? goldShadow : gold);
+                }
+                Box(center + Vec3{0, -.021f, .002f}, {.010f, .045f, .006f}, band);
+                for (float side : {-1.f, 1.f})
+                {
+                    Triangle(center + Vec3{0, -.013f, .004f}, center + Vec3{side * .013f, .017f, .004f},
+                             center + Vec3{side * .040f, .037f, .002f}, band);
+                    Triangle(center + Vec3{0, -.013f, .004f}, center + Vec3{side * .040f, .037f, .002f},
+                             center + Vec3{side * .027f, .005f, .004f}, canvas);
+                }
+            }
+            else if (patrol)
+            {
+                // An original forest shield with an inset conifer.
+                const Vec3 tip{0, .072f, .292f}, left{-.064f, .113f, .279f}, right{.064f, .113f, .279f};
+                const Vec3 topLeft{-.059f, .171f, .270f}, topRight{.059f, .171f, .270f};
+                Triangle(tip, right, topRight, gold);
+                Triangle(tip, topRight, topLeft, gold);
+                Triangle(tip, topLeft, left, goldShadow);
+                Triangle({-.029f, .109f, .293f}, {.029f, .109f, .293f}, {0, .155f, .277f}, band);
+                Box({0, .107f, .291f}, {.015f, .022f, .006f}, band);
+            }
+            if (patrol || mayor)
+            {
+                for (const float side : {-1.f, 1.f})
+                {
+                    for (int i = 0; i < 5; ++i)
+                    {
+                        const float u = .20f + .135f * i;
+                        const float t = .73f - .052f * i;
+                        const Vec3 inset{0, .004f, 0};
+                        const Vec3 root = bill(side * (u - .065f), t - .065f) + inset;
+                        const Vec3 tip = bill(side * (u + .074f), t + .029f) + inset;
+                        const Vec3 low = bill(side * (u + .010f), t + .090f) + inset;
+                        const Vec3 high = bill(side * (u - .012f), t - .105f) + inset;
+                        Triangle(root, side > 0.f ? low : tip, side > 0.f ? tip : low, goldShadow);
+                        Triangle(root, side > 0.f ? tip : high, side > 0.f ? high : tip, gold);
+                    }
+                }
+            }
+            else
+            {
+                Box({0, .073f, .263f}, {.103f, .063f, .014f}, band);
+                Box({0, .075f, .271f}, {.079f, .042f, .006f}, {.77f, .55f, .29f});
+            }
+            Crown({0, .210f, 0}, {.037f, .016f, .034f}, band);
+            break;
+        }
+        case EnvironmentModel::VillageCrest:
+        {
+            const Color brass{.91f, .65f, .25f};
+            const Color green{.13f, .42f, .27f};
+            Box({0, .46f, 0}, {.10f, .92f, .10f}, wood);
+            Box({0, .75f, .04f}, {.64f, .37f, .09f}, brass);
+            Box({0, .76f, .095f}, {.55f, .29f, .035f}, green);
+            Box({0, .73f, .119f}, {.035f, .16f, .015f}, brass);
+            Triangle({0, .76f, .12f}, {-.06f, .83f, .12f}, {-.19f, .85f, .12f}, brass);
+            Triangle({0, .76f, .12f}, {.19f, .85f, .12f}, {.06f, .83f, .12f}, brass);
+            break;
+        }
+        case EnvironmentModel::HunterCap:
+        {
+            const Color canvas{.74f, .62f, .43f};
+            const Color binding{.58f, .46f, .31f};
+            const Color stitch{.82f, .71f, .51f};
+            const Color leather{.25f, .153f, .092f};
+            const Color metal{.70f, .62f, .48f};
+            const Color vent{.13f, .101f, .073f};
+            constexpr int segments = 72;
+            constexpr int domeRows = 14;
+            constexpr float circle = 6.2831853f;
+            const auto panel = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color)
+            {
+                Triangle(a, b, c, color);
+                Triangle(a, c, d, color);
+            };
+            const auto crown = [](float a, float latitude, float offset)
+            {
+                const float sector = 1.f + .012f * std::sin(3.f * a) * std::sin(3.f * a);
+                const float width = std::cos(latitude) * sector;
+                return Vec3{(.304f + offset) * width * std::sin(a),
+                            .017f + (.308f + offset) * std::sin(latitude),
+                            (.285f + offset) * width * std::cos(a) - .018f * std::sin(latitude)};
+            };
+            const auto brim = [](float a, float t, float offset)
+            {
+                const float front = std::cos(a);
+                return Vec3{(.301f + .135f * t) * std::sin(a),
+                            .021f - t * (.045f + .020f * front) + offset,
+                            (.281f + t * (.176f + .055f * front)) * front};
+            };
+            for (int i = 0; i < segments; ++i)
+            {
+                const float a = circle * i / segments;
+                const float b = circle * (i + 1) / segments;
+                const float tint = i / 12 % 2 == 0 ? 1.f : .974f;
+                const Color cloth{canvas.r * tint, canvas.g * tint, canvas.b * tint};
+                for (int row = 0; row < domeRows; ++row)
+                {
+                    const float low = 1.5707963f * row / domeRows;
+                    const float high = 1.5707963f * (row + 1) / domeRows;
+                    panel(crown(a, low, 0), crown(b, low, 0),
+                          crown(b, high, 0), crown(a, high, 0), cloth);
+                    if (i % 12 == 0 && row >= 2 && row < domeRows - 1)
+                    {
+                        panel(crown(a - .010f, low, .003f), crown(a + .010f, low, .003f),
+                              crown(a + .010f, high, .003f), crown(a - .010f, high, .003f), binding);
+                    }
+                }
+                for (int wrap = 0; wrap < 3; ++wrap)
+                {
+                    const float low = .02f + .070f * wrap;
+                    const float high = low + .065f;
+                    panel(crown(a, low, .009f), crown(b, low, .009f),
+                          crown(b, high, .007f), crown(a, high, .007f), wrap == 1 ? binding : canvas);
+                }
+
+                panel(brim(a, 0, 0), brim(a, .96f, 0), brim(b, .96f, 0), brim(b, 0, 0), canvas);
+                panel(brim(a, .96f, 0), brim(a, 1, -.004f), brim(b, 1, -.004f),
+                      brim(b, .96f, 0), binding);
+                panel(brim(a, 1, -.004f), brim(a, 1, -.019f), brim(b, 1, -.019f),
+                      brim(b, 1, -.004f), binding);
+                panel(brim(b, 0, -.019f), brim(b, 1, -.019f), brim(a, 1, -.019f),
+                      brim(a, 0, -.019f), binding);
+                panel(brim(a, .911f, .002f), brim(a, .929f, .002f),
+                      brim(a + .037f, .929f, .002f), brim(a + .037f, .911f, .002f), stitch);
+            }
+            Crown({0, .326f, -.018f}, {.038f, .016f, .032f}, canvas);
+
+            for (const float side : {-1.f, 1.f})
+            {
+                for (int hole = 0; hole < 3; ++hole)
+                {
+                    const float angle = side * (.63f + .36f * hole);
+                    const float height = hole == 1 ? .69f : .47f;
+                    const auto eyelet = [&](float a, float r, float offset)
+                    {
+                        return crown(angle + std::cos(a) * r, height + std::sin(a) * r * .84f, offset);
+                    };
+                    for (int edge = 0; edge < 12; ++edge)
+                    {
+                        const float a = circle * edge / 12.f;
+                        const float b = circle * (edge + 1) / 12.f;
+                        panel(eyelet(a, .075f, .003f), eyelet(b, .075f, .003f),
+                              eyelet(b, .047f, .008f), eyelet(a, .047f, .008f), metal);
+                        Triangle(eyelet(0, 0, .002f), eyelet(a, .047f, .005f),
+                                 eyelet(b, .047f, .005f), vent);
+                    }
+                }
+            }
+
+            for (int i = 0; i < 32; ++i)
+            {
+                const float a = -1.28f + .08f * i;
+                const float b = a + .08f;
+                const float innerA = .70f + .17f * std::abs(a / 1.28f);
+                const float innerB = .70f + .17f * std::abs(b / 1.28f);
+                panel(brim(a, innerA, .010f), brim(a, innerA + .13f, .010f),
+                      brim(b, innerB + .13f, .010f), brim(b, innerB, .010f), leather);
+            }
+            for (const float angle : {-.47f, .47f})
+            {
+                for (const float edge : {-.059f, .045f})
+                {
+                    panel(brim(angle + edge, .739f, .015f), brim(angle + edge, .918f, .015f),
+                          brim(angle + edge + .014f, .918f, .015f),
+                          brim(angle + edge + .014f, .739f, .015f), metal);
+                }
+                for (const float edge : {.739f, .818f, .904f})
+                {
+                    panel(brim(angle - .059f, edge, .015f), brim(angle - .059f, edge + .014f, .015f),
+                          brim(angle + .059f, edge + .014f, .015f), brim(angle + .059f, edge, .015f), metal);
+                }
+            }
+            break;
+        }
+        case EnvironmentModel::BlacksmithGoggles:
+        {
+            constexpr int segments = 40;
+            constexpr float circle = 6.2831853f;
+            const Color leather{.23f, .119f, .065f};
+            const Color leatherEdge{.35f, .20f, .11f};
+            const Color copper{.65f, .33f, .17f};
+            const Color polishedCopper{.86f, .52f, .29f};
+            const Color gasket{.107f, .070f, .053f};
+            const Color glass{.081f, .19f, .153f};
+            const auto panel = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color)
+            {
+                Triangle(a, b, c, color);
+                Triangle(a, c, d, color);
+            };
+
+            const auto strap = [](float a, float offset, float height)
+            {
+                return Vec3{std::sin(a) * (.305f + offset), .027f + height - .025f * std::cos(a),
+                            std::cos(a) * (.285f + offset)};
+            };
+            for (int i = 0; i < segments; ++i)
+            {
+                const float a = circle * i / segments;
+                const float b = circle * (i + 1) / segments;
+                panel(strap(a, .012f, -.038f), strap(b, .012f, -.038f),
+                      strap(b, .012f, .038f), strap(a, .012f, .038f), leather);
+                panel(strap(a, .012f, .038f), strap(b, .012f, .038f),
+                      strap(b, 0, .038f), strap(a, 0, .038f), leatherEdge);
+                panel(strap(b, .012f, -.038f), strap(a, .012f, -.038f),
+                      strap(a, 0, -.038f), strap(b, 0, -.038f), leatherEdge);
+                panel(strap(b, 0, -.038f), strap(a, 0, -.038f),
+                      strap(a, 0, .038f), strap(b, 0, .038f), leather);
+            }
+            Box({0, .019f, .336f}, {.100f, .048f, .060f}, leatherEdge);
+            Box({0, .020f, .371f}, {.054f, .028f, .014f}, copper);
+
+            for (float side : {-1.f, 1.f})
+            {
+                const auto eyepiece = [side](float a, float radius, float depth)
+                {
+                    const float x = std::cos(a) * radius;
+                    const float y = std::sin(a) * radius * .88f;
+                    return Vec3{side * .148f + x, .015f + y, depth - side * .38f * x};
+                };
+                constexpr float radii[] = {.101f, .139f, .146f, .133f, .114f, .103f, .102f};
+                constexpr float depths[] = {.251f, .268f, .309f, .361f, .373f, .360f, .342f};
+                const Color ringColors[] = {gasket, leather, copper, polishedCopper, copper, gasket};
+                for (size_t ring = 0; ring < sizeof(ringColors) / sizeof(ringColors[0]); ++ring)
+                {
+                    for (int i = 0; i < segments; ++i)
+                    {
+                        const float a = circle * i / segments;
+                        const float b = circle * (i + 1) / segments;
+                        panel(eyepiece(a, radii[ring], depths[ring]),
+                              eyepiece(b, radii[ring], depths[ring]),
+                              eyepiece(b, radii[ring + 1], depths[ring + 1]),
+                              eyepiece(a, radii[ring + 1], depths[ring + 1]), ringColors[ring]);
+                    }
+                }
+
+                const size_t firstLensVertex = vertices.size();
+                for (int i = 0; i < segments; ++i)
+                {
+                    const float a = circle * i / segments;
+                    const float b = circle * (i + 1) / segments;
+                    panel(eyepiece(a, .103f, .342f), eyepiece(b, .103f, .342f),
+                          eyepiece(b, .065f, .357f), eyepiece(a, .065f, .357f), glass);
+                    Triangle(eyepiece(0, 0, .362f), eyepiece(a, .065f, .357f),
+                             eyepiece(b, .065f, .357f), glass);
+                }
+                for (size_t i = firstLensVertex; i < vertices.size(); ++i)
+                {
+                    vertices[i].material = -22.f;
+                }
+
+                for (float height : {-.019f, .031f})
+                {
+                    Crown({side * .273f, height, .298f}, {.017f, .017f, .012f}, polishedCopper);
+                }
+                const float buckleX = side * .309f;
+                Box({buckleX, .024f, .167f}, {.027f, .056f, .044f}, copper);
+            }
+            break;
+        }
+        case EnvironmentModel::HerbalistHat:
+        {
+            constexpr int segments = 40;
+            constexpr float circle = 6.2831853f;
+            const Color cloth{.32f, .36f, .19f};
+            const Color underside{.19f, .23f, .12f};
+            const Color leather{.28f, .16f, .087f};
+            const Color thread{.66f, .51f, .29f};
+            const auto panel = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color)
+            {
+                Triangle(a, b, c, color);
+                Triangle(a, c, d, color);
+            };
+            const auto fabric = [&](float a, float height)
+            {
+                const float fade = .95f + .09f * std::sin(3.f * a + 4.f * height)
+                                       + .045f * std::cos(7.f * a - 8.f * height);
+                return Color{cloth.r * fade, cloth.g * fade, cloth.b * fade};
+            };
+            const auto brim = [](float a, float radius, float offset)
+            {
+                const float rim = 1.f + .043f * std::sin(3.f * a) + .034f * std::cos(5.f * a);
+                const float y = .025f + offset + radius * (.038f * std::cos(2.f * a - .4f)
+                                                         + .018f * std::sin(3.f * a));
+                return Vec3{std::sin(a) * .49f * radius * rim, y, std::cos(a) * .405f * radius * rim};
+            };
+
+            for (int i = 0; i < segments; ++i)
+            {
+                const float a = circle * i / segments;
+                const float b = circle * (i + 1) / segments;
+                const Color color = fabric((a + b) * .5f, 0);
+                panel(brim(a, .49f, .016f), brim(a, .76f, .023f), brim(b, .76f, .023f),
+                      brim(b, .49f, .016f), color);
+                panel(brim(a, .76f, .023f), brim(a, 1.f, .007f), brim(b, 1.f, .007f),
+                      brim(b, .76f, .023f), color);
+                panel(brim(a, 1.f, .007f), brim(a, 1.f, -.017f), brim(b, 1.f, -.017f),
+                      brim(b, 1.f, .007f), underside);
+                panel(brim(b, .49f, -.01f), brim(b, 1.f, -.017f), brim(a, 1.f, -.017f),
+                      brim(a, .49f, -.01f), underside);
+                panel(brim(a, .928f, .014f), brim(a, .942f, .014f),
+                      brim(a + .058f, .946f, .014f), brim(a + .058f, .932f, .014f), thread);
+            }
+
+            struct Fold
+            {
+                float x, y, z, radius, tilt;
+            };
+            constexpr Fold folds[] = {
+                {0, .023f, 0, .265f, 0},    {-.02f, .155f, 0, .246f, .04f},
+                {-.03f, .27f, -.007f, .205f, .05f}, {-.02f, .395f, -.020f, .168f, .25f},
+                {.037f, .500f, -.035f, .127f, .71f}, {.139f, .551f, -.048f, .087f, 1.35f},
+                {.244f, .533f, -.048f, .055f, 1.94f}, {.318f, .465f, -.038f, .027f, 2.34f},
+                {.362f, .408f, -.022f, .001f, 2.11f}
+            };
+            const auto crown = [](const Fold& fold, float a, float offset)
+            {
+                const float radius = fold.radius * (1.f + .055f * std::cos(5.f * a + fold.y * 8.f));
+                const float x = std::sin(a) * (radius + offset);
+                return Vec3{fold.x + x * std::cos(fold.tilt), fold.y - x * std::sin(fold.tilt),
+                            fold.z + std::cos(a) * (radius * .86f + offset)};
+            };
+            for (size_t ring = 0; ring + 1 < sizeof(folds) / sizeof(folds[0]); ++ring)
+            {
+                for (int i = 0; i < segments; ++i)
+                {
+                    const float a = circle * i / segments;
+                    const float b = circle * (i + 1) / segments;
+                    panel(crown(folds[ring], a, 0), crown(folds[ring], b, 0),
+                          crown(folds[ring + 1], b, 0), crown(folds[ring + 1], a, 0),
+                          fabric((a + b) * .5f, folds[ring].y));
+                }
+            }
+            for (int i = 0; i < segments; ++i)
+            {
+                const float a = circle * i / segments;
+                const float b = circle * (i + 1) / segments;
+                Triangle(crown(folds[8], a, 0), crown(folds[8], b, 0), {.363f, .406f, -.022f}, cloth);
+            }
+
+            const Fold strapLow{0, .044f, 0, .276f, 0};
+            const Fold strapHigh{-.007f, .131f, 0, .267f, 0};
+            for (int i = 0; i < segments; ++i)
+            {
+                const float a = circle * i / segments;
+                const float b = circle * (i + 1) / segments;
+                panel(crown(strapLow, a, 0), crown(strapLow, b, 0),
+                      crown(strapHigh, b, 0), crown(strapHigh, a, 0), leather);
+                const Fold braid{-.005f, .106f + .007f * std::sin(12.f * a), 0, .274f, 0};
+                const Fold nextBraid{-.005f, .106f + .007f * std::sin(12.f * b), 0, .274f, 0};
+                const Vec3 start = crown(braid, a, .005f);
+                const Vec3 end = crown(nextBraid, b, .005f);
+                panel(start, end, end + Vec3{0, .011f, 0}, start + Vec3{0, .011f, 0}, thread);
+            }
+
+            const Color patch{.55f, .396f, .231f};
+            for (int i = -5; i < -1; ++i)
+            {
+                const float a = circle * i / segments;
+                const float b = circle * (i + 1) / segments;
+                panel(crown(folds[2], a, .004f), crown(folds[2], b, .004f),
+                      crown(folds[3], b, .004f), crown(folds[3], a, .004f), patch);
+                const Vec3 stitch = crown(folds[2], a + .07f, .008f);
+                Box(stitch, {.005f, .019f, .004f}, thread);
+            }
+
+            const auto leaf = [&](Vec3 root, Vec3 tip, Vec3 span, Color light, Color shade)
+            {
+                const Vec3 middle = (root + tip) * .5f;
+                const Vec3 ridge = middle + Vec3{0, 0, .016f};
+                Triangle(root, middle + span, ridge, light);
+                Triangle(middle + span, tip, ridge, light);
+                Triangle(root, ridge, middle - span, shade);
+                Triangle(ridge, tip, middle - span, shade);
+                panel(root, middle - span, tip, middle + span, shade);
+            };
+            const Color sage{.48f, .62f, .26f};
+            const Color leafGreen{.31f, .48f, .19f};
+            const Vec3 sprig{-.158f, .105f, .212f};
+            leaf(sprig, {-.355f, .315f, .192f}, {.032f, -.028f, -.003f}, sage, leafGreen);
+            leaf(sprig, {-.256f, .365f, .193f}, {.035f, -.009f, .008f}, sage, leafGreen);
+            leaf(sprig, {-.368f, .192f, .260f}, {.014f, -.029f, .014f}, sage, leafGreen);
+            leaf({-.181f, .135f, .228f}, {-.071f, .227f, .283f}, {.016f, -.025f, .015f},
+                 sage, leafGreen);
+            Crown(sprig + Vec3{0, .017f, .019f}, {.032f, .029f, .017f}, thread);
+
+            const Vec3 flowerBase{.177f, .12f, .162f};
+            const Vec3 flowerTip{.299f, .347f, .16f};
+            leaf(flowerBase, flowerTip, {.008f, -.006f, 0}, sage, leafGreen);
+            for (int i = 0; i < 5; ++i)
+            {
+                const Vec3 bud = flowerTip + (flowerBase - flowerTip) * (.105f * i);
+                Crown(bud + Vec3{-.014f, 0, 0}, {.020f, .017f, .014f}, {.64f, .44f, .65f});
+                Crown(bud + Vec3{.014f, .009f, .008f}, {.018f, .016f, .014f}, {.47f, .32f, .51f});
+            }
+
+            for (int vial = 0; vial < 2; ++vial)
+            {
+                const Vec3 center{.068f + .100f * vial, .025f + .026f * vial, .280f - .023f * vial};
+                const Color liquid = vial == 0 ? Color{.55f, .67f, .26f} : Color{.75f, .47f, .18f};
+                constexpr float radius[] = {.020f, .034f, .034f, .017f, .017f, .021f, .018f, 0};
+                constexpr float height[] = {0, .012f, .062f, .083f, .101f, .102f, .123f, .123f};
+                const Color colors[] = {liquid, liquid, {.49f, .63f, .46f}, {.54f, .66f, .48f},
+                                        thread, leather, thread};
+                const auto glass = [&](int ring, float a)
+                {
+                    return center + Vec3{std::sin(a) * radius[ring] - height[ring] * .16f,
+                                         height[ring], std::cos(a) * radius[ring]};
+                };
+                Box(center + Vec3{-.016f, .094f, -.028f}, {.021f, .056f, .030f}, leather);
+                for (int ring = 0; ring < 7; ++ring)
+                {
+                    for (int i = 0; i < 12; ++i)
+                    {
+                        const float a = circle * i / 12;
+                        const float b = circle * (i + 1) / 12;
+                        panel(glass(ring, a), glass(ring, b), glass(ring + 1, b), glass(ring + 1, a),
+                              colors[ring]);
+                    }
+                }
+            }
+            break;
+        }
+        case EnvironmentModel::WaspCrown:
+        {
+            const Color gold{.95f, .69f, .24f}, rim{1.f, .82f, .38f}, inner{.67f, .42f, .12f};
+            constexpr int segments = 60;
+            constexpr float circle = 6.2831853f;
+            const auto point = [](float angle, float height, float radius)
+            {
+                return Vec3{std::sin(angle) * .31f * radius, height, std::cos(angle) * .25f * radius};
+            };
+            const auto height = [](float a)
+            {
+                return .12f + .23f * std::pow(.5f + .5f * std::cos(5.f * a), 2.6f);
+            };
+            const auto panel = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color)
+            {
+                Triangle(a, b, c, color);
+                Triangle(a, c, d, color);
+            };
+            for (int i = 0; i < segments; ++i)
+            {
+                const float a = circle * i / segments;
+                const float b = circle * (i + 1) / segments;
+                const auto lowA = point(a, 0, 1), lowB = point(b, 0, 1);
+                const auto topA = point(a, height(a), 1.13f), topB = point(b, height(b), 1.13f);
+                const auto innerA = point(a, height(a), 1.02f), innerB = point(b, height(b), 1.02f);
+                panel(lowA, lowB, topB, topA, gold);
+                panel(point(b, 0, .89f), point(a, 0, .89f), innerA, innerB, inner);
+                panel(topA, topB, innerB, innerA, rim);
+                panel(point(a, -.015f, 1.055f), point(b, -.015f, 1.055f),
+                      point(b, .035f, 1.055f), point(a, .035f, 1.055f), rim);
+            }
+            for (int i = 0; i < 5; ++i)
+            {
+                Crown(point(circle * i / 5, .35f, 1.08f), {.052f, .052f, .052f}, rim);
+            }
+            Crown({0, .142f, .279f}, {.096f, .112f, .048f}, rim);
+            Crown({0, .142f, .309f}, {.069f, .085f, .043f}, {.83f, .15f, .30f});
+            for (size_t i = first[model]; i < vertices.size(); ++i)
+            {
+                vertices[i].material = -6.f;
+            }
+            break;
+        }
+        case EnvironmentModel::WaspNest:
+        case EnvironmentModel::BossPoison:
+        case EnvironmentModel::Antidote:
+        {
+            const auto kind = EnvironmentModel(model);
+            const bool nest = kind == EnvironmentModel::WaspNest;
+            const bool pool = kind == EnvironmentModel::BossPoison;
+            constexpr int sides = 18;
+            const float hiveRadii[] = {.20f, .55f, .75f, .82f, .68f, .42f, .08f};
+            const float vialRadii[] = {.23f, .29f, .29f, .27f, .15f, .15f, .0f};
+            const auto point = [&](int ring, int side)
+            {
+                const float angle = side * 6.2831853f / sides;
+                const float edge = pool ? 1.f + .07f * std::sin(5.f * angle) : 1.f;
+                const float radius = (nest ? hiveRadii[ring] : pool ? (6 - ring) / 6.f : vialRadii[ring]) * edge;
+                return Vec3{radius * std::cos(angle), ring * (nest ? .23f : pool ? .004f : .12f),
+                            radius * std::sin(angle)};
+            };
+            for (int ring = 0; ring < 6; ++ring)
+            {
+                const Color color = nest ? (ring % 2 == 0 ? Color{.67f, .51f, .30f} : Color{.51f, .35f, .21f})
+                                    : pool ? Color{.30f + .05f * ring, .67f + .04f * ring, .15f}
+                                           : ring >= 4 ? Color{.55f, .36f, .16f} : Color{.22f, .65f, .58f};
+                for (int side = 0; side < sides; ++side)
+                {
+                    const auto a = point(ring, side);
+                    const auto b = point(ring, side + 1);
+                    const auto c = point(ring + 1, side);
+                    const auto d = point(ring + 1, side + 1);
+                    Triangle(a, c, b, color);
+                    Triangle(b, c, d, color);
+                }
+            }
+            if (nest)
+            {
+                Crown({0, .53f, .79f}, {.22f, .17f, .045f}, {.19f, .105f, .053f});
+            }
+            break;
+        }
+        case EnvironmentModel::QueenWax:
+            Crown({-.12f, .17f, 0}, {.27f, .17f, .24f}, {.94f, .67f, .21f});
+            Crown({.18f, .14f, .08f}, {.24f, .14f, .24f}, {.99f, .81f, .35f});
+            break;
+        case EnvironmentModel::BossStinger:
+            Crown({0, .06f, 0}, {.075f, .075f, .37f}, {.96f, .59f, .13f});
+            break;
+        case EnvironmentModel::BananaBoomerang:
+        {
+            const Vec3 points[] = {{-.75f, .09f, .30f}, {-.38f, .09f, -.06f},
+                                   {0, .09f, -.18f}, {.38f, .09f, -.06f}, {.75f, .09f, .30f}};
+            const Color top{.96f, .76f, .14f};
+            const Color underside{.65f, .40f, .10f};
+            for (int i = 0; i < 4; ++i)
+            {
+                const Vec3 a = points[i];
+                const Vec3 b = points[i + 1];
+                const float widthA = i == 0 ? .045f : .19f;
+                const float widthB = i == 3 ? .045f : .19f;
+                const Vec3 innerA = a + Vec3{0, 0, widthA};
+                const Vec3 innerB = b + Vec3{0, 0, widthB};
+                const Vec3 down{0, -.13f, 0};
+                Triangle(a, innerA, innerB, top);
+                Triangle(a, innerB, b, top);
+                Triangle(a, b, b + down, underside);
+                Triangle(a, b + down, a + down, underside);
+                Triangle(innerB, innerA, innerA + down, underside);
+                Triangle(innerB, innerA + down, innerB + down, underside);
+                Triangle(a + down, innerB + down, innerA + down, underside);
+                Triangle(a + down, b + down, innerB + down, underside);
+            }
+            break;
+        }
+        case EnvironmentModel::Staff:
+            Box({0, .12f, .26f}, {.13f, .13f, 1.9f}, {.56f, .12f, .075f});
+            for (float z : {-.63f, -.54f, 1.06f, 1.15f})
+            {
+                Box({0, .12f, z}, {.19f, .19f, .083f}, {.91f, .68f, .27f});
+            }
+            break;
+        case EnvironmentModel::CoconutBomb:
+            Crown({0, .30f, 0}, {.67f, .63f, .67f}, {.34f, .20f, .11f});
+            Box({0, .64f, 0}, {.065f, .20f, .06f}, {.77f, .62f, .34f});
+            Box({.08f, .74f, 0}, {.16f, .056f, .055f}, {.77f, .62f, .34f});
+            break;
         case EnvironmentModel::TorchFlame:
         {
             constexpr float radius[] = {.08f, .16f, .135f, .08f, .035f, 0.f};
@@ -1548,15 +2398,50 @@ bool Environment3D::Initialize()
             }
             break;
         case EnvironmentModel::House:
+        case EnvironmentModel::BrickHouse:
         {
-            const Color plaster{.87f, .75f, .56f};
+            const bool brickHouse = EnvironmentModel(model) == EnvironmentModel::BrickHouse;
+            const Color plaster = brickHouse ? Color{.52f, .28f, .22f} : Color{.87f, .75f, .56f};
             const Color oak{.42f, .25f, .14f};
             const Color trim{.62f, .40f, .23f};
             const Color mortar{.38f, .36f, .30f};
             const Color stone[] = {{.60f, .55f, .47f}, {.66f, .61f, .54f}, {.53f, .51f, .46f}};
-            const Color tile[] = {{.69f, .31f, .19f}, {.76f, .36f, .22f}, {.65f, .27f, .16f},
-                                  {.72f, .32f, .17f}};
+            const Color clayTile[] = {{.69f, .31f, .19f}, {.76f, .36f, .22f}, {.65f, .27f, .16f}, {.72f, .32f, .17f}};
+            const Color slateTile[] = {{.26f, .33f, .36f}, {.30f, .38f, .41f}, {.22f, .29f, .32f}, {.28f, .35f, .38f}};
+            const auto& tile = brickHouse ? slateTile : clayTile;
             Box({0, .27f, 0}, {.70f, .54f, .62f}, plaster);
+            if (brickHouse)
+            {
+                const Color bricks[] = {{.66f, .31f, .23f}, {.73f, .38f, .28f}, {.61f, .27f, .21f},
+                                        {.70f, .34f, .25f}, {.63f, .33f, .25f}};
+                for (int row = 0; row < 8; ++row)
+                {
+                    const float offset = row % 2 ? .046f : 0.f;
+                    const float y = .119f + row * .058f;
+                    for (int column = 0; column < 9; ++column)
+                    {
+                        const float start = column * .092f - offset;
+                        const float left = std::max(-.35f, start - .35f);
+                        const float right = std::min(.35f, start - .264f);
+                        const float back = std::max(-.309f, start - .309f);
+                        const float front = std::min(.309f, start - .223f);
+                        for (float side : {-1.f, 1.f})
+                        {
+                            const Color color = bricks[(row * 3 + column * 2 + (side > 0)) % 5];
+                            if (right - left > .007f)
+                            {
+                                Box({(right + left) * .5f, y, side * .312f},
+                                    {right - left, .052f, .010f}, color);
+                            }
+                            if (front - back > .007f)
+                            {
+                                Box({side * .352f, y, (front + back) * .5f},
+                                    {.010f, .052f, front - back}, color);
+                            }
+                        }
+                    }
+                }
+            }
             Box({0, .048f, 0}, {.713f, .096f, .630f}, mortar);
             for (int course = 0; course < 2; ++course)
             {
@@ -1821,10 +2706,60 @@ bool Environment3D::Initialize()
                 Box({0, .07f, z}, {1, .12f, .055f}, wood);
             break;
         case EnvironmentModel::Lantern:
-            Box({0, .36f, 0}, {.07f, .72f, .07f}, wood);
-            Box({0, .77f, 0}, {.24f, .27f, .24f}, {.96f, .7f, .19f});
-            Crown({0, .99f, 0}, {.22f, .13f, .22f}, {.4f, .22f, .08f});
+        {
+            const Color post{.39f, .225f, .116f};
+            const Color grain{.49f, .30f, .163f};
+            const Color iron{.19f, .225f, .208f};
+            const Color brass{.68f, .46f, .215f};
+            const Color brassEdge{.83f, .62f, .32f};
+            const Color amber{1.f, .66f, .25f};
+            const Color warmGlass{1.f, .88f, .51f};
+            constexpr int sides = 8;
+            constexpr float circle = 6.2831853f;
+            const auto rim = [=](float radius, float height, int side)
+            {
+                const float angle = circle * (side + .5f) / sides;
+                return Vec3{radius * std::sin(angle), height, radius * std::cos(angle)};
+            };
+            const auto band = [&](float lowerRadius, float bottom, float upperRadius, float top,
+                                  Color main, Color shade)
+            {
+                for (int side = 0; side < sides; ++side)
+                {
+                    const Color color = side % 3 == 1 ? shade : main;
+                    const Vec3 a = rim(lowerRadius, bottom, side);
+                    const Vec3 b = rim(lowerRadius, bottom, side + 1);
+                    const Vec3 c = rim(upperRadius, top, side + 1);
+                    const Vec3 d = rim(upperRadius, top, side);
+                    Triangle(a, b, c, color);
+                    Triangle(a, c, d, color);
+                }
+            };
+
+            band(.16f, 0, .15f, .045f, iron, post);
+            band(.15f, .045f, .095f, .12f, iron, brass);
+            band(.092f, .12f, .074f, .72f, post, grain);
+            band(.098f, .14f, .096f, .177f, brass, brassEdge);
+            band(.087f, .65f, .095f, .703f, brass, brassEdge);
+            band(.09f, .703f, .167f, .758f, iron, brass);
+            band(.181f, .758f, .181f, .793f, brass, brassEdge);
+
+            band(.150f, .793f, .163f, .868f, amber, {.89f, .51f, .16f});
+            band(.163f, .868f, .150f, 1.02f, warmGlass, {.97f, .76f, .36f});
+            band(.150f, 1.02f, .134f, 1.077f, amber, {.89f, .53f, .18f});
+            for (int side = 0; side < sides; ++side)
+            {
+                const Vec3 bar = rim(.151f, .93f, side);
+                Box(bar, {.026f, .28f, .026f}, iron);
+                Crown(rim(.180f, .776f, side), {.020f, .018f, .020f}, brassEdge);
+            }
+            band(.188f, 1.069f, .188f, 1.105f, brass, brassEdge);
+            band(.222f, 1.105f, .220f, 1.13f, iron, brass);
+            band(.220f, 1.13f, .101f, 1.222f, iron, {.26f, .31f, .25f});
+            band(.101f, 1.222f, .057f, 1.269f, brass, iron);
+            Crown({0, 1.281f, 0}, {.053f, .048f, .053f}, brassEdge);
             break;
+        }
         case EnvironmentModel::Campfire:
             Box({0, .07f, 0}, {.75f, .14f, .65f}, wood);
             break;
@@ -2253,7 +3188,7 @@ void Environment3D::Queue(EnvironmentModel kind,
                           Vec3 position,
                           float scale,
                           Color tint,
-                          bool preview, float walkPhase, float walkHip, float motionWeight)
+                          bool preview, float walkPhase, float walkHip, float motionWeight, bool bossScorpionShell)
 {
     if (kind == EnvironmentModel::Tree && treeSeason == Season::Winter)
     {
@@ -2290,12 +3225,14 @@ void Environment3D::Queue(EnvironmentModel kind,
     instance.tint[0] = tint.r;
     instance.tint[1] = tint.g;
     instance.tint[2] = tint.b;
-    instance.tint[3] = preview ? .6f : 1;
+    // The shader decodes the extra bit before using this component as opacity.
+    instance.tint[3] = (preview ? .6f : 1.f) + (bossScorpionShell ? 2.f : 0.f);
     batches[size_t(kind) + (preview ? ModelCount : 0)].push_back(instance);
     ++queued;
 }
 
-void Environment3D::QueueShelfItem(EnvironmentModel kind, const SceneMatrix& matrix, float height, bool preview)
+void Environment3D::QueueShelfItem(EnvironmentModel kind, const SceneMatrix& matrix, float height, bool preview,
+                                   float lateral, float size)
 {
     if (!HasModel(kind))
     {
@@ -2307,8 +3244,8 @@ void Environment3D::QueueShelfItem(EnvironmentModel kind, const SceneMatrix& mat
     }
     const auto& bounds = modelBounds[size_t(kind)];
     const float dimension = std::max({bounds.half.x, bounds.half.y, bounds.half.z}) * 2.f;
-    const float scale = .36f / std::max(.01f, dimension);
-    const Vec3 offset = Vec3{0, height, .055f} -
+    const float scale = size / std::max(.01f, dimension);
+    const Vec3 offset = Vec3{lateral, height, .055f} -
                         Vec3{bounds.center.x, bounds.center.y - bounds.half.y, bounds.center.z} * scale;
     Queue(kind, matrix, matrix.Point(offset), scale, {1, 1, 1}, preview);
 }
@@ -2424,10 +3361,16 @@ void Environment3D::Render(const float* matrix, Vec3 light, float daylight, floa
         const bool fence = model == EnvironmentModel::DecorWoodFence || model == EnvironmentModel::DecorStoneFence ||
                            model == EnvironmentModel::DecorWovenFence || model == EnvironmentModel::DecorWoodenGate ||
                            model == EnvironmentModel::DecorWoodenGateOpen;
-        const bool snowy = snowCover > 0.f && !preview && (model == EnvironmentModel::House || fence);
+        const bool upgradedHouse = model == EnvironmentModel::VillageThatchHouse ||
+                                   model == EnvironmentModel::VillageTimberHouse;
+        const bool snowy = snowCover > 0.f && !preview &&
+                           (model == EnvironmentModel::House || model == EnvironmentModel::BrickHouse ||
+                            upgradedHouse || fence);
         if (snowy)
         {
-            const float snowLine = fence ? modelBounds[i % ModelCount].center.y : .52f;
+            const auto& bounds = modelBounds[i % ModelCount];
+            const float snowLine = fence ? bounds.center.y
+                                         : upgradedHouse ? bounds.center.y + .08f * bounds.half.y : .52f;
             glUniform2f(surfaceSnowLocation, snowCover, snowLine);
         }
         if (seasonalLeaves)

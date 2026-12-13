@@ -10,6 +10,7 @@ namespace tutorial
 namespace
 {
 constexpr float SeasonTemperatures[] = {18.f, 36.f, 14.f, -16.f};
+constexpr double NightHours[] = {9., 8., 10., 11.};
 }
 
 float TimeWeatherState::LakeDrawdown(unsigned daysPerSeason) const
@@ -149,6 +150,8 @@ void TimeWeatherManager::BuildWeatherCalendar()
         std::fill_n(weatherCalendar.begin() + day, duration, weather);
         day += duration + 1; // Leave one clear day between events.
     }
+    // Reserve the final summer day for the seasonal temperature peak.
+    weatherCalendar[settings.daysPerSeason * 2 - 1] = SeasonalWeather::HeatWave;
 }
 
 void TimeWeatherManager::Refresh()
@@ -169,10 +172,20 @@ void TimeWeatherManager::Refresh()
     }
 #endif
     state.raining = state.weather == SeasonalWeather::Rain;
-    state.isNight = state.hour < 6 || state.hour >= 18;
-    float sun = static_cast<float>(std::sin((state.hour - 6) / 24 * 6.283185307));
+    state.sunrise = NightHours[index] * .5;
+    state.sunset = 24. - state.sunrise;
+    state.isNight = state.hour < state.sunrise || state.hour >= state.sunset;
+    const double phase = !state.isNight ? (state.hour - state.sunrise) / (state.sunset - state.sunrise)
+        : (state.hour < state.sunrise ? state.hour + 24. - state.sunset : state.hour - state.sunset) / NightHours[index];
+    const float sun = static_cast<float>(std::sin(phase * 3.141592653589793)) * (state.isNight ? -1.f : 1.f);
     state.daylight = std::max(0.f, sun);
     state.temperatureCelsius = SeasonTemperatures[index] + 4.f * sun - 6.f * std::max(0.f, -sun);
+    if (state.season == Season::Summer)
+    {
+        const bool peak = state.dayOfYear == settings.daysPerSeason * 2 - 1;
+        state.temperatureCelsius += (peak ? 5.f : state.weather == SeasonalWeather::HeatWave ? 2.f : 0.f) *
+                                    std::max(0.f, sun);
+    }
 
     // Reconstruct ground conditions from the seeded calendar and the saved clock.
     // Three complete days cover the longest decay (60 calendar hours).

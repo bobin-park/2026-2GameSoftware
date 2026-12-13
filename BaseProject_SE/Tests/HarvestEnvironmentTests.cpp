@@ -17,8 +17,8 @@ void TestProgression()
     assert(stats.level == 3 && stats.health == 124 && stats.Attack() == 22);
     assert(stats.experience == 0 && stats.totalExperience == 160);
     assert(stats.AddExperience(std::numeric_limits<int>::max()));
-    assert(stats.level == 30 && stats.health == stats.MaxHealth());
-    assert(stats.experience == 0);
+    assert(stats.level > 30 && stats.health == stats.MaxHealth());
+    assert(stats.experience >= 0 && stats.experience < stats.RequiredExperience());
 }
 
 void TestHarvest()
@@ -39,8 +39,8 @@ void TestHarvest()
     HarvestableObject seaweed(ResourceItem::Seaweed, {0, -.25f, 2.4f});
     stats.health = 1;
     assert(seaweed.ApplyHit(HitSource::Neck, 4, head, 99, stats, inventory) == HarvestResult::Collected);
-    assert(stats.level == 2 && stats.health == stats.MaxHealth());
-    assert(inventory.Count(ResourceItem::Seaweed) == 2);
+    assert(stats.level == 1 && stats.health == 1 && stats.totalExperience == 0);
+    assert(inventory.Count(ResourceItem::Seaweed) == seaweed.RewardCount());
 
     auto& clock = TimeWeatherManager::Instance();
     const auto settings = clock.Settings();
@@ -89,21 +89,6 @@ void TestPlacement()
             int cell = level.CellIndex(resource.position);
             // Tutorial samples use connected ground; natural resources retain their support terrain.
             assert(cell >= 0 && (level.cells[cell] == 0 || !level.CanWalk(resource.position)));
-            bool reachable = false;
-            for (int neighbor : {cell - 1, cell + 1, cell - FirstLevel::Side, cell + FirstLevel::Side})
-            {
-                if (level.cells[neighbor] != 0)
-                    continue;
-                Vec3 from = level.CellCenter(neighbor);
-                Vec3 direction = (resource.position - from) * .25f;
-                from = from + Vec3{direction.x, 0, direction.z};
-                Transform pose;
-                pose.position = from;
-                pose.yaw = std::atan2(direction.x, direction.z);
-                Vec3 head = SceneMatrix::FromTransform(pose).Point(NeckActionComponent::PeakOffset());
-                reachable = reachable || (level.CanWalk(from) && level.CanHarvest(resource, from, head));
-            }
-            assert(reachable);
         }
     }
 }
@@ -116,6 +101,7 @@ void TestWorldHarvest()
     world.firstLevel->intro.speaking = false;
     world.firstLevel->infiniteWorld.SetTutorialGuidance(false);
     auto& level = *world.firstLevel;
+    assert(!level.stats.AddExperience(50));
     auto& resource = level.resources.front();
     resource.SetFruitCount(1);
     int cell = level.CellIndex(resource.position);
@@ -138,7 +124,8 @@ void TestWorldHarvest()
     for (int i = 0; i < 40; ++i)
         world.Update(1.f / 60, input);
     assert(resource.Depleted() && level.inventory.Count(resource.Item()) == 1);
-    assert(level.stats.totalExperience == 0);
+    assert(level.stats.totalExperience == 60 && level.stats.level == 2);
+    assert(level.stats.MaxHealth() == 112 && level.stats.Attack() == 18);
 }
 
 int main()

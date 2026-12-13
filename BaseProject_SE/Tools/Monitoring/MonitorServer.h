@@ -16,7 +16,8 @@ struct Player
 {
     Position position;
     bool statsAvailable = false;
-    int health = 0, maxHealth = 0, level = 0, experience = 0, requiredExperience = 0;
+    int health = 0, maxHealth = 0, level = 0;
+    std::int64_t experience = 0, requiredExperience = 0;
     int attack = 0, defense = 0;
     double temperature = 37, fullness = 100;
 };

@@ -33,6 +33,42 @@ using Clock = std::chrono::steady_clock;
 constexpr std::size_t MaxEntities = 10000;
 constexpr std::size_t MaxBytes = 4 * 1024 * 1024;
 
+bool VideoRange(const std::string& range, std::streamoff size, std::streamoff& first, std::streamoff& last)
+{
+    const auto dash = range.find('-', 6);
+    if (range.compare(0, 6, "bytes=") != 0 || dash == std::string::npos)
+    {
+        return false;
+    }
+    const auto read = [&](size_t begin, size_t end)
+    {
+        std::streamoff number = 0;
+        if (begin == end)
+        {
+            return std::streamoff{-1};
+        }
+        for (size_t i = begin; i < end; ++i)
+        {
+            if (range[i] < '0' || range[i] > '9')
+            {
+                return std::streamoff{-1};
+            }
+            number = std::min(size, number * 10 + (range[i] - '0'));
+        }
+        return number;
+    };
+    if (dash == 6)
+    {
+        const auto suffix = read(dash + 1, range.size());
+        first = size - suffix;
+        last = size - 1;
+        return suffix > 0;
+    }
+    first = read(6, dash);
+    last = dash + 1 == range.size() ? size - 1 : std::min(size - 1, read(dash + 1, range.size()));
+    return first >= 0 && first <= last && first < size;
+}
+
 std::string Quote(const std::string& value)
 {
     const char* hex = "0123456789abcdef";
@@ -357,6 +393,10 @@ struct MonitorServer::Impl
         std::string status = "403 Forbidden";
         std::string body = "{\"error\":\"access_denied\"}";
         std::string contentType = "application/json; charset=utf-8";
+        std::string mediaHeaders;
+        const bool motionVideo = path == "/motion-residents.mp4" || path == "/motion-grizzly.mp4";
+        const bool housePreview = path == "/house-thatch.png" || path == "/house-timber.png" ||
+                                  path == "/house-tiled.png" || path == "/house-brick.png";
         if (headers["host"] == host && allowed && version == "HTTP/1.1")
         {
             if (method == "OPTIONS" && (path == "/state" || path == "/summary"))
@@ -382,17 +422,21 @@ struct MonitorServer::Impl
                       path == "/game-ui-inventory.png" || path == "/game-ui-crafting.png" ||
                       path == "/game-ui-clock.png" ||
                       path == "/game-ui-shop.png" || path == "/resident-appearance.png" ||
+                      path == "/resident-profession-hats.png" ||
+                      path == "/village-props-preview.png" || housePreview ||
                       path == "/motion-player.png" || path == "/motion-monsters.png" ||
                       path == "/motion-interactions.png" || path == "/motion-resident-reactions.png" ||
                       path == "/grizzly-cutout-v2.png" ||
-                      path == "/motion-residents.mp4"))
+                      motionVideo))
             {
                 status = "404 Not Found";
                 body.clear();
                 const bool guide = path.compare(0, 4, "/ui/") == 0;
                 const bool dashboardAsset = path.compare(0, 8, "/motion-") == 0 ||
                                             path.compare(0, 9, "/game-ui-") == 0 ||
-                                            path == "/resident-appearance.png";
+                                            path == "/resident-appearance.png" ||
+                                            path == "/resident-profession-hats.png" ||
+                                            path == "/village-props-preview.png" || housePreview;
                 const bool grizzly = path == "/grizzly-cutout-v2.png";
                 const auto& folder = dashboardAsset || grizzly ? dashboardFolder : guide ? uiFolder : minimapFolder;
                 if (!folder.empty())
@@ -403,16 +447,38 @@ struct MonitorServer::Impl
                     const auto bytes = file.tellg();
                     if (bytes > 0 && bytes <= static_cast<std::streamoff>(MaxBytes))
                     {
-                        file.seekg(0);
-                        body.resize(static_cast<std::size_t>(bytes));
-                        if (file.read(&body[0], static_cast<std::streamsize>(bytes)))
+                        const auto size = static_cast<std::streamoff>(bytes);
+                        std::streamoff first = 0, last = size - 1;
+                        const auto range = headers.find("range");
+                        const bool partial = motionVideo && range != headers.end();
+                        if (motionVideo)
                         {
-                            status = "200 OK";
-                            contentType = path == "/motion-residents.mp4" ? "video/mp4" : "image/png";
+                            mediaHeaders = "Accept-Ranges: bytes\r\n";
+                        }
+                        if (partial && !VideoRange(range->second, size, first, last))
+                        {
+                            status = "416 Range Not Satisfiable";
+                            mediaHeaders += "Content-Range: bytes */" + std::to_string(size) + "\r\n";
                         }
                         else
                         {
-                            body.clear();
+                            const auto length = last - first + 1;
+                            file.seekg(first);
+                            body.resize(static_cast<std::size_t>(length));
+                            if (file.read(&body[0], static_cast<std::streamsize>(length)))
+                            {
+                                status = partial ? "206 Partial Content" : "200 OK";
+                                contentType = motionVideo ? "video/mp4" : "image/png";
+                                if (partial)
+                                {
+                                    mediaHeaders += "Content-Range: bytes " + std::to_string(first) + "-" +
+                                                    std::to_string(last) + "/" + std::to_string(size) + "\r\n";
+                                }
+                            }
+                            else
+                            {
+                                body.clear();
+                            }
                         }
                     }
                 }
@@ -474,7 +540,7 @@ struct MonitorServer::Impl
         std::string response = "HTTP/1.1 " + status + "\r\nContent-Type: " + contentType +
                                "\r\nContent-Length: " + std::to_string(body.size()) +
                                "\r\nConnection: close\r\nCache-Control: no-store\r\n"
-                               "X-Content-Type-Options: nosniff\r\nVary: Origin\r\n";
+                               "X-Content-Type-Options: nosniff\r\nVary: Origin\r\n" + mediaHeaders;
         if (allowed && !origin.empty())
         {
             response += "Access-Control-Allow-Origin: " + origin +

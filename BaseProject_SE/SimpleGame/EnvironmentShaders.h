@@ -28,6 +28,7 @@ layout(std140) uniform SkinPalette
 out vec3 n;
 out vec4 albedo;
 out vec3 instanceTint;
+flat out int bossShell;
 out vec2 texCoord;
 out vec4 worldTangent;
 out vec3 localPosition;
@@ -57,7 +58,24 @@ void main()
     }
     mat3 localNormal=mat3(1);
     mat3 localTangent=mat3(1);
-    if(gait.y>0.)
+    if(gait.y<0.&&gait.z<0.)
+    {
+        float hip=-gait.y;
+        float weight=-gait.z;
+        float y=p.y/hip;
+        float hand=smoothstep(.44,.76,abs(p.x)/hip)*smoothstep(.4,.8,y);
+        float leg=(1.-hand)*(1.-smoothstep(.26,.66,-p.z/hip))*(1.-smoothstep(.86,1.10,y));
+        float knee=1.-smoothstep(.50,1.,y);
+        float shin=clamp((.53-y)/.53,0.,1.);
+        vec2 seated=vec2(hip*(1.-shin*gait.x),p.z+.74*hip*knee);
+        moved.yz=mix(p.yz,seated,leg*weight);
+        float angle=-1.15*leg*weight*smoothstep(.48,.75,y);
+        float c=cos(angle),s=sin(angle);
+        localNormal[1].yz=vec2(c,s);
+        localNormal[2].yz=vec2(-s,c);
+        localTangent=localNormal;
+    }
+    else if(gait.y>0.)
     {
         float hip=gait.y;
         float y=p.y/hip;
@@ -122,6 +140,8 @@ void main()
         t=cross(abs(n.y)<.9?vec3(0,1,0):vec3(1,0,0),n);
     worldTangent=vec4(normalize(t),tangent.w*(determinant(linearModel)<0.?-1.:1.));
     albedo=vec4(color,1)*tint;
+    bossShell=tint.a>2. ? 1 : 0;
+    albedo.a-=float(bossShell)*2.;
     if(material == -14.)
     {
         // Blend the tint across the baked white-to-pink gradient, keeping eyes and accents intact.
@@ -145,6 +165,7 @@ static const char* Fragment = R"GLSL(#version 330 core
 in vec3 n;
 in vec4 albedo;
 in vec3 instanceTint;
+flat in int bossShell;
 in vec2 texCoord;
 in vec4 worldTangent;
 in vec3 localPosition;
@@ -164,7 +185,7 @@ uniform float windSeconds;
 uniform sampler2DArray colorRoughness;
 uniform sampler2DArray normalHeight;
 // normal strength, height-gradient scale in UV units, color contrast, dielectric specular.
-uniform vec4 materialParams[5];
+uniform vec4 materialParams[7];
 out vec4 color;
 float cellHash(vec3 p)
 {
@@ -195,6 +216,24 @@ float lakeRainRing(vec2 p,float seconds,float variant)
     float width=max(.010,fwidth(ring));
     return (1.-smoothstep(width,width*2.,ring))*sin(age*3.14159265);
 }
+vec3 cuticleNormal(vec3 normal,float dhdx,float dhdy,float limit)
+{
+    vec3 dpdx=dFdx(fireWorldPoint),dpdy=dFdy(fireWorldPoint);
+    vec3 acrossX=cross(dpdy,normal),acrossY=cross(normal,dpdx);
+    float area=dot(dpdx,acrossX);
+    if(abs(area)<=1e-8)
+        return normal;
+    vec3 gradient=(dhdx*acrossX+dhdy*acrossY)/area;
+    return normalize(normal-gradient*min(1.,limit/max(.001,length(gradient))));
+}
+vec4 waspTexture(sampler2DArray atlas, vec3 point, vec3 normal)
+{
+    vec3 weight=pow(abs(normal),vec3(4.));
+    weight/=max(.001,weight.x+weight.y+weight.z);
+    return texture(atlas,vec3(point.yz,6.))*weight.x+
+           texture(atlas,vec3(point.xz,6.))*weight.y+
+           texture(atlas,vec3(point.xy,6.))*weight.z;
+}
 void main()
 {
     if(materialLayer == -13 && albedo.a <= .004) discard;
@@ -216,6 +255,7 @@ void main()
     }
     vec3 modulation=vec3(1);
     vec3 surfaceColor=albedo.rgb;
+    float shapeContrast=0.;
     float roughness=1.;
     float specular=0.;
     if(materialLayer == -13 && texCoord.y>=0.)
@@ -286,14 +326,7 @@ void main()
             // Surface gradient from the band-limited height, in world units.
             float dhdx=textureStrength*(.005*dFdx(mottling)+.0027*detail*dFdx(fineNoise));
             float dhdy=textureStrength*(.005*dFdy(mottling)+.0027*detail*dFdy(fineNoise));
-            vec3 dpdx=dFdx(fireWorldPoint),dpdy=dFdy(fireWorldPoint);
-            vec3 acrossX=cross(dpdy,normal),acrossY=cross(normal,dpdx);
-            float area=dot(dpdx,acrossX);
-            if(abs(area)>1e-8)
-            {
-                vec3 gradient=(dhdx*acrossX+dhdy*acrossY)/area;
-                normal=normalize(normal-gradient*min(1.,.32/max(.001,length(gradient))));
-            }
+            normal=cuticleNormal(normal,dhdx,dhdy,.32);
         }
     }
     else if(materialLayer==-7)
@@ -304,6 +337,109 @@ void main()
         surfaceColor*=mix(vec3(.98,1.06,1.09),vec3(1.11,.99,.95),tint);
         specular=mix(.43,.76,shimmer);
         roughness=mix(.20,.37,shimmer);
+    }
+)GLSL"
+R"GLSL(
+    else if(materialLayer==-18)
+    {
+        // Amber and black cuticle retain their distinct pigments under the waxy surface.
+        float amber=smoothstep(.32,.78,surfaceColor.r);
+        vec3 micro=localPosition*vec3(125.,95.,175.);
+        float resolved=1.-smoothstep(.4,1.3,length(fwidth(micro)));
+        float grain=cuticleNoise(micro);
+        float bands=cuticleNoise(localPosition*vec3(23.,41.,20.));
+        vec3 scoring=localPosition*vec3(39.,58.,28.);
+        float scoringVisible=1.-smoothstep(.46,1.26,length(fwidth(scoring)));
+        float grooves=(1.-smoothstep(.21,.44,cuticleNoise(scoring)))*scoringVisible;
+        float soil=smoothstep(.42,.76,cuticleNoise(localPosition*vec3(17.,26.,15.)));
+        float flecks=smoothstep(.61,.80,grain)*resolved;
+        float pits=1.-smoothstep(.19,.49,grain);
+        surfaceColor*=mix(vec3(.63,.61,.59),vec3(.95,.92,.80),amber);
+        surfaceColor*=1.+.17*(grain-.5)*resolved+.13*(bands-.5);
+        float dust=soil*.36+flecks*.16;
+        surfaceColor=mix(surfaceColor,vec3(.48,.35,.21)*instanceTint,dust);
+        surfaceColor*=1.-grooves*.32-pits*resolved*.10;
+        float relief=.0056*bands-.0045*grooves+.0016*resolved*(grain-pits*.65);
+        normal=cuticleNormal(normal,dFdx(relief),dFdy(relief),.34);
+        roughness=clamp(mix(mix(.30,.44,amber),.84,dust)+.11*(bands-.5)+pits*.08*resolved,.24,.86);
+        specular=mix(mix(.62,.43,amber),.17,max(dust,grooves*.65));
+        if(materialsReady>6)
+        {
+            vec4 grainMap=waspTexture(colorRoughness,localPosition*2.8,n);
+            float height=waspTexture(normalHeight,localPosition*2.8,n).a*.005;
+            surfaceColor*=mix(vec3(1.),sqrt(grainMap.rgb),.77);
+            roughness=mix(roughness,grainMap.a,.69);
+            normal=cuticleNormal(normal,dFdx(height),dFdy(height),.27);
+        }
+        shapeContrast=.77;
+    }
+    else if(materialLayer==-19)
+    {
+        // Longitudinal thorax setae are represented by clustered, matte texture detail.
+        vec3 fiberDirection=localPosition;
+        fiberDirection.x+=.035*sin(localPosition.z*13.);
+        vec3 strands=fiberDirection*vec3(145.,185.,21.);
+        float resolved=1.-smoothstep(.35,1.1,length(fwidth(strands)));
+        float clusters=cuticleNoise(localPosition*vec3(27.,31.,12.));
+        float hairs=cuticleNoise(strands+vec3(clusters*3.));
+        float undercoat=cuticleNoise(fiberDirection*vec3(62.,78.,16.));
+        float strandsMask=smoothstep(.49,.79,hairs)*resolved;
+        float flecks=strandsMask*smoothstep(.30,.65,undercoat);
+        surfaceColor*=mix(.74,1.13,.65*clusters+.35*undercoat);
+        surfaceColor=mix(surfaceColor,surfaceColor*vec3(1.34,1.56,1.75),flecks*.55);
+        float dust=smoothstep(.43,.76,clusters)*.25+flecks*.12;
+        surfaceColor=mix(surfaceColor,vec3(.49,.37,.24)*instanceTint,dust);
+        float relief=.0030*clusters+.0016*undercoat+.0015*resolved*hairs;
+        normal=cuticleNormal(normal,dFdx(relief),dFdy(relief),.24);
+        float grazing=1.-abs(dot(normal,normalize(viewDirection)));
+        surfaceColor+=surfaceColor*vec3(1.05,.82,.59)*pow(grazing,3.)*(.06+.09*undercoat);
+        roughness=mix(.79,.91,clusters);
+        specular=.10;
+        if(materialsReady>6)
+        {
+            vec3 fiberUV=fiberDirection*vec3(2.,2.2,.9);
+            vec4 fiberMap=waspTexture(colorRoughness,fiberUV,n);
+            float height=waspTexture(normalHeight,fiberUV,n).a*.006;
+            surfaceColor*=mix(vec3(.72),vec3(1.12,1.05,.94),sqrt(fiberMap.r));
+            normal=cuticleNormal(normal,dFdx(height),dFdy(height),.22);
+        }
+        shapeContrast=.44;
+    }
+    else if(materialLayer==-22)
+    {
+        roughness=.27;
+        specular=.62;
+    }
+    else if(materialLayer==-20)
+    {
+        vec3 cells=localPosition*165.;
+        float resolved=1.-smoothstep(.32,.95,length(fwidth(cells)));
+        float facet=cuticleNoise(cells);
+        surfaceColor*=mix(1.,.83+.27*facet,resolved);
+        roughness=.15+.09*facet*resolved;
+        specular=.76;
+    }
+    else if(materialLayer==-21)
+    {
+        vec3 striae=localPosition*vec3(52.,142.,91.);
+        float resolved=1.-smoothstep(.35,1.18,length(fwidth(striae)));
+        float ripple=cuticleNoise(striae);
+        float grazing=1.-abs(dot(normal,normalize(viewDirection)));
+        float film=.5+.5*sin(8.*grazing+ripple*resolved*.65);
+        vec3 membrane=mix(vec3(.66,.60,.45),vec3(.70,.79,.81),film);
+        float membraneGrain=(ripple-.5)*resolved;
+        surfaceColor=mix(surfaceColor,membrane,.63)*(1.+.12*membraneGrain);
+        float relief=membraneGrain*.00085;
+        normal=cuticleNormal(normal,dFdx(relief),dFdy(relief),.11);
+        roughness=.33+.15*ripple;
+        specular=.48;
+    }
+    else if(materialLayer==-17)
+    {
+        float striation=cuticleNoise(localPosition*vec3(80.,20.,20.));
+        surfaceColor*=mix(.90,1.10,striation);
+        specular=.63;
+        roughness=mix(.22,.34,striation);
     }
     else if(materialLayer==-6)
     {
@@ -337,10 +473,12 @@ void main()
     }
     else if(materialLayer>=0 && materialLayer<materialsReady && materialLayer<5)
     {
-        vec3 coord=vec3(texCoord,float(materialLayer));
+        bool bakedBoss=materialLayer==4 && bossShell==1 && materialsReady>5;
+        int sourceLayer=bakedBoss ? 5 : materialLayer;
+        vec3 coord=vec3(texCoord,float(sourceLayer));
         vec4 base=textureGrad(colorRoughness,coord,dx,dy);
         vec4 surface=textureGrad(normalHeight,coord,dx,dy);
-        vec4 params=materialParams[materialLayer];
+        vec4 params=materialParams[sourceLayer];
         modulation=clamp(vec3(1)+(base.rgb*2.-1.)*params.z,vec3(.55),vec3(1.45));
         roughness=clamp(base.a,.45,1.);
         specular=params.w;
@@ -350,6 +488,8 @@ void main()
             surfaceColor=pow(max(base.rgb,vec3(0)),vec3(1./2.2))*instanceTint;
             modulation=vec3(1);
             roughness=clamp(base.a,.05,1.);
+            if(bakedBoss)
+                shapeContrast=1.;
         }
         // A four-texel radius limits 8-bit height quantization bands at close range.
         vec2 stepUV=max(4./vec2(textureSize(normalHeight,0).xy),max(abs(dx),abs(dy)));
@@ -360,6 +500,40 @@ void main()
         vec2 gradient=vec2(hx1-hx0,hy1-hy0)/(2.*stepUV);
         vec3 mapped=surface.xyz*2.-1.; // OpenGL tangent-space +Y, never gamma decoded.
         mapped=normalize(vec3(mapped.xy*params.x-gradient*params.y,max(mapped.z,.15)));
+        float armorRelief=0.;
+        if(materialLayer==4 && bossShell==1 && !bakedBoss)
+        {
+            // Preserve the atlas's dark joints, plate edges and baked normal detail.
+            vec3 atlasColor=pow(max(base.rgb,vec3(0)),vec3(1./2.2));
+            float pigment=dot(atlasColor,vec3(.299,.587,.114));
+            float shell=smoothstep(.20,.58,pigment);
+            vec2 footprint=max(abs(dx),abs(dy));
+            float fineDetail=1.-smoothstep(.55,1.4,length(footprint*440.));
+            float grain=cuticleNoise(vec3(texCoord*vec2(220.,490.),2.3));
+            float pores=1.-smoothstep(.18,.44,cuticleNoise(vec3(texCoord*440.,7.1)));
+            vec3 chitin=atlasColor*mix(vec3(.50,.43,.41),vec3(.74,.61,.49),shell);
+            chitin*=1.+fineDetail*((grain-.5)*.17-pores*.13);
+            float deposit=smoothstep(.32,.72,cuticleNoise(vec3(texCoord*35.,11.7)));
+            float crease=smoothstep(.30,.78,base.a)*(1.-shell*.64);
+            float wornEdge=smoothstep(.11,.50,length(mapped.xy))*(1.-crease);
+            float wearLines=cuticleNoise(vec3(texCoord*vec2(410.,82.),4.));
+            float abrasion=smoothstep(.57,.76,wearLines)*wornEdge*fineDetail;
+            vec3 scoring=vec3(texCoord*vec2(92.,157.),6.9);
+            float scoringVisible=1.-smoothstep(.48,1.45,length(fwidth(scoring)));
+            float grooves=(1.-smoothstep(.19,.43,cuticleNoise(scoring)))*scoringVisible;
+            float grains=smoothstep(.55,.78,grain)*fineDetail;
+            float sand=clamp(deposit*(.14+.60*crease)+grains*.16,0.,.72);
+            chitin+=wornEdge*vec3(.078,.051,.024)+abrasion*vec3(.15,.10,.062);
+            chitin*=1.-crease*.16;
+            surfaceColor=mix(chitin,vec3(.64,.49,.31),sand)*instanceTint;
+            surfaceColor*=1.-crease*.21-grooves*.31;
+            roughness=clamp(mix(.64,.38,shell)+(roughness-.5)*.58+sand*.40-wornEdge*.08+
+                            abrasion*.12+grooves*.14,.23,.90);
+            specular=mix(mix(.19,.52,shell)+wornEdge*.09,.12,max(sand,grooves*.6));
+            mapped=normalize(mapped+vec3((grain-.5)*(.12+sand*.18),(pores-.25)*.075,0.)*fineDetail);
+            armorRelief=-.0038*grooves+.0013*abrasion;
+            shapeContrast=1.;
+        }
         vec3 t=worldTangent.xyz-normal*dot(normal,worldTangent.xyz);
         if(dot(t,t)<.000001)
             t=cross(abs(normal.y)<.9?vec3(0,1,0):vec3(1,0,0),normal);
@@ -368,6 +542,10 @@ void main()
         normal=normalize(mat3(t,b,normal)*mapped);
         if(!gl_FrontFacing)
             normal=-normal;
+        if(materialLayer==4 && bossShell==1 && !bakedBoss)
+        {
+            normal=cuticleNormal(normal,dFdx(armorRelief),dFdy(armorRelief),.26);
+        }
     }
     if(seasonalLeaves!=0 && (materialLayer==1 || materialLayer==-5))
     {
@@ -407,7 +585,8 @@ void main()
         vec3 moonlight=mix(vec3(.043,.063,.102),vec3(.25,.31,.42),nearby);
         ambient=mix(moonlight,vec3(1.),day);
     }
-    vec3 lit=surfaceColor*(.55+.45*diffuse)*ambient;
+    float shadowFloor=mix(.55,.37,shapeContrast);
+    vec3 lit=surfaceColor*(shadowFloor+(1.-shadowFloor)*diffuse)*ambient;
     for(int i=0;i<fireCount;++i)
     {
         float radius=fireLights[i].w;

@@ -60,8 +60,7 @@ void TestSurvivalEntry()
     assert(level.Terrain() == WorldTerrain::CampsiteOnly && level.intro.survivalMode);
     assert(!level.intro.Active() && !level.intro.speaking);
     assert(!level.welcomeActive && !level.welcomeComplete);
-    assert(level.home.facilities.size() == 1 && level.home.facilities[0].kind == FacilityKind::Campfire);
-    assert(Distance(level.home.facilities[0].position, WorldManager::StarterFirePosition()) == 0);
+    assert(level.home.facilities.empty());
     assert(level.enemies.empty());
     for (const auto& resident : level.residents)
     {

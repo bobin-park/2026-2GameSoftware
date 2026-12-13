@@ -105,6 +105,7 @@ void TestPatterns()
 void Settle(World& world, Vec3 player)
 {
     world.player = player;
+    world.SynchronizeScene(false);
     const ActorId root = world.scene.Find("actors")->Id();
     for (int i = 0; i < 32; ++i)
     {
@@ -163,13 +164,15 @@ void TestIntegration()
     Settle(world, home + Vec3{0, 0, 2});
     level.grizzly.progress = 2;
     level.grizzly.Reset(level.seed);
-    level.inventory = Inventory{};
-    assert(level.inventory.Add(ResourceItem::Stone, 64 * Inventory::Capacity));
+    level.inventory = {};
+    level.inventory.UsePlayerLayout();
+    assert(level.inventory.Add(ResourceItem::Stone, 64 * level.inventory.OrdinaryCapacity()));
     assert(level.InteractBoss(world) && level.grizzly.progress == 2);
     assert(SaveSystem::Encode(world, bytes, error));
     loaded = SaveSystem::Decode(bytes, settings, seconds, error);
     assert(loaded && loaded->firstLevel->grizzly.progress == 2);
-    level.inventory = Inventory{};
+    level.inventory = {};
+    level.inventory.UsePlayerLayout();
     assert(level.InteractBoss(world) && level.grizzly.progress == 3);
     assert(level.inventory.Count(ResourceItem::WinterFur) == 3);
     const int experience = level.stats.totalExperience;

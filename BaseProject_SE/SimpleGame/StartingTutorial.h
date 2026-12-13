@@ -25,6 +25,7 @@ struct BaseTutorial
     bool roasted = false;
     bool ate = false;
     bool exploredHarvest = false;
+    bool explorationStarted = false;
     int fruitChoice = 0;
 
     bool ChoosingFruit() const

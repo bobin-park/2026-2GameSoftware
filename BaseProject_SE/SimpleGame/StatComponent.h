@@ -1,5 +1,7 @@
 #pragma once
 #include "SurvivalComponent.h"
+#include <cstdint>
+#include <limits>
 
 namespace tutorial
 {
@@ -11,9 +13,10 @@ class StatComponent
     friend class SaveSystem;
 
 public:
+    static constexpr int LevelStorageLimit = (std::numeric_limits<int>::max)() / 48;
     int level = 1;
-    int experience = 0;
-    int totalExperience = 0;
+    std::int64_t experience = 0;
+    std::int64_t totalExperience = 0;
     int health = 100;
     SurvivalComponent survival;
 
@@ -32,7 +35,7 @@ public:
 
     int MaxHealth() const;
     int Attack() const;
-    int RequiredExperience() const;
+    std::int64_t RequiredExperience() const;
     bool AddExperience(int amount);
     double Temperature() const;
     bool TemperatureDangerous() const;

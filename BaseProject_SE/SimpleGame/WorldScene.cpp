@@ -143,10 +143,11 @@ void World::SynchronizeScene(bool readBack)
                     (firstLevel->Terrain() != WorldTerrain::CampsiteOnly ||
                      animal.schedule == ResidentSchedule::Outdoors ||
                      animal.schedule == ResidentSchedule::Returning ||
-                     (animal.schedule == ResidentSchedule::Uninitialized && species != AnimalSpecies::Owl &&
+                     (animal.schedule == ResidentSchedule::Uninitialized && animal.hasAppeared &&
+                      species != AnimalSpecies::Owl &&
                       firstLevel->ResidentOnSchedule(animal, TimeWeatherManager::Instance().State())) ||
                      firstLevel->dialogueResident == static_cast<int>(i)));
-                actor->SetActive(active);
+                actor->SetActive(active && animal.successorAt < 0.);
             }
         }
     }
@@ -217,7 +218,7 @@ void World::SynchronizeScene(bool readBack)
             const auto name = "resource/" + std::to_string(i);
             bind(name, resource.position, actors);
             const int tile = firstLevel->CellIndex(resource.position);
-            if (resource.KeepsTree() && tile >= 0)
+            if (resource.ReplacesScenery() && tile >= 0)
             {
                 fruitTreeCells[tile] = true;
             }
@@ -272,7 +273,90 @@ void World::SynchronizeScene(bool readBack)
             scene.SetCollider(cell.Id(),
                               solid ? ActorCollider{.65f, .65f, true} : ActorCollider{2, 2, false});
         }
+        bool settlementCollisionChanged = false;
+        for (const auto& village : firstLevel->settlements)
+        {
+            const auto id = village.Id(firstLevel->seed);
+            auto& treasury = scene.Ensure(id + "/treasury", scenery, village.plaza);
+            const Vec3 treasuryHalf = SurvivalFacilitySize(FacilityKind::Storage).HalfSize();
+            scene.SetCollider(treasury.Id(), {treasuryHalf.x, treasuryHalf.z, true});
+            scene.Ensure(id + "/floor", scenery, village.plaza)
+                .SetActive(village.funds.fundedProjects >= WorldDevelopment::VillagePavingStage);
+            const auto stage = std::min<std::int64_t>(10, village.funds.fundedProjects);
+            const auto revision = id + "/solid-layout/" + std::to_string(stage);
+            if (!scene.Find(revision))
+            {
+                scene.Ensure(revision, scenery);
+                settlementCollisionChanged |= stage > 0;
+                for (size_t i = 0; i < village.props.size(); ++i)
+                {
+                    const auto& prop = village.props[i];
+                    const auto name = id + "/solid/" + std::to_string(i);
+                    if (!prop.IsPresent(stage))
+                    {
+                        if (auto* actor = scene.Find(name))
+                        {
+                            actor->SetActive(false);
+                        }
+                        continue;
+                    }
+                    if (prop.kind == FirstLevel::Settlement::PropKind::Gate)
+                    {
+                        Transform pose;
+                        pose.position = prop.position;
+                        pose.yaw = prop.yaw;
+                        const auto transform = SceneMatrix::FromTransform(pose);
+                        auto& leaf = scene.Ensure(name, scenery,
+                                                 transform.Point(Vec3{-.76f, 0, .76f} * prop.scale));
+                        scene.SetWorldYaw(leaf.Id(), prop.yaw);
+                        scene.SetCollider(leaf.Id(), {.08f * prop.scale, .76f * prop.scale, false});
+                        continue;
+                    }
+                    auto& actor = scene.Ensure(name, scenery, prop.position);
+                    scene.SetWorldYaw(actor.Id(), prop.yaw);
+                    scene.SetCollider(actor.Id(), prop.collider);
+                }
+            }
+        }
         firstLevel->UseScene(&scene);
+        if (settlementCollisionChanged)
+        {
+            const auto leaveNewObstacle = [&](Vec3& position)
+            {
+                if (!scene.Blocks(position))
+                {
+                    return false;
+                }
+                for (float radius = .25f; radius <= 4.f; radius += .25f)
+                {
+                    for (int direction = 0; direction < 16; ++direction)
+                    {
+                        const float angle = direction * (6.2831853f / 16.f);
+                        const Vec3 candidate = position + Vec3{std::cos(angle) * radius, 0, std::sin(angle) * radius};
+                        if (firstLevel->CanWalk(candidate))
+                        {
+                            position = candidate;
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            };
+            const Vec3 oldPlayer = player;
+            if (leaveNewObstacle(player))
+            {
+                camera = camera + (player - oldPlayer);
+                bind("player", player, actors);
+            }
+            for (size_t i = 0; i < people.size(); ++i)
+            {
+                const auto name = "resident/" + std::to_string(i);
+                if (scene.Find(name) && ActorActive(name) && leaveNewObstacle(people[i].position))
+                {
+                    bind(name, people[i].position, actors);
+                }
+            }
+        }
         firstLevel->SyncBoss(*this);
     }
     else
@@ -318,7 +402,7 @@ void World::SynchronizeScene(bool readBack)
     }
 }
 
-World::ClickTarget World::PickClickTarget(Vec3 cursor) const
+World::ClickTarget World::PickClickTarget(Vec3 cursor, bool hovering, bool residentsOnly) const
 {
     CpuScope targeting(CpuMetric::Interaction);
     ClickTarget picked;
@@ -327,7 +411,9 @@ World::ClickTarget World::PickClickTarget(Vec3 cursor) const
     const Vec3 groundRay{forward.x / -forward.y, 0.f, forward.z / -forward.y};
     const float rayLengthSquared = groundRay.x * groundRay.x + groundRay.z * groundRay.z;
     auto consider = [&](const std::string& name, Vec3 position, float height, NeckAction action,
-                        bool floor = false, ResourceItem item = ResourceItem::Count, Vec3 footprint = {})
+                        bool floor = false, ResourceItem item = ResourceItem::Count, Vec3 footprint = {},
+                        const char* character = nullptr, std::int64_t level = 0, float labelHeight = 0.f,
+                        const char* profession = nullptr)
     {
         const Actor* actor = scene.Find(name);
         if (!actor || !scene.IsVisible(actor->Id()))
@@ -349,6 +435,7 @@ World::ClickTarget World::PickClickTarget(Vec3 cursor) const
         picked.position = position;
         picked.marker = position + Vec3{0, along, 0};
         picked.action = action;
+        picked.characterInfo = hovering && character;
         picked.hint = action == NeckAction::Attack ? "왼쪽 클릭 · 공격" : "왼쪽 클릭 · 채집";
         if (name.compare(0, 5, "home/") == 0)
         {
@@ -358,7 +445,60 @@ World::ClickTarget World::PickClickTarget(Vec3 cursor) const
         {
             picked.hint = item == ResourceItem::Stone ? "곡괭이 필요" : "도끼 필요";
         }
+        if (picked.characterInfo)
+        {
+            picked.hint = character;
+            if (profession)
+            {
+                picked.hint += std::string(" · ") + profession;
+            }
+            picked.hint += level > 0 ? " · 레벨 " + std::to_string(level) : " · 보스";
+            picked.marker = position + Vec3{0, labelHeight > 0.f ? labelHeight : height, 0};
+        }
     };
+    const auto considerResidents = [&]
+    {
+        if (!firstLevel)
+        {
+            return;
+        }
+        for (size_t i = 0; i < firstLevel->residents.size(); ++i)
+        {
+            const auto id = "resident/" + std::to_string(i);
+            const auto& resident = firstLevel->residents[i];
+            const auto& animal = firstLevel->animals[i];
+            const auto* village = firstLevel->ResidentSettlement(i);
+            const float mayorScale = village && village->mayor == static_cast<int>(i)
+                                        ? WorldDevelopment::MayorScale : 1.f;
+            if (animal.vitality > 0 && ActorActive(id))
+            {
+                const auto job = firstLevel->ResidentProfessionAt(i);
+                consider(id, resident.position, 2.4f * animal.appearance.size * mayorScale, NeckAction::Gather, false,
+                         ResourceItem::Count, {.28f, 0, .28f}, SpeciesName(animal.species), animal.growth.Level(),
+                         3.85f * animal.appearance.size * mayorScale,
+                         job == WorldDevelopment::ResidentProfession::None ? nullptr : WorldDevelopment::ProfessionName(job));
+            }
+        }
+        for (const auto& entry : firstLevel->infiniteWorld.Chunks())
+        {
+            for (const auto& resident : entry.second.humans)
+            {
+                if (resident.role == HumanRole::Civilian && resident.health > 0 && ActorActive(resident.id))
+                {
+                    const auto job = InfiniteWorldManager::VillageProfession(resident);
+                    consider(resident.id, resident.position, 2.7f, NeckAction::Gather, false,
+                             ResourceItem::Count, {.28f, 0, .28f},
+                             SpeciesName(StreamResidentSpecies(entry.second.biome)), resident.growth.Level(), 3.85f,
+                             job == WorldDevelopment::ResidentProfession::None ? nullptr : WorldDevelopment::ProfessionName(job));
+                }
+            }
+        }
+    };
+    if (residentsOnly)
+    {
+        considerResidents();
+        return picked;
+    }
     if (firstLevel)
     {
         const auto tool = firstLevel->inventory.Tool();
@@ -381,7 +521,8 @@ World::ClickTarget World::PickClickTarget(Vec3 cursor) const
             consider(GrizzlyBoss::Id(firstLevel->seed),
                      firstLevel->grizzly.position,
                      4.4f,
-                     NeckAction::Attack);
+                     NeckAction::Attack, false, ResourceItem::Count, {}, "거대 그리즐리",
+                     firstLevel->grizzly.level > 1 ? firstLevel->grizzly.level : 0);
         }
         if (firstLevel->welcomeActive && !firstLevel->welcomeComplete)
         {
@@ -396,10 +537,11 @@ World::ClickTarget World::PickClickTarget(Vec3 cursor) const
                     consider(npc.id,
                              npc.position,
                              npc.species == MonsterSpecies::Bee ? 4.4f : 1.55f,
-                             NeckAction::Attack);
+                             NeckAction::Attack, false, ResourceItem::Count, {}, npc.DisplayName(),
+                             npc.growth.Level(), npc.species == MonsterSpecies::Bee ? 2.1f : 1.55f);
         for (const auto& chunk : firstLevel->infiniteWorld.Chunks())
             for (const auto& resource : chunk.second.resources)
-                if (resource.harvest.AvailableToHarvest())
+                if (!resource.loose && resource.harvest.AvailableToHarvest())
                 {
                     if (resource.harvest.KeepsTree())
                     {
@@ -436,7 +578,12 @@ World::ClickTarget World::PickClickTarget(Vec3 cursor) const
                     consider("monster/" + std::to_string(i),
                              firstLevel->enemies[i].actor.position,
                              4.4f,
-                             NeckAction::Attack);
+                             NeckAction::Attack, false, ResourceItem::Count, {}, "몬스터",
+                             firstLevel->enemies[i].level, 2.1f);
+        if (hovering)
+        {
+            considerResidents();
+        }
         if (firstLevel->errandActive)
             for (size_t i = 0; i < firstLevel->herbSites.size(); ++i)
                 if (!firstLevel->herbsCollected[i])
@@ -461,7 +608,8 @@ void World::Update(float dt, Input& input)
     Profiler::Add(PerfCounter::Updates);
     SynchronizeScene(true);
     if (firstLevel && !firstLevel->InBaseCamp(player) && scene.Find("actors"))
-        firstLevel->infiniteWorld.Update(player, scene, scene.Find("actors")->Id());
+        firstLevel->infiniteWorld.Update(player, scene, scene.Find("actors")->Id(),
+                                         TimeWeatherManager::Instance().State().season, elapsed);
     if (!scene.Find("world") || !scene.Find("actors") || !scene.Find("scenery"))
     {
         input.Consume();
@@ -479,7 +627,8 @@ void World::Update(float dt, Input& input)
     bool canAct =
         ActorActive("player") && !paused && dialogue.empty() && (!firstLevel || firstLevel->deathTimer <= 0);
     canAct = canAct && (!firstLevel || (!firstLevel->intro.speaking && !journal &&
-                                        firstLevel->humanInteractionTarget.empty() && !firstLevel->seat.facility));
+                                        firstLevel->humanInteractionTarget.empty() && !firstLevel->seat.facility &&
+                                        firstLevel->openVillageChest.empty()));
     const bool narrationMovement = firstLevel && firstLevel->intro.speaking && !paused &&
                                    ActorActive("player") && firstLevel->deathTimer <= 0;
     if (!canAct && !narrationMovement)
@@ -509,7 +658,20 @@ void World::Update(float dt, Input& input)
         hoverUpdateDelay -= dt;
         if (hoverUpdateDelay <= 0.f)
         {
-            hoveredTarget = PickClickTarget(input.cursorWorld);
+            hoveredTarget = PickClickTarget(input.cursorWorld, true);
+            if (hoveredTarget.name.empty())
+            {
+                for (const auto& village : firstLevel->settlements)
+                {
+                    const auto id = village.Id(firstLevel->seed);
+                    if (Distance(input.cursorWorld, village.plaza) < 1.3f)
+                    {
+                        hoveredTarget = {id + "/treasury", village.plaza, village.plaza + Vec3{0, .7f, 0},
+                                         NeckAction::Gather, "R · 마을 금고 확인"};
+                        break;
+                    }
+                }
+            }
             hoverUpdateDelay = .08f;
         }
     }
@@ -519,7 +681,17 @@ void World::Update(float dt, Input& input)
         const auto& selected = picked.name;
         const auto target = picked.position;
         const auto kind = picked.action;
-        if (!selected.empty())
+        const bool weaponRequested = firstLevel && IsCraftedWeapon(firstLevel->inventory.Tool()) &&
+                                     firstLevel->CanShowWorldHover(input) &&
+                                     ((!selected.empty() && kind == NeckAction::Attack) || input.sprintHeld);
+        if (weaponRequested)
+        {
+            input.moveClicked = false;
+            giraffe.Cancel();
+            firstLevel->StartCraftedAttack(*this,
+                !selected.empty() && kind == NeckAction::Attack ? target : input.moveTarget);
+        }
+        else if (!selected.empty())
         {
             input.moveClicked = false;
             giraffe.Cancel();

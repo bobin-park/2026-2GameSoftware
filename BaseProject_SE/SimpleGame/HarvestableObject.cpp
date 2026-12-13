@@ -85,7 +85,9 @@ int Inventory::StackLimit(ResourceItem item)
                    item == ResourceItem::DryingRackKit || item == ResourceItem::FiberBag ||
                    item == ResourceItem::ClayPot || item == ResourceItem::FieldNotebook ||
                    item == ResourceItem::Bucket || item == ResourceItem::WaterBucket ||
-                   item == ResourceItem::VenomSpear || item == ResourceItem::ShellVest || item == ResourceItem::OwlCloak || item == ResourceItem::NightLantern
+                   item == ResourceItem::VenomSpear || item == ResourceItem::ShellVest ||
+                   item == ResourceItem::OwlCloak || item == ResourceItem::NightLantern ||
+                   item == ResourceItem::BananaBoomerang || item == ResourceItem::Staff
                ? 1
                : 64;
 }
@@ -132,6 +134,8 @@ int Inventory::MaxDurability(ResourceItem item)
         return 120;
     case ResourceItem::ResinTorch:
         return 240;
+    case ResourceItem::WaxTorch:
+        return 360;
     case ResourceItem::Pickaxe:
     case ResourceItem::Axe:
         return 64;
@@ -200,9 +204,9 @@ int Inventory::EquipmentCategory(ResourceItem item)
 {
     if (item == ResourceItem::Axe || item == ResourceItem::Pickaxe || item == ResourceItem::ClayPot ||
         item == ResourceItem::FieldNotebook || item == ResourceItem::VenomSpear || item == ResourceItem::Bucket ||
-        item == ResourceItem::WaterBucket)
+        item == ResourceItem::WaterBucket || IsCraftedWeapon(item))
         return 0;
-    if (item == ResourceItem::Torch || item == ResourceItem::ResinTorch ||
+    if (item == ResourceItem::Torch || item == ResourceItem::ResinTorch || item == ResourceItem::WaxTorch ||
         item == ResourceItem::NightLantern || item == ResourceItem::Umbrella)
         return 1;
     if (item == ResourceItem::FiberBag)
@@ -315,7 +319,8 @@ Inventory Inventory::UsePlayerLayout(bool legacy)
         const int category = EquipmentCategory(slot.item);
         const bool equipped = category == 3 || slot.item == ResourceItem::Umbrella ? i == worn
                               : category == 2 ? next.At(EquipmentIndex(2)).count == 0
-                              : (slot.item == ResourceItem::Torch || slot.item == ResourceItem::ResinTorch)
+                              : (slot.item == ResourceItem::Torch || slot.item == ResourceItem::ResinTorch ||
+                                 slot.item == ResourceItem::WaxTorch)
                                   ? i == selected && At(worn).item != ResourceItem::Umbrella
                                   : i == selected;
         if (category >= 0 && equipped)
@@ -366,7 +371,8 @@ bool Inventory::ValidPlayerLayout() const
     for (int category = 0; category < EquipmentSlots; ++category)
     {
         const auto& slot = At(EquipmentIndex(category));
-        if (slot.count > 0 && (slot.count != 1 || EquipmentCategory(slot.item) != category))
+        if (slot.count > 0 && ((slot.item != ResourceItem::CoconutBomb && slot.count != 1) ||
+                              EquipmentCategory(slot.item) != category))
             return false;
     }
     return worn == (At(EquipmentIndex(3)).count > 0 ? EquipmentIndex(3) : -1);
@@ -814,9 +820,9 @@ void Inventory::UpdateTorch(float seconds)
     }
 }
 
-const std::array<CraftRecipe, 31>& CraftingSystem::Recipes()
+const std::array<CraftRecipe, 35>& CraftingSystem::Recipes()
 {
-    static const std::array<CraftRecipe, 31> recipes = {
+    static const std::array<CraftRecipe, 35> recipes = {
         {{ResourceItem::Pickaxe,
           2,
           3,
@@ -1109,7 +1115,26 @@ const std::array<CraftRecipe, 31>& CraftingSystem::Recipes()
          {ResourceItem::ResinTorch, 0, 0, 0,
           "꼬리 칸에 장착 / 기본 횃불의 2배인 240초 연소", 0, 0,
           "tool.resin_torch", RecipeCategory::Tools, RecipeUnlock::AfterTutorial, false,
-          "기초 생존 제작", {{{ResourceItem::Torch, 1}, {ResourceItem::Resin, 2}}}}}};
+          "기초 생존 제작", {{{ResourceItem::Torch, 1}, {ResourceItem::Resin, 2}}}},
+         {ResourceItem::BananaBoomerang, 0, 0, 0,
+          "경로의 적을 관통하고 돌아옵니다. 돌아온 뒤 다시 던질 수 있습니다.", 2, 0,
+          "weapon.banana_boomerang", RecipeCategory::Tools, RecipeUnlock::AfterTutorial, false,
+          "튜토리얼 진행 후 제작 가능",
+          {{{ResourceItem::Twig, 2}, {ResourceItem::PlantFiber, 2}}}},
+         {ResourceItem::Staff, 4, 2, 0,
+          "앞쪽을 빠르게 휘둘러 타격하는 긴 근접 무기입니다.", 0, 0,
+          "weapon.staff", RecipeCategory::Tools, RecipeUnlock::AfterTutorial, false,
+          "튜토리얼 진행 후 제작 가능",
+          {{{ResourceItem::Rope, 1}}}},
+         {ResourceItem::CoconutBomb, 0, 0, 0,
+          "착탄 지점 주변의 적에게 피해를 입힙니다. 한 번에 1개를 소모합니다.", 0, 1,
+          "weapon.coconut_bomb", RecipeCategory::Tools, RecipeUnlock::AfterTutorial, false,
+          "튜토리얼 진행 후 제작 가능",
+          {{{ResourceItem::Resin, 1}, {ResourceItem::PlantFiber, 2}}}},
+         {ResourceItem::WaxTorch, 0, 0, 0,
+          "꼬리 칸에 장착 / 기본 횃불의 3배인 360초 연소", 0, 0,
+          "tool.wax_torch", RecipeCategory::Tools, RecipeUnlock::AfterTutorial, false,
+          "여왕 말벌 처치", {{{ResourceItem::Torch, 1}, {ResourceItem::QueenWax, 1}}}}}};
     return recipes;
 }
 
@@ -1336,7 +1361,7 @@ unsigned HarvestNight(const TimeWeatherManager& clock)
 {
     const auto& time = clock.State();
     const unsigned days = 4 * clock.Settings().daysPerSeason;
-    return (time.dayOfYear + days - (time.hour < 6 ? 1 : 0)) % days;
+    return (time.dayOfYear + days - (time.hour < time.sunrise ? 1 : 0)) % days;
 }
 }
 
@@ -1349,6 +1374,65 @@ bool HarvestableObject::AvailableToHarvest() const
 {
     const auto& weather = TimeWeatherManager::Instance().State();
     return !Depleted() && (!Aquatic() || !weather.LakeFrozen()) && (!Nocturnal() || weather.isNight);
+}
+
+bool HarvestableObject::AvailableForLifeForage(bool resident) const
+{
+    return AvailableToHarvest() &&
+           (resident || item == ResourceItem::PlantFiber || item == ResourceItem::Mushroom ||
+            item == ResourceItem::Clay || KeepsTree());
+}
+
+bool HarvestableObject::TakeLifeForage(double elapsed, bool resident)
+{
+    if (!AvailableForLifeForage(resident))
+    {
+        return false;
+    }
+    if (!KeepsTree())
+    {
+        durability = 0;
+        ScheduleGrassRegrowth(elapsed);
+        if (Nocturnal())
+        {
+            fruitReadyAt = -double(HarvestNight(TimeWeatherManager::Instance()) + 1);
+        }
+        return true;
+    }
+    if (KeepsTree())
+    {
+        for (unsigned i = 0; i < fruitCount; ++i)
+        {
+            if (FruitAvailable(i))
+            {
+                fruitMask &= ~(1u << i);
+                --durability;
+                ScheduleFruitRegrowth(elapsed, static_cast<unsigned>(elapsed));
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void HarvestableObject::ScheduleGrassRegrowth(double now)
+{
+    if (item == ResourceItem::PlantFiber && Depleted() && fruitReadyAt == 0.)
+    {
+        fruitReadyAt = now + TimeWeatherManager::Instance().Settings().secondsPerDay * .25;
+    }
+}
+
+bool HarvestableObject::RefreshGrass(double now)
+{
+    ScheduleGrassRegrowth(now);
+    if (item != ResourceItem::PlantFiber || !Depleted() || now < fruitReadyAt)
+    {
+        return false;
+    }
+    durability = 1;
+    fruitReadyAt = 0.;
+    return true;
 }
 
 bool HarvestableObject::RefreshNocturnal()
@@ -1470,6 +1554,12 @@ const char* HarvestableObject::Name(ResourceItem value)
 {
     switch (value)
     {
+    case ResourceItem::BananaBoomerang:
+        return "바나나 부메랑";
+    case ResourceItem::Staff:
+        return "여의봉";
+    case ResourceItem::CoconutBomb:
+        return "코코넛 폭탄";
     case ResourceItem::WoodTile:
         return "나무 타일";
     case ResourceItem::MarbleTile:
@@ -1558,6 +1648,12 @@ const char* HarvestableObject::Name(ResourceItem value)
         return "구운 바나나 꼬치";
     case ResourceItem::FieldNotebook:
         return "탐사 수첩";
+    case ResourceItem::QueenWax:
+        return "여왕벌 밀랍";
+    case ResourceItem::Antidote:
+        return "독 해독제";
+    case ResourceItem::WaxTorch:
+        return "밀랍 횃불";
     case ResourceItem::HoneyDrop:
         return "꿀방울";
     case ResourceItem::VenomSac:

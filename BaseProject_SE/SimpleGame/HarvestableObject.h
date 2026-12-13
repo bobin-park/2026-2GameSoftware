@@ -87,8 +87,19 @@ enum class ResourceItem
     DoubleSofa,
     RockingChair,
     TeaTable,
+    BananaBoomerang,
+    Staff,
+    CoconutBomb,
+    QueenWax,
+    Antidote,
+    WaxTorch,
     Count
 };
+
+inline bool IsCraftedWeapon(ResourceItem item)
+{
+    return item >= ResourceItem::BananaBoomerang && item <= ResourceItem::CoconutBomb;
+}
 enum class HitSource
 {
     Body,
@@ -184,7 +195,7 @@ public:
     bool Equipped(ResourceItem item) const;
     bool HasBurningTorch() const
     {
-        return Equipped(ResourceItem::Torch) || Equipped(ResourceItem::ResinTorch);
+        return Equipped(ResourceItem::Torch) || Equipped(ResourceItem::ResinTorch) || Equipped(ResourceItem::WaxTorch);
     }
 
     bool HasTailLight() const
@@ -296,7 +307,7 @@ struct CraftAvailability
 class CraftingSystem
 {
 public:
-    static const std::array<CraftRecipe, 31>& Recipes();
+    static const std::array<CraftRecipe, 35>& Recipes();
 
     static int Category(ResourceItem item)
     {
@@ -399,6 +410,43 @@ inline ConsumableEffect ItemNutrition(ResourceItem item, float freshness)
     return effect;
 }
 
+struct LifeForage
+{
+    static constexpr float GatherSeconds = .95f;
+    int target = -1;
+    int blockedTarget = -1;
+    float blockedTime = 0.f;
+    Vec3 approach;
+    float wait = 0.f;
+    float progress = 0.f;
+    float collected = 0.f;
+    ResourceItem item = ResourceItem::Count;
+    bool leveled = false;
+
+    void Cancel()
+    {
+        target = -1;
+        progress = 0.f;
+    }
+
+    void SkipBlockedTarget()
+    {
+        blockedTarget = target;
+        blockedTime = 8.f;
+        wait = 0.f;
+        Cancel();
+    }
+
+    void Finish(ResourceItem gatheredItem, bool levelUp)
+    {
+        Cancel();
+        item = gatheredItem;
+        leveled = levelUp;
+        collected = 1.7f;
+        wait = .7f;
+    }
+};
+
 class HarvestableObject
 {
     friend class SaveSystem;
@@ -411,6 +459,8 @@ public:
     bool Depleted() const;
     bool Nocturnal() const;
     bool AvailableToHarvest() const;
+    bool AvailableForLifeForage(bool resident = false) const;
+    bool TakeLifeForage(double elapsed, bool resident = false);
     bool RefreshNocturnal();
 
     void RetireLegacyDropNode()
@@ -440,6 +490,12 @@ public:
     }
 
     bool Aquatic() const;
+    bool ReplacesScenery() const
+    {
+        return KeepsTree() || Item() == ResourceItem::Wood || Item() == ResourceItem::Stone;
+    }
+    void ScheduleGrassRegrowth(double now);
+    bool RefreshGrass(double now);
     bool BlocksMovement() const
     {
         return KeepsTree() || (!Depleted() && (Item() == ResourceItem::Wood || Item() == ResourceItem::Stone));

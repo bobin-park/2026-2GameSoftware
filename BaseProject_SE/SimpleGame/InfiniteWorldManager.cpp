@@ -5,9 +5,13 @@
 #include "NeckActionComponent.h"
 #include "GrizzlyBoss.h"
 #include "AnimalNPC.h"
+#include "WorldManager.h"
+#include "WorldDevelopment.h"
+#include "HomeBase.h"
 #include <algorithm>
 #include <cmath>
 #include <queue>
+#include <limits>
 #include <set>
 
 namespace tutorial
@@ -92,7 +96,8 @@ ChunkCoordinate InfiniteWorldManager::Coordinate(Vec3 position)
 
 bool InfiniteWorldManager::OutsideVillageMap(Vec3 p)
 {
-    return p.x < -50 || p.x >= 50 || p.z < -50 || p.z >= 50;
+    constexpr float edge = GeneratedWorld::HalfSize;
+    return p.x < -edge || p.x >= edge || p.z < -edge || p.z >= edge;
 }
 
 void InfiniteWorldManager::Reset(std::uint32_t value,
@@ -107,6 +112,7 @@ void InfiniteWorldManager::Reset(std::uint32_t value,
 {
     seed = value;
     lakesEnabled = lakes;
+    villagesEnabled = false;
     variedLakesEnabled = variedLakes;
     biomeResourcesEnabled = biomeResources;
     exclusiveResourcesEnabled = exclusiveResources;
@@ -117,6 +123,15 @@ void InfiniteWorldManager::Reset(std::uint32_t value,
     active.clear();
     changed.clear();
     changedHumans.clear();
+    villageEconomies.clear();
+    recruitedHunterHomes.clear();
+    seasonalBosses = {};
+    bossAppearancePending = false;
+    bossEntrances = {};
+    bossSpawnScan = 0.f;
+    residentBaseline = 0;
+    spawnClock = 0.;
+    nextSpawnScan = 0.;
     previousPlayer = direction = {};
     checkedNocturnalRegrowth = false;
 }
@@ -362,12 +377,45 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
             }
         }
     }
+    if (villagesEnabled)
+    {
+        GenerateVillage(chunk);
+    }
+    const auto looseRoll = TileHash(seed ^ 0x4b0d39u, coordinate.x, coordinate.z);
+    if (villagesEnabled && looseRoll % 100 < 10)
+    {
+        for (size_t offset = 0; offset < chunk.tiles.size(); ++offset)
+        {
+            const auto point = chunk.tiles[(looseRoll / 100 + offset) % chunk.tiles.size()];
+            const bool wet = chunk.lakeShape >= 0 &&
+                std::any_of(LakeOffsets(chunk.lakeShape).begin(), LakeOffsets(chunk.lakeShape).end(),
+                    [&](Vec3 lake) { return Distance(point, chunk.lakeCenter + lake) < TileSize; });
+            const int tileX = static_cast<int>(std::lround((point.x + 48.f) / TileSize));
+            const int tileZ = static_cast<int>(std::lround((point.z + 48.f) / TileSize));
+            if ((tileX % 2 == 0) == (tileZ % 2 == 0) || wet || GrizzlyBoss::Reserved(seed, point) || chunk.village.Blocks(point, 1.7f, 10) ||
+                (chunk.lakeRadius > 0 && Distance(point, chunk.lakeCenter) < chunk.lakeRadius + 1.f) ||
+                std::any_of(chunk.resources.begin(), chunk.resources.end(), [&](const auto& resource)
+                {
+                    return Distance(point, resource.harvest.position) < 2.5f;
+                }))
+            {
+                continue;
+            }
+            const bool wood = (looseRoll / 100) % 2 != 0;
+            const auto id = chunk.id + "/resource/64";
+            const auto saved = changed.find(id);
+            const HarvestableObject harvest(wood ? ResourceItem::Wood : ResourceItem::Stone, point);
+            chunk.resources.push_back({id, wood ? BasicResourceKind::Tree : BasicResourceKind::Rock,
+                                       saved == changed.end() ? harvest : saved->second, true});
+            break;
+        }
+    }
     if (lakeSnailsEnabled && countLoad)
     {
         chunk.resources.erase(std::remove_if(chunk.resources.begin(), chunk.resources.end(),
             [&](const StreamResource& resource)
             {
-                if (changed.count(resource.id))
+                if (resource.loose || changed.count(resource.id))
                 {
                     return false;
                 }
@@ -442,7 +490,38 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
         npc.id = chunk.id + "/human/0";
         npc.random = TileHash(seed ^ 0x17a9u, coordinate.x, coordinate.z);
         npc.role = HumanRole::Hunter;
-        npc.home = npc.position = npc.goal = npc.waypoint = humanSites[npc.random % humanSites.size()];
+        Vec3 spawn = humanSites[npc.random % humanSites.size()];
+        float bestAnchor = 12.f;
+        for (size_t offset = 0; offset < humanSites.size(); ++offset)
+        {
+            const Vec3 site = humanSites[(npc.random + offset) % humanSites.size()];
+            if (chunk.lakeRadius > 0.f && Distance(site, chunk.lakeCenter) < chunk.lakeRadius + 1.5f)
+            {
+                continue;
+            }
+            float anchor = 12.f;
+            for (const auto& resource : chunk.resources)
+            {
+                if (!resource.loose && resource.harvest.BlocksMovement())
+                {
+                    anchor = std::min(anchor, Distance(site, resource.harvest.position));
+                }
+            }
+            if (anchor < 2.f)
+            {
+                continue;
+            }
+            if (chunk.lakeRadius > 0.f || chunk.lakeShape >= 0)
+            {
+                anchor = std::min(anchor, Distance(site, chunk.lakeCenter));
+            }
+            if (anchor < bestAnchor)
+            {
+                bestAnchor = anchor;
+                spawn = site;
+            }
+        }
+        npc.home = npc.position = npc.goal = npc.waypoint = spawn;
         auto saved = changedHumans.find(npc.id);
         if (saved != changedHumans.end())
         {
@@ -458,13 +537,21 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
         npc.species = chunk.biome == Biome::Desert   ? MonsterSpecies::Scorpion
                       : chunk.biome == Biome::Forest ? MonsterSpecies::Pillbug
                                                      : MonsterSpecies::Bee;
-        const int maxHealth = MonsterHealth(npc.species);
+        const int maxHealth = npc.MaxHealth();
         npc.health = saved == changedHumans.end() ? maxHealth : std::min(npc.health, maxHealth);
+        npc.growth.CatchUp(GrowthBaseline(spawnClock), npc.health);
         npc.hitFlash = 0.f;
+        npc.attackCooldown = 0.f;
+        npc.attackResident = -1;
+        npc.attackMonster.clear();
+        npc.forage = {};
+        npc.patrolGoal = false;
+        npc.rivalryStall = npc.rivalryRetry = 0.f;
         npc.pillbug = {};
         npc.venom = {};
         npc.beeDeathRemaining = 0;
         npc.moving = false;
+        npc.spawnPending = false;
         npc.fear = 0;
         npc.socialCooldown = 0;
         npc.state = HumanState::Wander;
@@ -477,7 +564,8 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                         -48.f + coordinate.z * ChunkSize + 4 * TileSize};
         const bool validSite = std::any_of(humanSites.begin(), humanSites.end(),
             [&](Vec3 point) { return Distance(point, site) < .01f; });
-        if (validSite && !GrizzlyBoss::Reserved(seed, site) && Distance(site, chunk.humans.front().home) >= 6.f)
+        if (validSite && !GrizzlyBoss::Reserved(seed, site) &&
+            (chunk.humans.empty() || Distance(site, chunk.humans.front().home) >= 6.f))
         {
             HumanNPC resident;
             resident.id = chunk.id + "/human/1";
@@ -487,9 +575,60 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
                 resident = saved->second;
             }
             resident.role = HumanRole::Civilian;
+            resident.health = std::min(resident.health, resident.MaxHealth());
+            resident.CatchUpResidentGrowth(GrowthBaseline(spawnClock));
+            resident.forage = {};
             resident.home = resident.position = resident.goal = resident.waypoint = site;
             resident.random = TileHash(seed ^ 0x72d3u, coordinate.x, coordinate.z);
-            chunk.humans.push_back(resident);
+            if (!recruitedHunterHomes.count(resident.id))
+            {
+                chunk.humans.push_back(resident);
+            }
+        }
+    }
+    for (size_t i = 0; i < (chunk.village.houses.empty() ? 0 : StreamVillage::ResidentCount); ++i)
+    {
+        HumanNPC resident;
+        resident.id = chunk.id + "/human/" + std::to_string(i + 2);
+        const auto saved = changedHumans.find(resident.id);
+        if (saved != changedHumans.end())
+        {
+            resident = saved->second;
+        }
+        resident.role = HumanRole::Civilian;
+        resident.villageSlot = static_cast<int>(i);
+        resident.facilityRest = {};
+        resident.expedition = {};
+        resident.facilityRest.cooldown = 4.f + static_cast<float>(i) * 2.f;
+        resident.home = i < chunk.village.houses.size() ? chunk.village.houses[i] + Vec3{0, 0, 2.65f} :
+                        chunk.village.center + (i == 6 ? Vec3{1.35f, 0, 0} :
+                            Vec3{0, 0, i == StreamVillage::MayorSlot ? 1.35f : -1.35f});
+        resident.position = resident.goal = resident.waypoint = resident.home;
+        resident.random = TileHash(seed ^ (0x217bu + static_cast<unsigned>(i)), coordinate.x, coordinate.z);
+        resident.forage = {};
+        resident.health = saved == changedHumans.end() ? resident.MaxHealth() : std::min(resident.health, resident.MaxHealth());
+        resident.CatchUpResidentGrowth(GrowthBaseline(spawnClock));
+        chunk.humans.push_back(std::move(resident));
+    }
+    if (const auto* economy = VillageEconomyAt(coordinate))
+    {
+        for (size_t i = 0; i < economy->recruits.size(); ++i)
+        {
+            const auto saved = changedHumans.find(economy->recruits[i]);
+            if (saved == changedHumans.end() || chunk.village.houses.empty())
+            {
+                continue;
+            }
+            HumanNPC resident = saved->second;
+            resident.villageSlot = static_cast<int>(StreamVillage::ResidentCount + i);
+            resident.home = chunk.village.houses[i % chunk.village.houses.size()] + Vec3{0, 0, 2.65f};
+            resident.position = resident.goal = resident.waypoint = resident.home;
+            resident.expedition = {};
+            resident.facilityRest = {};
+            resident.forage = {};
+            resident.health = std::min(resident.health, resident.MaxHealth());
+            resident.CatchUpResidentGrowth(GrowthBaseline(spawnClock));
+            chunk.humans.push_back(std::move(resident));
         }
     }
     if (countLoad)
@@ -499,11 +638,329 @@ WorldChunk InfiniteWorldManager::Generate(ChunkCoordinate coordinate, bool count
     return chunk;
 }
 
+bool StreamVillage::Blocks(Vec3 point, float clearance, std::int64_t projects) const
+{
+    if (houses.empty())
+    {
+        return false;
+    }
+    const auto overlaps = [&](Vec3 position, float halfSize)
+    {
+        const auto delta = point - position;
+        return std::abs(delta.x) < halfSize + clearance && std::abs(delta.z) < halfSize + clearance;
+    };
+    return overlaps(center, ChestHalfSize) || std::any_of(houses.begin(), houses.end(), [&](Vec3 house)
+    {
+        return overlaps(house, HouseHalfSize);
+    }) || std::any_of(props.begin(), props.end(), [&](const auto& prop)
+    {
+        if (!prop.Active(projects))
+        {
+            return false;
+        }
+        const auto delta = point - prop.position;
+        const bool turned = prop.yaw != 0.f;
+        const float halfX = turned ? prop.collider.halfZ : prop.collider.halfX;
+        const float halfZ = turned ? prop.collider.halfX : prop.collider.halfZ;
+        return std::abs(delta.x) < halfX + clearance && std::abs(delta.z) < halfZ + clearance;
+    });
+}
+
+void InfiniteWorldManager::GenerateVillage(WorldChunk& chunk) const
+{
+    // New worlds reserve at least two whole chunks between candidate village chunks.
+    const int span = spacedVillageLayout ? 4 : 3;
+    const auto region = [span](int coordinate)
+    {
+        return (coordinate - (coordinate % span + span) % span) / span;
+    };
+    const int regionX = region(chunk.coordinate.x);
+    const int regionZ = region(chunk.coordinate.z);
+    const auto roll = TileHash(seed ^ 0x2df326u, regionX, regionZ);
+    if (chunk.tiles.size() != TilesPerChunk * TilesPerChunk ||
+        chunk.coordinate.x != regionX * span + static_cast<int>(roll % 2) ||
+        chunk.coordinate.z != regionZ * span + static_cast<int>((roll >> 1) % 2))
+    {
+        return;
+    }
+
+    const Vec3 middleTile = (chunk.tiles.front() + chunk.tiles.back()) * .5f;
+    if (spacedVillageLayout &&
+        std::max(std::abs(middleTile.x), std::abs(middleTile.z)) < GeneratedWorld::HalfSize + ChunkSize)
+    {
+        return;
+    }
+
+    const auto dryGround = [&](Vec3 point, float margin)
+    {
+        if (GrizzlyBoss::Reserved(seed, point) ||
+            (chunk.lakeRadius > 0 && Distance(point, chunk.lakeCenter) < chunk.lakeRadius + margin))
+        {
+            return false;
+        }
+        if (chunk.lakeShape >= 0)
+        {
+            const auto& offsets = LakeOffsets(chunk.lakeShape);
+            if (std::any_of(offsets.begin(), offsets.end(), [&](Vec3 offset)
+            {
+                const auto delta = point - (chunk.lakeCenter + offset);
+                return std::abs(delta.x) < TileSize * .5f + margin &&
+                       std::abs(delta.z) < TileSize * .5f + margin;
+            }))
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+    const auto clear = [&](Vec3 point, float margin)
+    {
+        return dryGround(point, margin) &&
+               std::none_of(chunk.resources.begin(), chunk.resources.end(), [&](const auto& resource)
+        {
+            const auto delta = point - resource.harvest.position;
+            return std::abs(delta.x) < margin + .7f && std::abs(delta.z) < margin + .7f;
+        });
+    };
+
+    constexpr int plots = 12;
+    constexpr size_t houseCount = 4;
+    std::vector<Vec3> houses;
+    houses.reserve(houseCount);
+    Vec3 middle{};
+    constexpr float houseLimit = (StreamVillage::InitialPavingRadius + .5f) * StreamVillage::PavingStep -
+                                 WorldDevelopment::VillageHouseBoundaryMargin;
+    const auto insideVillage = [&](Vec3 point)
+    {
+        const auto offset = point - middleTile;
+        return std::abs(offset.x) <= houseLimit && std::abs(offset.z) <= houseLimit;
+    };
+    for (int i = 0; i < plots && houses.size() < houseCount; ++i)
+    {
+        const int plot = static_cast<int>((roll / 4 + i) % plots);
+        const int x = 1 + 2 * (plot % 4);
+        const int z = 1 + 2 * (plot / 4);
+        const Vec3 house = chunk.tiles[z * TilesPerChunk + x];
+        const Vec3 door = house + Vec3{0, 0, 2.65f};
+        if (insideVillage(house) && clear(house, 2.f) && clear(door, .55f))
+        {
+            houses.push_back(house);
+            middle = middle + house;
+        }
+    }
+    // Where a lake or resources occupy the usual lots, also try interior side lots.
+    constexpr int sideLots = 36;
+    for (int i = 0; i < sideLots && houses.size() < houseCount; ++i)
+    {
+        const int plot = static_cast<int>((roll / 16 + i) % sideLots);
+        const int x = 1 + plot % 6;
+        const int z = 1 + plot / 6;
+        if (x == 4 || z == 4)
+        {
+            continue;
+        }
+        const Vec3 house = chunk.tiles[z * TilesPerChunk + x];
+        const bool overlaps = std::any_of(houses.begin(), houses.end(), [&](Vec3 other)
+        {
+            const auto delta = house - other;
+            return std::abs(delta.x) < 4.4f && std::abs(delta.z) < 6.2f;
+        });
+        if (!overlaps && insideVillage(house) && clear(house, 2.f) && clear(house + Vec3{0, 0, 2.65f}, .55f))
+        {
+            houses.push_back(house);
+            middle = middle + house;
+        }
+    }
+    if (houses.size() != houseCount)
+    {
+        return;
+    }
+
+    middle = middle * (1.f / houseCount);
+    float closest = std::numeric_limits<float>::max();
+    for (int z = 2; z <= 6; z += 2)
+    {
+        for (int x = 2; x <= 6; x += 2)
+        {
+            const Vec3 point = chunk.tiles[z * TilesPerChunk + x];
+            const float distance = Distance(middle, point);
+            const bool overlapsHouse = std::any_of(houses.begin(), houses.end(), [&](Vec3 house)
+            {
+                return Distance(point, house) < 3.8f || Distance(point, house + Vec3{0, 0, 2.65f}) < 1.25f;
+            });
+            if (!overlapsHouse && distance < closest && clear(point, .9f))
+            {
+                closest = distance;
+                chunk.village.center = point;
+            }
+        }
+    }
+    if (closest == std::numeric_limits<float>::max())
+    {
+        return;
+    }
+    auto& village = chunk.village;
+    village.houses = std::move(houses);
+    using Kind = StreamVillage::Facility;
+    const auto plot = [&](Kind kind, Vec3 desired, float scale, ActorCollider bounds, int stage)
+    {
+        float nearest = std::numeric_limits<float>::max();
+        Vec3 chosen{};
+        const float radius = std::max(bounds.halfX, bounds.halfZ);
+        for (int z = 1; z < TilesPerChunk - 1; ++z)
+        {
+            for (int x = 1; x < TilesPerChunk - 1; ++x)
+            {
+                const Vec3 point = chunk.tiles[z * TilesPerChunk + x];
+                const float distance = Distance(desired, point);
+                if (distance < nearest && (kind != Kind::House || insideVillage(point)) && clear(point, radius) &&
+                    !village.Blocks(point, radius + .55f, WorldDevelopment::VillageGardenStage) &&
+                    std::none_of(village.houses.begin(), village.houses.end(), [&](Vec3 house)
+                    {
+                        return Distance(point, house + Vec3{0, 0, 2.65f}) < radius + 1.4f;
+                    }))
+                {
+                    nearest = distance;
+                    chosen = point;
+                }
+            }
+        }
+        if (nearest < std::numeric_limits<float>::max())
+        {
+            village.props.push_back({kind, chosen, scale, 0, stage, bounds});
+        }
+    };
+    const auto sized = [&](Kind kind, Vec3 desired, const FurnitureDimensions& dimensions, int stage)
+    {
+        const auto bounds = dimensions.HalfSize();
+        plot(kind, desired, dimensions.scale, {bounds.x, bounds.z, false}, stage);
+    };
+    const auto center = village.center;
+    const auto middleOfChunk = middleTile;
+    sized(Kind::Fire, center + Vec3{0, 0, 4.f}, SurvivalFacilitySize(FacilityKind::Campfire), 1);
+    sized(Kind::Rack, center + Vec3{-5.f, 0, -4.f}, SurvivalFacilitySize(FacilityKind::DryingRack), 2);
+    sized(Kind::Shelf, center + Vec3{5.f, 0, -4.f}, FurnitureSize(ResourceItem::WoodenShelf), 4);
+    sized(Kind::Chair, center + Vec3{0, 0, 7.f}, FurnitureSize(ResourceItem::RockingChair), 5);
+    plot(Kind::Lantern, middleOfChunk + Vec3{-10.f, 0, 0}, 1.65f, {.27f, .27f, false}, 6);
+    plot(Kind::Lantern, middleOfChunk + Vec3{10.f, 0, 0}, 1.65f, {.27f, .27f, false}, 6);
+    plot(Kind::House, middleOfChunk + Vec3{0, 0, -8.f}, StreamVillage::HouseRenderSize,
+         {StreamVillage::HouseHalfSize, StreamVillage::HouseHalfSize, false},
+         WorldDevelopment::VillageExpansionStage);
+    sized(Kind::Garden, center + Vec3{6.f, 0, 6.f}, SurvivalFacilitySize(FacilityKind::Garden),
+          WorldDevelopment::VillageGardenStage);
+    plot(Kind::Bucket, center + Vec3{7.f, 0, 6.f}, .9f, {.38f, .33f, false},
+         WorldDevelopment::VillageGardenStage);
+
+    constexpr int step = StreamVillage::PavingStep;
+    constexpr int radius = StreamVillage::ExpandedPavingRadius;
+    constexpr float edge = (radius + .5f) * step;
+    const auto addFence = [&](Vec3 point, Vec3 along, Vec3 inward, float yaw)
+    {
+        const Vec3 ground = point + inward * .1f;
+        constexpr float halfSpan = .5f * StreamVillage::PavingStep;
+        if (dryGround(ground, 0.f) &&
+            dryGround(ground - along * (halfSpan - .01f), 0.f) &&
+            dryGround(ground + along * (halfSpan - .01f), 0.f))
+        {
+            village.props.push_back({Kind::Fence, point, halfSpan, yaw,
+                                     WorldDevelopment::VillageFenceStage, {halfSpan, .14f, false}});
+        }
+    };
+    // Fence segments sit on the edge of the same grid as the paving.
+    // Leave a centered passage, with equal clearances on both sides.
+    for (float side : {-1.f, 1.f})
+    {
+        for (int slot = -radius; slot <= radius; ++slot)
+        {
+            if (std::abs(slot) <= 1)
+            {
+                continue;
+            }
+            const float offset = static_cast<float>(slot * step);
+            addFence(middleOfChunk + Vec3{offset, 0, side * edge}, {1, 0, 0}, {0, 0, -side}, 0.f);
+            addFence(middleOfChunk + Vec3{side * edge, 0, offset}, {0, 0, 1}, {-side, 0, 0}, 1.5707963f);
+        }
+    }
+
+    for (int z = -radius; z <= radius; ++z)
+    {
+        for (int x = -radius; x <= radius; ++x)
+        {
+            const Vec3 point = middleOfChunk + Vec3{float(step * x), .02f, float(step * z)};
+            if (dryGround(point, 0.f))
+            {
+                village.paving.push_back(point);
+            }
+        }
+    }
+}
+
+const StreamVillageEconomy* InfiniteWorldManager::VillageEconomyAt(ChunkCoordinate coordinate) const
+{
+    const auto found = villageEconomies.find(coordinate);
+    return found == villageEconomies.end() ? nullptr : &found->second;
+}
+
+void InfiniteWorldManager::SyncVillageFacilities(const WorldChunk& chunk, SceneGraph& scene) const
+{
+    const auto* economy = VillageEconomyAt(chunk.coordinate);
+    const auto* parent = scene.Find(chunk.id);
+    if (!economy || !parent)
+    {
+        return;
+    }
+    const ActorId parentId = parent->Id();
+    for (size_t i = 0; i < chunk.village.props.size(); ++i)
+    {
+        const auto& prop = chunk.village.props[i];
+        const auto name = chunk.id + "/village/prop/" + std::to_string(i);
+        if (prop.Active(economy->funds.fundedProjects))
+        {
+            auto& actor = scene.Ensure(name, parentId, prop.position);
+            scene.SetWorldYaw(actor.Id(), prop.yaw);
+            scene.SetCollider(actor.Id(), prop.collider);
+            actor.SetActive(true);
+        }
+        else if (auto* actor = scene.Find(name))
+        {
+            actor->SetActive(false);
+        }
+    }
+}
+
+void InfiniteWorldManager::GrantVillageDebugLevels(SceneGraph& scene)
+{
+    for (const auto& entry : active)
+    {
+        if (!entry.second.village.houses.empty())
+        {
+            villageEconomies[entry.first].funds.GrantDebugLevels();
+            SyncVillageFacilities(entry.second, scene);
+        }
+    }
+}
+
 void InfiniteWorldManager::Attach(WorldChunk& chunk, SceneGraph& scene, ActorId root)
 {
     if (scene.WasDestroyed(chunk.id))
         return;
     Actor& parent = scene.Ensure(chunk.id, root);
+    if (!chunk.village.houses.empty())
+    {
+        const auto chest = chunk.id + "/village/chest";
+        if (!scene.Find(chest))
+        {
+            auto& actor = scene.Ensure(chest, parent.Id(), chunk.village.center);
+            scene.SetCollider(actor.Id(), {StreamVillage::ChestHalfSize, StreamVillage::ChestHalfSize, false});
+            for (size_t i = 0; i < chunk.village.houses.size(); ++i)
+            {
+                auto& house = scene.Ensure(chunk.id + "/village/house/" + std::to_string(i), parent.Id(),
+                                           chunk.village.houses[i]);
+                scene.SetCollider(house.Id(), {StreamVillage::HouseHalfSize, StreamVillage::HouseHalfSize, false});
+            }
+        }
+    }
+    SyncVillageFacilities(chunk, scene);
     if (chunk.lakeShape >= 0 && !scene.Find(chunk.id + "/lake"))
     {
         Actor& lake = scene.Ensure(chunk.id + "/lake", parent.Id());
@@ -551,7 +1008,7 @@ void InfiniteWorldManager::Attach(WorldChunk& chunk, SceneGraph& scene, ActorId 
             {
                 actor->SetActive(false);
             }
-            if (resource.harvest.BlocksMovement())
+            if (!resource.loose && resource.harvest.BlocksMovement())
             {
                 scene.SetCollider(actor->Id(), {.65f, .65f, true});
             }
@@ -575,11 +1032,127 @@ void InfiniteWorldManager::Suspend(SceneGraph& scene)
     direction = {};
 }
 
-void InfiniteWorldManager::Update(Vec3 player, SceneGraph& scene, ActorId root, Season season)
+void InfiniteWorldManager::ScheduleMonsterRespawn(HumanNPC& npc)
+{
+    if (!npc.seasonalBoss && !npc.bossMinion)
+    {
+        if (npc.role == HumanRole::Hunter && npc.respawnAt < 0. &&
+            (npc.species == MonsterSpecies::Bee || npc.species == MonsterSpecies::Scorpion))
+        {
+            auto& record = seasonalBosses[npc.species == MonsterSpecies::Bee ? 0 : 1];
+            record.kills = std::min<unsigned>(BossArrivalKills, record.kills + 1);
+        }
+        npc.respawnAt = spawnClock + TimeWeatherManager::Instance().Settings().secondsPerDay;
+    }
+}
+
+std::int64_t InfiniteWorldManager::GrowthBaseline(double elapsed) const
+{
+    // One ordinary work reward per completed world day.
+    const double days = std::floor(std::max(0., elapsed) /
+        std::max(1., TimeWeatherManager::Instance().Settings().secondsPerDay));
+    const auto passive = days * 8. >= static_cast<double>(WorldDevelopment::ActorGrowth::ExperienceStorageLimit)
+        ? WorldDevelopment::ActorGrowth::ExperienceStorageLimit : static_cast<std::int64_t>(days * 8.);
+    return std::max(passive, residentBaseline);
+}
+
+void InfiniteWorldManager::RespawnMonsters(Vec3 player, SceneGraph& scene)
+{
+    if (spawnClock < nextSpawnScan)
+    {
+        return;
+    }
+    nextSpawnScan = spawnClock + .25;
+    int remaining = 2;
+    for (auto& entry : active)
+    {
+        for (auto& npc : entry.second.humans)
+        {
+            if (npc.role == HumanRole::Civilian)
+            {
+                npc.CatchUpResidentGrowth(GrowthBaseline(spawnClock));
+            }
+            else if (!npc.seasonalBoss && !npc.bossMinion)
+            {
+                npc.growth.CatchUp(GrowthBaseline(spawnClock), npc.health);
+            }
+            if (!npc.spawnPending && (npc.health > 0 || npc.respawnAt < 0. || npc.respawnAt > spawnClock))
+            {
+                continue;
+            }
+            auto* actor = scene.Find(npc.id);
+            if (!actor || scene.WasDestroyed(npc.id))
+            {
+                continue;
+            }
+            Vec3 spawn = npc.home;
+            const auto safe = [&](Vec3 point)
+            {
+                return OutsideVillageMap(point) && Distance(player, point) >= 12.f &&
+                       !scene.Blocks(point, .45f);
+            };
+            if (!safe(spawn))
+            {
+                // Proximity alone defers the spawn. A blocked anchor may use a nearby ground tile.
+                if (Distance(player, spawn) < 12.f)
+                {
+                    continue;
+                }
+                const auto& tiles = entry.second.tiles;
+                const auto fallback = std::find_if(tiles.begin(), tiles.end(), [&](Vec3 point)
+                {
+                    return Distance(point, npc.home) <= 8.f && safe(point);
+                });
+                if (fallback == tiles.end())
+                {
+                    continue;
+                }
+                spawn = *fallback;
+            }
+            const bool returning = !npc.spawnPending;
+            npc.spawnPending = false;
+            if (returning)
+            {
+                npc.growth = {};
+                if (!npc.seasonalBoss && !npc.bossMinion)
+                    npc.growth.CatchUp(GrowthBaseline(spawnClock), npc.health);
+                npc.lastForageDay = -1;
+                npc.health = npc.MaxHealth();
+            }
+            npc.position = npc.goal = npc.waypoint = spawn;
+            npc.hitFlash = npc.beeDeathRemaining = npc.attackCooldown = npc.routeTimer = npc.decisionTimer = 0.f;
+            npc.attackResident = -1;
+            npc.attackMonster.clear();
+            npc.retaliateAgainst.clear();
+            npc.retaliationCooldown = 0.f;
+            npc.forage = {};
+            npc.patrolGoal = false;
+            npc.rivalryStall = npc.rivalryRetry = 0.f;
+            npc.state = HumanState::Wander;
+            npc.pillbug = {};
+            npc.venom = {};
+            npc.respawnAt = -1.;
+            scene.SetWorldPosition(actor->Id(), spawn);
+            actor->SetActive(true);
+            if (returning)
+            {
+                ++npc.spawnGeneration;
+                changedHumans[npc.id] = npc;
+            }
+            if (--remaining == 0)
+            {
+                return;
+            }
+        }
+    }
+}
+
+void InfiniteWorldManager::Update(Vec3 player, SceneGraph& scene, ActorId root, Season season, double elapsed)
 {
     CpuScope scope(CpuMetric::StreamUpdate);
     if (!std::isfinite(player.x) || !std::isfinite(player.z))
         return;
+    spawnClock = std::max(spawnClock, elapsed);
     Vec3 movement = player - previousPlayer;
     previousPlayer = player;
     if (Distance(movement, {}) > .001f)
@@ -596,7 +1169,7 @@ void InfiniteWorldManager::Update(Vec3 player, SceneGraph& scene, ActorId root, 
 
     for (auto it = active.begin(); it != active.end();)
     {
-        if (ChunkDistance(it->first, center) > 3 && !wanted.count(it->first))
+        if (it->second.id != "debug-boss-arena" && ChunkDistance(it->first, center) > 3 && !wanted.count(it->first))
         {
             if (Actor* actor = scene.Find(it->second.id))
                 scene.Destroy(actor->Id(), false); // Eviction is not an intentional gameplay deletion.
@@ -624,9 +1197,22 @@ void InfiniteWorldManager::Update(Vec3 player, SceneGraph& scene, ActorId root, 
     {
         auto inserted = active.emplace(missing[i], Generate(missing[i], true, season));
         Attach(inserted.first->second, scene, root);
+        for (auto& npc : inserted.first->second.humans)
+        {
+            if (npc.role == HumanRole::Hunter && npc.health > 0 &&
+                (Distance(player, npc.home) < 12.f || scene.Blocks(npc.home, .45f)))
+            {
+                if (auto* actor = scene.Find(npc.id))
+                {
+                    npc.spawnPending = true;
+                    actor->SetActive(false);
+                }
+            }
+        }
     }
     Profiler::Set(PerfCounter::StreamChunks, active.size());
     Profiler::Set(PerfCounter::StreamOverrides, changed.size());
+    RespawnMonsters(player, scene);
 }
 
 bool InfiniteWorldManager::Loaded(Vec3 p) const
@@ -643,6 +1229,11 @@ PlacementFailure InfiniteWorldManager::CheckFacilityPlacement(Vec3 position, boo
     }
     const auto clear = [&](const WorldChunk& chunk)
     {
+        const auto* economy = VillageEconomyAt(chunk.coordinate);
+        if (!restoring && chunk.village.Blocks(position, 1.f, economy ? economy->funds.fundedProjects : 0))
+        {
+            return PlacementFailure::Facility;
+        }
         if (chunk.lakeRadius > 0 && Distance(position, chunk.lakeCenter) < chunk.lakeRadius + 1.5f)
         {
             return PlacementFailure::Lake;
@@ -714,6 +1305,11 @@ bool InfiniteWorldManager::CanWalk(Vec3 p) const
     if (!Loaded(p))
         return false;
     const auto& chunk = active.at(Coordinate(p));
+    const auto* economy = VillageEconomyAt(chunk.coordinate);
+    if (chunk.village.Blocks(p, .4f, economy ? economy->funds.fundedProjects : 0))
+    {
+        return false;
+    }
     if (chunk.lakeShape >= 0)
     {
         for (Vec3 offset : LakeOffsets(chunk.lakeShape))
@@ -731,8 +1327,50 @@ bool InfiniteWorldManager::CanWalk(Vec3 p) const
     }
     for (const auto& entry : active)
         for (const auto& resource : entry.second.resources)
-            if (resource.harvest.BlocksMovement() && Distance(p, resource.harvest.position) < 1.05f)
+            if (!resource.loose && resource.harvest.BlocksMovement() && Distance(p, resource.harvest.position) < 1.05f)
                 return false;
+    return true;
+}
+
+bool InfiniteWorldManager::PickUpLooseSupply(Vec3 player, Inventory& inventory, SceneGraph& scene,
+                                             ResourceItem& item, Vec3& location)
+{
+    StreamResource* closest = nullptr;
+    float best = 2.5f;
+    for (auto& entry : active)
+    {
+        for (auto& resource : entry.second.resources)
+        {
+            if (!resource.loose || !resource.harvest.AvailableToHarvest())
+            {
+                continue;
+            }
+            const float distance = Distance(player, resource.harvest.position);
+            if (distance < best && ClearHumanPath(player, resource.harvest.position, scene))
+            {
+                closest = &resource;
+                best = distance;
+            }
+        }
+    }
+    if (!closest)
+    {
+        return false;
+    }
+    item = closest->harvest.Item();
+    location = closest->harvest.position;
+    if (!inventory.Add(item, 1))
+    {
+        item = ResourceItem::Count;
+        return true;
+    }
+    closest->harvest.TakeLifeForage(spawnClock, true);
+    const auto record = changed.emplace(closest->id, closest->harvest);
+    record.first->second = closest->harvest;
+    if (auto* actor = scene.Find(closest->id))
+    {
+        actor->SetActive(false);
+    }
     return true;
 }
 
@@ -742,7 +1380,7 @@ bool InfiniteWorldManager::CanHarvest(const StreamResource& resource,
                                       const SceneGraph& scene) const
 {
     const Actor* actor = scene.Find(resource.id);
-    if (!actor || !scene.IsActive(actor->Id()) || !resource.harvest.AvailableToHarvest() ||
+    if (resource.loose || !actor || !scene.IsActive(actor->Id()) || !resource.harvest.AvailableToHarvest() ||
         !resource.harvest.InNeckRange(head))
         return false;
     // Check up to the near side of the target collider; the target itself must not block its hit.
@@ -792,6 +1430,7 @@ HarvestResult InfiniteWorldManager::Harvest(const std::string& id,
                 }
                 if (result == HarvestResult::Collected)
                 {
+                    resource.harvest.ScheduleGrassRegrowth(now);
                     resource.harvest.ScheduleFruitRegrowth(now, static_cast<unsigned>(strike ^ seed));
                 }
                 changed.erase(id);
@@ -807,7 +1446,7 @@ HarvestResult InfiniteWorldManager::Harvest(const std::string& id,
     return HarvestResult::Miss;
 }
 
-void InfiniteWorldManager::RefreshFruit(double now)
+void InfiniteWorldManager::RefreshFruit(double now, SceneGraph& scene)
 {
     const auto& time = TimeWeatherManager::Instance().State();
     if (!time.isNight)
@@ -828,7 +1467,15 @@ void InfiniteWorldManager::RefreshFruit(double now)
     {
         for (auto& resource : chunk.second.resources)
         {
-            if (resource.harvest.RefreshFruit(now) || resource.harvest.RefreshNocturnal())
+            const bool grassRegrew = resource.harvest.RefreshGrass(now);
+            if (grassRegrew)
+            {
+                if (auto* actor = scene.Find(resource.id))
+                {
+                    actor->SetActive(true);
+                }
+            }
+            if (grassRegrew || resource.harvest.RefreshFruit(now) || resource.harvest.RefreshNocturnal())
             {
                 const auto saved = changed.find(resource.id);
                 if (saved != changed.end())
@@ -863,6 +1510,1444 @@ const HumanNPC* InfiniteWorldManager::FindHuman(const std::string& id) const
     return nullptr;
 }
 
+void InfiniteWorldManager::AwardWorldActorGrowth(HumanNPC& npc, WorldDevelopment::LifeEvent event,
+                                              const MonsterGrowthObserver& onGrowth)
+{
+    const int fieldBonus = npc.role == HumanRole::Hunter && event != WorldDevelopment::LifeEvent::OpponentDefeated ? 4 : 0;
+    const auto previousLevel = npc.growth.Level();
+    const int previousHealth = npc.health;
+    const int previousMax = npc.MaxHealth();
+    npc.growth.Earn(event, npc.health, fieldBonus);
+    if (npc.role == HumanRole::Civilian)
+    {
+        npc.health = WorldDevelopment::AdjustResidentHealth(previousHealth, previousMax, npc.MaxHealth());
+    }
+    changedHumans[npc.id] = npc;
+    if (onGrowth)
+    {
+        onGrowth(npc, event);
+        if (npc.role == HumanRole::Civilian &&
+            WorldDevelopment::ResidentEquipmentUpgrade(previousLevel, npc.growth.Level()))
+        {
+            onGrowth(npc, WorldDevelopment::LifeEvent::ResidentEquipmentUnlocked);
+        }
+    }
+}
+
+bool InfiniteWorldManager::UpdateLifeForage(HumanNPC& npc, SceneGraph& scene,
+                                            std::int64_t day, float seconds, int& searches,
+                                            const MonsterGrowthObserver& onGrowth, StreamVillageEconomy::Worker* worker)
+{
+    auto& forage = npc.forage;
+    if (worker && worker->item != ResourceItem::Count)
+    {
+        return false;
+    }
+    const bool resident = npc.role == HumanRole::Civilian;
+    const auto canGather = [&](const StreamResource& source)
+    {
+        if (source.loose)
+        {
+            return worker && source.harvest.AvailableToHarvest();
+        }
+        return source.harvest.AvailableForLifeForage(resident) &&
+               (!resident || WorldDevelopment::ResidentCanGather(source.harvest.Item(), npc.growth.Level(),
+                                                                     worker && worker->axe, worker && worker->pickaxe));
+    };
+    const auto target = [&]() -> StreamResource*
+    {
+        const auto chunk = active.find({npc.forageChunkX, npc.forageChunkZ});
+        if (forage.target < 0 || chunk == active.end() ||
+            static_cast<size_t>(forage.target) >= chunk->second.resources.size())
+        {
+            return nullptr;
+        }
+        auto& source = chunk->second.resources[forage.target];
+        return canGather(source) ? &source : nullptr;
+    };
+    auto* source = target();
+    if (forage.target >= 0 && !source)
+    {
+        forage.Cancel();
+        forage.wait = 0.f;
+    }
+
+    if (forage.collected > 1.f)
+    {
+        npc.goal = npc.waypoint = npc.position;
+        return true;
+    }
+    if (!source)
+    {
+        if (forage.wait > 0.f || searches <= 0)
+        {
+            return false;
+        }
+        --searches;
+        forage.wait = 1.f;
+        const auto center = Coordinate(npc.position);
+        const bool explorer = worker && WorldDevelopment::ExploresForVillage(VillageProfession(npc));
+        const float homeRange = explorer ? 46.f : worker ? 18.f : 24.f;
+        float best = explorer ? 34.f : 25.f;
+        for (int z = center.z - 1; z <= center.z + 1; ++z)
+        {
+            for (int x = center.x - 1; x <= center.x + 1; ++x)
+            {
+                const auto chunk = active.find({x, z});
+                if (chunk == active.end())
+                {
+                    continue;
+                }
+                const auto& resources = chunk->second.resources;
+                for (size_t i = 0; i < resources.size(); ++i)
+                {
+                    const auto& resource = resources[i].harvest;
+                    const Vec3 ground{resource.position.x, 0, resource.position.z};
+                    const float distance = Distance(npc.position, ground);
+                    const auto profession = worker ? VillageProfession(npc) : WorldDevelopment::ResidentProfession::None;
+                    const bool tradeResource = worker && !resources[i].loose &&
+                        ((profession == WorldDevelopment::ResidentProfession::Carpenter && worker->axe &&
+                          resource.Item() == ResourceItem::Wood) ||
+                         (profession == WorldDevelopment::ResidentProfession::Mason && worker->pickaxe &&
+                          resource.Item() == ResourceItem::Stone));
+                    const float preference = tradeResource ? -50.f : resources[i].loose ? -20.f :
+                        WorldDevelopment::ProfessionPrefers(profession, resource.Item()) ? -12.f : 0.f;
+                    if ((tradeResource && distance >= 34.f) || distance + preference >= best || !canGather(resources[i]) ||
+                        (forage.blockedTime > 0.f && forage.blockedTarget == static_cast<int>(i) &&
+                         npc.blockedForageChunkX == x && npc.blockedForageChunkZ == z))
+                    {
+                        continue;
+                    }
+                    const float angle = std::atan2(npc.position.x - ground.x, npc.position.z - ground.z);
+                    for (const float turn : {0.f, 1.05f, -1.05f, 3.14159f})
+                    {
+                        const Vec3 direction{std::sin(angle + turn), 0, std::cos(angle + turn)};
+                        const float reach = resource.Aquatic() ? 2.85f : tradeResource ? 2.5f : 1.45f;
+                        const Vec3 approach = ground + direction * reach;
+                        if (!OutsideVillageMap(approach) || !Loaded(approach) || Distance(npc.home, approach) > homeRange ||
+                            scene.Blocks(approach))
+                        {
+                            continue;
+                        }
+                        const float score = distance + preference + (ClearHumanPath(npc.position, approach, scene) ? 0.f : 6.f);
+                        if (score < best)
+                        {
+                            best = score;
+                            forage.target = static_cast<int>(i);
+                            forage.approach = approach;
+                            npc.forageChunkX = x;
+                            npc.forageChunkZ = z;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        source = target();
+        if (!source)
+        {
+            return false;
+        }
+        npc.routeTimer = 0.f;
+        npc.waypoint = npc.position;
+        forage.wait = 30.f;
+    }
+
+    npc.goal = forage.approach;
+    if (Distance(npc.position, npc.goal) > .35f)
+    {
+        if (forage.wait <= 0.f)
+        {
+            npc.blockedForageChunkX = npc.forageChunkX;
+            npc.blockedForageChunkZ = npc.forageChunkZ;
+            forage.SkipBlockedTarget();
+            npc.goal = npc.waypoint = npc.position;
+        }
+        return true;
+    }
+
+    npc.goal = npc.waypoint = npc.position;
+    const Vec3 direction = source->harvest.position - npc.position;
+    npc.yaw = std::atan2(direction.x, direction.z);
+    scene.SetWorldYaw(scene.Find(npc.id)->Id(), npc.yaw);
+    const bool usingTool = worker && ((worker->pickaxe && source->harvest.Item() == ResourceItem::Stone) ||
+                                     (worker->axe && source->harvest.Item() == ResourceItem::Wood));
+    forage.progress += seconds * (usingTool ? 1.5f : 1.f) *
+                       WorldDevelopment::ResidentGatherSpeed(npc.Profession(), source->harvest.Item());
+    if (forage.progress >= (source->loose ? .45f : LifeForage::GatherSeconds) &&
+        source->harvest.TakeLifeForage(spawnClock, resident))
+    {
+        const auto previousLevel = npc.growth.Level();
+        npc.lastForageDay = day;
+        forage.Finish(source->harvest.Item(), false);
+        if (worker)
+        {
+            worker->item = source->harvest.Item();
+            worker->cargo = ResidentCargo::Gathered;
+        }
+        AwardWorldActorGrowth(npc, WorldDevelopment::LifeEvent::ResourceCollected, onGrowth);
+        forage.leveled = npc.growth.Level() > previousLevel;
+        const auto record = changed.emplace(source->id, source->harvest);
+        if (!record.second)
+        {
+            record.first->second = source->harvest;
+        }
+        if (source->harvest.Depleted() && !source->harvest.KeepsTree() && !source->harvest.Nocturnal())
+        {
+            if (auto* actor = scene.Find(source->id))
+            {
+                actor->SetActive(false);
+            }
+        }
+    }
+    return true;
+}
+WorldDevelopment::ResidentProfession HumanNPC::Profession() const
+{
+    if (role != HumanRole::Civilian)
+    {
+        return WorldDevelopment::ResidentProfession::None;
+    }
+    if (villageSlot == static_cast<int>(StreamVillage::MayorSlot))
+    {
+        return WorldDevelopment::ResidentProfession::Mayor;
+    }
+    if (villageSlot < 0)
+    {
+        return WorldDevelopment::ProfessionForResident(growth.Level(), -1);
+    }
+    const size_t slot = static_cast<size_t>(villageSlot);
+    constexpr size_t memberRanks[] = {1, 2, 3, 0, 0, 4, 5};
+    const size_t rank = slot < StreamVillage::ResidentCount ? memberRanks[slot] : slot - 1;
+    return WorldDevelopment::BalancedVillageProfession(growth.Level(), rank);
+}
+
+WorldDevelopment::ResidentProfession InfiniteWorldManager::VillageProfession(const HumanNPC& npc)
+{
+    return npc.Profession();
+}
+
+void HumanNPC::CatchUpResidentGrowth(std::int64_t baseline)
+{
+    if (baseline <= growth.experience)
+    {
+        return;
+    }
+    const int previousHealth = health;
+    const int previousMax = MaxHealth();
+    growth.CatchUp(baseline, health);
+    health = WorldDevelopment::AdjustResidentHealth(previousHealth, previousMax, MaxHealth());
+}
+
+std::string InfiniteWorldManager::FindVillageRecruit(const HumanNPC& mayor) const
+{
+    const auto village = active.find(Coordinate(mayor.home));
+    if (village == active.end() || VillageProfession(mayor) != WorldDevelopment::ResidentProfession::Mayor)
+    {
+        return {};
+    }
+    const auto* economy = VillageEconomyAt(village->first);
+    if (economy && economy->recruits.size() >= StreamVillage::RecruitLimit)
+    {
+        return {};
+    }
+    std::string result;
+    float nearest = 96.f;
+    for (const auto& entry : active)
+    {
+        if (entry.second.biome != village->second.biome)
+        {
+            continue;
+        }
+        for (const auto& candidate : entry.second.humans)
+        {
+            const float distance = Distance(candidate.position, village->second.village.center);
+            if (candidate.role == HumanRole::Civilian && candidate.health > 0 && candidate.villageSlot < 0 &&
+                VillageProfession(candidate) == WorldDevelopment::ResidentProfession::WanderingHunter &&
+                distance < nearest)
+            {
+                result = candidate.id;
+                nearest = distance;
+            }
+        }
+    }
+    return result;
+}
+
+bool InfiniteWorldManager::RecruitHunter(const HumanNPC& mayor, const std::string& hunterId, SceneGraph& scene)
+{
+    const auto village = active.find(Coordinate(mayor.home));
+    if (hunterId.empty() || village == active.end() || VillageProfession(mayor) != WorldDevelopment::ResidentProfession::Mayor)
+    {
+        return false;
+    }
+    auto& economy = villageEconomies[village->first];
+    if (economy.recruits.size() >= StreamVillage::RecruitLimit)
+    {
+        return false;
+    }
+    for (auto& entry : active)
+    {
+        auto& people = entry.second.humans;
+        const auto candidate = std::find_if(people.begin(), people.end(), [&](const auto& npc)
+        {
+            return npc.id == hunterId;
+        });
+        if (candidate == people.end())
+        {
+            continue;
+        }
+        if (entry.second.biome != village->second.biome || candidate->role != HumanRole::Civilian ||
+            candidate->health <= 0 || candidate->villageSlot >= 0 ||
+            VillageProfession(*candidate) != WorldDevelopment::ResidentProfession::WanderingHunter ||
+            Distance(candidate->position, village->second.village.center) >= 96.f)
+        {
+            return false;
+        }
+        const int price = WorldDevelopment::HunterRecruitmentPrice(candidate->growth.Level());
+        auto& destination = village->second;
+        auto* actor = scene.Find(candidate->id);
+        const auto* parent = scene.Find(destination.id);
+        if (economy.funds.savedGold < price || !actor || !parent || destination.village.houses.empty())
+        {
+            return false;
+        }
+        HumanNPC resident = *candidate;
+        const size_t rank = economy.recruits.size();
+        resident.villageSlot = static_cast<int>(StreamVillage::ResidentCount + rank);
+        resident.health = WorldDevelopment::AdjustResidentHealth(resident.health, candidate->MaxHealth(), resident.MaxHealth());
+        resident.home = destination.village.houses[rank % destination.village.houses.size()] + Vec3{0, 0, 2.65f};
+        resident.position = resident.goal = resident.waypoint = resident.home;
+        resident.retaliateAgainst.clear();
+        resident.state = HumanState::Wander;
+        resident.expedition = {};
+        resident.facilityRest = {};
+        resident.forage = {};
+        if (!scene.Reparent(actor->Id(), parent->Id()))
+        {
+            return false;
+        }
+        scene.SetWorldPosition(actor->Id(), resident.home);
+        people.erase(candidate);
+        destination.humans.push_back(resident);
+        recruitedHunterHomes.emplace(hunterId, village->first);
+        changedHumans.emplace(hunterId, resident).first->second = resident;
+        economy.recruits.push_back(hunterId);
+        economy.workers.emplace_back();
+        economy.funds.savedGold -= price;
+        return true;
+    }
+    return false;
+}
+
+bool InfiniteWorldManager::UpdateVillageExpedition(const WorldChunk& chunk, HumanNPC& npc, const SceneGraph& scene,
+                                                   std::int64_t day, float dt)
+{
+    if (!WorldDevelopment::ExploresForVillage(VillageProfession(npc)))
+    {
+        npc.expedition.phase = ResidentExpedition::Phase::None;
+        return false;
+    }
+    using Phase = ResidentExpedition::Phase;
+    auto& trip = npc.expedition;
+    if (trip.phase == Phase::None)
+    {
+        if (trip.lastDay == day || npc.forage.target >= 0)
+        {
+            return false;
+        }
+        const float heading = ((npc.random + static_cast<unsigned>(day) * 97) % 360) * .01745329252f;
+        const Vec3 desired = chunk.village.center + Vec3{std::cos(heading), 0, std::sin(heading)} * 40.f;
+        float best = std::numeric_limits<float>::max();
+        Vec3 destination{};
+        for (int z = chunk.coordinate.z - 2; z <= chunk.coordinate.z + 2; ++z)
+        {
+            for (int x = chunk.coordinate.x - 2; x <= chunk.coordinate.x + 2; ++x)
+            {
+                const auto nearby = active.find({x, z});
+                if (nearby == active.end())
+                {
+                    continue;
+                }
+                for (const Vec3 point : nearby->second.tiles)
+                {
+                    const float radius = Distance(point, chunk.village.center);
+                    const float score = Distance(point, desired);
+                    if (radius >= 28.f && radius <= 46.f && Distance(npc.home, point) <= 49.f &&
+                        score < best && !scene.Blocks(point))
+                    {
+                        best = score;
+                        destination = point;
+                    }
+                }
+            }
+        }
+        trip.lastDay = day;
+        if (best == std::numeric_limits<float>::max())
+        {
+            return false;
+        }
+        trip.phase = Phase::Scout;
+        trip.destination = destination;
+        trip.remaining = 40.f;
+        npc.routeTimer = 0.f;
+        npc.forage.Cancel();
+    }
+    trip.remaining -= dt;
+    if (trip.phase == Phase::Scout &&
+        (trip.remaining <= 0.f || Distance(npc.position, trip.destination) < .25f))
+    {
+        trip.phase = Phase::Return;
+        trip.destination = npc.home;
+        trip.remaining = 42.f;
+        npc.routeTimer = 0.f;
+    }
+    if (trip.phase == Phase::Return &&
+        (trip.remaining <= 0.f || Distance(npc.position, trip.destination) < .5f))
+    {
+        trip.phase = Phase::None;
+        return false;
+    }
+    npc.goal = trip.destination;
+    npc.speed = 2.1f;
+    return true;
+}
+
+bool InfiniteWorldManager::UpdateVillageGarden(WorldChunk& chunk, HumanNPC& npc, const SceneGraph& scene,
+                                               float dt, const MonsterGrowthObserver& onGrowth)
+{
+    using Phase = VillageGardenDuty::Phase;
+    using Kind = StreamVillage::Facility;
+    auto& village = villageEconomies[chunk.coordinate];
+    auto& duty = npc.gardenDuty;
+    if (village.funds.fundedProjects < WorldDevelopment::VillageGardenStage ||
+        spawnClock < village.gardenReadyAt || TimeWeatherManager::Instance().State().LakeFrozen())
+    {
+        duty.Reset();
+        return false;
+    }
+    duty.retry = std::max(0.f, duty.retry - dt);
+    if (duty.retry > 0.f)
+    {
+        return false;
+    }
+    const auto facility = [&](Kind kind)
+    {
+        return std::find_if(chunk.village.props.begin(), chunk.village.props.end(), [&](const auto& prop)
+        {
+            return prop.kind == kind;
+        });
+    };
+    const auto bucket = facility(Kind::Bucket);
+    const auto garden = facility(Kind::Garden);
+    if (bucket == chunk.village.props.end() || garden == chunk.village.props.end() ||
+        !village.ClaimGarden(npc.id, spawnClock))
+    {
+        duty.Reset();
+        return false;
+    }
+    const auto canStand = [&](Vec3 point)
+    {
+        return OutsideVillageMap(point) && Loaded(point) && !scene.Blocks(point) && !IsLakeWater(point);
+    };
+    const Vec3 destinations[] = {bucket->position, duty.shore, garden->position, chunk.village.center};
+    Vec3 target = destinations[static_cast<size_t>(duty.phase)];
+    target.y = 0.f;
+    const float reach = duty.phase == Phase::Pond ? .22f : 2.65f;
+    if (Distance(npc.position, target) > reach)
+    {
+        if (duty.phase != Phase::Pond)
+        {
+            float best = std::numeric_limits<float>::max();
+            Vec3 approach{};
+            for (int side = 0; side < 8; ++side)
+            {
+                const float angle = side * .78539816f;
+                const Vec3 candidate = target + Vec3{2.45f * std::cos(angle), 0, 2.45f * std::sin(angle)};
+                const float score = Distance(npc.position, candidate);
+                if (score < best && canStand(candidate))
+                {
+                    approach = candidate;
+                    best = score;
+                }
+            }
+            if (best == std::numeric_limits<float>::max())
+            {
+                duty.Reset(12.f);
+                return false;
+            }
+            target = approach;
+        }
+        if (!canStand(target))
+        {
+            duty.Reset(12.f);
+            return false;
+        }
+        if (Distance(npc.goal, target) > .35f)
+        {
+            npc.routeTimer = 0.f;
+        }
+        npc.goal = target;
+        npc.speed = 1.85f;
+        npc.forage.Cancel();
+        duty.active = true;
+        return true;
+    }
+
+    duty.active = true;
+    npc.forage.Cancel();
+    npc.goal = npc.waypoint = npc.position;
+    switch (duty.phase)
+    {
+    case Phase::Bucket:
+    {
+        float best = std::numeric_limits<float>::max();
+        const auto tryShore = [&](Vec3 water, float radius, int sides)
+        {
+            for (int side = 0; side < sides; ++side)
+            {
+                const float angle = side * 6.2831853f / sides;
+                const Vec3 candidate = water + Vec3{radius * std::cos(angle), -water.y, radius * std::sin(angle)};
+                if (!canStand(candidate) || Distance(candidate, npc.home) > VillageGardenDuty::SearchRadius)
+                {
+                    continue;
+                }
+                const float score = Distance(npc.position, candidate) +
+                                    (ClearHumanPath(npc.position, candidate, scene) ? 0.f : 30.f);
+                if (score < best)
+                {
+                    best = score;
+                    duty.shore = candidate;
+                }
+            }
+        };
+        for (const auto& entry : active)
+        {
+            const auto& lake = entry.second;
+            if (lake.lakeRadius <= 0 || Distance(lake.lakeCenter, npc.home) > VillageGardenDuty::SearchRadius + 10.f)
+            {
+                continue;
+            }
+            if (lake.lakeShape >= 0)
+            {
+                for (const Vec3 offset : LakeOffsets(lake.lakeShape))
+                {
+                    tryShore(lake.lakeCenter + offset, TileSize * .5f + .55f, 4);
+                }
+            }
+            tryShore(lake.lakeCenter, lake.lakeRadius + .75f, 16);
+        }
+        if (best == std::numeric_limits<float>::max())
+        {
+            duty.Reset(12.f);
+            return false;
+        }
+        village.gardenBucketAway = true;
+        duty.phase = Phase::Pond;
+        break;
+    }
+    case Phase::Pond:
+        duty.phase = Phase::Water;
+        break;
+    case Phase::Water:
+        npc.yaw = std::atan2(target.x - npc.position.x, target.z - npc.position.z);
+        duty.watering += dt;
+        if (duty.watering >= VillageGardenDuty::WateringSeconds)
+        {
+            village.gardenBucketAway = false;
+            duty.phase = Phase::Chest;
+        }
+        break;
+    case Phase::Chest:
+        if (village.StoreGardenHarvest(spawnClock))
+        {
+            AwardWorldActorGrowth(npc, WorldDevelopment::LifeEvent::WorkCompleted, onGrowth);
+        }
+        duty.Reset(12.f);
+        break;
+    }
+    return true;
+}
+
+bool InfiniteWorldManager::UpdateVillageRest(WorldChunk& chunk, HumanNPC& npc, SceneGraph& scene, float dt)
+{
+    auto& rest = npc.facilityRest;
+    const auto* economy = VillageEconomyAt(chunk.coordinate);
+    if (!economy)
+    {
+        return false;
+    }
+    const int maximum = npc.MaxHealth();
+    const bool needsRecovery = ResidentNeedsRecovery(npc.health, maximum);
+    if (needsRecovery && rest.prop >= 0 && rest.activity != ResidentFacilityActivity::Seat)
+    {
+        rest.End();
+        rest.cooldown = 0.f;
+    }
+    if (rest.prop < 0)
+    {
+        rest.cooldown = std::max(0.f, rest.cooldown - dt);
+        if (rest.cooldown > 0.f || (!needsRecovery &&
+            (npc.forage.target >= 0 || economy->workers[npc.villageSlot].item != ResourceItem::Count)))
+        {
+            return false;
+        }
+        using Kind = StreamVillage::Facility;
+        constexpr Kind choices[] = {Kind::Chair, Kind::Fire, Kind::Garden};
+        for (size_t option = 0; option < (needsRecovery ? 1 : std::size(choices)); ++option)
+        {
+            const auto preference = needsRecovery ? 0 : (rest.visits + option) % std::size(choices);
+            for (size_t i = 0; i < chunk.village.props.size(); ++i)
+            {
+                const auto& prop = chunk.village.props[i];
+                if (prop.kind != choices[preference] || !prop.Active(economy->funds.fundedProjects) ||
+                    Distance(npc.position, prop.position) > 20.f ||
+                    std::any_of(chunk.humans.begin(), chunk.humans.end(), [&](const auto& other)
+                    {
+                        return other.facilityRest.prop == static_cast<int>(i);
+                    }))
+                {
+                    continue;
+                }
+                const float clearance = std::max(TileSize * .55f,
+                                                 std::max(prop.collider.halfX, prop.collider.halfZ) + .75f);
+                const Vec3 approach = prop.position + Vec3{clearance * std::sin(prop.yaw), -prop.position.y,
+                                                           clearance * std::cos(prop.yaw)};
+                if (!Loaded(approach) || scene.Blocks(approach))
+                {
+                    continue;
+                }
+                npc.forage.Cancel();
+                rest.prop = static_cast<int>(i);
+                rest.activity = static_cast<ResidentFacilityActivity>(preference);
+                rest.seat = prop.position;
+                rest.approach = approach;
+                rest.yaw = prop.yaw;
+                ++rest.visits;
+                npc.routeTimer = 0.f;
+                break;
+            }
+            if (rest.prop >= 0)
+            {
+                break;
+            }
+        }
+        if (rest.prop < 0)
+        {
+            rest.End();
+            return false;
+        }
+    }
+    if (!chunk.village.props[rest.prop].Active(economy->funds.fundedProjects))
+    {
+        rest.End();
+        return false;
+    }
+    if (Distance(npc.position, rest.approach) > .17f)
+    {
+        rest.approachTime += dt;
+        if (rest.approachTime >= 15.f)
+        {
+            rest.End();
+            return false;
+        }
+        npc.goal = rest.approach;
+        npc.speed = 1.65f;
+        return true;
+    }
+    npc.goal = npc.waypoint = npc.position;
+    npc.yaw = rest.activity == ResidentFacilityActivity::Seat ? rest.yaw : rest.yaw + 3.14159265f;
+    if (auto* actor = scene.Find(npc.id))
+    {
+        scene.SetWorldYaw(actor->Id(), npc.yaw);
+    }
+    const bool resting = rest.Advance(dt);
+    if (!resting && rest.activity == ResidentFacilityActivity::Seat)
+    {
+        npc.health = std::min(maximum, npc.health + ResidentChairRecovery(maximum));
+        changedHumans[npc.id] = npc;
+        return true;
+    }
+    return resting;
+}
+
+bool InfiniteWorldManager::UpdateVillageWork(WorldChunk& chunk, HumanNPC& npc, SceneGraph& scene,
+                                             std::int64_t day, const MonsterGrowthObserver& onGrowth, bool recoveryOnly)
+{
+    auto& economy = villageEconomies[chunk.coordinate];
+    auto& worker = economy.workers[npc.villageSlot];
+    using Kind = StreamVillage::Facility;
+    using Profession = WorldDevelopment::ResidentProfession;
+    using Item = ResourceItem;
+    const auto station = [&](Kind kind) -> const StreamVillage::Prop*
+    {
+        for (const auto& prop : chunk.village.props)
+        {
+            if (prop.kind == kind && prop.Active(economy.funds.fundedProjects))
+            {
+                return &prop;
+            }
+        }
+        return nullptr;
+    };
+    const auto* shelf = station(Kind::Shelf);
+    const auto* fire = station(Kind::Fire);
+    const auto* rack = station(Kind::Rack);
+    const auto profession = VillageProfession(npc);
+    const bool cook = profession == Profession::Cook;
+    const bool smith = profession == Profession::Blacksmith;
+    const auto slot = [](Item item) { return static_cast<size_t>(item); };
+    const auto canDry = [&](Item item) { return rack && economy.drying == Item::Count && item != Item::Coconut; };
+    const auto canRoast = [&](Item item) { return fire && (item == Item::Banana || item == Item::Coconut); };
+    enum class Task { Deposit, TakeFood, Dry, Roast, Recover, Display, Eat, TakeRecipe, Forge, Equip, Woodwork };
+    Task task = Task::Deposit;
+    Vec3 destination = chunk.village.center;
+    Item item = worker.item;
+    const VillageForgeRecipe* recipe = nullptr;
+
+    bool eatFromStock = false;
+    if (recoveryOnly)
+    {
+        item = Item::Count;
+        for (const auto food : VillageMeals)
+        {
+            if (shelf && economy.CanTake(food, spawnClock))
+            {
+                item = food;
+                destination = shelf->position;
+                break;
+            }
+        }
+        if (item == Item::Count)
+        {
+            for (const auto food : VillageMeals)
+            {
+                if (economy.stock[slot(food)] > 0)
+                {
+                    item = food;
+                    eatFromStock = true;
+                    break;
+                }
+            }
+        }
+        task = Task::Eat;
+    }
+    else if (item != Item::Count)
+    {
+        switch (worker.cargo)
+        {
+        case ResidentCargo::Gathered:
+            break;
+        case ResidentCargo::Ingredient:
+            if (shelf && canDry(item))
+            {
+                task = Task::Dry;
+                destination = rack->position;
+            }
+            else if (shelf && canRoast(item))
+            {
+                task = Task::Roast;
+                destination = fire->position;
+            }
+            break;
+        case ResidentCargo::Prepared:
+            if (shelf)
+            {
+                task = Task::Display;
+                destination = shelf->position;
+            }
+            break;
+        case ResidentCargo::ForgeMaterials:
+        case ResidentCargo::WorkshopWood:
+            if (shelf)
+            {
+                task = worker.cargo == ResidentCargo::ForgeMaterials ? Task::Forge : Task::Woodwork;
+                destination = shelf->position + Vec3{0, 0, 2.f};
+            }
+            break;
+        }
+    }
+    else if (shelf)
+    {
+        if (item == Item::Count)
+        {
+            const bool guard = profession == Profession::PatrolGuard;
+            const Item needs[] = {
+                profession == Profession::Carpenter && !worker.axe ? Item::Axe : Item::Count,
+                profession == Profession::Mason && !worker.pickaxe ? Item::Pickaxe : Item::Count,
+                (guard || (!cook && !smith && npc.growth.Level() >= WorldDevelopment::ResidentWeaponLevel)) &&
+                    !worker.weapon ?
+                    Item::Staff : Item::Count,
+                !worker.armor ? Item::ShellVest : Item::Count,
+                profession == Profession::Carpenter ? Item::Wood : Item::Count
+            };
+            for (auto need : needs)
+            {
+                if (need != Item::Count && economy.CanTake(need, spawnClock))
+                {
+                    task = Task::Equip;
+                    item = need;
+                    destination = shelf->position;
+                    break;
+                }
+            }
+        }
+        if (item == Item::Count && smith)
+        {
+            int carpentersWithoutAxe = 0;
+            int masonsWithoutPickaxe = 0;
+            for (const auto& member : chunk.humans)
+            {
+                if (member.role != HumanRole::Civilian || member.health <= 0 || member.villageSlot < 0)
+                {
+                    continue;
+                }
+                const auto& equipment = economy.workers[member.villageSlot];
+                const auto job = VillageProfession(member);
+                carpentersWithoutAxe += job == Profession::Carpenter && !equipment.axe;
+                masonsWithoutPickaxe += job == Profession::Mason && !equipment.pickaxe;
+            }
+            recipe = NextVillageForgeRecipe(economy, carpentersWithoutAxe, masonsWithoutPickaxe);
+            if (recipe)
+            {
+                item = recipe->output;
+                task = Task::TakeRecipe;
+            }
+        }
+        if (item == Item::Count && cook)
+        {
+            if (rack && economy.drying != Item::Count && spawnClock >= economy.dryingReadyAt)
+            {
+                item = economy.drying;
+                task = Task::Recover;
+                destination = rack->position;
+            }
+            else
+            {
+                for (auto input : {Item::Banana, Item::Coconut, Item::Mushroom, Item::Seaweed})
+                {
+                    if (economy.stock[slot(input)] > 0 && (canDry(input) || canRoast(input)))
+                    {
+                        item = input;
+                        task = Task::TakeFood;
+                        break;
+                    }
+                }
+            }
+        }
+        if (item == Item::Count &&
+            (npc.health < npc.MaxHealth() || worker.lastMeal != day))
+        {
+            for (const auto food : VillageMeals)
+            {
+                if (economy.CanTake(food, spawnClock))
+                {
+                    task = Task::Eat;
+                    item = food;
+                    destination = shelf->position;
+                    break;
+                }
+            }
+        }
+    }
+    if (item == Item::Count)
+    {
+        return false;
+    }
+
+    npc.forage.Cancel();
+    npc.speed = 1.85f;
+    if (Distance(npc.position, destination) > 2.9f)
+    {
+        if (npc.hasVillageWorkApproach && Distance(destination, npc.villageWorkStation) < .1f &&
+            Loaded(npc.villageWorkApproach) && !scene.Blocks(npc.villageWorkApproach))
+        {
+            npc.goal = npc.villageWorkApproach;
+            return true;
+        }
+
+        float nearest = std::numeric_limits<float>::max();
+        Vec3 target = npc.position;
+        for (int direction = 0; direction < 8; ++direction)
+        {
+            const float angle = direction * .78539816f;
+            const Vec3 approach = destination + Vec3{2.6f * std::cos(angle), 0, 2.6f * std::sin(angle)};
+            if (!Loaded(approach) || !OutsideVillageMap(approach) || scene.Blocks(approach))
+            {
+                continue;
+            }
+            const float score = Distance(npc.position, approach) +
+                                (ClearHumanPath(npc.position, approach, scene) ? 0.f : 20.f);
+            if (score < nearest)
+            {
+                nearest = score;
+                target = approach;
+            }
+        }
+        if (nearest == std::numeric_limits<float>::max())
+        {
+            npc.villageWorkRetry = 5.f;
+            return false;
+        }
+        if (Distance(npc.goal, target) > .1f)
+        {
+            npc.routeTimer = 0.f;
+        }
+        npc.goal = target;
+        npc.villageWorkStation = destination;
+        npc.villageWorkApproach = target;
+        npc.hasVillageWorkApproach = true;
+        return true;
+    }
+    npc.hasVillageWorkApproach = false;
+    npc.goal = npc.waypoint = npc.position;
+
+    const bool producing = task == Task::Forge || task == Task::Roast || task == Task::Dry;
+    if (producing)
+    {
+        const Vec3 facing = destination - npc.position;
+        npc.yaw = std::atan2(facing.x, facing.z);
+        if (const auto* actor = scene.Find(npc.id))
+        {
+            scene.SetWorldYaw(actor->Id(), npc.yaw);
+        }
+        if (!worker.production.Ready(item, spawnClock, WorldDevelopment::ProfessionStats(profession).production))
+        {
+            return true;
+        }
+    }
+    const size_t index = slot(item);
+    switch (task)
+    {
+    case Task::Deposit:
+        if (economy.stock[index] >= VillageEconomy::SupplyLimit)
+        {
+            return false;
+        }
+        ++economy.stock[index];
+        if (worker.cargo == ResidentCargo::Gathered && economy.DepositIncome(WorldDevelopment::SalePrice(item)))
+        {
+            SyncVillageFacilities(chunk, scene);
+        }
+        worker.item = Item::Count;
+        break;
+    case Task::TakeFood:
+        --economy.stock[index];
+        worker.item = item;
+        worker.cargo = ResidentCargo::Ingredient;
+        break;
+    case Task::Dry:
+        economy.drying = item;
+        economy.dryingReadyAt = spawnClock + TimeWeatherManager::Instance().Settings().secondsPerDay * .5;
+        worker.item = Item::Count;
+        break;
+    case Task::Roast:
+        worker.item = item == Item::Banana ? Item::RoastedBanana : Item::RoastedCoconut;
+        worker.cargo = ResidentCargo::Prepared;
+        break;
+    case Task::Recover:
+        economy.drying = Item::Count;
+        economy.dryingReadyAt = 0.;
+        worker.item = item;
+        worker.cargo = ResidentCargo::Prepared;
+        break;
+    case Task::Display:
+        if (!economy.PutOnDisplay(item, spawnClock))
+        {
+            return false;
+        }
+        worker.item = Item::Count;
+        break;
+    case Task::Eat:
+        --(eatFromStock ? economy.stock : economy.display)[index];
+        worker.lastMeal = day;
+        npc.health += std::min(npc.MaxHealth() - npc.health, std::max(5, ItemNutrition(item).health));
+        changedHumans[npc.id] = npc;
+        break;
+    case Task::TakeRecipe:
+        for (const auto input : recipe->materials)
+        {
+            if (input.count > 0)
+            {
+                economy.stock[slot(input.item)] -= input.count;
+            }
+        }
+        worker.item = item;
+        worker.cargo = item == Item::Wood ? ResidentCargo::Prepared : ResidentCargo::ForgeMaterials;
+        break;
+    case Task::Forge:
+        worker.cargo = ResidentCargo::Prepared;
+        break;
+    case Task::Equip:
+        --economy.display[index];
+        worker.axe |= item == Item::Axe;
+        worker.pickaxe |= item == Item::Pickaxe;
+        worker.weapon |= item == Item::Staff;
+        worker.armor |= item == Item::ShellVest;
+        if (item == Item::Wood)
+        {
+            worker.item = item;
+            worker.cargo = ResidentCargo::WorkshopWood;
+        }
+        break;
+    case Task::Woodwork:
+        worker.item = Item::Count;
+        AwardWorldActorGrowth(npc, WorldDevelopment::LifeEvent::WorkCompleted, onGrowth);
+        break;
+    }
+    const bool completedWork = task == Task::Forge || task == Task::Woodwork || task == Task::Dry ||
+                               task == Task::Roast;
+    if (completedWork && worker.lastWork != day)
+    {
+        worker.lastWork = day;
+        if (economy.DepositIncome(12))
+        {
+            SyncVillageFacilities(chunk, scene);
+        }
+    }
+    return true;
+}
+
+void InfiniteWorldManager::AdvanceBossEntrances(float dt)
+{
+    for (auto& effect : bossEntrances)
+    {
+        effect.remaining = std::max(0.f, effect.remaining - dt);
+    }
+}
+
+bool InfiniteWorldManager::ConsumeBossAppearance()
+{
+    const bool appeared = bossAppearancePending;
+    bossAppearancePending = false;
+    return appeared;
+}
+
+#ifndef NDEBUG
+void InfiniteWorldManager::RaiseDebugActorLevels(int minimumLevel)
+{
+    const auto raise = [minimumLevel](HumanNPC& actor)
+    {
+        const int previousMax = actor.MaxHealth();
+        actor.growth.EnsureLevel(minimumLevel);
+        if (actor.health > 0)
+        {
+            actor.health += actor.MaxHealth() - previousMax;
+        }
+    };
+    for (auto& chunk : active)
+    {
+        for (auto& actor : chunk.second.humans)
+        {
+            raise(actor);
+        }
+    }
+    for (auto& entry : changedHumans)
+    {
+        raise(entry.second);
+    }
+}
+
+const WorldChunk* InfiniteWorldManager::DebugBossChunk() const
+{
+    const auto found = active.find({-1000000, -1000000});
+    return found == active.end() ? nullptr : &found->second;
+}
+
+const char* InfiniteWorldManager::SpawnDebugBoss(Vec3 position, SceneGraph& scene)
+{
+    const auto* root = scene.Find("actors");
+    if (!root)
+    {
+        return nullptr;
+    }
+    auto& arena = active[{-1000000, -1000000}];
+    const auto season = TimeWeatherManager::Instance().State().season;
+    const auto species = arena.humans.empty()
+        ? (season == Season::Summer ? MonsterSpecies::Scorpion : MonsterSpecies::Bee)
+        : (arena.humans.front().species == MonsterSpecies::Bee ? MonsterSpecies::Scorpion : MonsterSpecies::Bee);
+    arena.id = "debug-boss-arena";
+    if (const auto* old = scene.Find(arena.id))
+    {
+        scene.Destroy(old->Id(), false);
+    }
+    arena.humans.clear();
+    debugBossRecord = {};
+    auto& parent = scene.Ensure(arena.id, root->Id());
+    HumanNPC boss;
+    boss.id = arena.id + "/boss";
+    boss.role = HumanRole::Hunter;
+    boss.species = species;
+    boss.seasonalBoss = boss.debugBoss = true;
+    boss.home = boss.position = boss.goal = boss.waypoint = position;
+    boss.health = boss.MaxHealth();
+    scene.Ensure(boss.id, parent.Id(), position);
+    arena.humans.push_back(std::move(boss));
+    bossEntrances[2] = {position, BossEntrance::Duration, species == MonsterSpecies::Bee ? 0u : 1u};
+    bossAppearancePending = true;
+    return arena.humans.front().DisplayName();
+}
+#endif
+
+std::array<InfiniteWorldManager::BossArrivalProgress, 2> InfiniteWorldManager::BossArrivals() const
+{
+    const double secondsPerDay = TimeWeatherManager::Instance().Settings().secondsPerDay;
+    std::array<BossArrivalProgress, 2> result{};
+    for (size_t i = 0; i < result.size(); ++i)
+    {
+        const auto& record = seasonalBosses[i];
+        const double due = record.nextAppearance > 0. ? record.nextAppearance : BossArrivalDays * secondsPerDay;
+        result[i] = {record.kills, std::max(0., due - spawnClock) * 24. / secondsPerDay, record.health > 0};
+    }
+    return result;
+}
+
+void InfiniteWorldManager::UpdateSeasonalBosses(Vec3 player, SceneGraph& scene)
+{
+    const double interval = BossArrivalDays * TimeWeatherManager::Instance().Settings().secondsPerDay;
+    if (!OutsideVillageMap(player))
+        return;
+    for (auto& entry : active)
+    {
+        auto& humans = entry.second.humans;
+        humans.erase(std::remove_if(humans.begin(), humans.end(), [&](const HumanNPC& npc) {
+            if (!npc.bossMinion || npc.debugBoss ||
+                seasonalBosses[npc.species == MonsterSpecies::Bee ? 0 : 1].health > 0)
+                return false;
+            if (const auto* actor = scene.Find(npc.id))
+                scene.Destroy(actor->Id(), false);
+            return true;
+        }), humans.end());
+    }
+    for (unsigned season = 0; season < seasonalBosses.size(); ++season)
+    {
+        auto& record = seasonalBosses[season];
+        const auto species = season == 0 ? MonsterSpecies::Bee : MonsterSpecies::Scorpion;
+        const bool present = std::any_of(active.begin(), active.end(), [&](const auto& entry) {
+            return std::any_of(entry.second.humans.begin(), entry.second.humans.end(), [&](const HumanNPC& npc) {
+                return npc.seasonalBoss && !npc.debugBoss && npc.species == species && npc.health > 0;
+            });
+        });
+        const bool sameEncounter = record.health > 0;
+        const double due = record.nextAppearance > 0. ? record.nextAppearance : interval;
+        if (present || (!sameEncounter && record.kills < BossArrivalKills && spawnClock < due))
+            continue;
+        const double cycle = sameEncounter ? record.cycle : record.cycle + 1.;
+        const unsigned day = 0;
+        const std::string id = "seasonal-boss/" + std::to_string(season) + "/0/" +
+                               std::to_string(static_cast<unsigned long long>(cycle));
+        const Biome habitat = season == 0 ? Biome::Grassland : Biome::Desert;
+        WorldChunk* site = nullptr;
+        Vec3 position;
+        float bestScore = 50.f;
+        for (auto& entry : active)
+        {
+            auto& chunk = entry.second;
+            if (chunk.biome != habitat)
+            {
+                continue;
+            }
+            bool preferredSite = chunk.lakeRadius > 0.f || chunk.lakeShape >= 0;
+            if (season == 0)
+            {
+                const auto coordinate = chunk.coordinate;
+                preferredSite = BiomeForChunk(seed, {coordinate.x - 1, coordinate.z}) == Biome::Forest ||
+                                BiomeForChunk(seed, {coordinate.x + 1, coordinate.z}) == Biome::Forest ||
+                                BiomeForChunk(seed, {coordinate.x, coordinate.z - 1}) == Biome::Forest ||
+                                BiomeForChunk(seed, {coordinate.x, coordinate.z + 1}) == Biome::Forest;
+            }
+            for (const auto& monster : chunk.humans)
+            {
+                if (monster.role != HumanRole::Hunter || monster.bossMinion)
+                {
+                    continue;
+                }
+                for (const Vec3 offset : {Vec3{4, 0, 0}, Vec3{-4, 0, 0}, Vec3{0, 0, 4}, Vec3{0, 0, -4}})
+                {
+                    const Vec3 point = monster.home + offset;
+                    const float distance = Distance(point, player);
+                    const float score = distance + (preferredSite ? 0.f : 8.f);
+                    const auto coordinate = Coordinate(point);
+                    if (distance >= 16.f && distance < 42.f && score < bestScore &&
+                        coordinate.x == chunk.coordinate.x && coordinate.z == chunk.coordinate.z &&
+                        OutsideVillageMap(point) && !scene.Blocks(point, 1.2f))
+                    {
+                        bestScore = score;
+                        site = &chunk;
+                        position = point;
+                    }
+                }
+            }
+        }
+        if (!site)
+        {
+            continue;
+        }
+
+        HumanNPC boss;
+        boss.id = id;
+        boss.role = HumanRole::Hunter;
+        boss.species = season == 0 ? MonsterSpecies::Bee : MonsterSpecies::Scorpion;
+        boss.seasonalBoss = true;
+        boss.home = boss.position = boss.goal = boss.waypoint = position;
+        boss.health = sameEncounter ? record.health : boss.MaxHealth();
+        if (!sameEncounter)
+        {
+            record = {cycle, day, boss.health, false, false, 0, spawnClock + interval};
+        }
+        auto& actor = scene.Ensure(boss.id, scene.Find(site->id)->Id());
+        scene.SetWorldPosition(actor.Id(), position);
+        site->humans.push_back(std::move(boss));
+        if (!sameEncounter)
+        {
+            bossEntrances[season] = {position, BossEntrance::Duration, season};
+            bossAppearancePending = true;
+        }
+    }
+}
+
+void InfiniteWorldManager::RecordSeasonalBossHealth(const HumanNPC& boss)
+{
+    if (!boss.debugBoss)
+    {
+        auto& record = seasonalBosses[boss.species == MonsterSpecies::Bee ? 0 : 1];
+        if (record.health > 0 && boss.health == 0)
+            record.nextAppearance = spawnClock + BossArrivalDays * TimeWeatherManager::Instance().Settings().secondsPerDay;
+        record.health = boss.health;
+    }
+}
+
+void InfiniteWorldManager::SpawnBossMinions(WorldChunk& chunk, HumanNPC& boss, SceneGraph& scene, unsigned count)
+{
+    const auto origin = boss.position;
+    const auto species = boss.species;
+    const bool debug = boss.debugBoss;
+    const auto prefix = boss.id + "/minion/" + std::to_string(count) + "/";
+    const auto parent = scene.Find(chunk.id)->Id();
+    unsigned spawned = 0;
+    for (unsigned i = 0; i < 40 && spawned < count; ++i)
+    {
+        const float angle = 2.399963f * i;
+        const float radius = 2.5f + .12f * i;
+        const Vec3 point = origin + Vec3{std::sin(angle) * radius, 0, std::cos(angle) * radius};
+        if ((!debug && (!OutsideVillageMap(point) || !Loaded(point))) || scene.Blocks(point, .45f))
+        {
+            continue;
+        }
+        HumanNPC minion;
+        minion.id = prefix + std::to_string(spawned++);
+        minion.role = HumanRole::Hunter;
+        minion.species = species;
+        minion.bossMinion = true;
+        minion.debugBoss = debug;
+        minion.health = minion.MaxHealth();
+        minion.random = seed ^ (i + 1);
+        minion.position = minion.home = minion.goal = minion.waypoint = point;
+        auto& actor = scene.Ensure(minion.id, parent);
+        scene.SetWorldPosition(actor.Id(), point);
+        chunk.humans.push_back(std::move(minion));
+    }
+}
+
+bool InfiniteWorldManager::UpdateSeasonalBoss(HumanNPC& boss, float seconds, Vec3 player, bool playerInDanger,
+                                             SceneGraph& scene, int& damage, bool* playerPoisoned)
+{
+    using Move = HumanNPC::BossMove;
+    const bool bee = boss.species == MonsterSpecies::Bee;
+    const bool enraged = boss.Enraged();
+    const int attack = MonsterDamageForTime((bee ? 14 : 18) + (enraged ? 7 : 0),
+                                            TimeWeatherManager::Instance().State().isNight);
+    const auto canHit = [&](Vec3 from, Vec3 to)
+    {
+        return playerInDanger && ClearHumanPath(from, to, scene);
+    };
+    if (boss.poisonPoolTime > 0.f)
+    {
+        boss.poisonPoolTime = std::max(0.f, boss.poisonPoolTime - seconds);
+        if (playerPoisoned && playerInDanger && Distance(player, boss.poisonPool) <= 1.35f)
+        {
+            *playerPoisoned = true;
+        }
+    }
+    if (boss.poisonFlight > 0.f)
+    {
+        boss.poisonFlight = std::max(0.f, boss.poisonFlight - seconds);
+        if (boss.poisonFlight == 0.f)
+        {
+            boss.poisonPool = boss.bossAim;
+            boss.poisonPoolTime = 6.f;
+        }
+        return true;
+    }
+    if (boss.shotTime > 0.f)
+    {
+        const float previous = (1.f - boss.shotTime) * 11.f;
+        boss.shotTime = std::max(0.f, boss.shotTime - seconds);
+        const float travelled = (1.f - boss.shotTime) * 11.f;
+        for (const float offset : {-0.30f, 0.f, 0.30f})
+        {
+            const Vec3 direction{std::sin(boss.yaw + offset), 0, std::cos(boss.yaw + offset)};
+            const Vec3 delta = player - boss.shotOrigin;
+            const float along = delta.x * direction.x + delta.z * direction.z;
+            if (!boss.shotHit && along >= previous - .35f && along <= travelled + .35f &&
+                Distance(delta, direction * along) <= .42f && canHit(boss.shotOrigin, player))
+            {
+                damage += attack;
+                boss.shotHit = true;
+            }
+        }
+        return true;
+    }
+    if (boss.dashRemaining > 0.f)
+    {
+        const Vec3 forward{std::sin(boss.yaw), 0, std::cos(boss.yaw)};
+        const float step = std::min(boss.dashRemaining, seconds * (enraged ? 21.f : 15.f));
+        const Vec3 next = boss.position + forward * step;
+        const Vec3 offset = player - boss.position;
+        const float along = offset.x * forward.x + offset.z * forward.z;
+        if (!boss.shotHit && canHit(boss.position, player) && along >= -.35f && along <= step + .85f &&
+            Distance(offset, forward * along) <= .8f)
+        {
+            damage += attack;
+            boss.shotHit = true;
+        }
+        if ((!boss.debugBoss && (!OutsideVillageMap(next) || !Loaded(next))) || !ClearHumanPath(boss.position, next, scene) ||
+            scene.Blocks(next, .65f))
+        {
+            boss.dashRemaining = 0.f;
+            return true;
+        }
+        boss.dashRemaining -= step;
+        boss.position = boss.waypoint = next;
+        boss.moving = true;
+        scene.SetWorldPosition(scene.Find(boss.id)->Id(), next);
+        return true;
+    }
+
+    boss.bossRecovery = std::max(0.f, boss.bossRecovery - seconds);
+    if (boss.bossMove == Move::Ready)
+    {
+        auto& record = boss.debugBoss ? debugBossRecord : seasonalBosses[bee ? 0 : 1];
+        const bool summonEnragedWave = enraged && !record.enragedWave && playerInDanger;
+        const float range = enraged && !bee ? 4.5f : bee ? 5.5f : 4.f;
+        const float distance = Distance(boss.position, player);
+        if (boss.bossRecovery > 0.f && !summonEnragedWave)
+        {
+            return distance <= range;
+        }
+        if (!summonEnragedWave && (!canHit(boss.position, player) || distance > 9.f))
+        {
+            return false;
+        }
+        if (summonEnragedWave || (!enraged && !record.firstWave && boss.bossAttackIndex >= 2))
+        {
+            boss.bossMove = Move::Summon;
+            boss.bossTimer = .85f;
+        }
+        else
+        {
+            const bool ranged = distance > range || boss.bossAttackIndex % 2 == 1;
+            boss.bossMove = ranged ? Move::Ranged : Move::Sting;
+            boss.bossTimer = enraged ? .40f : .65f;
+            ++boss.bossAttackIndex;
+        }
+        boss.bossAim = player;
+        const Vec3 offset = player - boss.position;
+        boss.yaw = std::atan2(offset.x, offset.z);
+        scene.SetWorldYaw(scene.Find(boss.id)->Id(), boss.yaw);
+        return true;
+    }
+
+    boss.bossTimer -= seconds;
+    if (boss.bossTimer > 0.f)
+    {
+        return true;
+    }
+    if (boss.bossMove == Move::Summon)
+    {
+        auto& record = boss.debugBoss ? debugBossRecord : seasonalBosses[bee ? 0 : 1];
+        if (enraged)
+        {
+            record.enragedWave = true;
+            boss.pendingMinions = 5;
+        }
+        else
+        {
+            record.firstWave = true;
+            boss.pendingMinions = 2;
+        }
+    }
+    else if (boss.bossMove == Move::Ranged)
+    {
+        if (bee)
+        {
+            boss.shotTime = 1.f;
+            boss.shotOrigin = boss.position;
+            boss.shotHit = false;
+        }
+        else if ((boss.debugBoss || OutsideVillageMap(boss.bossAim)) && canHit(boss.position, boss.bossAim))
+        {
+            boss.poisonFlight = HumanNPC::PoisonFlightSeconds;
+            boss.shotOrigin = boss.position;
+        }
+    }
+    else
+    {
+        const Vec3 forward{std::sin(boss.yaw), 0, std::cos(boss.yaw)};
+        const Vec3 offset = player - boss.position;
+        const float reach = bee ? 5.5f : enraged ? 4.5f : 4.f;
+        const float along = offset.x * forward.x + offset.z * forward.z;
+        if (!bee && canHit(boss.position, player) && along >= -.3f && along <= reach &&
+            Distance(offset, forward * along) <= .8f)
+        {
+            damage += attack;
+            if (playerPoisoned)
+            {
+                *playerPoisoned = true;
+            }
+        }
+        if (bee)
+        {
+            boss.dashRemaining = reach;
+            boss.shotHit = false;
+        }
+    }
+    boss.bossMove = Move::Ready;
+    boss.bossRecovery = enraged ? .85f : 1.45f;
+    return true;
+}
+
+HumanNPC* InfiniteWorldManager::NearestHuntTarget(Vec3 position, const SceneGraph& scene)
+{
+    const auto center = Coordinate(position);
+    HumanNPC* target = nullptr;
+    float range = 14.f;
+    for (int z = center.z - 1; z <= center.z + 1; ++z)
+    {
+        for (int x = center.x - 1; x <= center.x + 1; ++x)
+        {
+            const auto chunk = active.find({x, z});
+            if (chunk == active.end())
+            {
+                continue;
+            }
+            for (auto& monster : chunk->second.humans)
+            {
+                const float distance = Distance(position, monster.position);
+                const auto* actor = scene.Find(monster.id);
+                if (monster.role == HumanRole::Hunter && !monster.seasonalBoss && !monster.bossMinion &&
+                    monster.health > 0 && distance < range && actor && scene.IsActive(actor->Id()) &&
+                    ClearHumanPath(position, monster.position, scene))
+                {
+                    target = &monster;
+                    range = distance;
+                }
+            }
+        }
+    }
+    return target;
+}
+
 int InfiniteWorldManager::UpdateHumans(float seconds,
                                        Vec3 player,
                                        bool playerAlive,
@@ -870,21 +2955,68 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                                        float vision,
                                        const std::function<void(MonsterSpecies, Vec3)>& onVenomKill,
                                        const std::function<void(MonsterSpecies, bool, Vec3)>& onAttack,
-                                       const std::string& dialogueResidentId)
+                                       const std::string& dialogueResidentId,
+                                       const std::vector<ResidentCombatTarget>& residents,
+                                       const std::function<bool(size_t, int, const HumanNPC&)>& onResidentHit,
+                                       const MonsterGrowthObserver& onGrowth,
+                                       bool* playerPoisoned,
+                                       const std::function<void(const HumanNPC&)>& onSeasonalBossDefeated,
+                                       const std::function<void(const HumanNPC&, const HumanNPC&, bool)>& onResidentCombat,
+                                       const std::function<bool(Vec3, Vec3, Vec3&, ResourceItem&)>& onDroppedSupply)
 {
     CpuScope scope(CpuMetric::HumanAI);
     if (!std::isfinite(seconds) || seconds <= 0)
         return 0;
     const bool night = TimeWeatherManager::Instance().State().isNight;
-    int damage = 0, routes = 2, count = 0, simulated = 0;
+    int damage = 0, routes = 2, forageSearches = 2, count = 0, simulated = 0;
     bool playerInDanger = playerAlive && OutsideVillageMap(player);
+    bossSpawnScan -= seconds;
+    if (playerAlive && playerPoisoned && bossSpawnScan <= 0.f)
+    {
+        UpdateSeasonalBosses(player, scene);
+        bossSpawnScan = .25f;
+    }
+    constexpr float simulationRange = 60.f;
+    constexpr float encounterRange = HunterNPC::AwarenessRange;
+    std::vector<HumanNPC*> nearbyMonsters;
+    std::vector<HumanNPC*> nearbyResidents;
+    for (auto& chunk : active)
+    {
+        for (auto& boss : chunk.second.humans)
+        {
+            if (boss.health > 0 && boss.pendingMinions > 0)
+            {
+                const unsigned wave = boss.pendingMinions;
+                boss.pendingMinions = 0;
+                SpawnBossMinions(chunk.second, boss, scene, wave);
+                break;
+            }
+        }
+        for (auto& monster : chunk.second.humans)
+        {
+            if (monster.role == HumanRole::Hunter && !monster.seasonalBoss && !monster.bossMinion && monster.health > 0 &&
+                Distance(player, monster.position) <= simulationRange + encounterRange)
+            {
+                nearbyMonsters.push_back(&monster);
+            }
+            else if (monster.role == HumanRole::Civilian && monster.health > 0 &&
+                     Distance(player, monster.position) <= simulationRange + HunterNPC::ChaseRange * MonsterPursuitScale(20.f))
+            {
+                nearbyResidents.push_back(&monster);
+            }
+        }
+    }
     for (auto& chunk : active)
         for (auto& npc : chunk.second.humans)
         {
             npc.moving = false;
             npc.hitFlash = std::max(0.f, npc.hitFlash - seconds);
+            npc.forage.wait = std::max(0.f, npc.forage.wait - seconds);
+            npc.forage.blockedTime = std::max(0.f, npc.forage.blockedTime - seconds);
+            npc.forage.collected = std::max(0.f, npc.forage.collected - seconds);
             if (npc.role == HumanRole::Civilian)
             {
+                npc.retaliationCooldown = std::max(0.f, npc.retaliationCooldown - seconds);
                 AnimalNPC resident;
                 resident.species = chunk.second.biome == Biome::Forest ? AnimalSpecies::Bear :
                                    chunk.second.biome == Biome::Desert ? AnimalSpecies::Meerkat : AnimalSpecies::Rabbit;
@@ -900,6 +3032,10 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
             Actor* actor = scene.Find(npc.id);
             if (!actor || !scene.IsActive(actor->Id()) || npc.health <= 0)
             {
+                if (npc.facilityRest.prop >= 0)
+                {
+                    npc.facilityRest.End();
+                }
                 continue;
             }
             if (npc.venom.remaining > 0)
@@ -909,60 +3045,456 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 {
                     npc.beeDeathRemaining = npc.species == MonsterSpecies::Bee ? HumanNPC::BeeDeathSeconds : 0;
                     actor->SetActive(false);
-                    changedHumans[npc.id] = npc;
-                    if (onVenomKill)
+                    ScheduleMonsterRespawn(npc);
+                    if (npc.seasonalBoss)
+                    {
+                        RecordSeasonalBossHealth(npc);
+                        if (onSeasonalBossDefeated && !npc.debugBoss)
+                        {
+                            onSeasonalBossDefeated(npc);
+                        }
+                    }
+                    else if (onVenomKill && !npc.bossMinion)
                     {
                         onVenomKill(npc.species, npc.position);
                     }
+                    if (!npc.seasonalBoss && !npc.bossMinion)
+                    {
+                        changedHumans[npc.id] = npc;
+                    }
                     continue;
                 }
-                changedHumans[npc.id] = npc;
+                if (npc.seasonalBoss)
+                {
+                    RecordSeasonalBossHealth(npc);
+                }
+                else if (!npc.bossMinion)
+                {
+                    changedHumans[npc.id] = npc;
+                }
             }
-            if (npc.hitFlash > 0.f || npc.id == dialogueResidentId || Distance(player, npc.position) > 48)
+            if ((!npc.seasonalBoss && npc.hitFlash > 0.f) ||
+                npc.id == dialogueResidentId || Distance(player, npc.position) > simulationRange)
             {
+                if (npc.facilityRest.prop >= 0)
+                {
+                    npc.facilityRest.End();
+                }
                 continue;
             }
             ++simulated;
+            const auto previousBossMove = npc.bossMove;
+            const bool canTargetPlayer = playerInDanger || (npc.debugBoss && playerAlive);
+            if (npc.seasonalBoss &&
+                UpdateSeasonalBoss(npc, seconds, player, canTargetPlayer, scene, damage, playerPoisoned))
+            {
+                if (onAttack && previousBossMove != HumanNPC::BossMove::Ready &&
+                    npc.bossMove == HumanNPC::BossMove::Ready)
+                {
+                    onAttack(npc.species, false, npc.position);
+                }
+                continue;
+            }
             npc.fear = std::max(0.f, npc.fear - seconds);
             npc.socialCooldown = std::max(0.f, npc.socialCooldown - seconds);
+            const float combatGrowth = npc.CombatGrowth();
+            const float rangeScale = MonsterPursuitScale(combatGrowth);
+            const float attackTime = seconds * MonsterActionScale(combatGrowth);
+            const float chaseLimit = HunterNPC::ChaseRange * rangeScale;
+            const float pursuitHomeLimit = HunterNPC::HomeRange * rangeScale;
             const float previousCooldown = npc.attackCooldown;
-            npc.attackCooldown = std::max(0.f, npc.attackCooldown - seconds);
+            npc.attackCooldown = std::max(0.f, npc.attackCooldown - attackTime);
             const float remainingCooldown = npc.attackCooldown;
             npc.decisionTimer -= seconds;
             npc.routeTimer -= seconds;
-            bool visible = npc.role == HumanRole::Hunter && playerInDanger &&
-                           Distance(player, npc.position) <= 24 &&
-                           ClearHumanPath(npc.position, player, scene);
+            npc.villageWorkRetry = std::max(0.f, npc.villageWorkRetry - seconds);
+            npc.rivalryRetry = std::max(0.f, npc.rivalryRetry - seconds);
+            const ResidentCombatTarget* residentTarget = nullptr;
+            HumanNPC* monsterTarget = nullptr;
+            HumanNPC* streamResidentTarget = nullptr;
+            constexpr float closeRivalRange = 3.f;
+            const float recoveryEnd = npc.species == MonsterSpecies::Bee ? HumanNPC::BeeRecoveryEnd :
+                                      HumanNPC::ScorpionRecoveryEnd;
+            const bool attackCommitted = npc.species == MonsterSpecies::Pillbug
+                                             ? npc.pillbug.phase != PillbugAttack::Phase::Ready
+                                             : previousCooldown > recoveryEnd;
+            const float playerDistance = Distance(player, npc.position);
+            const bool playerVisible = npc.role == HumanRole::Hunter && canTargetPlayer &&
+                playerDistance <= (npc.state == HumanState::Chase ? chaseLimit : vision * rangeScale) &&
+                Distance(player, npc.home) <= pursuitHomeLimit &&
+                (npc.state == HumanState::Chase || ClearHumanPath(npc.position, player, scene));
+            const float residentRange = npc.state == HumanState::Chase ? chaseLimit : encounterRange * rangeScale;
+            float closest = playerVisible && !attackCommitted ? playerDistance : residentRange;
+            if (npc.role == HumanRole::Hunter && !npc.seasonalBoss && !npc.bossMinion &&
+                onResidentHit && (!attackCommitted || npc.attackMonster.empty()))
+            {
+                for (const auto& resident : residents)
+                {
+                    if (attackCommitted && npc.attackResident != static_cast<int>(resident.index))
+                    {
+                        continue;
+                    }
+                    const float distance = Distance(resident.position, npc.position);
+                    if ((attackCommitted || distance < closest) && distance < residentRange &&
+                        (OutsideVillageMap(resident.position) ||
+                         std::max(std::abs(resident.position.x), std::abs(resident.position.z)) >=
+                             GeneratedWorld::HalfSize - 1.5f) &&
+                        Distance(resident.position, npc.home) <= pursuitHomeLimit)
+                    {
+                        closest = distance;
+                        residentTarget = &resident;
+                    }
+                }
+            }
+            if (npc.role == HumanRole::Hunter && !npc.seasonalBoss && !npc.bossMinion &&
+                (!attackCommitted || !npc.attackMonster.empty()))
+            {
+                for (auto* resident : nearbyResidents)
+                {
+                    const float distance = Distance(npc.position, resident->position);
+                    const auto* residentActor = scene.Find(resident->id);
+                    if (resident->health > 0 && resident->id != dialogueResidentId && residentActor &&
+                        scene.IsActive(residentActor->Id()) && distance < residentRange &&
+                        (attackCommitted ? npc.attackMonster == resident->id : distance < closest) &&
+                        Distance(resident->position, npc.home) <= pursuitHomeLimit)
+                    {
+                        closest = distance;
+                        residentTarget = nullptr;
+                        streamResidentTarget = resident;
+                    }
+                }
+            }
+            if (npc.role == HumanRole::Hunter && !npc.seasonalBoss && !npc.bossMinion &&
+                !residentTarget && !streamResidentTarget &&
+                (attackCommitted ? !npc.attackMonster.empty() : !playerVisible))
+            {
+                for (auto* other : nearbyMonsters)
+                {
+                    if (other->species == npc.species || other->health <= 0 ||
+                        (attackCommitted && other->id != npc.attackMonster))
+                    {
+                        continue;
+                    }
+                    const float distance = Distance(other->position, npc.position);
+                    if (distance >= encounterRange ||
+                        (!attackCommitted && (distance >= std::min(closest, playerVisible ? playerDistance : encounterRange) ||
+                                              Distance(other->position, npc.home) > 27.f ||
+                                              (distance > closeRivalRange &&
+                                               (npc.forage.target >= 0 || npc.rivalryRetry > 0.f)))))
+                    {
+                        continue;
+                    }
+                    const auto* otherActor = scene.Find(other->id);
+                    if (otherActor && scene.IsActive(otherActor->Id()) &&
+                        ClearHumanPath(npc.position, other->position, scene))
+                    {
+                        closest = distance;
+                        monsterTarget = other;
+                        residentTarget = nullptr;
+                    }
+                }
+            }
+            if (monsterTarget && !attackCommitted && closest > closeRivalRange)
+            {
+                const auto center = Coordinate(npc.position);
+                for (int z = center.z - 1; z <= center.z + 1 && monsterTarget; ++z)
+                {
+                    for (int x = center.x - 1; x <= center.x + 1 && monsterTarget; ++x)
+                    {
+                        const auto nearby = active.find({x, z});
+                        if (nearby != active.end() &&
+                            std::any_of(nearby->second.resources.begin(), nearby->second.resources.end(),
+                                [&](const StreamResource& resource)
+                                {
+                                    return !resource.loose && resource.harvest.AvailableForLifeForage(false) &&
+                                           Distance(npc.position, resource.harvest.position) < 25.f &&
+                                           Distance(npc.home, resource.harvest.position) < 24.f;
+                                }))
+                        {
+                            monsterTarget = nullptr;
+                        }
+                    }
+                }
+                if (!monsterTarget)
+                {
+                    npc.rivalryRetry = 1.f;
+                }
+            }
+            const Vec3 target = streamResidentTarget ? streamResidentTarget->position
+                              : monsterTarget ? monsterTarget->position
+                              : residentTarget ? residentTarget->position : player;
+            const bool targetsPlayer = canTargetPlayer &&
+                                       (!attackCommitted || (npc.attackResident < 0 && npc.attackMonster.empty()));
+            const bool targetInDanger = streamResidentTarget || monsterTarget || residentTarget || targetsPlayer;
+            const bool visible = npc.role == HumanRole::Hunter && targetInDanger &&
+                                 Distance(target, npc.position) <= chaseLimit &&
+                                 (streamResidentTarget || monsterTarget || residentTarget || playerVisible);
+            const auto forageDay = static_cast<std::int64_t>(
+                spawnClock / TimeWeatherManager::Instance().Settings().secondsPerDay);
+            const bool chooseForage = npc.decisionTimer <= 0.f;
+            const auto applyAttack = [&]
+            {
+                const int baseAttack = MonsterAttackDamage(npc.species) + npc.growth.AttackBonus();
+                const int attack = MonsterDamageForTime(npc.bossMinion ? (baseAttack + 1) / 2 : baseAttack, night);
+                if (!ClearHumanPath(npc.position, target, scene))
+                {
+                    return;
+                }
+                bool defeated = monsterTarget ? DamageMonster(monsterTarget->id, attack, scene, false)
+                               : residentTarget ? onResidentHit(residentTarget->index, attack, npc) : false;
+                if (streamResidentTarget)
+                {
+                    auto& resident = *streamResidentTarget;
+                    if (resident.facilityRest.prop >= 0)
+                    {
+                        resident.facilityRest.End();
+                    }
+                    if (onResidentCombat && resident.retaliateAgainst != npc.id)
+                    {
+                        onResidentCombat(resident, npc, false);
+                    }
+                    const auto* homeEconomy = VillageEconomyAt(Coordinate(resident.home));
+                    const bool equippedArmor = homeEconomy && resident.villageSlot >= 0 &&
+                                               homeEconomy->workers[resident.villageSlot].armor;
+                    const int equipmentArmor = WorldDevelopment::ResidentArmorBonus(equippedArmor);
+                    const auto profession = resident.Profession();
+                    const int armor = WorldDevelopment::ScaleResidentDefense(equipmentArmor, profession);
+                    if (profession != WorldDevelopment::ResidentProfession::Mayor)
+                    {
+                        resident.health = std::max(0, resident.health - std::max(1, attack - armor));
+                    }
+                    resident.hitFlash = HumanNPC::HitStunSeconds;
+                    resident.retaliateAgainst = npc.id;
+                    defeated = resident.health == 0;
+                    if (defeated)
+                    {
+                        ScheduleMonsterRespawn(resident);
+                        scene.Find(resident.id)->SetActive(false);
+                    }
+                    changedHumans[resident.id] = resident;
+                }
+                if (defeated)
+                {
+                    AwardWorldActorGrowth(npc, WorldDevelopment::LifeEvent::OpponentDefeated, onGrowth);
+                }
+                if (!residentTarget && !streamResidentTarget && !monsterTarget && targetsPlayer)
+                {
+                    damage += attack;
+                }
+            };
+            const auto lockAttackTarget = [&]
+            {
+                npc.attackResident = residentTarget ? static_cast<int>(residentTarget->index) : -1;
+                npc.attackMonster = streamResidentTarget ? streamResidentTarget->id
+                                  : monsterTarget ? monsterTarget->id : std::string{};
+            };
             if (npc.role == HumanRole::Hunter)
-                HunterNPC::Think(npc, player, playerInDanger, visible, vision);
+                HunterNPC::Think(npc, target, targetInDanger, visible,
+                                 (streamResidentTarget || monsterTarget || residentTarget) ? encounterRange : vision);
             else
+            {
                 CivilianNPC::Think(npc, player);
-            if (tutorialGuidance && chunk.second.coordinate.x == 3 && chunk.second.coordinate.z == 1)
+                auto* attacker = npc.retaliateAgainst.empty() ? nullptr : FindHuman(npc.retaliateAgainst);
+                if (!attacker && npc.retaliateAgainst.empty() && npc.rivalryRetry <= 0.f &&
+                    npc.fear <= 0.f && !TimeWeatherManager::Instance().State().HasPrecipitation() &&
+                    VillageProfession(npc) ==
+                        WorldDevelopment::ResidentProfession::WanderingHunter)
+                {
+                    npc.rivalryRetry = 1.f;
+                    attacker = NearestHuntTarget(npc.position, scene);
+                    if (attacker && Distance(attacker->position, npc.home) <= 25.f)
+                    {
+                        npc.retaliateAgainst = attacker->id;
+                    }
+                    else
+                    {
+                        attacker = nullptr;
+                    }
+                }
+                if (attacker && attacker->health > 0 && Distance(npc.position, attacker->position) <= 16.f)
+                {
+                    npc.state = HumanState::Chase;
+                    npc.goal = attacker->position;
+                    npc.speed = 2.3f;
+                    if (Distance(npc.position, attacker->position) <= ResidentStrikeReach &&
+                        ClearHumanPath(npc.position, attacker->position, scene))
+                    {
+                        npc.goal = npc.waypoint = npc.position;
+                        if (npc.retaliationCooldown <= 0.f)
+                        {
+                            const Vec3 direction = attacker->position - npc.position;
+                            if (Distance(direction, {}) > .001f)
+                            {
+                                npc.yaw = std::atan2(direction.x, direction.z);
+                                scene.SetWorldYaw(actor->Id(), npc.yaw);
+                            }
+                            const auto profession = npc.Profession();
+                            npc.retaliationCooldown = ResidentStrikeInterval(npc.growth.Level(), profession);
+                            const int before = attacker->health;
+                            const auto* economy = VillageEconomyAt(chunk.first);
+                            const int equipped = economy && npc.villageSlot >= 0 &&
+                                                 economy->workers[npc.villageSlot].weapon ? 6 : 0;
+                            const int weapon = profession == WorldDevelopment::ResidentProfession::Mayor
+                                ? WorldDevelopment::MayorAttackBonus
+                                : WorldDevelopment::ResidentWeaponBonus(npc.growth.Level()) + equipped;
+                            const int damage = WorldDevelopment::ScaleResidentStat(6 + npc.growth.AttackBonus() + weapon,
+                                WorldDevelopment::ProfessionStats(profession).monsterDamage);
+                            const bool defeated = DamageMonster(attacker->id, damage, scene, false);
+                            if (onResidentCombat && attacker->health < before)
+                            {
+                                onResidentCombat(npc, *attacker, true);
+                            }
+                            if (defeated)
+                            {
+                                AwardWorldActorGrowth(npc, WorldDevelopment::LifeEvent::OpponentDefeated, onGrowth);
+                            }
+                        }
+                    }
+                }
+                else if (!npc.retaliateAgainst.empty())
+                {
+                    npc.retaliateAgainst.clear();
+                    npc.state = HumanState::Wander;
+                    npc.decisionTimer = 0.f;
+                }
+            }
+            const bool guidanceSite = tutorialGuidance && chunk.second.coordinate.x == 3 &&
+                                      chunk.second.coordinate.z == 1;
+            const bool canForage = !npc.seasonalBoss && !npc.bossMinion && !guidanceSite &&
+                                   !attackCommitted && npc.state == HumanState::Wander &&
+                                   (npc.role == HumanRole::Hunter ||
+                                    !TimeWeatherManager::Instance().State().HasPrecipitation());
+            const bool canPatrol = canForage && npc.role == HumanRole::Hunter && npc.lastForageDay != forageDay;
+            if (!canForage)
+            {
+                npc.forage.Cancel();
+                npc.patrolGoal = false;
+            }
+            const bool villageResident = canForage && npc.villageSlot >= 0;
+            if (!villageResident && npc.facilityRest.prop >= 0)
+            {
+                npc.facilityRest.End();
+            }
+            const bool needsRecovery = villageResident && ResidentNeedsRecovery(npc.health, npc.MaxHealth());
+            const bool canTryVillageWork = villageResident && npc.villageWorkRetry <= 0.f;
+            const bool seekingFood = needsRecovery && canTryVillageWork &&
+                UpdateVillageWork(chunk.second, npc, scene, forageDay, onGrowth, true);
+            if (seekingFood)
+            {
+                npc.forage.Cancel();
+            }
+            const bool restingToRecover = needsRecovery && !seekingFood &&
+                UpdateVillageRest(chunk.second, npc, scene, seconds);
+            const bool usingStation = seekingFood ||
+                (!restingToRecover && canTryVillageWork && UpdateVillageWork(chunk.second, npc, scene, forageDay, onGrowth));
+            const bool gardening = villageResident && !needsRecovery && !usingStation &&
+                npc.Profession() == WorldDevelopment::ResidentProfession::Herbalist &&
+                UpdateVillageGarden(chunk.second, npc, scene, seconds, onGrowth);
+            if (!gardening && npc.gardenDuty.active)
+            {
+                npc.gardenDuty.Reset(12.f);
+            }
+            const bool doingVillageWork = usingStation || restingToRecover || gardening;
+            if (doingVillageWork && !restingToRecover && npc.facilityRest.prop >= 0)
+            {
+                npc.facilityRest.End();
+            }
+            auto* worker = villageResident ? &villageEconomies[chunk.first].workers[npc.villageSlot] : nullptr;
+            Vec3 droppedPoint;
+            ResourceItem dropped = ResourceItem::Count;
+            const bool pickingUp = !doingVillageWork && worker && worker->item == ResourceItem::Count &&
+                                   onDroppedSupply && onDroppedSupply(npc.position, npc.home, droppedPoint, dropped);
+            if (pickingUp)
+            {
+                if (npc.facilityRest.prop >= 0)
+                {
+                    npc.facilityRest.End();
+                }
+                npc.forage.Cancel();
+                if (dropped != ResourceItem::Count)
+                {
+                    worker->item = dropped;
+                    worker->cargo = ResidentCargo::Gathered;
+                    npc.forage.Finish(dropped, false);
+                    npc.goal = npc.waypoint = npc.position;
+                    AwardWorldActorGrowth(npc, WorldDevelopment::LifeEvent::ResourceCollected, onGrowth);
+                }
+                else
+                {
+                    npc.goal = npc.waypoint = droppedPoint;
+                    npc.speed = 1.85f;
+                }
+            }
+            const auto profession = villageResident ? VillageProfession(npc) : WorldDevelopment::ResidentProfession::None;
+            const bool hasTradeTool = worker &&
+                ((profession == WorldDevelopment::ResidentProfession::Carpenter && worker->axe) ||
+                 (profession == WorldDevelopment::ResidentProfession::Mason && worker->pickaxe));
+            const bool tradeGathering = !doingVillageWork && !pickingUp && hasTradeTool &&
+                npc.expedition.phase == ResidentExpedition::Phase::None &&
+                UpdateLifeForage(npc, scene, forageDay, seconds, forageSearches, onGrowth, worker);
+            if (tradeGathering && npc.facilityRest.prop >= 0)
+            {
+                npc.facilityRest.End();
+            }
+            const bool scouting = !doingVillageWork && !pickingUp && !tradeGathering && villageResident &&
+                UpdateVillageExpedition(chunk.second, npc, scene, forageDay, seconds);
+            if (scouting && npc.facilityRest.prop >= 0)
+            {
+                npc.facilityRest.End();
+            }
+            const bool atFacility = !doingVillageWork && !pickingUp && !tradeGathering && !scouting && villageResident &&
+                !needsRecovery && UpdateVillageRest(chunk.second, npc, scene, seconds);
+            const bool foraging = doingVillageWork || pickingUp || tradeGathering || scouting || atFacility || (canForage &&
+                                  UpdateLifeForage(npc, scene, forageDay, seconds, forageSearches, onGrowth, worker));
+            if (foraging)
+            {
+                npc.patrolGoal = false;
+            }
+            if (residentTarget && npc.state == HumanState::Chase && !OutsideVillageMap(target))
+            {
+                // Aim for the outside edge when the resident is still on the central side.
+                constexpr float edge = GeneratedWorld::HalfSize + .25f;
+                if (std::abs(target.x) >= std::abs(target.z))
+                {
+                    npc.goal.x = std::copysign(edge, target.x);
+                }
+                else
+                {
+                    npc.goal.z = std::copysign(edge, target.z);
+                }
+            }
+            if (guidanceSite && npc.retaliateAgainst.empty())
             {
                 npc.goal = npc.waypoint = npc.home;
             }
             Vec3 fromHome = npc.goal - npc.home;
             float homeDistance = Distance(fromHome, {});
-            if (homeDistance > 25)
-                npc.goal = npc.home + fromHome * (25.f / homeDistance);
+            const bool explorer = npc.villageSlot >= 0 && WorldDevelopment::ExploresForVillage(VillageProfession(npc));
+            const bool roamingMonster = npc.role == HumanRole::Hunter && !npc.seasonalBoss && !npc.bossMinion;
+            const float homeRange = roamingMonster ? pursuitHomeLimit :
+                                    explorer ? 50.f : gardening ? VillageGardenDuty::SearchRadius : 25.f;
+            if (homeDistance > homeRange)
+            {
+                npc.goal = npc.home + fromHome * (homeRange / homeDistance);
+            }
 
             auto walkable = [&](Vec3 point)
             {
-                return (npc.role != HumanRole::Civilian || BiomeForChunk(seed, Coordinate(point)) == chunk.second.biome) &&
-                       OutsideVillageMap(point) && Loaded(point) && Distance(point, npc.home) <= 26 &&
-                       !scene.Blocks(point);
+                return (npc.debugBoss || (OutsideVillageMap(point) && Loaded(point))) &&
+                       Distance(point, npc.home) <= homeRange + 1.f && !scene.Blocks(point);
             };
             if (npc.species == MonsterSpecies::Pillbug)
             {
                 using Phase = PillbugAttack::Phase;
                 auto& attack = npc.pillbug;
-                const float elapsed = std::min(seconds, attack.remaining);
+                const float elapsed = std::min(attackTime, attack.remaining);
                 attack.remaining -= elapsed;
-                const Vec3 facing = player - npc.position;
+                const Vec3 facing = target - npc.position;
                 if (attack.phase == Phase::Ready && npc.state == HumanState::Chase && visible &&
                     Distance(facing, {}) <= PillbugAttack::ChargeRange)
                 {
                     attack = {};
+                    lockAttackTarget();
                     attack.phase = Phase::Curling;
                     attack.remaining = PillbugAttack::CurlSeconds;
                     if (Distance(facing, {}) > .001f)
@@ -996,17 +3528,17 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                     {
                         const Vec3 next = npc.position + direction * step;
                         if (!OutsideVillageMap(next) || !Loaded(next) ||
-                            Distance(next, npc.home) > 26 || scene.Blocks(next, .45f))
+                            Distance(next, npc.home) > homeRange + 1.f || scene.Blocks(next, .45f))
                         {
                             attack.remaining = 0;
                             break;
                         }
                         npc.position = next;
                         attack.rollDistance += step;
-                        if (playerInDanger && !attack.landedHit && Distance(next, player) <= 1.15f &&
-                            ClearHumanPath(next, player, scene))
+                        if (targetInDanger && !attack.landedHit && Distance(next, target) <= 1.15f &&
+                            ClearHumanPath(next, target, scene))
                         {
-                            damage += MonsterDamageForTime(MonsterAttackDamage(npc.species), night);
+                            applyAttack();
                             attack.landedHit = true;
                             if (onAttack)
                             {
@@ -1043,7 +3575,41 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                         return false;
                 return true;
             };
-            if (npc.routeTimer <= 0 && routes > 0)
+            if (canPatrol && chooseForage)
+            {
+                npc.patrolGoal = false;
+                if (!foraging)
+                {
+                    const Vec3 desired = npc.home;
+                    float best = std::numeric_limits<float>::max();
+                    for (const Vec3 site : chunk.second.tiles)
+                    {
+                        const float distance = Distance(npc.position, site);
+                        const float score = Distance(site, desired);
+                        if (distance >= 3.f && distance <= 12.f && score < best && clearRoute(npc.position, site))
+                        {
+                            npc.goal = site;
+                            npc.patrolGoal = true;
+                            best = score;
+                        }
+                    }
+                    if (npc.patrolGoal)
+                    {
+                        npc.decisionTimer = std::max(npc.decisionTimer,
+                                                     Distance(npc.position, npc.goal) / 1.2f + 1.f);
+                        npc.routeTimer = 0.f;
+                    }
+                }
+            }
+            if (canForage && !foraging && !npc.patrolGoal && npc.role == HumanRole::Hunter)
+            {
+                npc.goal = npc.home;
+            }
+            if (Distance(npc.position, npc.goal) <= .01f)
+            {
+                npc.waypoint = npc.position;
+            }
+            else if (npc.routeTimer <= 0 && routes > 0)
             {
                 --routes;
                 Profiler::Add(PerfCounter::HumanRoutes);
@@ -1051,20 +3617,30 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 if (clearRoute(npc.position, npc.goal))
                     npc.waypoint = npc.goal;
                 else
+                {
                     npc.waypoint = NextStep(npc.position, npc.goal, walkable);
+                    if (foraging && npc.forage.target >= 0 && Distance(npc.position, npc.waypoint) <= .01f)
+                    {
+                        npc.blockedForageChunkX = npc.forageChunkX;
+                        npc.blockedForageChunkZ = npc.forageChunkZ;
+                        npc.forage.SkipBlockedTarget();
+                    }
+                }
             }
             Vec3 delta = npc.waypoint - npc.position;
             float length = Distance(delta, {});
-            bool attacking = npc.species != MonsterSpecies::Pillbug &&
+            bool attacking = !npc.seasonalBoss && npc.species != MonsterSpecies::Pillbug &&
                              npc.role == HumanRole::Hunter && npc.state == HumanState::Chase && visible &&
-                             Distance(player, npc.position) <= 1.8f;
+                             Distance(target, npc.position) <= 1.8f;
             const bool bee = npc.species == MonsterSpecies::Bee;
             const bool scorpion = npc.species == MonsterSpecies::Scorpion;
-            const float recoveryEnd = bee ? HumanNPC::BeeRecoveryEnd : HumanNPC::ScorpionRecoveryEnd;
             const bool stingAttack = (bee || scorpion) && previousCooldown > recoveryEnd;
             if (!attacking && !stingAttack && length > .01f)
             {
-                Vec3 next = npc.position + delta * (std::min(length, npc.speed * seconds) / length);
+                const float moveScale = WorldDevelopment::ProfessionStats(npc.Profession()).moveSpeed / 100.f;
+                const float speed = npc.speed * moveScale * MonsterMovementScale(combatGrowth) *
+                                    (npc.Enraged() ? 1.45f : 1.f);
+                Vec3 next = npc.position + delta * (std::min(length, speed * seconds) / length);
                 // Check the whole segment as well as the endpoint: no boundary shortcuts.
                 if (clearRoute(npc.position, next))
                 {
@@ -1074,29 +3650,77 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                     npc.yaw = std::atan2(delta.x, delta.z);
                     scene.SetWorldPosition(actor->Id(), next);
                     scene.SetWorldYaw(actor->Id(), npc.yaw);
+                    if (canPatrol && npc.patrolGoal && !foraging && npc.moving && Distance(next, npc.goal) <= .12f)
+                    {
+                        npc.lastForageDay = forageDay;
+                        npc.patrolGoal = false;
+                        AwardWorldActorGrowth(npc, WorldDevelopment::LifeEvent::PatrolCompleted, onGrowth);
+                    }
                 }
                 else
                     npc.waypoint = npc.position;
             }
+            if (gardening)
+            {
+                auto& duty = npc.gardenDuty;
+                duty.stall = !npc.moving && Distance(npc.position, npc.goal) > .15f ? duty.stall + seconds : 0.f;
+                if (duty.stall >= 3.f)
+                {
+                    duty.Reset(12.f);
+                    npc.routeTimer = npc.decisionTimer = 0.f;
+                }
+            }
+            if (usingStation && !npc.moving && Distance(npc.position, npc.goal) > .12f)
+            {
+                npc.villageWorkStall += seconds;
+                if (npc.villageWorkStall >= 2.f)
+                {
+                    npc.villageWorkRetry = 5.f;
+                    npc.villageWorkStall = 0.f;
+                    npc.hasVillageWorkApproach = false;
+                    npc.goal = npc.waypoint = npc.position;
+                    npc.routeTimer = npc.decisionTimer = 0.f;
+                }
+            }
+            else
+            {
+                npc.villageWorkStall = 0.f;
+            }
+            if (monsterTarget && !attackCommitted && !attacking && !npc.moving)
+            {
+                npc.rivalryStall += seconds;
+                if (npc.rivalryStall >= 2.f)
+                {
+                    npc.rivalryRetry = 7.f;
+                    npc.state = HumanState::Wander;
+                    npc.decisionTimer = 0.f;
+                    npc.rivalryStall = 0.f;
+                }
+            }
+            else
+            {
+                npc.rivalryStall = 0.f;
+            }
             if (attacking && remainingCooldown <= recoveryEnd)
             {
-                const Vec3 facing = player - npc.position;
+                const Vec3 facing = target - npc.position;
                 if (Distance(facing, {}) > .001f)
                 {
                     npc.yaw = std::atan2(facing.x, facing.z);
                     scene.SetWorldYaw(actor->Id(), npc.yaw);
                 }
                 npc.attackCooldown = bee ? HumanNPC::BeeWindupStart : HumanNPC::ScorpionWindupStart;
+                lockAttackTarget();
             }
             if (bee && previousCooldown > HumanNPC::BeeImpact &&
                 remainingCooldown <= HumanNPC::BeeImpact && visible &&
-                Distance(npc.position, player) <= 2.15f)
+                Distance(npc.position, target) <= 2.15f)
             {
                 if (onAttack)
                 {
                     onAttack(npc.species, false, npc.position);
                 }
-                damage += MonsterDamageForTime(MonsterAttackDamage(npc.species), night);
+                applyAttack();
                 Profiler::Add(PerfCounter::HumanAttacks);
             }
             if (scorpion && previousCooldown > HumanNPC::ScorpionImpact &&
@@ -1106,12 +3730,12 @@ int InfiniteWorldManager::UpdateHumans(float seconds,
                 {
                     onAttack(npc.species, false, npc.position);
                 }
-                const Vec3 offset = player - npc.position;
-                const float distance = Distance(player, npc.position);
+                const Vec3 offset = target - npc.position;
+                const float distance = Distance(target, npc.position);
                 const float forward = offset.x * std::sin(npc.yaw) + offset.z * std::cos(npc.yaw);
                 if (distance <= 1.8f && (distance < .3f || forward >= .65f * distance))
                 {
-                    damage += MonsterDamageForTime(MonsterAttackDamage(npc.species), night);
+                    applyAttack();
                     Profiler::Add(PerfCounter::HumanAttacks);
                 }
             }
@@ -1143,6 +3767,28 @@ std::string InfiniteWorldManager::NearestCivilian(Vec3 player, const SceneGraph&
             }
         }
     return result;
+}
+
+bool InfiniteWorldManager::GiftCivilian(const std::string& id, Inventory& inventory, int slot, int& gain)
+{
+    auto* resident = FindHuman(id);
+    if (!resident || resident->role != HumanRole::Civilian || resident->health <= 0 || resident->fear > 0.f)
+    {
+        return false;
+    }
+    AnimalNPC preferences;
+    preferences.species = StreamResidentSpecies(BiomeForChunk(seed, Coordinate(resident->home)));
+    const int value = preferences.GiftValue(inventory.At(slot).item, TimeWeatherManager::Instance().State());
+    if ((resident->amity >= 30 && value >= 0) || !inventory.RemoveOne(slot))
+    {
+        return false;
+    }
+    const int previous = resident->amity;
+    const int scaled = value < 0 ? std::min(-1, value * 3 / 10) : std::max(1, value * 3 / 10);
+    resident->amity = std::max(0, std::min(30, previous + scaled));
+    gain = resident->amity - previous;
+    changedHumans[id] = *resident;
+    return true;
 }
 
 std::string InfiniteWorldManager::InteractHuman(const std::string& id,
@@ -1191,13 +3837,13 @@ bool InfiniteWorldManager::HitHuman(const std::string& id,
     HumanNPC* npc = FindHuman(id);
     Actor* actor = scene.Find(id);
     if (!npc || npc->role != HumanRole::Hunter || !actor || !scene.IsActive(actor->Id()) || npc->health <= 0 || strike == 0 ||
-        strike == npc->lastStrike || damage <= 0 || !OutsideVillageMap(player) ||
+        strike == npc->lastStrike || damage <= 0 || (!npc->debugBoss && !OutsideVillageMap(player)) ||
         !NeckActionComponent::Overlaps(head, npc->position + Vec3{0, npc->HitHeight(), 0}) ||
         !ClearHumanPath(player, npc->position, scene))
         return false;
     npc->lastStrike = strike;
     npc->health = std::max(0, npc->health - damage);
-    npc->hitFlash = HumanNPC::HitStunSeconds;
+    npc->hitFlash = HumanNPC::HitStunSeconds / MonsterActionScale(npc->CombatGrowth());
     npc->attackCooldown = 0.f;
     npc->pillbug = {};
     if (applyVenom && npc->role == HumanRole::Hunter && npc->health > 0)
@@ -1213,14 +3859,56 @@ bool InfiniteWorldManager::HitHuman(const std::string& id,
     }
     if (npc->health == 0)
     {
+        ScheduleMonsterRespawn(*npc);
         if (npc->species == MonsterSpecies::Bee)
         {
             npc->beeDeathRemaining = HumanNPC::BeeDeathSeconds;
         }
         actor->SetActive(false);
     }
-    changedHumans[id] = *npc;
+    if (npc->seasonalBoss)
+    {
+        RecordSeasonalBossHealth(*npc);
+    }
+    else if (!npc->bossMinion)
+    {
+        changedHumans[id] = *npc;
+    }
     return true;
+}
+
+bool InfiniteWorldManager::DamageMonster(const std::string& id, int damage, SceneGraph& scene, bool interruptAttack)
+{
+    auto* npc = FindHuman(id);
+    auto* actor = scene.Find(id);
+    if (!npc || npc->role != HumanRole::Hunter || npc->health <= 0 || damage <= 0 ||
+        !actor || !scene.IsActive(actor->Id()))
+    {
+        return false;
+    }
+    npc->health = std::max(0, npc->health - damage);
+    npc->hitFlash = HumanNPC::HitStunSeconds / MonsterActionScale(npc->CombatGrowth());
+    if (interruptAttack || npc->health == 0)
+    {
+        npc->attackCooldown = 0.f;
+        npc->pillbug = {};
+        npc->attackMonster.clear();
+    }
+    if (npc->health == 0)
+    {
+        ScheduleMonsterRespawn(*npc);
+        npc->beeDeathRemaining = npc->species == MonsterSpecies::Bee ? HumanNPC::BeeDeathSeconds : 0.f;
+        actor->SetActive(false);
+    }
+    if (npc->seasonalBoss)
+    {
+        RecordSeasonalBossHealth(*npc);
+    }
+    else if (!npc->bossMinion)
+    {
+        changedHumans[id] = *npc;
+    }
+    return npc->health == 0;
 }
 
 Vec3 InfiniteWorldManager::NextStep(Vec3 from, Vec3 to, const std::function<bool(Vec3)>& canWalk)
@@ -1239,8 +3927,38 @@ Vec3 InfiniteWorldManager::NextStep(Vec3 from, Vec3 to, const std::function<bool
                     -48.f + (gz + i / side - middle) * TileSize};
     };
     const int start = count / 2, end = tz * side + tx;
+    const auto clearSegment = [&](Vec3 a, Vec3 b)
+    {
+        const int steps = std::max(1, static_cast<int>(std::ceil(Distance(a, b) / .2f)));
+        for (int i = 1; i <= steps; ++i)
+        {
+            if (!canWalk(a + (b - a) * (static_cast<float>(i) / steps)))
+            {
+                return false;
+            }
+        }
+        return true;
+    };
     if (start == end)
-        return to;
+    {
+        if (clearSegment(from, to))
+        {
+            return to;
+        }
+        // A single navigation tile may contain a tree, rock or placed facility.
+        const Vec3 delta = to - from;
+        const Vec3 sideOffset = Vec3{-delta.z, 0.f, delta.x} * (1.f / Distance(from, to));
+        const Vec3 midpoint = (from + to) * .5f;
+        for (float offset : {1.f, -1.f, 2.f, -2.f})
+        {
+            const Vec3 detour = midpoint + sideOffset * offset;
+            if (clearSegment(from, detour) && clearSegment(detour, to))
+            {
+                return detour;
+            }
+        }
+        return from;
+    }
     std::array<int, count> previous;
     previous.fill(-1);
     previous[start] = start;
@@ -1254,7 +3972,7 @@ Vec3 InfiniteWorldManager::NextStep(Vec3 from, Vec3 to, const std::function<bool
         for (int next : {at - 1, at + 1, at - side, at + side})
         {
             if (next < 0 || next >= count || std::abs(next % side - at % side) > 1 || previous[next] >= 0 ||
-                !canWalk(center(next)))
+                !canWalk(next == end ? to : center(next)))
                 continue;
             previous[next] = at;
             open.push(next);
@@ -1265,11 +3983,7 @@ Vec3 InfiniteWorldManager::NextStep(Vec3 from, Vec3 to, const std::function<bool
     int next = end;
     while (previous[next] != start)
         next = previous[next];
-    Vec3 waypoint = center(next);
-    int steps = std::max(1, int(std::ceil(Distance(from, waypoint) / .2f)));
-    for (int i = 1; i <= steps; ++i)
-        if (!canWalk(from + (waypoint - from) * (float(i) / steps)))
-            return center(start);
-    return waypoint;
+    const Vec3 waypoint = next == end ? to : center(next);
+    return clearSegment(from, waypoint) ? waypoint : center(start);
 }
 } // namespace tutorial

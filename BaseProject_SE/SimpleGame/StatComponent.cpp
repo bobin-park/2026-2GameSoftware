@@ -92,9 +92,9 @@ int StatComponent::Attack() const
     return 14 + (level - 1) * 4;
 }
 
-int StatComponent::RequiredExperience() const
+std::int64_t StatComponent::RequiredExperience() const
 {
-    return level < 30 ? 60 + (level - 1) * 40 : 0;
+    return 60 + std::int64_t(level - 1) * 40;
 }
 
 bool StatComponent::AddExperience(int amount)
@@ -102,21 +102,22 @@ bool StatComponent::AddExperience(int amount)
     CpuScope scope(CpuMetric::StatProgression);
     if (amount <= 0)
         return false;
-    totalExperience =
-        static_cast<int>(std::min<std::int64_t>(100000000, std::int64_t(totalExperience) + amount));
-    if (level >= 30)
-        return false;
-    std::int64_t remaining = std::int64_t(experience) + amount;
+    constexpr auto maximum = (std::numeric_limits<std::int64_t>::max)() / 2;
+    totalExperience = std::min(totalExperience + amount, maximum);
+    std::int64_t remaining = experience + amount;
     bool leveled = false;
-    while (level < 30 && remaining >= RequiredExperience())
+    while (level < LevelStorageLimit && remaining >= RequiredExperience())
     {
         remaining -= RequiredExperience();
         ++level;
-        health = MaxHealth();
+        if (health > 0)
+        {
+            health = MaxHealth();
+        }
         leveled = true;
         Profiler::Add(PerfCounter::LevelUps);
     }
-    experience = level == 30 ? 0 : static_cast<int>(remaining);
+    experience = std::min(remaining, RequiredExperience() - 1);
     return leveled;
 }
 } // namespace tutorial

@@ -56,7 +56,7 @@ void TestProgression()
     stats.charms = 2;
     assert(stats.Attack() == 34);
     assert(stats.AddExperience(100000));
-    assert(stats.level == 30 && stats.experience == 0);
+    assert(stats.level > 30 && stats.experience < stats.RequiredExperience());
     assert(!stats.AddExperience(25));
 }
 
@@ -82,7 +82,7 @@ void TestCombatAndItems()
     assert(level.stats.kills == 0);
     for (int i = 0; i < 16; ++i)
         world.Update(1.f / 60, input);
-    assert(level.stats.kills == 1 && level.stats.totalExperience == 0);
+    assert(level.stats.kills == 1 && level.stats.totalExperience == 30);
     assert(level.loot.size() == 1);
 
     for (int i = 0; i < 600; ++i)

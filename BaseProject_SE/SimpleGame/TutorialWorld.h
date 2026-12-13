@@ -70,7 +70,11 @@ struct Obstacle
 struct Input
 {
 #ifndef NDEBUG
-    enum : unsigned char { DebugToggleDayNight = 0xF6, DebugNextSeason = 0xF7, DebugNextWeather = 0xF8 };
+    enum : unsigned char
+    {
+        DebugSpawnBoss = 0xF5, DebugToggleDayNight = 0xF6, DebugNextSeason = 0xF7, DebugNextWeather = 0xF8,
+        DebugRaiseWorldLevels = 0xF9, DebugRaiseSettlementLevels = 0xFA
+    };
 #endif
     bool down[256]{};
     bool pressed[256]{};
@@ -120,7 +124,8 @@ public:
         Vec3 position;
         Vec3 marker;
         NeckAction action = NeckAction::Gather;
-        const char* hint = "";
+        std::string hint;
+        bool characterInfo = false;
     };
     ClickTarget hoveredTarget;
     bool travelHatchHovered = false;
@@ -152,7 +157,8 @@ public:
     int friendships = 0;
 
 private:
-    ClickTarget PickClickTarget(Vec3 cursor) const;
+    friend class FirstLevel;
+    ClickTarget PickClickTarget(Vec3 cursor, bool hovering = false, bool residentsOnly = false) const;
     float hoverUpdateDelay = 0.f;
     void ResetScene();
     void UpdateGameplay(float dt, Input& input);

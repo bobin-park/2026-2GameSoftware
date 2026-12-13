@@ -79,6 +79,7 @@ SoundEffect residentGreetingEffect{L"resident-greeting.wav", .13f};
 SoundEffect questCompleteEffect{L"quest-complete.wav", .17f};
 SoundEffect itemMadeEffect{L"item-made.wav", .15f};
 SoundEffect foodEatEffect{L"food-eat.wav", .13f};
+SoundEffect bossAppearanceEffect{L"boss-appearance.wav", .19f};
 SoundEffect monsterEffects[] = {{L"bee-attack.wav", .16f},
                                {L"scorpion-sting.wav", .16f},
                                {L"pillbug-roll.wav", .16f},
@@ -110,7 +111,7 @@ void VisitSoundEffects(Visitor visit)
         visit(effect);
     }
     for (auto* effect : {&playerHitEffect, &playerFootstepEffect, &residentGreetingEffect,
-                         &questCompleteEffect, &itemMadeEffect, &foodEatEffect})
+                         &questCompleteEffect, &itemMadeEffect, &foodEatEffect, &bossAppearanceEffect})
     {
         visit(*effect);
     }
@@ -368,6 +369,11 @@ void Key(GLFWwindow*, int key, int, int action, int)
     if (action == GLFW_REPEAT)
         return;
 #ifndef NDEBUG
+    if (!startMenuOpen && key == GLFW_KEY_F5)
+    {
+        input.Key(tutorial::Input::DebugSpawnBoss, action == GLFW_PRESS);
+        return;
+    }
     if (!startMenuOpen && key == GLFW_KEY_F6)
     {
         input.Key(tutorial::Input::DebugToggleDayNight, action == GLFW_PRESS);
@@ -381,6 +387,16 @@ void Key(GLFWwindow*, int key, int, int action, int)
     if (!startMenuOpen && key == GLFW_KEY_F8)
     {
         input.Key(tutorial::Input::DebugNextWeather, action == GLFW_PRESS);
+        return;
+    }
+    if (!startMenuOpen && key == GLFW_KEY_F9)
+    {
+        input.Key(tutorial::Input::DebugRaiseWorldLevels, action == GLFW_PRESS);
+        return;
+    }
+    if (!startMenuOpen && key == GLFW_KEY_F10)
+    {
+        input.Key(tutorial::Input::DebugRaiseSettlementLevels, action == GLFW_PRESS);
         return;
     }
 #endif
@@ -520,6 +536,10 @@ void Idle(void)
                     tutorial::GameManager::Instance().Initialize();
                 }
                 world = &tutorial::GameManager::Instance().GetWorld();
+                if (button == Button::NewGame)
+                {
+                    world->paused = false;
+                }
                 hasEnteredGame = true;
                 startMenuOpen = false;
                 screenReveal = 0.f;
@@ -632,6 +652,12 @@ void Idle(void)
         }
         if (auto* level = world->firstLevel.get())
         {
+            const bool worldBossAppeared = level->infiniteWorld.ConsumeBossAppearance();
+            if (worldBossAppeared || level->bossAppearanceSoundPending)
+            {
+                level->bossAppearanceSoundPending = false;
+                PlayEffect(bossAppearanceEffect);
+            }
             if (level->questCompleteSoundPending)
             {
                 level->questCompleteSoundPending = false;

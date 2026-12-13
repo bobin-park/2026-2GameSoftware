@@ -69,11 +69,16 @@ void TestRecipes()
         const int beforeOutput = supplies.Count(recipe.output);
         assert(CraftingSystem::Craft(supplies, i, true));
         assert(supplies.Count(recipe.output) == beforeOutput + 1);
-        assert(supplies.Count(ResourceItem::Wood) == 10 - recipe.wood);
-        assert(supplies.Count(ResourceItem::Stone) == 10 - recipe.stone);
-        assert(supplies.Count(ResourceItem::Seaweed) == 10 - recipe.seaweed);
-        assert(supplies.Count(ResourceItem::Banana) == 10 - recipe.banana);
-        assert(supplies.Count(ResourceItem::Coconut) == 10 - recipe.coconut);
+        for (const auto item : {ResourceItem::Wood, ResourceItem::Stone, ResourceItem::Seaweed,
+                                ResourceItem::Banana, ResourceItem::Coconut})
+        {
+            int used = 0;
+            for (const auto& ingredient : recipe.Ingredients())
+            {
+                used += ingredient.item == item ? ingredient.count : 0;
+            }
+            assert(supplies.Count(item) == 10 - used);
+        }
     }
     Inventory insufficient;
     insufficient.Add(ResourceItem::Seaweed, 2);

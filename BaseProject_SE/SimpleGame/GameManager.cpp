@@ -62,6 +62,8 @@ void GameManager::Initialize(std::uint32_t seed)
     }
 #endif
     world->firstLevel->EnableBaseCamp();
+    world->firstLevel->EnableSettlements();
+    world->firstLevel->SeedLooseSupplies();
     world->firstLevel->StartBaseTutorial();
     world->player = world->camera = FirstLevel::BaseCampCenter();
 }
@@ -83,12 +85,70 @@ void GameManager::Update(float seconds, Input& input)
         return;
     }
     bool wasPaused = world->paused;
+    const bool wasOnFirstExploration =
+        world->firstLevel && world->firstLevel->baseTutorial.stage == BaseTutorialStage::NightExploration;
 #ifndef NDEBUG
+    const bool spawnBoss = input.pressed[Input::DebugSpawnBoss];
     const bool nextSeason = input.pressed[Input::DebugNextSeason];
     const bool toggleDayNight = input.pressed[Input::DebugToggleDayNight];
     const bool nextWeather = input.pressed[Input::DebugNextWeather];
+    const bool raiseWorldLevels = input.pressed[Input::DebugRaiseWorldLevels];
+    const bool raiseSettlementLevels = input.pressed[Input::DebugRaiseSettlementLevels];
 #endif
     world->Update(seconds, input);
+#ifndef NDEBUG
+    if (raiseSettlementLevels && !world->paused && world->firstLevel)
+    {
+        auto& level = *world->firstLevel;
+        for (auto& village : level.settlements)
+        {
+            village.funds.GrantDebugLevels();
+        }
+        level.infiniteWorld.GrantVillageDebugLevels(world->scene);
+        level.RefreshSettlementArrivals();
+        world->SynchronizeScene(false);
+        level.notice = "[F10] 모든 마을 레벨 +5 · 시설 해금";
+        level.noticeTimer = 3.f;
+    }
+    if (raiseWorldLevels && !world->paused && world->firstLevel)
+    {
+        constexpr int minimumLevel = 15;
+        auto& level = *world->firstLevel;
+        for (size_t i = 0; i < level.animals.size(); ++i)
+        {
+            auto& resident = level.animals[i];
+            const int previousMax = level.ResidentMaxVitality(i);
+            resident.growth.EnsureLevel(minimumLevel);
+            if (resident.vitality > 0)
+            {
+                resident.vitality = WorldDevelopment::AdjustResidentHealth(
+                    resident.vitality, previousMax, level.ResidentMaxVitality(i));
+            }
+        }
+        level.infiniteWorld.RaiseDebugActorLevels(minimumLevel);
+        for (auto& enemy : level.enemies)
+        {
+            const int increase = std::max(0, minimumLevel - enemy.level);
+            enemy.level += increase;
+            enemy.maxHealth += increase * 6;
+            if (enemy.health > 0)
+            {
+                enemy.health += increase * 6;
+            }
+        }
+        level.grizzly.EnsureLevel(minimumLevel);
+        level.notice = "[F9] 월드 NPC·몬스터 최소 15레벨";
+        level.noticeTimer = 3.f;
+    }
+    if (spawnBoss && !world->paused && world->firstLevel && world->firstLevel->stats.health > 0)
+    {
+        if (const auto* name = world->firstLevel->infiniteWorld.SpawnDebugBoss(world->player, world->scene))
+        {
+            world->firstLevel->notice = std::string("[F5] 테스트 소환 · ") + name;
+            world->firstLevel->noticeTimer = 3.f;
+        }
+    }
+#endif
     if (!wasPaused && !world->paused && (!world->firstLevel || !world->firstLevel->intro.speaking))
     {
         auto& clock = TimeWeatherManager::Instance();
@@ -138,20 +198,30 @@ void GameManager::Update(float seconds, Input& input)
             return;
         }
 #endif
-        if (stage == BaseTutorialStage::NightExploration || stage == BaseTutorialStage::Greeting)
+        if (stage == BaseTutorialStage::Tools || stage == BaseTutorialStage::Meal)
         {
-            const double hour = stage == BaseTutorialStage::NightExploration ? 20.0 : 8.0;
-            const double difference = hour - clock.State().hour;
-            if (std::abs(difference) > .00001)
+            return;
+        }
+        if (stage == BaseTutorialStage::NightExploration && !world->firstLevel->baseTutorial.explorationStarted)
+        {
+            auto& level = *world->firstLevel;
+            if (level.InBaseCamp(world->player))
             {
-                const double forward = difference < 0 ? difference + 24.0 : difference;
-                clock.Update(forward * clock.Settings().secondsPerDay / 24.0);
+                return;
             }
+            level.baseTutorial.explorationStarted = true;
+            const double nightStart = std::max(20., clock.State().sunset + .25);
+            const double jump = std::max(0., nightStart - clock.State().hour);
+            clock.Update(seconds + jump * clock.Settings().secondsPerDay / 24.);
+            return;
         }
-        else
+        if (wasOnFirstExploration && stage == BaseTutorialStage::Greeting && clock.State().isNight)
         {
-            clock.Update(seconds);
+            const double hour = clock.State().hour;
+            const double untilMorning = hour < 8. ? 8. - hour : 32. - hour;
+            clock.Update(untilMorning * clock.Settings().secondsPerDay / 24.);
         }
+        clock.Update(seconds);
     }
 }
 
