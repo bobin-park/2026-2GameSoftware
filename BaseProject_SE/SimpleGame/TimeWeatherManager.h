@@ -30,6 +30,8 @@ struct TimeWeatherSettings
 
 struct TimeWeatherState
 {
+    double sunrise = 6.;
+    double sunset = 18.;
     Season season = Season::Spring;
     SeasonalWeather weather = SeasonalWeather::Clear;
     unsigned int dayOfYear = 0;
@@ -38,7 +40,22 @@ struct TimeWeatherState
     float daylight = 1;
     bool isNight = false;
     bool raining = false;
+    float groundWetness = 0;
+    float snowCover = 0;
     std::uint64_t revision = 0;
+
+    bool LakeFrozen() const
+    {
+        return season == Season::Winter;
+    }
+
+    float LakeDrawdown(unsigned daysPerSeason) const;
+
+    bool HasPrecipitation() const
+    {
+        return (season != Season::Winter && raining) ||
+               (season == Season::Winter && weather == SeasonalWeather::Snow);
+    }
 };
 
 constexpr double SnowStartHour = 9.;
@@ -64,6 +81,11 @@ public:
     bool Configure(const TimeWeatherSettings& settings, std::uint32_t seed = 0);
     void Reset();
     void Update(double seconds);
+#ifndef NDEBUG
+    void AdvanceDebugSeason();
+    void ToggleDebugDayNight();
+    bool CycleDebugWeather();
+#endif
     const TimeWeatherState& State() const;
     const TimeWeatherSettings& Settings() const;
     WeatherForecast Forecast() const;
@@ -82,5 +104,10 @@ private:
     TimeWeatherSettings settings;
     TimeWeatherState state;
     double yearSeconds = 0;
+#ifndef NDEBUG
+    bool debugWeatherActive = false;
+    unsigned debugWeatherDay = 0;
+    SeasonalWeather debugWeather = SeasonalWeather::Clear;
+#endif
 };
 } // namespace tutorial

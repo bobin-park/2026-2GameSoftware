@@ -8,6 +8,7 @@
 #include "UIRenderQueue.h"
 #include "DrawCallCounter.h"
 #include "GpuProfiler.h"
+#include "CameraView.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -17,26 +18,18 @@ namespace tutorial
 {
 namespace
 {
-Vec3 Cross(Vec3 a, Vec3 b)
-{
-    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-}
-
 float Dot(Vec3 a, Vec3 b)
 {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
-Vec3 Normal(Vec3 a)
+// Column-major orthographic view-projection with a fixed pitch and a rotatable yaw.
+void Camera(float* m, Vec3 target, float span, float aspect, unsigned turn)
 {
-    float n = std::sqrt(Dot(a, a));
-    return n > .00001f ? a * (1 / n) : Vec3{0, 1, 0};
-}
-
-// Column-major orthographic view-projection, Y up and a fixed 45-degree yaw.
-void Camera(float* m, Vec3 target, float span, float aspect)
-{
-    Vec3 f = Normal({-1, -1, -1}), r = Normal(Cross(f, {0, 1, 0})), u = Cross(r, f);
+    const auto view = CameraView::AtTurn(turn);
+    const Vec3 f = view.forward;
+    const Vec3 r = view.right;
+    const Vec3 u = view.up;
     Vec3 eye = target - f * 80.f;
 
     for (int i = 0; i < 16; ++i)
@@ -189,6 +182,8 @@ void Renderer::Shutdown()
     GLuint uiTextures[] = {environmentUI,
                            inventoryUI,
                            startMenuBackground,
+                           startMenuLandscape,
+                           startMenuTitle,
                            minimapFrame,
                            minimapMarkers,
                            minimapResourceMarkers,
@@ -197,18 +192,18 @@ void Renderer::Shutdown()
                            roastedCoconutUI,
                            dialogueUI,
                            inventoryProfileUI,
-                           craftingUI,
                            craftingCatalogIcon};
     glDeleteTextures(static_cast<GLsizei>(sizeof(uiTextures) / sizeof(*uiTextures)), uiTextures);
     environmentUI = inventoryUI = 0;
     startMenuBackground = 0;
+    startMenuLandscape = 0;
+    startMenuTitle = 0;
     minimapFrame = minimapMarkers = minimapResourceMarkers = 0;
     roastedCoconutUI = 0;
     itemModelUI = 0;
     inventoryBarUI = 0;
     dialogueUI = 0;
     inventoryProfileUI = 0;
-    craftingUI = 0;
     craftingCatalogIcon = 0;
     ui::Shutdown();
     text::Shutdown();
@@ -291,6 +286,7 @@ bool Renderer::Initialize(World&)
     postDustSpanLocation = glGetUniformLocation(postProgram, "dustSpan");
     postDustStrengthLocation = glGetUniformLocation(postProgram, "dustStrength");
     postRainLocation = glGetUniformLocation(postProgram, "precipitation");
+    postHeatHazeLocation = glGetUniformLocation(postProgram, "heatHaze");
     blurImageLocation = glGetUniformLocation(blurProgram, "sourceImage");
     blurStepLocation = glGetUniformLocation(blurProgram, "sampleStep");
     blurExtractLocation = glGetUniformLocation(blurProgram, "extractBright");
@@ -304,6 +300,8 @@ bool Renderer::Initialize(World&)
     environmentUI = ui::LoadTexture(L"Assets\\UI\\environment-runtime.png");
     inventoryUI = ui::LoadTexture(L"Assets\\UI\\inventory-ui-v1.png");
     startMenuBackground = ui::LoadTexture(L"Assets\\UI\\start-menu-background.png", true);
+    startMenuLandscape = ui::LoadTexture(L"Assets\\UI\\start-menu-landscape.png", true);
+    startMenuTitle = ui::LoadTexture(L"Assets\\UI\\start-menu-title.png", true);
     inventoryBarUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-seven-equipment-v1.png", true);
     minimapFrame = ui::LoadTexture(L"Assets\\UI\\Minimap\\frame-v1.png", true);
     minimapMarkers = ui::LoadTexture(L"Assets\\UI\\Minimap\\markers-small-v4.png", true, true);
@@ -312,10 +310,9 @@ bool Renderer::Initialize(World&)
     itemModelUI = ui::LoadTexture(L"Assets\\UI\\Items\\item-model-icons-v1.png", true);
     dialogueUI = ui::LoadTexture(L"Assets\\UI\\Dialogue\\speech-bubble-v1.png", true);
     inventoryProfileUI = ui::LoadTexture(L"Assets\\UI\\Inventory\\inventory-tab-frame-v1.png", true);
-    craftingUI = ui::LoadTexture(L"Assets\\UI\\Crafting\\crafting-ui-v1.png", true);
     craftingCatalogIcon = ui::LoadTexture(L"Assets\\UI\\Crafting\\catalog-book-v1.png", true);
     if (!environmentUI || !inventoryUI || !minimapFrame || !minimapMarkers || !minimapResourceMarkers || !dialogueUI ||
-        !inventoryProfileUI || !craftingUI || !craftingCatalogIcon ||
+        !inventoryProfileUI || !craftingCatalogIcon ||
         !roastedCoconutUI || !itemModelUI || !inventoryBarUI)
     {
         Shutdown();
@@ -336,7 +333,7 @@ void Renderer::Resize(int w, int h)
     glViewport(0, 0, width, height);
 }
 
-void Renderer::Render(World& world)
+void Renderer::Render(World& world, float revealProgress)
 {
     if (!ready)
         return;
@@ -354,16 +351,17 @@ void Renderer::Render(World& world)
         return;
     }
     float matrix[16];
-    Camera(matrix, world.camera, world.ViewZoom(), float(width) / height);
+    Camera(matrix, world.camera, world.ViewZoom(), float(width) / height, world.cameraTurn);
     glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo);
     glViewport(0, 0, width, height);
-    const float daylight = TimeWeatherManager::Instance().State().daylight;
+    const auto& climate = TimeWeatherManager::Instance().State();
+    const float daylight = climate.daylight;
     const float twilight = std::max(0.f, std::min(1.f, daylight / .26f));
     const float skyLight = twilight * twilight * (3.f - 2.f * twilight);
-    glClearColor(.42f * skyLight, .45f * skyLight, .25f * skyLight, 1);
+    glClearColor(.001f + .419f * skyLight, .002f + .448f * skyLight, .005f + .245f * skyLight, 1);
     glDepthMask(GL_TRUE);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    spriteWorld.Render(world, matrix);
+    spriteWorld.Render(world, matrix, climate.groundWetness, climate.snowCover, climate.raining);
     Postprocess(world, matrix);
     UpdateInventoryPortrait(world);
     Profiler::Set(PerfCounter::RenderTargetBytes,
@@ -380,7 +378,13 @@ void Renderer::Render(World& world)
     Profiler::Set(PerfCounter::Actors, world.scene.Size());
     const Actor* uiRoot = world.scene.Find("ui");
     if (uiRoot && world.scene.IsVisible(uiRoot->Id()))
+    {
         HUD(world);
+    }
+    if (revealProgress < 1.f)
+    {
+        ui::RadialReveal(revealProgress, static_cast<float>(width) / height);
+    }
 }
 
 void Renderer::UpdateInventoryPortrait(const World& world)
@@ -450,59 +454,19 @@ void Renderer::UpdateInventoryPortrait(const World& world)
     portraitVisible = true;
 }
 
-#ifndef NDEBUG
-const char* Renderer::CycleWeatherPreview()
-{
-    switch (weatherPreview)
-    {
-    case WeatherPreview::Automatic:
-        weatherPreview = WeatherPreview::YellowDust;
-        return u8"가시울 — 날씨 미리보기: 황사 (F8)";
-    case WeatherPreview::YellowDust:
-        weatherPreview = WeatherPreview::Rain;
-        return u8"가시울 — 날씨 미리보기: 비 (F8)";
-    case WeatherPreview::Rain:
-        weatherPreview = WeatherPreview::Snow;
-        return u8"가시울 — 날씨 미리보기: 눈 (F8)";
-    case WeatherPreview::Snow:
-        weatherPreview = WeatherPreview::Automatic;
-        break;
-    }
-    return u8"가시울 — 생활 RPG 프로토타입";
-}
-#endif
-
 bool Renderer::ShowsYellowDust() const
 {
-#ifndef NDEBUG
-    if (weatherPreview != WeatherPreview::Automatic)
-    {
-        return weatherPreview == WeatherPreview::YellowDust;
-    }
-#endif
     const auto& climate = TimeWeatherManager::Instance().State();
     return climate.weather == SeasonalWeather::YellowDust;
 }
 
 bool Renderer::ShowsRain() const
 {
-#ifndef NDEBUG
-    if (weatherPreview != WeatherPreview::Automatic)
-    {
-        return weatherPreview == WeatherPreview::Rain;
-    }
-#endif
     return TimeWeatherManager::Instance().State().raining;
 }
 
 bool Renderer::ShowsSnow() const
 {
-#ifndef NDEBUG
-    if (weatherPreview != WeatherPreview::Automatic)
-    {
-        return weatherPreview == WeatherPreview::Snow;
-    }
-#endif
     return TimeWeatherManager::Instance().State().weather == SeasonalWeather::Snow;
 }
 
@@ -556,21 +520,25 @@ void Renderer::Postprocess(const World& world, const float* matrix)
         };
         glUniform3f(postDustOriginLocation, project(0), project(1), project(2));
         glUniform2f(postDustSpanLocation, world.ViewZoom() * float(width) / height, world.ViewZoom());
+    }
+
+    // Keep rain on the world composite so the HUD stays clear.
+    const float rainStrength = ShowsRain() ? (climate.season == Season::Summer ? 1.f : .65f) : 0.f;
+    const float snowStrength = ShowsSnow() ? 1.f : 0.f;
+    const float heat = std::max(0.f, std::min(1.f, (climate.temperatureCelsius - 34.f) / 6.f));
+    const float shimmer = climate.season == Season::Summer && !dusty && rainStrength == 0.f && snowStrength == 0.f
+                        ? heat * climate.daylight : 0.f;
+    if (dusty || shimmer > 0.f)
+    {
         glActiveTexture(GL_TEXTURE2);
         glBindTexture(GL_TEXTURE_2D, sceneDepth);
     }
     glUniform1i(postDepthLocation, 2);
-
-    // Keep rain on the world composite so the HUD stays clear.
-    float rainStrength = ShowsRain() ? (climate.season == Season::Summer ? 1.f : .65f) : 0.f;
-    float snowStrength = ShowsSnow() ? 1.f : 0.f;
-#ifndef NDEBUG
-    if (weatherPreview != WeatherPreview::Automatic)
-    {
-        rainStrength = ShowsRain() ? 1.f : 0.f;
-        snowStrength = ShowsSnow() ? 1.f : 0.f;
-    }
-#endif
+    const auto camera = CameraView::AtTurn(world.cameraTurn);
+    const float upToHeight = camera.up.y * world.ViewZoom();
+    const float depthToHeight = camera.forward.y * 120.f;
+    glUniform4f(postHeatHazeLocation, shimmer, upToHeight, depthToHeight,
+                -matrix[13] * upToHeight - matrix[14] * depthToHeight);
     glUniform4f(postRainLocation, rainStrength, std::fmod(world.elapsed, 120.f), climate.daylight, snowStrength);
     DrawCallCounter::DrawArrays(GL_TRIANGLES, 0, 3);
     glActiveTexture(GL_TEXTURE0);
@@ -581,7 +549,7 @@ void Renderer::HUD(const World& w)
     if (w.firstLevel)
     {
         float matrix[16];
-        Camera(matrix, w.camera, w.ViewZoom(), float(width) / height);
+        Camera(matrix, w.camera, w.ViewZoom(), float(width) / height, w.cameraTurn);
         FirstLevelHUD(w, matrix);
         return;
     }
@@ -657,7 +625,7 @@ void Renderer::HUD(const World& w)
     {
         DialoguePanel(170, 510, 940, 200, w.speaker);
         Wrapped(246, 617, w.dialogue, 800, {.22f, .15f, .10f});
-        Text(946, 680, "[E] 계속", {.35f, .23f, .12f}, 15);
+        Text(946, 680, "[R] 계속", {.35f, .23f, .12f}, 15);
     }
     if (w.paused)
     {
@@ -666,10 +634,10 @@ void Renderer::HUD(const World& w)
         Text(286, 224, "휴식 · 조작 안내", {.97f, .81f, .46f}, 26);
         Text(286, 270, "WASD / 땅 클릭   이동 · 지정 위치 도착 후 정지");
         Text(286, 308, "Shift   달리기 / 대상 클릭   채집");
-        Text(286, 346, "E   대화·상호작용 / Tab   의뢰 수첩");
+        Text(286, 346, "R   대화·상호작용 / Tab   의뢰 수첩");
         Text(286, 384, "마우스 휠   확대·축소");
         Text(286, 438, "ESC   계속하기");
-        Text(286, 476, "R   처음부터 시작 / 1   첫 레벨 시작");
+        Text(286, 476, "Shift+R   처음부터 시작 / 1   첫 레벨 시작");
         Text(286, 514, "Q   게임 종료");
 #ifndef NDEBUG
         Text(286, 558, "개발(플레이 중): K   진행 의뢰 완료");

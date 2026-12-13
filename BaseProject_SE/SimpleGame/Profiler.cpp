@@ -80,7 +80,8 @@ const char* cpuNames[] = {"render",
                           "environment_material_import",
                           "skeleton_import",
                           "animation_sample",
-                          "grizzly_boss_update"};
+                          "grizzly_boss_update",
+                          "audio_effect_submit"};
 const char* counterNames[] = {"draw_calls",
                               "array_draw_calls",
                               "instanced_draw_calls",

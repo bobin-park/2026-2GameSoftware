@@ -27,6 +27,7 @@ uniform vec3 dustOrigin;
 uniform vec2 dustSpan;
 uniform float dustStrength;
 uniform vec4 precipitation;
+uniform vec4 heatHaze; // Strength and orthographic depth-to-height coefficients.
 float rainHash(vec2 cell){
  vec3 p=fract(vec3(cell.xyx)*.1031);
  p+=dot(p,p.yzx+33.33);
@@ -54,10 +55,29 @@ float snowFlakes(vec2 p,float scale,float speed,float layer){
 }
 float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
 vec3 tonemap(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+float heatHeight(vec2 p,float depth){
+ return dot(vec2(p.y,depth)*2.-1.,heatHaze.yz)+heatHaze.w;
+}
 void main(){
- vec3 c=texture(sceneImage,uv).rgb;
- vec3 n=texture(sceneImage,uv+vec2(0,pixel.y)).rgb,s=texture(sceneImage,uv-vec2(0,pixel.y)).rgb;
- vec3 e=texture(sceneImage,uv+vec2(pixel.x,0)).rgb,w=texture(sceneImage,uv-vec2(pixel.x,0)).rgb;
+ vec2 source=uv;
+ if(heatHaze.x>0.){
+  float depth=texture(sceneDepth,uv).r;
+  float height=heatHeight(uv,depth);
+  float groundMask=1.-smoothstep(.12,1.7,abs(height));
+  if(depth<.99999 && groundMask>0.){
+   float time=precipitation.y;
+   float wave=sin(uv.y*142.-time*6.2831853+sin(uv.x*18.+time*1.5707963));
+   float drift=sin(uv.x*46.+uv.y*87.+time*4.712389);
+   vec2 offset=vec2(1.8*wave+1.25*drift,.9*drift);
+   vec2 warped=clamp(uv+offset*pixel*heatHaze.x*groundMask,pixel*.5,1.-pixel*.5);
+   float warpedDepth=texture(sceneDepth,warped).r;
+   float edge=abs(heatHeight(warped,warpedDepth)-height);
+   if(warpedDepth<.99999) source=mix(warped,uv,smoothstep(.12,.65,edge));
+  }
+ }
+ vec3 c=texture(sceneImage,source).rgb;
+ vec3 n=texture(sceneImage,source+vec2(0,pixel.y)).rgb,s=texture(sceneImage,source-vec2(0,pixel.y)).rgb;
+ vec3 e=texture(sceneImage,source+vec2(pixel.x,0)).rgb,w=texture(sceneImage,source-vec2(pixel.x,0)).rgb;
  float lo=min(luma(c),min(min(luma(n),luma(s)),min(luma(e),luma(w))));
  float hi=max(luma(c),max(max(luma(n),luma(s)),max(luma(e),luma(w))));
  // Conservative edge-aware resolve keeps fine material patterns legible.
@@ -68,7 +88,7 @@ void main(){
  if(dustStrength>0.){
   float depth=texture(sceneDepth,uv).r;
   vec3 delta=vec3(uv*2.-1.,depth*2.-1.)-dustOrigin;
-  // Invert the orthographic camera basis on the XZ plane.
+  // Use the reference yaw: the XZ length is invariant under the camera's yaw rotation.
   vec2 offset=delta.x*dustSpan.x*vec2(.707107,-.707107)
              -delta.y*dustSpan.y*vec2(.408248)
              -delta.z*120.*vec2(.577350);

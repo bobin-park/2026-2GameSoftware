@@ -13,20 +13,72 @@ enum class FacilityKind
     Cooking,
     Garden,
     Campfire,
-    DryingRack
+    DryingRack,
+    Decoration
 };
+
+inline bool IsPottedFlower(ResourceItem item)
+{
+    return item == ResourceItem::NightFlower;
+}
 
 struct HomeFacility
 {
     static constexpr int StorageCapacity = 12;
+    static constexpr int ShelfCapacity = 3;
+    static constexpr float TeaTableTop = .47f;
     std::uint64_t id = 0;
     FacilityKind kind = FacilityKind::Storage;
     Vec3 position;
+    int quarterTurns = 0;
+    bool gateOpen = false;
+    ResourceItem decoration = ResourceItem::Count;
+    ResourceItem flower = ResourceItem::Count;
     Inventory storage;
     ResourceItem crop = ResourceItem::Count;
     double readyAt = 0;
     double fuelSeconds = 0;
     bool clayPot = false;
+
+    int DisplayCapacity() const
+    {
+        return decoration == ResourceItem::WoodenShelf ? ShelfCapacity
+             : decoration == ResourceItem::TeaTable ? 1 : 0;
+    }
+
+    bool AcceptsDisplayItem(ResourceItem item) const
+    {
+        return decoration != ResourceItem::TeaTable || item == ResourceItem::Banana ||
+               item == ResourceItem::Coconut || item == ResourceItem::NightFlowerTea ||
+               item == ResourceItem::HoneyNightFlowerTea;
+    }
+
+    bool HasStorage() const
+    {
+        return kind == FacilityKind::Storage || decoration == ResourceItem::LowCabinet;
+    }
+
+    bool PlantFlower(Inventory& inventory)
+    {
+        const auto selected = inventory.Selected();
+        if (decoration != ResourceItem::FlowerPot || flower != ResourceItem::Count || !IsPottedFlower(selected) ||
+            !inventory.RemoveSelected())
+        {
+            return false;
+        }
+        flower = selected;
+        return true;
+    }
+
+    bool TakeFlower(Inventory& inventory)
+    {
+        if (decoration != ResourceItem::FlowerPot || !IsPottedFlower(flower) || !inventory.Add(flower, 1))
+        {
+            return false;
+        }
+        flower = ResourceItem::Count;
+        return true;
+    }
 
     bool PlacePot(Inventory& inventory)
     {
@@ -166,16 +218,162 @@ struct HomeFacility
     }
 };
 
+inline bool IsDiningTable(ResourceItem item)
+{
+    return item >= ResourceItem::WoodDiningTable && item <= ResourceItem::PearlDiningTable;
+}
+
+inline bool IsDiningFurniture(ResourceItem item)
+{
+    return IsDiningTable(item) || item == ResourceItem::WoodenChair;
+}
+
+inline Vec3 DiningFurnitureHalfSize(ResourceItem item, int quarterTurns = 0)
+{
+    const Vec3 size = IsDiningTable(item) ? Vec3{.95f, 0, .60f} : Vec3{.38f, 0, .38f};
+    return quarterTurns % 2 ? Vec3{size.z, 0, size.x} : size;
+}
+
+inline bool IsSofa(ResourceItem item)
+{
+    return item == ResourceItem::SingleSofa || item == ResourceItem::DoubleSofa;
+}
+
+inline bool IsSeat(ResourceItem item)
+{
+    return item == ResourceItem::WoodenChair || IsSofa(item) || item == ResourceItem::RockingChair;
+}
+
+inline bool IsLoungeFurniture(ResourceItem item)
+{
+    return IsSofa(item) || item == ResourceItem::RockingChair || item == ResourceItem::TeaTable;
+}
+
+inline Vec3 LoungeFurnitureHalfSize(ResourceItem item)
+{
+    if (item == ResourceItem::TeaTable)
+    {
+        return {.58f, 0, .36f};
+    }
+    if (item == ResourceItem::RockingChair)
+    {
+        return {.42f, 0, .55f};
+    }
+    return {item == ResourceItem::DoubleSofa ? .87f : .50f, 0, .43f};
+}
+
+struct FurnitureDimensions
+{
+    float scale = 1.f;
+    Vec3 meshHalfSize{};
+    float meshHeight = 0.f;
+    float seatHeight = 0.f;
+
+    Vec3 HalfSize(int quarterTurns = 0) const
+    {
+        const Vec3 size{meshHalfSize.x * scale, 0.f, meshHalfSize.z * scale};
+        return quarterTurns % 2 ? Vec3{size.z, 0.f, size.x} : size;
+    }
+
+    constexpr float Height() const { return meshHeight * scale; }
+    constexpr float SeatHeight() const { return seatHeight * scale; }
+};
+
+// Measured bounds of the shared models used in both player bases and settlements.
+inline FurnitureDimensions SurvivalFacilitySize(FacilityKind kind)
+{
+    switch (kind)
+    {
+    case FacilityKind::Storage: return {2.6f, {.475f, 0, .32f}, .62f};
+    case FacilityKind::Cooking: return {2.6f, {.475f, 0, .29f}, .86f};
+    case FacilityKind::Garden: return {2.6f, {.475f, 0, .34f}, .33f};
+    case FacilityKind::Campfire: return {2.6f, {.50f, 0, .495f}, .23f};
+    case FacilityKind::DryingRack: return {2.6f, {.475f, 0, .225f}, .95f};
+    default: return {};
+    }
+}
+
+constexpr float InstalledClayPotScale = 1.6f;
+
+// Mesh extents are measured from the shipped decor meshes in world coordinates.
+// Tiles and fences keep their two-unit grid pitch.
+inline FurnitureDimensions FurnitureSize(ResourceItem item)
+{
+    switch (item)
+    {
+    case ResourceItem::Bed:
+        return {1.95f, {.62f, 0.f, .92f}, .98f};
+    case ResourceItem::Tent:
+        return {1.85f, {.97f, 0.f, .94f}, 1.17f};
+    case ResourceItem::SleepingBag:
+        return {2.00f, {.43f, 0.f, .89f}, .25f};
+    case ResourceItem::FlowerPot:
+        return {1.30f, {.39f, 0.f, .39f}, .52f};
+    case ResourceItem::WoodenShelf:
+        return {1.50f, {.74f, 0.f, .36f}, 1.51f};
+    case ResourceItem::LowCabinet:
+        return {1.55f, {.78f, 0.f, .38f}, .67f};
+    case ResourceItem::WoodDiningTable:
+    case ResourceItem::MarbleDiningTable:
+    case ResourceItem::PearlDiningTable:
+        return {1.65f, {.95f, 0.f, .58f}, .92f};
+    case ResourceItem::WoodenChair:
+        return {1.75f, {.36f, 0.f, .34f}, 1.02f, .52f};
+    case ResourceItem::SingleSofa:
+        return {1.70f, {.49f, 0.f, .41f}, .82f, .46f};
+    case ResourceItem::DoubleSofa:
+        return {1.70f, {.86f, 0.f, .41f}, .82f, .46f};
+    case ResourceItem::RockingChair:
+        return {1.70f, {.39f, 0.f, .55f}, 1.13f, .53f};
+    case ResourceItem::TeaTable:
+        return {1.55f, {.57f, 0.f, .35f}, HomeFacility::TeaTableTop};
+    default:
+        return {};
+    }
+}
+
+inline bool IsBaseDecor(ResourceItem item)
+{
+    return (item >= ResourceItem::WoodTile && item <= ResourceItem::SleepingBag) ||
+           item == ResourceItem::MosaicTile || item == ResourceItem::FlowerPot ||
+           item == ResourceItem::ShellInlayTile || item == ResourceItem::TealGlazedTile ||
+           item == ResourceItem::WoodenShelf || item == ResourceItem::WoodenGate || item == ResourceItem::LowCabinet ||
+           IsDiningFurniture(item) || IsLoungeFurniture(item);
+}
+
+inline bool IsFloorDecor(ResourceItem item)
+{
+    return (item >= ResourceItem::WoodTile && item <= ResourceItem::StoneTile) || item == ResourceItem::MosaicTile ||
+           item == ResourceItem::ShellInlayTile || item == ResourceItem::TealGlazedTile;
+}
+
+inline bool IsFenceDecor(ResourceItem item)
+{
+    return (item >= ResourceItem::WoodFence && item <= ResourceItem::WovenFence) || item == ResourceItem::WoodenGate;
+}
+
+inline bool IsRotatableDecor(ResourceItem item)
+{
+    return IsBaseDecor(item) && !IsFloorDecor(item);
+}
+
+inline float DecorYaw(int quarterTurns)
+{
+    return quarterTurns * 1.57079632679f;
+}
+
 inline bool IsFacilityKit(ResourceItem item)
 {
-    return item == ResourceItem::StorageKit || item == ResourceItem::CookingKit ||
+    return IsBaseDecor(item) || item == ResourceItem::StorageKit || item == ResourceItem::CookingKit ||
            item == ResourceItem::GardenKit || item == ResourceItem::CampfireKit ||
            item == ResourceItem::DryingRackKit;
 }
 
 struct HomeBase
 {
-    static constexpr int MaximumFacilities = 16;
+    static constexpr int MaximumUtilityFacilities = 16;
+    static constexpr int MaximumFacilities = 128;
+    static constexpr float DecorGridStep = 2.f;
     std::vector<HomeFacility> facilities;
     std::uint64_t nextId = 1;
 

@@ -12,6 +12,12 @@ struct LakeVertex
     Color color;
 };
 
+struct LakeSurface
+{
+    float opacity;
+    float waterDepth; // Negative for banks and stones; below -2 encodes reed bend weight.
+};
+
 // Seeded rounded contours inside the existing blocked water cells. Does not mutate map topology.
 class LakeGeometry
 {
@@ -45,8 +51,13 @@ public:
         return (density - .44f + variation) * 4.f;
     }
 
-    static std::vector<LakeVertex> Build(const Cells& cells, std::uint32_t seed)
+    static std::vector<LakeVertex> Build(const Cells& cells, std::uint32_t seed,
+                                         std::vector<LakeSurface>* surface = nullptr)
     {
+        if (surface)
+        {
+            surface->clear();
+        }
         if (std::find(cells.begin(), cells.end(), 2) == cells.end())
             return {};
 
@@ -94,9 +105,9 @@ public:
             const auto position = [&](Point point)
             {
                 const float y = water ? -.07f + .007f * std::sin(point.x * .7f + point.z * .9f)
-                                      : .065f - (point.field + .34f) * .42f;
-                const float ridge = water ? 0.f : std::max(0.f, 1.f - std::abs(point.field + .25f) * 3.f)
-                                                  * mossCover(point) * .08f;
+                                      : .025f - (point.field + .24f) * .32f;
+                const float ridge = water ? 0.f : std::max(0.f, 1.f - std::abs(point.field + .23f) * 4.f)
+                                                  * mossCover(point) * .028f;
                 return Vec3{point.x, y + ridge, point.z};
             };
             for (size_t i = 1; i + 1 < polygon.size(); ++i)
@@ -117,19 +128,24 @@ public:
                 for (Point point : points)
                 {
                     const float depth = std::max(0.f, std::min(1.f, (point.field - .08f) / 1.65f));
-                    const float shore = std::max(0.f, std::min(1.f, (point.field + .34f) / .56f));
+                    const float shore = std::max(0.f, std::min(1.f, (point.field + .31f) / .41f));
                     Color color = water
                         ? Color{.34f - .18f * depth, .60f - .19f * depth, .56f - .09f * depth}
-                        : Color{.57f - .15f * shore, .53f - .12f * shore, .35f - .06f * shore};
+                        : Color{.56f - .23f * shore, .53f - .23f * shore, .36f - .15f * shore};
                     if (!water)
                     {
-                        const float moss = mossCover(point) * std::min(1.f, (1.f - shore) * 1.6f);
+                        const float moss = mossCover(point) * (1.f - shore);
                         const float fleck = .5f + .5f * std::sin(point.x * 7.3f - point.z * 5.7f + phase);
                         color.r += moss * (.24f + .10f * fleck - color.r);
                         color.g += moss * (.39f + .14f * fleck - color.g);
                         color.b += moss * (.15f + .04f * fleck - color.b);
                     }
                     result.push_back({position(point), n, color});
+                    if (surface)
+                    {
+                        const float fade = std::max(0.f, std::min(1.f, (point.field + .64f) / .40f));
+                        surface->push_back({water ? 1.f : fade * fade * (3.f - 2.f * fade), water ? depth : -1.f});
+                    }
                 }
             }
         };
@@ -147,7 +163,7 @@ public:
             {
                 const int a = z * (resolution + 1) + x, b = a + 1, c = a + resolution + 2,
                           d = a + resolution + 1;
-                if (std::max({samples[a].field, samples[b].field, samples[c].field, samples[d].field}) < -.71f)
+                if (std::max({samples[a].field, samples[b].field, samples[c].field, samples[d].field}) < -.95f)
                 {
                     continue;
                 }
@@ -159,14 +175,80 @@ public:
                     Polygon bank = triangle;
                     for (Point& point : bank)
                     {
-                        // Widen the dry lip under moss patches and taper the offset at the waterline.
+                        // Break up the outer lip without moving the waterline.
                         const float dry = std::max(0.f, std::min(1.f, (.08f - point.field) / .48f));
-                        point.field += .36f * mossCover(point) * dry;
+                        point.field += .13f * (mossCover(point) - .5f) * dry;
                     }
-                    emit(clip(clip(bank, -.34f, true), -.15f, false), false);
-                    emit(clip(clip(bank, -.15f, true), .22f, false), false);
+                    emit(clip(clip(bank, -.64f, true), -.24f, false), false);
+                    emit(clip(clip(bank, -.24f, true), .22f, false), false);
                 }
             }
+
+        // Sparse details follow the same seeded contour and share the lake's mesh.
+        const auto detailTriangle = [&](Vec3 a, Vec3 b, Vec3 c, Color color, bool reed = false)
+        {
+            const Vec3 u = b - a, v = c - a;
+            Vec3 normal{u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
+            const float length = std::sqrt(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z);
+            if (normal.y < 0.f)
+            {
+                normal = normal * -1.f;
+                std::swap(b, c);
+            }
+            for (Vec3 vertex : {a, b, c})
+            {
+                result.push_back({vertex, normal * (1.f / length), color});
+                if (surface)
+                {
+                    surface->push_back({1.f, reed ? -2.f - std::max(0.f, vertex.y - a.y) : -1.f});
+                }
+            }
+        };
+        for (int cell = 0; cell < GeneratedWorld::CellCount; ++cell)
+        {
+            if (cells[cell] != 2)
+            {
+                continue;
+            }
+            const Vec3 center{(cell % GeneratedWorld::Side) * 4.f + 2.f - GeneratedWorld::HalfSize, 0.f,
+                              (cell / GeneratedWorld::Side) * 4.f + 2.f - GeneratedWorld::HalfSize};
+            for (int detail = 0; detail < 2; ++detail)
+            {
+                const float angle = phase + cell * 2.399963f + detail * 2.43f;
+                const Vec3 along{std::cos(angle), 0.f, std::sin(angle)};
+                const Vec3 across{along.z, 0.f, -along.x};
+                const Vec3 point = center + along * (detail == 0 ? 1.94f : 2.19f);
+                const float edge = Field(cells, seed, point.x, point.z);
+                if (edge > -.23f || edge < -.72f)
+                {
+                    continue;
+                }
+                const float bankHeight = .025f - (std::max(edge, -.64f) + .24f) * .32f;
+                const Vec3 base = point + Vec3{0.f, bankHeight - .028f, 0.f};
+                if (detail == 0)
+                {
+                    for (int blade = -1; blade <= 1; ++blade)
+                    {
+                        const Vec3 foot = base + across * (.062f * blade);
+                        const Vec3 tip = foot + Vec3{0.f, .31f - .068f * std::abs(blade), 0.f} +
+                                         along * (.068f + .024f * blade) + across * (.044f * blade);
+                        detailTriangle(foot - across * .033f, foot + across * .033f, tip,
+                                       {.34f + blade * .026f, .43f + blade * .024f, .20f}, true);
+                    }
+                }
+                else
+                {
+                    const Vec3 crown = base + Vec3{0.f, .083f, 0.f} - along * .025f;
+                    const Vec3 rim[] = {base + along * .14f, base + across * .10f,
+                                        base - along * .12f, base - across * .086f};
+                    for (int face = 0; face < 4; ++face)
+                    {
+                        detailTriangle(rim[face], rim[(face + 1) % 4], crown,
+                                       face % 2 ? Color{.49f, .46f, .36f} : Color{.56f, .52f, .43f});
+                    }
+                }
+            }
+        }
         return result;
     }
 };

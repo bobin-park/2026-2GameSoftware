@@ -33,6 +33,42 @@ using Clock = std::chrono::steady_clock;
 constexpr std::size_t MaxEntities = 10000;
 constexpr std::size_t MaxBytes = 4 * 1024 * 1024;
 
+bool VideoRange(const std::string& range, std::streamoff size, std::streamoff& first, std::streamoff& last)
+{
+    const auto dash = range.find('-', 6);
+    if (range.compare(0, 6, "bytes=") != 0 || dash == std::string::npos)
+    {
+        return false;
+    }
+    const auto read = [&](size_t begin, size_t end)
+    {
+        std::streamoff number = 0;
+        if (begin == end)
+        {
+            return std::streamoff{-1};
+        }
+        for (size_t i = begin; i < end; ++i)
+        {
+            if (range[i] < '0' || range[i] > '9')
+            {
+                return std::streamoff{-1};
+            }
+            number = std::min(size, number * 10 + (range[i] - '0'));
+        }
+        return number;
+    };
+    if (dash == 6)
+    {
+        const auto suffix = read(dash + 1, range.size());
+        first = size - suffix;
+        last = size - 1;
+        return suffix > 0;
+    }
+    first = read(6, dash);
+    last = dash + 1 == range.size() ? size - 1 : std::min(size - 1, read(dash + 1, range.size()));
+    return first >= 0 && first <= last && first < size;
+}
+
 std::string Quote(const std::string& value)
 {
     const char* hex = "0123456789abcdef";
@@ -100,7 +136,11 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
         return {};
     }
     const auto& player = snapshot.player;
+    const auto& region = snapshot.regionMap;
     if (!ValidPosition(player.position) || !std::isfinite(player.temperature) ||
+        !std::isfinite(player.fullness) || player.fullness < 0 || player.fullness > 100 ||
+        (region.available && (!ValidPosition(region.hatch) || !ValidPosition(region.center) ||
+                              !std::isfinite(region.halfSize) || region.halfSize < 0 || region.halfSize > 1000)) ||
         (player.statsAvailable &&
          (player.maxHealth <= 0 || player.health < 0 || player.health > player.maxHealth ||
           player.level < 1 || player.experience < 0 || player.requiredExperience < 0 || player.attack < 0 ||
@@ -147,7 +187,7 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
 
     const auto now = std::chrono::system_clock::now().time_since_epoch();
     const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
-    std::string json = "{\"schema_version\":5,\"world_id\":" + Quote(snapshot.worldId) +
+    std::string json = "{\"schema_version\":6,\"world_id\":" + Quote(snapshot.worldId) +
                        ",\"channel_id\":" + Quote(snapshot.channelId) +
                        ",\"sequence\":" + std::to_string(sequence) +
                        ",\"timestamp_ms\":" + std::to_string(timestamp) +
@@ -187,13 +227,36 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
             ",\"required_exp\":" + std::to_string(player.requiredExperience) +
             ",\"attack\":" + std::to_string(player.attack) +
             ",\"defense\":" + std::to_string(player.defense) +
+            ",\"fullness_pct\":" + Number(player.fullness) +
             ",\"temperature_celsius\":" + Number(player.temperature) + "}";
     }
     else
     {
         json += "null";
     }
-    json += "}";
+    json += "},\"region_map\":";
+    if (region.available)
+    {
+        json += "{\"hatch\":" + PositionJson(region.hatch) + ",\"center\":" + PositionJson(region.center) +
+                ",\"half_size\":" + Number(region.halfSize) + "}";
+    }
+    else
+    {
+        json += "null";
+    }
+    json += ",\"map_markers\":[";
+    bool firstMarker = true;
+    for (const auto& marker : snapshot.mapMarkers)
+    {
+        if (!std::isfinite(marker.position.x) || !std::isfinite(marker.position.z))
+        {
+            continue;
+        }
+        json += firstMarker ? "[" : ",[";
+        firstMarker = false;
+        json += std::to_string(marker.icon) + "," + Number(marker.position.x) + "," + Number(marker.position.z) + "]";
+    }
+    json += "]";
     const auto appendRows =
         [&](const char* name, const std::vector<std::vector<std::string>>& rows, size_t columns)
     {
@@ -228,9 +291,9 @@ std::string Serialize(const Snapshot& snapshot, std::uint64_t sequence)
         json += "]";
         return true;
     };
-    if (!appendRows("relationships", snapshot.relationships, 8) || !appendRows("story", snapshot.story, 2) ||
+    if (!appendRows("relationships", snapshot.relationships, 9) || !appendRows("story", snapshot.story, 2) ||
         !appendRows("game_info", snapshot.gameInfo, 4) || !appendRows("quests", snapshot.quests, 9) ||
-        !appendRows("storyboard", snapshot.storyboard, 6))
+        !appendRows("storyboard", snapshot.storyboard, 6) || !appendRows("gameplay", snapshot.gameplay, 3))
     {
         return {};
     }
@@ -253,6 +316,11 @@ struct MonitorServer::Impl
     std::string error;
     std::string html;
     std::string summary;
+    std::string referenceImage;
+    std::string audioFolder;
+    std::string minimapFolder;
+    std::string uiFolder;
+    std::string dashboardFolder;
     std::string host;
 
     void Handle(SOCKET client)
@@ -325,6 +393,10 @@ struct MonitorServer::Impl
         std::string status = "403 Forbidden";
         std::string body = "{\"error\":\"access_denied\"}";
         std::string contentType = "application/json; charset=utf-8";
+        std::string mediaHeaders;
+        const bool motionVideo = path == "/motion-residents.mp4" || path == "/motion-grizzly.mp4";
+        const bool housePreview = path == "/house-thatch.png" || path == "/house-timber.png" ||
+                                  path == "/house-tiled.png" || path == "/house-brick.png";
         if (headers["host"] == host && allowed && version == "HTTP/1.1")
         {
             if (method == "OPTIONS" && (path == "/state" || path == "/summary"))
@@ -337,6 +409,106 @@ struct MonitorServer::Impl
                 status = "200 OK";
                 body = html;
                 contentType = "text/html; charset=utf-8";
+            }
+            else if (method == "GET" && path == "/monitor-reference.png" && !referenceImage.empty())
+            {
+                status = "200 OK";
+                body = referenceImage;
+                contentType = "image/png";
+            }
+            else if (method == "GET" &&
+                     (path == "/markers-small-v4.png" || path == "/resource-markers-v1.png" ||
+                      path == "/ui/Items/item-model-icons-v1.png" ||
+                      path == "/game-ui-inventory.png" || path == "/game-ui-crafting.png" ||
+                      path == "/game-ui-clock.png" ||
+                      path == "/game-ui-shop.png" || path == "/resident-appearance.png" ||
+                      path == "/resident-profession-hats.png" ||
+                      path == "/village-props-preview.png" || housePreview ||
+                      path == "/motion-player.png" || path == "/motion-monsters.png" ||
+                      path == "/motion-interactions.png" || path == "/motion-resident-reactions.png" ||
+                      path == "/grizzly-cutout-v2.png" ||
+                      motionVideo))
+            {
+                status = "404 Not Found";
+                body.clear();
+                const bool guide = path.compare(0, 4, "/ui/") == 0;
+                const bool dashboardAsset = path.compare(0, 8, "/motion-") == 0 ||
+                                            path.compare(0, 9, "/game-ui-") == 0 ||
+                                            path == "/resident-appearance.png" ||
+                                            path == "/resident-profession-hats.png" ||
+                                            path == "/village-props-preview.png" || housePreview;
+                const bool grizzly = path == "/grizzly-cutout-v2.png";
+                const auto& folder = dashboardAsset || grizzly ? dashboardFolder : guide ? uiFolder : minimapFolder;
+                if (!folder.empty())
+                {
+                    const std::string name = grizzly ? "Assets/Sprites/Grizzly/grizzly-cutout-v2.png"
+                                                    : path.substr(guide ? 4 : 1);
+                    std::ifstream file(folder + name, std::ios::binary | std::ios::ate);
+                    const auto bytes = file.tellg();
+                    if (bytes > 0 && bytes <= static_cast<std::streamoff>(MaxBytes))
+                    {
+                        const auto size = static_cast<std::streamoff>(bytes);
+                        std::streamoff first = 0, last = size - 1;
+                        const auto range = headers.find("range");
+                        const bool partial = motionVideo && range != headers.end();
+                        if (motionVideo)
+                        {
+                            mediaHeaders = "Accept-Ranges: bytes\r\n";
+                        }
+                        if (partial && !VideoRange(range->second, size, first, last))
+                        {
+                            status = "416 Range Not Satisfiable";
+                            mediaHeaders += "Content-Range: bytes */" + std::to_string(size) + "\r\n";
+                        }
+                        else
+                        {
+                            const auto length = last - first + 1;
+                            file.seekg(first);
+                            body.resize(static_cast<std::size_t>(length));
+                            if (file.read(&body[0], static_cast<std::streamsize>(length)))
+                            {
+                                status = partial ? "206 Partial Content" : "200 OK";
+                                contentType = motionVideo ? "video/mp4" : "image/png";
+                                if (partial)
+                                {
+                                    mediaHeaders += "Content-Range: bytes " + std::to_string(first) + "-" +
+                                                    std::to_string(last) + "/" + std::to_string(size) + "\r\n";
+                                }
+                            }
+                            else
+                            {
+                                body.clear();
+                            }
+                        }
+                    }
+                }
+            }
+            else if (method == "GET" && path.compare(0, 7, "/audio/") == 0)
+            {
+                status = "404 Not Found";
+                body = "Audio unavailable.";
+                const std::string name = path.substr(7);
+                const auto extension = name.find('.');
+                const bool valid = extension != std::string::npos && extension > 0 &&
+                                   name.substr(extension) == ".wav" &&
+                                   name.substr(0, extension).find_first_not_of("abcdefghijklmnopqrstuvwxyz-") == std::string::npos;
+                if (valid && !audioFolder.empty())
+                {
+                    std::ifstream file(audioFolder + name, std::ios::binary | std::ios::ate);
+                    const auto bytes = file.tellg();
+                    constexpr std::streamoff MaxAudioBytes = 16 * 1024 * 1024;
+                    if (bytes > 0 && bytes <= MaxAudioBytes)
+                    {
+                        file.seekg(0);
+                        std::string audio(static_cast<std::size_t>(bytes), '\0');
+                        if (file.read(&audio[0], static_cast<std::streamsize>(bytes)))
+                        {
+                            status = "200 OK";
+                            body = std::move(audio);
+                            contentType = "audio/wav";
+                        }
+                    }
+                }
             }
             else if (method == "GET" && path == "/summary" && headers["x-monitor-token"] == token)
             {
@@ -368,7 +540,7 @@ struct MonitorServer::Impl
         std::string response = "HTTP/1.1 " + status + "\r\nContent-Type: " + contentType +
                                "\r\nContent-Length: " + std::to_string(body.size()) +
                                "\r\nConnection: close\r\nCache-Control: no-store\r\n"
-                               "X-Content-Type-Options: nosniff\r\nVary: Origin\r\n";
+                               "X-Content-Type-Options: nosniff\r\nVary: Origin\r\n" + mediaHeaders;
         if (allowed && !origin.empty())
         {
             response += "Access-Control-Allow-Origin: " + origin +
@@ -444,6 +616,11 @@ bool MonitorServer::Start(std::uint16_t port, const std::string& dashboardPath)
     impl->latest.reset();
     impl->html.clear();
     impl->summary.clear();
+    impl->referenceImage.clear();
+    impl->audioFolder.clear();
+    impl->minimapFolder.clear();
+    impl->uiFolder.clear();
+    impl->dashboardFolder.clear();
     auto fail = [this](const std::string& message)
     {
         impl->error = message;
@@ -465,6 +642,18 @@ bool MonitorServer::Start(std::uint16_t port, const std::string& dashboardPath)
         impl->html.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
         const auto slash = dashboardPath.find_last_of("\\/");
         const std::string folder = slash == std::string::npos ? "" : dashboardPath.substr(0, slash + 1);
+        impl->dashboardFolder = folder.empty() ? "./" : folder;
+        impl->audioFolder = folder + "Assets/Audio/";
+        impl->minimapFolder = folder + "Assets/UI/Minimap/";
+        impl->uiFolder = folder + "Assets/UI/";
+        std::ifstream imageFile(folder + "monitor-reference.png", std::ios::binary | std::ios::ate);
+        if (imageFile && imageFile.tellg() > 0 &&
+            imageFile.tellg() <= static_cast<std::streamoff>(MaxBytes))
+        {
+            imageFile.seekg(0);
+            impl->referenceImage.assign(std::istreambuf_iterator<char>(imageFile),
+                                        std::istreambuf_iterator<char>());
+        }
         std::ifstream summaryFile(folder + "Game_Summary.md", std::ios::binary | std::ios::ate);
         if (summaryFile && summaryFile.tellg() > 0 &&
             summaryFile.tellg() <= static_cast<std::streamoff>(MaxBytes))

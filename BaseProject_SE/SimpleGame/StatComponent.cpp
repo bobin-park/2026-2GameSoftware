@@ -16,7 +16,6 @@ constexpr double ColdThreshold = 10;
 constexpr double HeatingPerSecond = .2;
 constexpr double CoolingPerSecond = .6;
 constexpr double RecoveryPerSecond = .5;
-constexpr double ThermalDamagePerSecond = 5;
 } // namespace
 
 double StatComponent::Temperature() const
@@ -32,7 +31,7 @@ bool StatComponent::TemperatureDangerous() const
 void StatComponent::ResetTemperature()
 {
     temperature = NormalTemperature;
-    pendingThermalDamage = 0;
+    thermalTickProgress = 0;
 }
 
 int StatComponent::UpdateTemperature(double seconds,
@@ -73,14 +72,12 @@ int StatComponent::UpdateTemperature(double seconds,
     double coldTime = rate < 0 ? duration - boundedTime((ColdThreshold - temperature) / rate)
                                : boundedTime((ColdThreshold - temperature) / rate);
     temperature = std::max(0.0, std::min(45.0, temperature + rate * duration));
-    double damage =
-        std::min(double(health), pendingThermalDamage + (hotTime + coldTime) * ThermalDamagePerSecond);
-    int applied = int(std::floor(damage + 1e-8));
-    applied = std::min(health, applied);
+    const double exposure = hotTime + coldTime;
+    const double progress = thermalTickProgress + exposure / SurvivalComponent::DamageInterval;
+    const double ticks = exposure > 0 ? std::floor(progress + 1e-8) : 0;
+    const int applied = static_cast<int>(std::min(double(health), ticks * SurvivalComponent::DamagePerTick));
     health -= applied;
-    pendingThermalDamage = std::max(0.0, damage - applied);
-    if (health == 0)
-        pendingThermalDamage = 0;
+    thermalTickProgress = health > 0 && TemperatureDangerous() ? std::max(0.0, progress - ticks) : 0;
     Profiler::Add(PerfCounter::ThermalDamage, applied);
     return applied;
 }
@@ -95,9 +92,9 @@ int StatComponent::Attack() const
     return 14 + (level - 1) * 4;
 }
 
-int StatComponent::RequiredExperience() const
+std::int64_t StatComponent::RequiredExperience() const
 {
-    return level < 30 ? 60 + (level - 1) * 40 : 0;
+    return 60 + std::int64_t(level - 1) * 40;
 }
 
 bool StatComponent::AddExperience(int amount)
@@ -105,21 +102,22 @@ bool StatComponent::AddExperience(int amount)
     CpuScope scope(CpuMetric::StatProgression);
     if (amount <= 0)
         return false;
-    totalExperience =
-        static_cast<int>(std::min<std::int64_t>(100000000, std::int64_t(totalExperience) + amount));
-    if (level >= 30)
-        return false;
-    std::int64_t remaining = std::int64_t(experience) + amount;
+    constexpr auto maximum = (std::numeric_limits<std::int64_t>::max)() / 2;
+    totalExperience = std::min(totalExperience + amount, maximum);
+    std::int64_t remaining = experience + amount;
     bool leveled = false;
-    while (level < 30 && remaining >= RequiredExperience())
+    while (level < LevelStorageLimit && remaining >= RequiredExperience())
     {
         remaining -= RequiredExperience();
         ++level;
-        health = MaxHealth();
+        if (health > 0)
+        {
+            health = MaxHealth();
+        }
         leveled = true;
         Profiler::Add(PerfCounter::LevelUps);
     }
-    experience = level == 30 ? 0 : static_cast<int>(remaining);
+    experience = std::min(remaining, RequiredExperience() - 1);
     return leveled;
 }
 } // namespace tutorial

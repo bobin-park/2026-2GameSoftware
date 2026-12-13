@@ -5,8 +5,8 @@ if errorlevel 1 exit /b 1
 cd /d "%~dp0"
 if not exist "Validation-20261024" mkdir "Validation-20261024"
 cd "Validation-20261024"
-set COMMON_SOURCES=SaveSystem GameManager TimeWeatherManager WorldManager SceneGraph WorldScene FirstLevel InfiniteWorldManager HumanNPC StatComponent HarvestableObject TutorialWorld Profiler GiraffeController NeckActionComponent
-set COMMON_OBJECTS=SaveSystem.obj GameManager.obj TimeWeatherManager.obj WorldManager.obj SceneGraph.obj WorldScene.obj FirstLevel.obj InfiniteWorldManager.obj HumanNPC.obj StatComponent.obj HarvestableObject.obj TutorialWorld.obj Profiler.obj GiraffeController.obj NeckActionComponent.obj
+set COMMON_SOURCES=SaveSystem GameManager TimeWeatherManager WorldManager SceneGraph WorldScene FirstLevel InfiniteWorldManager HumanNPC StatComponent HarvestableObject TutorialWorld Profiler GiraffeController NeckActionComponent DayNightShadowController
+set COMMON_OBJECTS=SaveSystem.obj GameManager.obj TimeWeatherManager.obj WorldManager.obj SceneGraph.obj WorldScene.obj FirstLevel.obj InfiniteWorldManager.obj HumanNPC.obj StatComponent.obj HarvestableObject.obj TutorialWorld.obj Profiler.obj GiraffeController.obj NeckActionComponent.obj DayNightShadowController.obj
 for %%S in (%COMMON_SOURCES%) do (
     cl /nologo /EHsc /std:c++14 /utf-8 /DNOMINMAX /Zi /Od /I..\..\SimpleGame /c "..\..\SimpleGame\%%S.cpp"
     if errorlevel 1 exit /b 1

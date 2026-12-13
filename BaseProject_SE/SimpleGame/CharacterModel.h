@@ -124,6 +124,11 @@ public:
     void HoldRightTool(const CharacterModel& model, CharacterPlayback& playback, CharacterTool tool);
     void HoldLeftFood(const CharacterModel& model, CharacterPlayback& playback);
     void HoldTorch(const CharacterModel& model, CharacterPlayback& playback);
+    void PickUp(const CharacterModel& model, CharacterPlayback& playback, float progress, bool useLeftHand);
+    void Sit(const CharacterModel& model, CharacterPlayback& playback, float height, float weight);
+    void OfferGift(const CharacterModel& model, CharacterPlayback& playback, float weight);
+    void Consume(const CharacterModel& model, CharacterPlayback& playback, float progress,
+                 bool drinking, bool canSupportCup);
     SceneMatrix RightToolSocket(const CharacterPlayback& playback) const;
     SceneMatrix LeftFoodSocket(const CharacterPlayback& playback) const;
 
@@ -157,6 +162,7 @@ private:
     bool cached = false;
     std::array<int, 5> tail{{-1, -1, -1, -1, -1}};
     bool tailLimited = false;
+    int pelvis = -1, spine = -1, head = -1;
     int upperArm = -1, forearm = -1, hand = -1;
     std::array<int, 14> fingers{};
     int leftUpperArm = -1, leftForearm = -1, leftHand = -1;

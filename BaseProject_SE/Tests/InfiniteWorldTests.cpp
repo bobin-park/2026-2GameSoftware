@@ -222,7 +222,7 @@ void TestSurvivalGameplay()
     input.pressed['3'] = true;
     world.Update(0, input);
     assert(level.inventory.Count(ResourceItem::Banana) == 1); // Selection carries food without eating it.
-    input.pressed['e'] = true;
+    input.pressed['r'] = true;
     world.Update(0, input);
     assert(level.inventory.Count(ResourceItem::Banana) == 0);
     assert(level.stats.survival.Fullness() == 100); // Eating works even at full HP.
@@ -296,8 +296,64 @@ void TestTemperatureLifecycle()
     clock.Reset();
 }
 
+void TestStreamVillageSurfaceLayout()
+{
+    SceneGraph graph;
+    const ActorId root = graph.Create("village_layout").Id();
+    InfiniteWorldManager manager;
+    manager.Reset(42);
+    manager.EnableVillages();
+    constexpr int radius = StreamVillage::ExpandedPavingRadius;
+    constexpr int step = StreamVillage::PavingStep;
+    constexpr float edge = (radius + .5f) * step;
+    bool checked = false;
+    for (const Vec3 position : {Vec3{256, 0, 256}, Vec3{-320, 0, 320}, Vec3{-320, 0, -320},
+                                Vec3{320, 0, -320}, Vec3{640, 0, 320}, Vec3{-640, 0, -320}})
+    {
+        Settle(manager, position, graph, root);
+        for (const auto& entry : manager.Chunks())
+        {
+            const auto& chunk = entry.second;
+            if (chunk.village.houses.empty() || chunk.lakeRadius > 0.f || chunk.lakeShape >= 0)
+            {
+                continue;
+            }
+            checked = true;
+            assert(chunk.village.paving.size() == (2 * radius + 1) * (2 * radius + 1));
+            const Vec3 center = (chunk.tiles.front() + chunk.tiles.back()) * .5f;
+            int fences = 0;
+            for (const auto& prop : chunk.village.props)
+            {
+                if (prop.kind == StreamVillage::Facility::House)
+                {
+                    assert(prop.scale == StreamVillage::HouseRenderSize);
+                }
+                if (prop.kind != StreamVillage::Facility::Fence)
+                {
+                    continue;
+                }
+                ++fences;
+                const Vec3 delta = prop.position - center;
+                const float along = prop.yaw == 0.f ? delta.x : delta.z;
+                const float across = prop.yaw == 0.f ? delta.z : delta.x;
+                assert(std::abs(across) == edge);
+                assert(std::abs(along) >= 2 * step && std::abs(along) <= radius * step);
+            }
+            assert(fences == 4 * (2 * radius - 2));
+        }
+    }
+    assert(checked);
+}
+
 int main()
 {
+    const Vec3 sameTileStart{-1.4f, 0.f, 0.f};
+    const Vec3 sameTileGoal{1.4f, 0.f, 0.f};
+    const auto clearOfRock = [](Vec3 point) { return Distance(point, {}) > .58f; };
+    const Vec3 detour = InfiniteWorldManager::NextStep(sameTileStart, sameTileGoal, clearOfRock);
+    assert(std::abs(detour.z) > .5f);
+    assert(Distance(InfiniteWorldManager::NextStep(detour, sameTileGoal, clearOfRock), sameTileGoal) < .01f);
+
     int biomeCounts[3]{};
     for (unsigned roll = 0; roll < 100; ++roll)
         ++biomeCounts[static_cast<int>(BiomeFromRoll(roll))];
@@ -311,6 +367,7 @@ int main()
         assert(entry.second.biome == InfiniteWorldManager::BiomeForChunk(42, entry.first));
     TestStreamingAndPersistence();
     TestCoordinatesAndConnections();
+    TestStreamVillageSurfaceLayout();
     TestCraftingInput();
     TestTemperatureLifecycle();
     TestSurvivalGameplay();

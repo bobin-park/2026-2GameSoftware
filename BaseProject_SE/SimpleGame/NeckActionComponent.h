@@ -13,7 +13,7 @@ enum class NeckAction
 class NeckActionComponent
 {
 public:
-    bool Start(NeckAction action, float yaw, const std::string& target = "");
+    bool Start(NeckAction action, float yaw, const std::string& target = "", float speed = 1.f);
     bool StartTailGather(float yaw, const std::string& target, Vec3 point, bool rightHandTool = false);
     bool UsesRightTool() const;
     bool TailGathering() const;
@@ -35,6 +35,7 @@ public:
 private:
     float elapsed = 0;
     float facing = 0;
+    float playbackSpeed = 1.f;
     bool active = false, fired = false;
     bool tailGathering = false;
     bool usingRightTool = false;

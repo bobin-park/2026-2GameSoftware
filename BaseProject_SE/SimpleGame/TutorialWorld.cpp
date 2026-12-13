@@ -310,6 +310,7 @@ void World::Reset()
     time = elapsed = finishedTime = yaw = 0;
     idleTime = 0;
     zoom = MaximumViewZoom;
+    cameraTurn = 0;
     friendships = 0;
     speaker.clear();
     dialogue.clear();
@@ -515,8 +516,8 @@ std::string World::Prompt() const
     if (t == 101)
         return "[좌클릭] 햇돌을 클릭해 손으로 채집";
     if (t == 102)
-        return "[E] 환영 등불 밝히기";
-    return std::string("[E] 대화: ") + residents[t].name;
+        return "[R] 환영 등불 밝히기";
+    return std::string("[R] 대화: ") + residents[t].name;
 }
 
 void World::Interact(int target)
@@ -547,7 +548,7 @@ void World::Interact(int target)
         repaired = true;
         friendships = 2;
         Say("브루노 / 반가워, 이웃님",
-            "좋아! 돌을 끼우고 수지로 고정했어. 준비가 끝났으니 네가 불을 밝혀 줄래? 광장 등불 곁에서 E를 눌러 봐.");
+            "좋아! 돌을 끼우고 수지로 고정했어. 준비가 끝났으니 네가 불을 밝혀 줄래? 광장 등불 곁에서 R를 눌러 봐.");
     }
     else if (target == 102 && repaired && !complete)
     {
@@ -627,7 +628,7 @@ void World::UpdateGameplay(float dt, Input& input)
         input.Consume();
         return;
     }
-    if ((paused || complete) && input.pressed['r'])
+    if ((paused || complete) && input.sprintHeld && input.pressed['r'])
     {
         Reset();
         input.Clear();
@@ -674,7 +675,7 @@ void World::UpdateGameplay(float dt, Input& input)
     }
     if (!dialogue.empty())
     {
-        if (input.pressed['e'] || input.pressed[' '])
+        if (input.pressed['r'] || input.pressed[' '])
         {
             dialogue.clear();
             speaker.clear();
@@ -713,7 +714,7 @@ void World::UpdateGameplay(float dt, Input& input)
             }
         }
     }
-    if (input.pressed['e'])
+    if (input.pressed['r'])
     {
         int target = Target();
         if (target != 100 && target != 101)

@@ -8,15 +8,22 @@ int main()
     SurvivalComponent whole, stepped;
     assert(whole.Update(480, 100) == 0);
     assert(whole.Fullness() == 40);
-    const int wholeDamage = whole.Update(323, 100);
+    const int wholeDamage = whole.Update(263, 100);
     int steppedDamage = 0;
-    for (int i = 0; i < 8030; ++i)
+    for (int i = 0; i < 7430; ++i)
     {
         steppedDamage += stepped.Update(.1, 100 - steppedDamage);
     }
-    assert(wholeDamage == steppedDamage && wholeDamage == 3);
+    assert(wholeDamage == steppedDamage && wholeDamage == 5);
+    SurvivalComponent simultaneous;
+    assert(simultaneous.Update(739, 100) == 0);
+    assert(simultaneous.Update(20, 100, false, 100, true) == 0);
+    assert(simultaneous.Update(19, 100) == 0);
+    assert(simultaneous.Update(1, 100) == 5);
+    SurvivalComponent fed;
+    assert(fed.Update(10, 95, false, 100) == -5);
     whole.Feed(55);
-    assert(whole.Fullness() == 55);
+    assert(whole.Fullness() == 62.125);
     whole.Feed(500);
     assert(whole.Fullness() == 100);
     assert(whole.Update(0, 100) == 0 && whole.Fullness() == 100);

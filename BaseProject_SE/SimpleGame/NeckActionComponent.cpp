@@ -6,7 +6,7 @@
 
 namespace tutorial
 {
-bool NeckActionComponent::Start(NeckAction kind, float yaw, const std::string& targetName)
+bool NeckActionComponent::Start(NeckAction kind, float yaw, const std::string& targetName, float speed)
 {
     if (active)
         return false;
@@ -14,6 +14,7 @@ bool NeckActionComponent::Start(NeckAction kind, float yaw, const std::string& t
     ++strikeId;
     target = targetName;
     facing = yaw;
+    playbackSpeed = speed;
     elapsed = 0;
     active = true;
     fired = false;
@@ -51,7 +52,7 @@ bool NeckActionComponent::Update(float dt)
     if (!active)
         return false;
     // Stop exactly at peak for one update so collision and visible pose agree.
-    elapsed += std::max(0.f, dt);
+    elapsed += std::max(0.f, dt) * playbackSpeed;
     if (!fired && elapsed >= .25f)
     {
         elapsed = .25f;
@@ -131,7 +132,7 @@ void NeckActionComponent::ApplyPose(SceneGraph& graph, ActorId player) const
     if (TailGathering())
     {
         Vec3 rest = graph.WorldPosition(head.Id());
-        // Peak contact is exactly the rendered tail tip's world-space destination.
+        // All targeted gathering modes use the same world-space contact at the peak.
         graph.SetWorldPosition(head.Id(), rest + (gatherPoint - rest) * Amount());
     }
 }

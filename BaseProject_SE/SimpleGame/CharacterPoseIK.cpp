@@ -146,6 +146,9 @@ void Orient(const CharacterModel& model,
 void CharacterPoseCorrection::Configure(const CharacterModel& model)
 {
     *this = CharacterPoseCorrection{};
+    pelvis = character_ik::Bone(model, "pelvis");
+    spine = character_ik::Bone(model, "spine");
+    head = character_ik::Bone(model, "head");
     upperArm = character_ik::Bone(model, "upper_arm_R");
     forearm = character_ik::Bone(model, "forearm_R");
     hand = character_ik::Bone(model, "hand_R");
@@ -438,6 +441,218 @@ float CharacterPoseCorrection::ReachTail(const CharacterModel& model,
         playback.skin[i] = bones[i] * model.bones[i].inverseBind;
     }
     return character_ik::Length(placement.Point(bones[model.socket].Point({})) - placement.Point(goal));
+}
+
+void CharacterPoseCorrection::OfferGift(const CharacterModel& model,
+                                        CharacterPlayback& playback, float weight)
+{
+    if (leftUpperArm < 0 || leftForearm < 0 || leftHand < 0)
+    {
+        return;
+    }
+
+    CpuScope scope(CpuMetric::AnimationSample);
+    auto& bones = playback.worldBones;
+    const Vec3 shoulder = bones[leftUpperArm].Point({});
+    const Vec3 elbow = bones[leftForearm].Point({});
+    const SceneMatrix palm = bones[leftHand];
+    const Vec3 wrist = palm.Point({});
+    const float length = character_ik::Length(elbow - shoulder) + character_ik::Length(wrist - elbow);
+    const Vec3 offered = shoulder + Vec3{.13f, -.37f, .79f} * length;
+    const Vec3 target = wrist + (offered - wrist) * weight;
+    if (character_ik::Leg(model, bones, leftUpperArm, leftForearm, leftHand, target))
+    {
+        character_ik::Orient(model, bones, leftHand, palm);
+        for (unsigned i = 0; i < model.bones.size(); ++i)
+        {
+            playback.skin[i] = bones[i] * model.bones[i].inverseBind;
+        }
+    }
+}
+
+void CharacterPoseCorrection::Sit(const CharacterModel& model,
+                                  CharacterPlayback& playback,
+                                  float height,
+                                  float weight)
+{
+    if (pelvis < 0 || weight <= 0.f)
+    {
+        return;
+    }
+
+    CpuScope scope(CpuMetric::AnimationSample);
+    auto& bones = playback.worldBones;
+    std::array<SceneMatrix, 2> standing{};
+    for (size_t i = 0; i < feet.size(); ++i)
+    {
+        if (feet[i].ankle >= 0)
+        {
+            standing[i] = bones[feet[i].ankle];
+        }
+    }
+    auto drop = SceneMatrix::Identity();
+    drop.m[13] = (height + .085f - bones[pelvis].Point({}).y) * weight;
+    drop.m[14] = -.08f * weight;
+    character_ik::TransformBranch(model, bones, pelvis, drop);
+
+    for (size_t i = 0; i < feet.size(); ++i)
+    {
+        const auto& foot = feet[i];
+        if (foot.ankle < 0)
+        {
+            continue;
+        }
+        const Vec3 target = standing[i].Point({}) + Vec3{0, 0, .30f * weight};
+        const Vec3 pivot = bones[foot.hip].Point({});
+        const Vec3 thigh = bones[foot.knee].Point({}) - pivot;
+        const Vec3 bent = thigh * (1.f - weight) + Vec3{0, -.05f, .36f} * weight;
+        const auto rotation = character_ik::RotationBetween(thigh, bent);
+        character_ik::TransformBranch(model, bones, foot.hip, character_ik::Around(pivot, rotation));
+        if (character_ik::Leg(model, bones, foot.hip, foot.knee, foot.ankle, target))
+        {
+            character_ik::Orient(model, bones, foot.ankle, standing[i]);
+        }
+    }
+
+    for (unsigned i = 0; i < model.bones.size(); ++i)
+    {
+        playback.skin[i] = bones[i] * model.bones[i].inverseBind;
+    }
+}
+
+void CharacterPoseCorrection::Consume(const CharacterModel& model,
+                                      CharacterPlayback& playback,
+                                      float progress,
+                                      bool drinking,
+                                      bool canSupportCup)
+{
+    if (head < 0 || leftUpperArm < 0 || leftForearm < 0 || leftHand < 0)
+    {
+        return;
+    }
+
+    CpuScope scope(CpuMetric::AnimationSample);
+    const auto smooth = [](float value)
+    {
+        const float t = std::max(0.f, std::min(1.f, value));
+        return t * t * (3.f - 2.f * t);
+    };
+    const float lift = smooth(progress / .38f) * (1.f - smooth((progress - .56f) / .44f));
+    const float contact = smooth((progress - .33f) / .12f) * (1.f - smooth((progress - .55f) / .14f));
+    auto& bones = playback.worldBones;
+    const Vec3 headPoint = bones[head].Point({});
+    const Vec3 nearMouth = headPoint + (drinking ? Vec3{-.13f, -.21f, .28f}
+                                               : Vec3{-.10f, -.15f, .25f});
+    const auto reach = [&](int shoulderBone, int elbowBone, int palmBone, Vec3 goal, float weight)
+    {
+        const Vec3 shoulder = bones[shoulderBone].Point({});
+        const Vec3 elbowPoint = bones[elbowBone].Point({});
+        const Vec3 wrist = bones[palmBone].Point({});
+        Vec3 target = wrist + (goal - wrist) * weight;
+        const float maxReach = .98f * (character_ik::Length(elbowPoint - shoulder) +
+                                      character_ik::Length(wrist - elbowPoint));
+        const float distance = character_ik::Length(target - shoulder);
+        if (distance > maxReach && distance > .0001f)
+        {
+            target = shoulder + (target - shoulder) * (maxReach / distance);
+        }
+        const SceneMatrix carry = bones[palmBone];
+        if (character_ik::Leg(model, bones, shoulderBone, elbowBone, palmBone, target))
+        {
+            character_ik::Orient(model, bones, palmBone, carry);
+        }
+    };
+
+    reach(leftUpperArm, leftForearm, leftHand, nearMouth, lift);
+    if (drinking && canSupportCup && upperArm >= 0 && forearm >= 0 && hand >= 0)
+    {
+        reach(upperArm, forearm, hand, bones[leftHand].Point({}) + Vec3{.16f, .02f, .04f}, lift);
+    }
+    const float pitch = (drinking ? -.19f : .12f) * contact;
+    const auto nod = character_ik::RotationBetween({0, 1, 0}, {0, std::cos(pitch), std::sin(pitch)});
+    character_ik::TransformBranch(model, bones, head, character_ik::Around(headPoint, nod));
+    if (drinking)
+    {
+        const float tilt = -.46f * contact;
+        const auto tipCup = character_ik::RotationBetween({0, 1, 0}, {0, std::cos(tilt), std::sin(tilt)});
+        character_ik::TransformBranch(model, bones, leftHand,
+                                      character_ik::Around(bones[leftHand].Point({}), tipCup));
+    }
+    for (unsigned i = 0; i < model.bones.size(); ++i)
+    {
+        playback.skin[i] = bones[i] * model.bones[i].inverseBind;
+    }
+}
+
+void CharacterPoseCorrection::PickUp(const CharacterModel& model,
+                                    CharacterPlayback& playback,
+                                    float progress,
+                                    bool useLeftHand)
+{
+    if (pelvis < 0 || spine < 0)
+    {
+        return;
+    }
+
+    CpuScope scope(CpuMetric::AnimationSample);
+    const auto smooth = [](float value)
+    {
+        const float t = std::max(0.f, std::min(1.f, value));
+        return t * t * (3.f - 2.f * t);
+    };
+    const float crouch = smooth(progress / .40f) * (1.f - smooth((progress - .48f) / .52f));
+    const float reach = smooth((progress - .10f) / .34f) * (1.f - smooth((progress - .46f) / .35f));
+    auto& bones = playback.worldBones;
+    std::array<SceneMatrix, 2> ankles{};
+    for (size_t i = 0; i < feet.size(); ++i)
+    {
+        if (feet[i].ankle >= 0)
+        {
+            ankles[i] = bones[feet[i].ankle];
+        }
+    }
+
+    auto shift = SceneMatrix::Identity();
+    shift.m[13] = -.34f * crouch;
+    shift.m[14] = -.11f * crouch;
+    character_ik::TransformBranch(model, bones, pelvis, shift);
+    const float lean = .83f * crouch;
+    const auto hinge = character_ik::RotationBetween({0, 1, 0}, {0, std::cos(lean), std::sin(lean)});
+    character_ik::TransformBranch(model, bones, spine, character_ik::Around(bones[spine].Point({}), hinge));
+
+    for (size_t i = 0; i < feet.size(); ++i)
+    {
+        const auto& foot = feet[i];
+        if (foot.ankle >= 0 && character_ik::Leg(model, bones, foot.hip, foot.knee, foot.ankle, ankles[i].Point({})))
+        {
+            character_ik::Orient(model, bones, foot.ankle, ankles[i]);
+        }
+    }
+
+    const int arm = useLeftHand ? leftUpperArm : upperArm;
+    const int elbow = useLeftHand ? leftForearm : forearm;
+    const int palm = useLeftHand ? leftHand : hand;
+    if (arm >= 0 && elbow >= 0 && palm >= 0 && reach > 0.f)
+    {
+        const Vec3 shoulder = bones[arm].Point({});
+        const Vec3 wrist = bones[palm].Point({});
+        const Vec3 ground{wrist.x * .66f, .085f, .69f};
+        Vec3 target = wrist + (ground - wrist) * reach;
+        const Vec3 offset = target - shoulder;
+        const float distance = character_ik::Length(offset);
+        const float maxReach = .985f * (character_ik::Length(bones[elbow].Point({}) - shoulder) +
+                                       character_ik::Length(wrist - bones[elbow].Point({})));
+        if (distance > maxReach && distance > .0001f)
+        {
+            target = shoulder + offset * (maxReach / distance);
+        }
+        character_ik::Leg(model, bones, arm, elbow, palm, target);
+    }
+
+    for (unsigned i = 0; i < model.bones.size(); ++i)
+    {
+        playback.skin[i] = bones[i] * model.bones[i].inverseBind;
+    }
 }
 
 void CharacterPoseCorrection::Ground(const CharacterModel& model,

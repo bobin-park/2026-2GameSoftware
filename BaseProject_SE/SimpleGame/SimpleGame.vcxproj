@@ -173,6 +173,7 @@
     <ClInclude Include="SpriteWalkSheet.h" />
     <ClInclude Include="TailAnimation.h" />
     <ClInclude Include="SceneTypes.h" />
+    <ClInclude Include="CameraView.h" />
     <ClInclude Include="DrawCallCounter.h" />
     <ClInclude Include="Profiler.h" />
     <ClInclude Include="GpuProfiler.h" />
@@ -190,6 +191,8 @@
     <ClInclude Include="GameManager.h" />
     <ClInclude Include="SaveSystem.h" />
     <ClInclude Include="HomeBase.h" />
+    <ClInclude Include="WorldDevelopment.h" />
+    <ClInclude Include="ActorGrowth.h" />
     <ClInclude Include="Environment3D.h" />
     <ClInclude Include="CraftingPropAnchors.h" />
     <ClInclude Include="WinterPropAnchors.h" />
@@ -301,7 +304,7 @@
       <MonkeyParts Include="$(ProjectDir)Assets\Sprites\MonkeyParts\body-motion.png;$(ProjectDir)Assets\Sprites\MonkeyParts\tail-parts.png" />
       <BiomeSprites Include="$(ProjectDir)Assets\Biomes\*-v1.png" />
       <RiverSprites Include="$(ProjectDir)Assets\Biomes\River\river-water-v1.png;$(ProjectDir)Assets\Biomes\River\riverbank-parts-v1.png" />
-      <HudSprites Include="$(ProjectDir)Assets\UI\environment-runtime.png;$(ProjectDir)Assets\UI\inventory-ui-v1.png;$(ProjectDir)Assets\UI\start-menu-background.png" />
+      <HudSprites Include="$(ProjectDir)Assets\UI\environment-runtime.png;$(ProjectDir)Assets\UI\inventory-ui-v1.png;$(ProjectDir)Assets\UI\start-menu-background.png;$(ProjectDir)Assets\UI\start-menu-landscape.png;$(ProjectDir)Assets\UI\start-menu-title.png" />
       <MinimapSprites Include="$(ProjectDir)Assets\UI\Minimap\frame-v1.png;$(ProjectDir)Assets\UI\Minimap\markers-small-v4.png;$(ProjectDir)Assets\UI\Minimap\resource-markers-v1.png" />
       <DialogueSprites Include="$(ProjectDir)Assets\UI\Dialogue\speech-bubble-v1.png" />
       <InventoryProfileSprites Include="$(ProjectDir)Assets\UI\Inventory\inventory-tab-frame-v1.png" />
@@ -346,6 +349,26 @@
           DestinationFiles="$(TargetDir)Game_Summary.md" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\dashboard.html"
           DestinationFiles="$(TargetDir)dashboard.html" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\monitor-reference.png"
+          DestinationFiles="$(TargetDir)monitor-reference.png" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\resident-appearance.png"
+          DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\resident-profession-hats.png"
+          DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\village-props-preview.png"
+          DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\house-thatch.png;$(ProjectDir)..\Tools\Monitoring\house-timber.png;$(ProjectDir)..\Tools\Monitoring\house-tiled.png;$(ProjectDir)..\Tools\Monitoring\house-brick.png"
+          DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\game-ui-inventory.png;$(ProjectDir)..\Tools\Monitoring\game-ui-crafting.png;$(ProjectDir)..\Tools\Monitoring\game-ui-shop.png"
+          DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\game-ui-clock.png"
+          DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\motion-player.png;$(ProjectDir)..\Tools\Monitoring\motion-monsters.png;$(ProjectDir)..\Tools\Monitoring\motion-interactions.png;$(ProjectDir)..\Tools\Monitoring\motion-resident-reactions.png"
+          DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Art\Blender\VillageNpcIdle_v03\VillageNpc_Shared_Idle_v03.mp4"
+          DestinationFiles="$(TargetDir)motion-residents.mp4" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Art\Blender\GrizzlyCutout_v02\motion-review.mp4"
+          DestinationFiles="$(TargetDir)motion-grizzly.mp4" SkipUnchangedFiles="true" />
   </Target>
   <ItemDefinitionGroup>
     <ClCompile><PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions><AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions></ClCompile>
@@ -405,7 +428,11 @@
   </ItemDefinitionGroup>
   <Target Name="CopyVillageMusic" AfterTargets="Build">
     <MakeDir Directories="$(TargetDir)Assets\Audio" />
-    <Copy SourceFiles="$(ProjectDir)Assets\Audio\village-afternoon.wav;$(ProjectDir)Assets\Audio\village-night.wav;$(ProjectDir)Assets\Audio\harvest.wav;$(ProjectDir)Assets\Audio\stone-hit.wav;$(ProjectDir)Assets\Audio\stone-break.wav;$(ProjectDir)Assets\Audio\wood-chop.wav;$(ProjectDir)Assets\Audio\wood-split.wav;$(ProjectDir)Assets\Audio\bee-attack.wav;$(ProjectDir)Assets\Audio\resident-greeting.wav;$(ProjectDir)Assets\Audio\scorpion-sting.wav;$(ProjectDir)Assets\Audio\pillbug-roll.wav;$(ProjectDir)Assets\Audio\pillbug-impact.wav;$(ProjectDir)Assets\Audio\player-hit.wav;$(ProjectDir)Assets\Audio\player-footstep.wav;$(ProjectDir)Assets\Audio\yellow-dust.wav;$(ProjectDir)Assets\Audio\rain-shower.wav;$(ProjectDir)Assets\Audio\snowfall.wav"
+    <Copy SourceFiles="$(ProjectDir)Assets\Audio\village-afternoon.wav;$(ProjectDir)Assets\Audio\village-night.wav;$(ProjectDir)Assets\Audio\harvest.wav;$(ProjectDir)Assets\Audio\stone-hit.wav;$(ProjectDir)Assets\Audio\stone-break.wav;$(ProjectDir)Assets\Audio\wood-chop.wav;$(ProjectDir)Assets\Audio\wood-split.wav;$(ProjectDir)Assets\Audio\carrot-pull.wav;$(ProjectDir)Assets\Audio\bucket-fill.wav;$(ProjectDir)Assets\Audio\furniture-place.wav;$(ProjectDir)Assets\Audio\tile-place.wav;$(ProjectDir)Assets\Audio\bee-attack.wav;$(ProjectDir)Assets\Audio\resident-greeting.wav;$(ProjectDir)Assets\Audio\quest-complete.wav;$(ProjectDir)Assets\Audio\item-made.wav;$(ProjectDir)Assets\Audio\scorpion-sting.wav;$(ProjectDir)Assets\Audio\pillbug-roll.wav;$(ProjectDir)Assets\Audio\pillbug-impact.wav;$(ProjectDir)Assets\Audio\player-hit.wav;$(ProjectDir)Assets\Audio\player-footstep.wav;$(ProjectDir)Assets\Audio\yellow-dust.wav;$(ProjectDir)Assets\Audio\rain-shower.wav;$(ProjectDir)Assets\Audio\snowfall.wav"
+          DestinationFolder="$(TargetDir)Assets\Audio" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)Assets\Audio\food-eat.wav"
+          DestinationFolder="$(TargetDir)Assets\Audio" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)Assets\Audio\boss-appearance.wav"
           DestinationFolder="$(TargetDir)Assets\Audio" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="CopyGlewRuntime" AfterTargets="Build">

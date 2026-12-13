@@ -35,6 +35,7 @@ public:
     static constexpr int MaximumHealth = 600;
     int progress = 0;
     int health = MaximumHealth;
+    int level = 1;
     bool phaseTwo = false;
     bool confirmation = false;
     GrizzlyStage stage = GrizzlyStage::Sleeping;
@@ -77,10 +78,25 @@ public:
         return stage != GrizzlyStage::Sleeping && stage != GrizzlyStage::Defeated;
     }
 
+    int MaxHealth() const
+    {
+        return MaximumHealth + (level - 1) * 4;
+    }
+
+    void EnsureLevel(int minimumLevel)
+    {
+        const int previousMax = MaxHealth();
+        level = std::max(level, minimumLevel);
+        if (health > 0)
+        {
+            health += MaxHealth() - previousMax;
+        }
+    }
+
     void Reset(std::uint32_t seed)
     {
         position = target = Home(seed);
-        health = MaximumHealth;
+        health = MaxHealth();
         phaseTwo = confirmation = false;
         stage = progress >= 2 ? GrizzlyStage::Defeated : GrizzlyStage::Sleeping;
         timer = elapsed = jumpHeight = 0;
@@ -122,7 +138,7 @@ public:
             hitVisualRemaining = 0;
             deathVisualRemaining = 1.4f;
         }
-        else if (!phaseTwo && health <= MaximumHealth / 2)
+        else if (!phaseTwo && health <= MaxHealth() / 2)
         {
             phaseTwo = true;
             sequence = 0;

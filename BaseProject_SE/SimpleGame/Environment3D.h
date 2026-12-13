@@ -4,6 +4,7 @@
 #include "EnvironmentMesh.h"
 #include "SkeletalAnimation.h"
 #include "HarvestableObject.h"
+#include "TimeWeatherManager.h"
 #include "Dependencies/glew.h"
 #include <array>
 #include <cmath>
@@ -118,6 +119,80 @@ enum class EnvironmentModel
     ResidentMeerkatCold,
     TorchFlame,
     ResidentOwl,
+    TravelHatch,
+    NightFlower,
+    DecorWoodTile,
+    DecorMarbleTile,
+    DecorStoneTile,
+    DecorWoodFence,
+    DecorStoneFence,
+    DecorWovenFence,
+    DecorBed,
+    DecorTent,
+    DecorSleepingBag,
+    Bucket,
+    WaterBucket,
+    NightFlowerTea,
+    BareBroadleaf,
+    DecorMosaicTile,
+    DecorFlowerPot,
+    DecorShellInlayTile,
+    DecorTealGlazedTile,
+    DecorWoodenShelf,
+    DecorWoodenGate,
+    DecorWoodenGateOpen,
+    CarrotPlanted,
+    CarrotPulled,
+    DecorLowCabinet,
+    DecorWoodDiningTable,
+    DecorMarbleDiningTable,
+    DecorPearlDiningTable,
+    DecorWoodenChair,
+    DecorSingleSofa,
+    DecorDoubleSofa,
+    DecorRockingChair,
+    DecorTeaTable,
+    MenuCloudWest,
+    MenuCloudEast,
+    AutumnLeafLitter,
+    BananaBoomerang,
+    Staff,
+    CoconutBomb,
+    WaspCrown,
+    WaspNest,
+    BossStinger,
+    BossPoison,
+    QueenWax,
+    Antidote,
+    QueenWingMid,
+    QueenWingUp,
+    QueenWingDown,
+    QueenWindup,
+    QueenStingReach,
+    QueenSting,
+    QueenRecover,
+    QueenDead,
+    ScorpionStingerIdle,
+    ScorpionStingerWalkA,
+    ScorpionStingerWalkB,
+    ScorpionStingerWindup,
+    ScorpionStingerStraighten,
+    ScorpionStingerThrust,
+    ScorpionStingerSting,
+    ScorpionStingerRecover,
+    CarpenterCap,
+    MasonCap,
+    CookCap,
+    HunterCap,
+    PatrolCap,
+    BlacksmithGoggles,
+    HerbalistHat,
+    MayorCap,
+    VillageCrest,
+    WaxTorch,
+    VillageThatchHouse,
+    VillageTimberHouse,
+    BrickHouse,
     Count
 };
 
@@ -166,8 +241,60 @@ inline bool HeldItemUsesLeftHand(ResourceItem item)
 
 inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
 {
+    if (item >= ResourceItem::WoodTile && item <= ResourceItem::SleepingBag)
+    {
+        return static_cast<EnvironmentModel>(int(EnvironmentModel::DecorWoodTile) +
+                                             int(item) - int(ResourceItem::WoodTile));
+    }
     switch (item)
     {
+    case ResourceItem::BananaBoomerang:
+        return EnvironmentModel::BananaBoomerang;
+    case ResourceItem::Staff:
+        return EnvironmentModel::Staff;
+    case ResourceItem::CoconutBomb:
+        return EnvironmentModel::CoconutBomb;
+    case ResourceItem::MosaicTile:
+        return EnvironmentModel::DecorMosaicTile;
+    case ResourceItem::FlowerPot:
+        return EnvironmentModel::DecorFlowerPot;
+    case ResourceItem::ShellInlayTile:
+        return EnvironmentModel::DecorShellInlayTile;
+    case ResourceItem::TealGlazedTile:
+        return EnvironmentModel::DecorTealGlazedTile;
+    case ResourceItem::WoodenShelf:
+        return EnvironmentModel::DecorWoodenShelf;
+    case ResourceItem::LowCabinet:
+        return EnvironmentModel::DecorLowCabinet;
+    case ResourceItem::WoodDiningTable:
+        return EnvironmentModel::DecorWoodDiningTable;
+    case ResourceItem::MarbleDiningTable:
+        return EnvironmentModel::DecorMarbleDiningTable;
+    case ResourceItem::PearlDiningTable:
+        return EnvironmentModel::DecorPearlDiningTable;
+    case ResourceItem::WoodenChair:
+        return EnvironmentModel::DecorWoodenChair;
+    case ResourceItem::SingleSofa:
+        return EnvironmentModel::DecorSingleSofa;
+    case ResourceItem::DoubleSofa:
+        return EnvironmentModel::DecorDoubleSofa;
+    case ResourceItem::RockingChair:
+        return EnvironmentModel::DecorRockingChair;
+    case ResourceItem::TeaTable:
+        return EnvironmentModel::DecorTeaTable;
+    case ResourceItem::WoodenGate:
+        return EnvironmentModel::DecorWoodenGate;
+    case ResourceItem::Carrot:
+        return EnvironmentModel::CarrotPulled;
+    case ResourceItem::Bucket:
+        return EnvironmentModel::Bucket;
+    case ResourceItem::WaterBucket:
+        return EnvironmentModel::WaterBucket;
+    case ResourceItem::NightFlower:
+        return EnvironmentModel::NightFlower;
+    case ResourceItem::NightFlowerTea:
+    case ResourceItem::HoneyNightFlowerTea:
+        return EnvironmentModel::NightFlowerTea;
     case ResourceItem::Banana:
     case ResourceItem::RoastedBanana:
         return EnvironmentModel::BananaFruit;
@@ -183,6 +310,10 @@ inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
         return EnvironmentModel::FoodSkewer;
     case ResourceItem::HoneyDrop:
         return EnvironmentModel::HoneyDrop;
+    case ResourceItem::QueenWax:
+        return EnvironmentModel::QueenWax;
+    case ResourceItem::Antidote:
+        return EnvironmentModel::Antidote;
     case ResourceItem::HoneySkewer:
         return EnvironmentModel::HoneySkewer;
     case ResourceItem::VenomSpear:
@@ -212,6 +343,20 @@ inline EnvironmentModel EnvironmentModelForHeldItem(ResourceItem item)
 // Ground drops use item identity, never the legacy loot sprite cell.
 inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
 {
+    if (IsCraftedWeapon(item) || item == ResourceItem::QueenWax || item == ResourceItem::Antidote ||
+        item == ResourceItem::Bucket || item == ResourceItem::WaterBucket ||
+        item == ResourceItem::NightFlowerTea || item == ResourceItem::HoneyNightFlowerTea ||
+        item == ResourceItem::MosaicTile || item == ResourceItem::FlowerPot ||
+        item == ResourceItem::ShellInlayTile || item == ResourceItem::TealGlazedTile ||
+        item == ResourceItem::WoodenShelf || item == ResourceItem::WoodenGate || item == ResourceItem::LowCabinet ||
+        (item >= ResourceItem::WoodDiningTable && item <= ResourceItem::TeaTable))
+    {
+        return EnvironmentModelForHeldItem(item);
+    }
+    if (item >= ResourceItem::WoodTile && item <= ResourceItem::SleepingBag)
+    {
+        return EnvironmentModelForHeldItem(item);
+    }
     switch (item)
     {
     case ResourceItem::Wood:
@@ -231,7 +376,10 @@ inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
         return EnvironmentModel::Pickaxe;
     case ResourceItem::NightLantern:
     case ResourceItem::Torch:
+    case ResourceItem::ResinTorch:
         return EnvironmentModel::Torch;
+    case ResourceItem::WaxTorch:
+        return EnvironmentModel::WaxTorch;
     case ResourceItem::PlantFiber:
     case ResourceItem::ClimateHerb:
         return EnvironmentModel::FiberPlant;
@@ -274,6 +422,14 @@ inline EnvironmentModel EnvironmentModelForDrop(ResourceItem item)
 
 inline EnvironmentModel EnvironmentModelForHarvest(ResourceItem item)
 {
+    if (item == ResourceItem::Carrot)
+    {
+        return EnvironmentModel::CarrotPlanted;
+    }
+    if (item == ResourceItem::NightFlower)
+    {
+        return EnvironmentModel::NightFlower;
+    }
     if (item == ResourceItem::Snail)
     {
         return EnvironmentModel::HeldSnail;
@@ -314,9 +470,21 @@ inline EnvironmentModel EnvironmentModelForSprite(const std::string& name, int c
 class Environment3D
 {
 public:
+    struct LakeWeather
+    {
+        float drawdown;
+        bool frozen;
+        bool raining;
+    };
+
     bool HasModel(EnvironmentModel kind) const
     {
         return size_t(kind) < ModelCount && count[size_t(kind)] > 0;
+    }
+
+    const EnvironmentBounds& Bounds(EnvironmentModel kind) const
+    {
+        return modelBounds[size_t(kind)];
     }
 
     Environment3D() = default;
@@ -326,14 +494,18 @@ public:
     bool Initialize();
     void Shutdown();
     void Clear();
-    void BeginFrame(const float* viewProjection);
+    void BeginFrame(const float* viewProjection, Season season);
     void Queue(EnvironmentModel kind,
                const SceneMatrix& actor,
                Vec3 position,
                float scale,
                Color tint = {1, 1, 1},
-               bool preview = false, float walkPhase = 0.f, float walkHip = 0.f);
-    void Render(const float* viewProjection, Vec3 light, float daylight, float seconds);
+               bool preview = false, float walkPhase = 0.f, float walkHip = 0.f, float motionWeight = 0.f,
+               bool bossScorpionShell = false);
+    void Render(const float* viewProjection, Vec3 light, float daylight, float seconds, Vec3 nightObserver = {},
+                float snowCover = 0.f, LakeWeather lakeWeather = {0.f, false, false});
+    void QueueShelfItem(EnvironmentModel kind, const SceneMatrix& matrix, float height, bool preview = false,
+                        float lateral = 0.f, float size = .36f);
     void SetLake(const LakeGeometry::Cells& cells, std::uint32_t seed, const SceneMatrix& transform);
     void SetFireLights(const std::array<std::array<float, 4>, 17>& lights, int count);
 
@@ -344,7 +516,7 @@ private:
     {
         float matrix[16];
         float tint[4];
-        float gait[2];
+        float gait[3];
     };
 
     static constexpr size_t ModelCount = size_t(EnvironmentModel::Count);
@@ -354,6 +526,7 @@ private:
     std::array<EnvironmentBounds, ModelCount> modelBounds{};
     std::vector<Vertex> vertices;
     bool Import(EnvironmentModel kind);
+    void ApplyDecorFinishes(EnvironmentModel kind, int begin, int end);
     bool LoadMaterials();
     void Triangle(Vec3 a, Vec3 b, Vec3 c, Color color);
     void Box(Vec3 center, Vec3 size, Color color);
@@ -362,12 +535,17 @@ private:
     GLuint skinBuffer = 0, boneBuffer = 0;
     std::array<SkeletalClipData, ModelCount> windClips;
     GLint skinLocation = -1;
+    GLint seasonalLeavesLocation = -1;
+    GLint surfaceSnowLocation = -1;
+    GLint lakeWeatherLocation = -1;
+    Season treeSeason = Season::Spring;
     GLint fireLightsLocation = -1, fireCountLocation = -1;
     std::array<std::array<float, 4>, 17> fireLights{};
     int fireCount = 0;
     GLint matrixLocation = -1, lightLocation = -1, daylightLocation = -1;
     GLint windLocation = -1;
     GLint viewDirectionLocation = -1, materialsReadyLocation = -1, materialParamsLocation = -1;
+    GLint nightObserverLocation = -1;
     GLuint materialTextures[2]{};
     std::uint64_t materialTextureBytes = 0;
     std::uint32_t materialLayers = 0;

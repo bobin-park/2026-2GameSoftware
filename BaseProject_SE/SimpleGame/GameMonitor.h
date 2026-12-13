@@ -10,7 +10,7 @@ class GameMonitor
 {
 public:
     void Start();
-    void Update(const World& world);
+    void Update(const World& world, bool startMenuOpen, bool revealing);
     void Stop();
 
 private:

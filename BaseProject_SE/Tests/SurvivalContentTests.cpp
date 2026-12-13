@@ -2,6 +2,7 @@
 #include "../SimpleGame/SaveSystem.h"
 #include <cassert>
 #include <cmath>
+#include <cstring>
 
 using namespace tutorial;
 
@@ -42,10 +43,48 @@ void TestRecipesAndBag()
     assert(!CraftingSystem::Craft(soup, 21, true));
     assert(soup.Count(ResourceItem::Mushroom) == 2);
     assert(soup.Add(ResourceItem::ClayPot, 1));
+    assert(!CraftingSystem::Craft(soup, 21, true));
+    assert(soup.Add(ResourceItem::WaterBucket, 1));
     assert(!CraftingSystem::Craft(soup, 21, false));
     assert(CraftingSystem::Craft(soup, 21, true));
     assert(soup.Count(ResourceItem::ClayPot) == 1);
     assert(soup.Count(ResourceItem::MushroomSoup) == 1);
+    assert(soup.Count(ResourceItem::Bucket) == 1);
+    assert(soup.Count(ResourceItem::WaterBucket) == 0);
+
+    const std::size_t teaRecipe = 28;
+    assert(CraftingSystem::Recipes()[teaRecipe].output == ResourceItem::NightFlowerTea);
+    Inventory tea;
+    tea.UsePlayerLayout();
+    assert(tea.Add(ResourceItem::NightFlower, 2));
+    assert(tea.Add(ResourceItem::WaterBucket, 1));
+    Select(tea, ResourceItem::WaterBucket);
+    assert(tea.Tool() == ResourceItem::WaterBucket);
+    assert(tea.Add(ResourceItem::Pickaxe, Inventory::PlayerSlots - 1));
+    assert(!CraftingSystem::Craft(tea, teaRecipe, true, true));
+    assert(tea.Tool() == ResourceItem::WaterBucket && tea.Count(ResourceItem::NightFlower) == 2);
+    assert(tea.Remove(ResourceItem::Pickaxe, 1));
+    assert(CraftingSystem::Craft(tea, teaRecipe, true, true));
+    assert(tea.Tool() == ResourceItem::Bucket && tea.Count(ResourceItem::NightFlowerTea) == 1);
+    assert(tea.Remove(ResourceItem::Pickaxe, 1));
+    assert(tea.Add(ResourceItem::HoneyDrop, 1));
+    assert(CraftingSystem::Recipes()[29].output == ResourceItem::HoneyNightFlowerTea);
+    assert(CraftingSystem::Craft(tea, 29));
+    assert(tea.Count(ResourceItem::HoneyNightFlowerTea) == 1);
+    assert(tea.Count(ResourceItem::NightFlowerTea) == 0 && tea.Count(ResourceItem::HoneyDrop) == 0);
+
+    Inventory light;
+    light.UsePlayerLayout();
+    assert(light.Add(ResourceItem::Torch, 1) && light.Add(ResourceItem::Resin, 2));
+    assert(CraftingSystem::Recipes()[30].output == ResourceItem::ResinTorch);
+    assert(CraftingSystem::Craft(light, 30));
+    assert(light.Count(ResourceItem::Torch) == 0 && light.Count(ResourceItem::Resin) == 0);
+    Select(light, ResourceItem::ResinTorch);
+    assert(light.HasTailLight());
+    light.UpdateTorch(120);
+    assert(light.HasTailLight() && light.At(Inventory::EquipmentIndex(1)).durability == 120);
+    light.UpdateTorch(120);
+    assert(!light.HasTailLight() && light.Count(ResourceItem::ResinTorch) == 0);
 }
 
 void TestFoodSelectionAndEating()
@@ -65,17 +104,17 @@ void TestFoodSelectionAndEating()
     assert(level.inventory.Count(ResourceItem::Banana) == 3 && level.stats.health == 50);
     world.journal = true;
     input.Clear();
-    input.pressed['e'] = true;
+    input.pressed['r'] = true;
     level.Update(world, input, 0);
     assert(level.inventory.Count(ResourceItem::Banana) == 2 && level.stats.health == 70);
     world.journal = false;
     input.Clear();
-    input.pressed['e'] = true;
+    input.pressed['r'] = true;
     input.sprintHeld = true;
     level.Update(world, input, 0);
     assert(level.inventory.Count(ResourceItem::Banana) == 2 && level.stats.health == 70);
     input.Clear();
-    input.pressed['e'] = true;
+    input.pressed['r'] = true;
     level.Update(world, input, 0);
     assert(level.inventory.Count(ResourceItem::Banana) == 1 && level.stats.health == 90);
     level.stats.health = level.stats.MaxHealth();
@@ -97,6 +136,7 @@ void TestCampfirePot()
     assert(!campfire.PlacePot(inventory));
     assert(inventory.Add(ResourceItem::Mushroom, 2));
     assert(inventory.Add(ResourceItem::Seaweed, 2));
+    assert(inventory.Add(ResourceItem::WaterBucket, 1));
     assert(!CraftingSystem::Craft(inventory, 21, false, true));
     assert(CraftingSystem::Craft(inventory, 21, true, true));
     assert(inventory.Count(ResourceItem::MushroomSoup) == 1);
@@ -278,11 +318,15 @@ void TestStreamResources()
 }
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+    TestRecipesAndBag();
+    if (argc == 2 && std::strcmp(argv[1], "--recipes-only") == 0)
+    {
+        return 0;
+    }
     TestFoodSelectionAndEating();
     TestCampfirePot();
-    TestRecipesAndBag();
     TestDryingAndSave();
     TestClimateAndGathering();
     TestStreamResources();

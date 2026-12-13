@@ -25,6 +25,7 @@ void Quad(float x,
           float v0 = 0,
           float u1 = 1,
           float v1 = 1);
+void RadialReveal(float progress, float aspect);
 void Grid(const unsigned char* cells, int side, float x, float y, float tile);
 } // namespace ui
 } // namespace tutorial

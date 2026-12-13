@@ -14,7 +14,10 @@ class SpriteWorldRenderer
 public:
     bool Initialize();
     void Shutdown();
-    void Render(World& world, const float* matrix);
+    void Render(World& world, const float* matrix, float wetness = 0.f, float snowCover = 0.f,
+                bool rainVisible = false);
+    bool StartMenuSceneReady() const;
+    void RenderStartMenuScene(float cropX, float cropY, float seconds);
 
     bool PlayerPortraitReady() const
     {
@@ -81,6 +84,8 @@ private:
     std::uint64_t tailAtlasBytes = 0;
     std::uint64_t walkAtlasBytes = 0;
     GLint matrixLocation = -1, timeLocation = -1, lightLocation = -1;
+    GLint groundSaturationLocation = -1, nightObserverLocation = -1;
+    GLint groundWeatherLocation = -1;
     std::uint64_t atlasBytes = 0;
     std::vector<Instance> ground, shadows, sprites;
     Environment3D environment;

@@ -28,28 +28,32 @@ void TestThresholdsAndRecovery()
 {
     StatComponent hot;
     assert(hot.Temperature() == 37);
-    assert(hot.UpdateTemperature(20, Heat(), false, false) == 25);
-    assert(std::abs(hot.Temperature() - 41) < 1e-8 && hot.health == 75);
+    assert(hot.UpdateTemperature(20, Heat(), false, false) == 0);
+    assert(std::abs(hot.Temperature() - 41) < 1e-8 && hot.health == 100);
     assert(hot.TemperatureDangerous());
-    assert(hot.UpdateTemperature(8, Heat(), true, false) == 10);
-    assert(hot.Temperature() == 37 && hot.health == 65);
+    assert(hot.UpdateTemperature(8, Heat(), true, false) == 0);
+    assert(hot.Temperature() == 37 && hot.health == 100);
+    assert(hot.UpdateTemperature(34, Heat(), false, false) == 0);
+    assert(hot.UpdateTemperature(1, Heat(), false, false) == 5);
     hot.UpdateTemperature(100, Heat(), true, false);
-    assert(hot.Temperature() == 37 && hot.health == 65);
+    assert(hot.Temperature() == 37 && hot.health == 95);
 
     StatComponent cold;
-    assert(cold.UpdateTemperature(50, Cold(), false, false) == 25);
+    assert(cold.UpdateTemperature(50, Cold(), false, false) == 0);
     assert(std::abs(cold.Temperature() - 7) < 1e-8);
-    assert(cold.UpdateTemperature(6, Cold(), false, true) == 30);
-    assert(cold.health == 45 && std::abs(cold.Temperature() - 10) < 1e-8);
+    assert(cold.UpdateTemperature(6, Cold(), false, true) == 0);
+    assert(cold.health == 100 && std::abs(cold.Temperature() - 10) < 1e-8);
     cold.UpdateTemperature(100, TimeWeatherState{}, false, false);
-    assert(cold.Temperature() == 37 && cold.health == 45);
+    assert(cold.Temperature() == 37 && cold.health == 100);
+    assert(cold.UpdateTemperature(64, Cold(), false, false) == 0);
+    assert(cold.UpdateTemperature(1, Cold(), false, false) == 5);
 }
 
 void TestTimeStepAndDeath()
 {
     StatComponent whole, split;
-    whole.UpdateTemperature(20, Heat(), false, false);
-    for (int i = 0; i < 1200; ++i)
+    whole.UpdateTemperature(35, Heat(), false, false);
+    for (int i = 0; i < 2100; ++i)
         split.UpdateTemperature(1.0 / 60, Heat(), false, false);
     assert(split.health == whole.health);
     assert(std::abs(split.Temperature() - whole.Temperature()) < 1e-8);

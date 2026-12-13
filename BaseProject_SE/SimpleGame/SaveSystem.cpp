@@ -31,7 +31,44 @@ constexpr unsigned WiderResourceScatterVersion = 28;
 constexpr unsigned DesertOasesVersion = 29;
 constexpr unsigned LakeSnailsVersion = 30;
 constexpr unsigned CampsiteOnlyVersion = 31;
-constexpr unsigned SaveVersion = CampsiteOnlyVersion;
+constexpr unsigned BaseCampVersion = 32;
+constexpr unsigned BaseTutorialVersion = 33;
+constexpr unsigned BaseDecorVersion = 34;
+constexpr unsigned PlanterVersion = 35;
+constexpr unsigned RotatedDecorVersion = 36;
+constexpr unsigned GateVersion = 37;
+constexpr unsigned ShelfDisplayVersion = 38;
+constexpr unsigned TutorialSkipVersion = 39;
+constexpr unsigned CarrotVersion = 40;
+constexpr unsigned LowCabinetVersion = 41;
+constexpr unsigned DiningTableVersion = 42;
+constexpr unsigned WoodenChairVersion = 43;
+constexpr unsigned SofaVersion = 44;
+constexpr unsigned SingleBaseTreeVersion = 45;
+constexpr unsigned RockingChairVersion = 46;
+constexpr unsigned TeaTableVersion = 47;
+constexpr unsigned ResidentLifeVersion = 48;
+constexpr unsigned WorldSpawnVersion = 49;
+constexpr unsigned WorldGrowthVersion = 50;
+constexpr unsigned OpenProgressionVersion = 51;
+constexpr unsigned SettlementVersion = 52;
+constexpr unsigned SeasonalBossVersion = 53;
+constexpr unsigned SettlementLayoutVersion = 55;
+constexpr unsigned CompactSettlementVersion = 56;
+constexpr unsigned SettlementArrivalsVersion = 57;
+constexpr unsigned VillageProgressionVersion = 58;
+constexpr unsigned SettlementSuppliesVersion = 59;
+constexpr unsigned SettlementEquipmentVersion = 60;
+constexpr unsigned StreamVillageEconomyVersion = 61;
+constexpr unsigned SeparateHerbalistVersion = 62;
+constexpr unsigned VillageLooseSupplyVersion = 63;
+constexpr unsigned SpacedVillageVersion = 64;
+constexpr unsigned VillageToolOrderVersion = 65;
+constexpr unsigned VillageRecruitmentVersion = 66;
+constexpr unsigned SceneryHarvestVersion = 67;
+constexpr unsigned ResidentProfessionStatsVersion = 68;
+constexpr unsigned VillageGardenDutyVersion = 69;
+constexpr unsigned SaveVersion = VillageGardenDutyVersion;
 constexpr unsigned CampsiteVersion = 17;
 
 void Require(bool condition)
@@ -101,7 +138,9 @@ const char* ItemId(ResourceItem item)
         "winter_fur",  "plant_fiber",   "twig",          "clay",           "mushroom",
         "tree_resin",  "rope",          "fiber_bag",     "clay_pot",       "drying_rack",
         "rain_cover",  "mushroom_soup", "banana_skewer", "field_notebook",
-        "honey_drop", "venom_sac", "pillbug_shell", "honey_skewer", "venom_spear", "shell_vest", "owl_cloak", "night_lantern", "empty"};
+        "honey_drop", "venom_sac", "pillbug_shell", "honey_skewer", "venom_spear", "shell_vest", "owl_cloak", "night_lantern", "night_flower",
+        "wood_tile", "marble_tile", "stone_tile", "wood_fence", "stone_fence", "woven_fence", "bed", "tent",
+        "sleeping_bag", "bucket", "water_bucket", "night_flower_tea", "honey_night_flower_tea", "resin_torch", "mosaic_tile", "flower_pot", "shell_inlay_tile", "teal_glazed_tile", "wooden_shelf", "wooden_gate", "carrot", "low_cabinet", "wood_dining_table", "marble_dining_table", "pearl_dining_table", "wooden_chair", "single_sofa", "double_sofa", "rocking_chair", "tea_table", "banana_boomerang", "staff", "coconut_bomb", "queen_wax", "antidote", "wax_torch", "empty"};
     static_assert(sizeof(ids) / sizeof(*ids) == size_t(ResourceItem::Count) + 1, "Save item IDs missing");
     Require(item >= ResourceItem::Banana && item <= ResourceItem::Count);
     return ids[static_cast<size_t>(item)];
@@ -143,7 +182,7 @@ ChunkCoordinate ReadStreamId(const std::string& id, std::uint32_t seed, const ch
     Require(bool(input >> prefix >> savedSeed >> coordinate.x >> coordinate.z >> recordKind >> local));
     Require(prefix == "stream" && savedSeed == seed && recordKind == kind);
     Require(std::abs(double(coordinate.x)) <= 30000 && std::abs(double(coordinate.z)) <= 30000);
-    Require(local >= 0 && local < 64);
+    Require(local >= 0 && (local < 64 || (local == 64 && recordKind == "resource")));
     const std::string canonical = "stream/" + std::to_string(seed) + "/" + std::to_string(coordinate.x) +
                                   "/" + std::to_string(coordinate.z) + "/" + kind + "/" +
                                   std::to_string(local);
@@ -189,16 +228,26 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         out.imbue(std::locale::classic());
         out << std::setprecision(std::numeric_limits<double>::max_digits10);
         out << "world " << level.seed << ' ';
+        if (level.SettlementsEnabled())
+        {
+            out << level.SettlementLayoutHouseCount() << ' ' << level.UsesCompactSettlementLayout() << ' '
+                << level.UsesSpacedSettlementLayout() << ' ';
+        }
         Position(out, world.player);
         out << world.yaw << ' ' << world.zoom << ' ' << world.time << ' ' << world.elapsed << ' '
             << world.friendships << '\n';
+        if (level.baseExpansion > 0)
+        {
+            out << "base_expansion " << level.baseExpansion << '\n';
+        }
         out << "calendar " << clock.Settings().secondsPerDay << ' ' << clock.Settings().daysPerSeason << ' '
             << clock.CalendarSeconds() << '\n';
         out << "stats " << stats.level << ' ' << stats.experience << ' ' << stats.totalExperience << ' '
             << stats.health << ' ' << stats.gold << ' ' << stats.potions << ' ' << stats.charms << ' '
             << stats.kills << ' ' << stats.animalTraits << ' ' << stats.temperature << ' '
-            << stats.pendingThermalDamage << ' ' << stats.survival.fullness << ' '
+            << stats.thermalTickProgress << ' ' << stats.survival.fullness << ' '
             << stats.survival.healthTickProgress << '\n';
+        out << "survival_tick_clock\n";
         out << "inventory " << inventory.selected << ' ' << inventory.worn << ' '
             << inventory.protectionSeconds << ' ' << inventory.climateProtectionSeconds << '\n';
         out << "torch_clock " << inventory.torchSeconds << '\n';
@@ -214,6 +263,13 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
             << intro.pickaxe << ' ' << intro.axe << ' ' << intro.coat << ' ' << intro.talked << ' '
             << intro.gifted << ' ' << intro.humanContact << ' ' << intro.resident << ' ' << intro.talkRewarded
             << ' ' << intro.protectedSeconds << '\n';
+        const auto& tutorial = level.baseTutorial;
+        if (tutorial.stage != BaseTutorialStage::Disabled)
+        {
+            out << "base_tutorial " << int(tutorial.stage) << ' ' << tutorial.axe << ' ' << tutorial.pickaxe
+                << ' ' << tutorial.wood << ' ' << tutorial.stone << ' ' << tutorial.roasted << ' '
+                << tutorial.ate << ' ' << tutorial.exploredHarvest << ' ' << tutorial.fruitChoice << '\n';
+        }
         out << "quests " << level.errandActive << ' ' << level.errandsCompleted << ' ' << level.guardActive
             << ' ' << level.guardCompleted << ' ' << level.welcomeActive << ' ' << level.welcomeResin << ' '
             << level.welcomeStone << ' ' << level.welcomeRepaired << ' ' << level.welcomeComplete << '\n';
@@ -227,8 +283,10 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         Require(level.animals.size() == level.residents.size());
         for (size_t i = 0; i < level.animals.size(); ++i)
         {
-            out << "resident " << i << ' ' << int(level.animals[i].species) << ' ' << level.animals[i].house
-                << ' ' << level.animals[i].affection << ' ';
+            const auto& animal = level.animals[i];
+            const int originalHouse = animal.recruitedHouse >= 0 ? animal.recruitmentOriginHouse : animal.house;
+            out << "resident " << i << ' ' << int(animal.species) << ' ' << originalHouse
+                << ' ' << animal.affection << ' ';
             Position(out, level.residents[i].position);
             out << '\n';
         }
@@ -272,7 +330,12 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
             out << bag.instance << ' ';
             Position(out, bag.position);
             out << bag.gold << ' ' << bag.potions << ' ' << bag.charms << ' ' << bag.remainingTime << ' '
-                << bag.deathDrop << ' ' << bag.harvestDrop << '\n';
+                << bag.deathDrop << ' ' << bag.harvestDrop;
+            if (level.HasBaseCamp() && level.SettlementsEnabled())
+            {
+                out << ' ' << bag.residentPickup;
+            }
+            out << '\n';
             if (bag.deathDrop || bag.harvestDrop)
             {
                 for (int i = 0; i < Inventory::Capacity; ++i)
@@ -291,9 +354,26 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
                     : facility.kind == FacilityKind::Campfire   ? "campfire"
                     : facility.kind == FacilityKind::DryingRack ? "drying_rack"
                     : facility.kind == FacilityKind::Garden     ? "garden"
+                    : facility.kind == FacilityKind::Decoration ? "decor"
                                                                 : "cooking")
                 << ' ';
+            if (facility.kind == FacilityKind::Decoration)
+            {
+                out << ItemId(facility.decoration) << ' ';
+                if (facility.decoration == ResourceItem::FlowerPot)
+                {
+                    out << ItemId(facility.flower) << ' ';
+                }
+            }
             Position(out, facility.position);
+            if (IsRotatableDecor(facility.decoration))
+            {
+                out << facility.quarterTurns << ' ';
+            }
+            if (facility.decoration == ResourceItem::WoodenGate)
+            {
+                out << facility.gateOpen << ' ';
+            }
             out << '\n';
             for (int slot = 0; slot < HomeFacility::StorageCapacity; ++slot)
             {
@@ -347,6 +427,148 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         {
             out << ' ' << entry.second.fruitReadyAt;
         }
+        if (std::any_of(level.animals.begin(), level.animals.end(),
+                        [](const AnimalNPC& animal) { return animal.visitingBase; }))
+        {
+            out << "\nbase_visitors " << level.animals.size();
+            for (const auto& animal : level.animals)
+            {
+                out << ' ' << (animal.visitingBase ? 1 : 0);
+            }
+        }
+        if (level.HasBaseCamp())
+        {
+            out << "\nresident_life " << level.animals.size();
+            for (const auto& animal : level.animals)
+            {
+                out << ' ' << animal.lastWorkDay << ' ' << animal.lastEncounterDay << ' '
+                    << (animal.playerHelped && animal.lastEncounterDay >= 0 ? 1 : 0) << ' ' << animal.recoveryUntil;
+            }
+        }
+        out << "\nworld_spawn " << level.animals.size();
+        for (const auto& animal : level.animals)
+        {
+            const bool indoors = animal.schedule == ResidentSchedule::Indoors;
+            out << ' ' << animal.hasAppeared << ' ' << indoors << ' ' << (indoors ? animal.returnHouse : -1);
+        }
+        out << ' ' << level.infiniteWorld.changedHumans.size();
+        for (const auto& entry : level.infiniteWorld.changedHumans)
+        {
+            out << ' ' << entry.second.respawnAt << ' ' << entry.second.spawnGeneration;
+        }
+        out << "\nworld_growth_v2 " << level.animals.size();
+        for (const auto& animal : level.animals)
+        {
+            out << ' ' << animal.growth.experience << ' ' << animal.vitality << ' '
+                << animal.lastForageDay << ' ' << animal.successorAt << ' ' << animal.succession;
+            if (level.HasBaseCamp() && level.SettlementsEnabled())
+            {
+                out << ' ' << static_cast<int>(animal.carriedSupply) << ' ' << static_cast<int>(animal.cargo)
+                    << ' ' << animal.lastMealDay << ' ' << animal.hasVillagePickaxe
+                    << ' ' << animal.hasVillageWeapon << ' ' << animal.hasVillageArmor << ' ' << animal.hasVillageAxe
+                    << ' ' << animal.recruitedHouse << ' ' << animal.recruitedRank;
+            }
+        }
+        out << ' ' << level.infiniteWorld.changedHumans.size();
+        for (const auto& entry : level.infiniteWorld.changedHumans)
+        {
+            out << ' ' << entry.second.growth.experience << ' ' << entry.second.lastForageDay;
+        }
+        if (level.SettlementsEnabled())
+        {
+            out << "\nsettlements " << level.settlements.size();
+            for (const auto& village : level.settlements)
+            {
+                out << ' ' << village.anchor << ' ' << village.funds.savedGold << ' '
+                    << village.funds.fundedProjects << ' ' << village.funds.experience;
+                if (level.HasBaseCamp())
+                {
+                    out << ' ' << static_cast<int>(village.drying) << ' ' << village.dryingReadyAt
+                        << ' ' << village.madeAxe << ' ' << village.madePickaxe;
+                    for (const auto* supplies : {&village.stock, &village.display})
+                    {
+                        for (const int amount : *supplies)
+                        {
+                            out << ' ' << amount;
+                        }
+                    }
+                }
+            }
+        }
+        if (level.HasBaseCamp() && level.SettlementsEnabled())
+        {
+            const auto& villages = level.infiniteWorld.villageEconomies;
+            out << "\nstream_villages " << villages.size();
+            for (const auto& entry : villages)
+            {
+                const auto& coordinate = entry.first;
+                const auto& economy = entry.second;
+                out << '\n' << coordinate.x << ' ' << coordinate.z << ' ' << economy.funds.savedGold
+                    << ' ' << economy.funds.fundedProjects << ' ' << economy.funds.experience
+                    << ' ' << static_cast<int>(economy.drying) << ' ' << economy.dryingReadyAt
+                    << ' ' << economy.madeAxe << ' ' << economy.madePickaxe;
+                for (const auto* supplies : {&economy.stock, &economy.display})
+                {
+                    for (const int amount : *supplies)
+                    {
+                        out << ' ' << amount;
+                    }
+                }
+                out << ' ' << economy.recruits.size();
+                for (const auto& id : economy.recruits)
+                {
+                    out << ' ' << std::quoted(id);
+                }
+                for (const auto& worker : economy.workers)
+                {
+                    out << ' ' << static_cast<int>(worker.item) << ' ' << static_cast<int>(worker.cargo)
+                        << ' ' << worker.lastMeal << ' ' << worker.lastWork
+                        << ' ' << worker.pickaxe << ' ' << worker.weapon << ' ' << worker.armor << ' ' << worker.axe;
+                }
+            }
+        }
+        const auto& bosses = level.infiniteWorld.seasonalBosses;
+        if (level.SettlementsEnabled() || level.playerVenom.remaining > 0.f ||
+            std::any_of(bosses.begin(), bosses.end(), [](const auto& boss) { return boss.cycle >= 0. || boss.kills > 0; }))
+        {
+            out << "\nseasonal_bosses";
+            for (const auto& boss : bosses)
+            {
+                out << ' ' << boss.cycle << ' ' << boss.day << ' ' << boss.health << ' '
+                    << boss.firstWave << ' ' << boss.enragedWave;
+            }
+            out << ' ' << level.playerVenom.remaining << ' ' << level.playerVenom.untilTick;
+            out << "\nboss_arrivals";
+            for (const auto& boss : bosses)
+                out << ' ' << boss.kills << ' ' << boss.nextAppearance;
+        }
+        if (level.baseTutorial.explorationStarted)
+        {
+            out << "\nfirst_exploration_started";
+        }
+        const bool streamConversationsCurrent = level.streamConversationDay == clock.State().dayOfYear;
+        out << "\nstream_daily_conversations "
+            << (streamConversationsCurrent ? level.rewardedStreamConversations.size() : 0);
+        if (streamConversationsCurrent)
+        {
+            for (const auto& id : level.rewardedStreamConversations)
+            {
+                out << ' ' << std::quoted(id);
+            }
+        }
+        if (level.SettlementsEnabled())
+        {
+            out << "\nvillage_garden_cooldown " << level.settlements.size();
+            for (const auto& village : level.settlements)
+            {
+                out << ' ' << village.gardenReadyAt;
+            }
+            out << ' ' << level.infiniteWorld.villageEconomies.size();
+            for (const auto& entry : level.infiniteWorld.villageEconomies)
+            {
+                out << ' ' << entry.second.gardenReadyAt;
+            }
+        }
         out << "\nend\n";
         const std::string payload = out.str();
         Require(payload.size() < MaximumBytes - 128);
@@ -371,6 +593,10 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
                       : level.Terrain() == WorldTerrain::Natural        ? NaturalTerrainVersion
                       : level.Terrain() == WorldTerrain::RingWithLakes  ? RandomLakesVersion
                                                                         : CampsiteVersion;
+        }
+        if (level.HasBaseCamp())
+        {
+            version = level.SettlementsEnabled() ? VillageGardenDutyVersion : OpenProgressionVersion;
         }
         header << "ANIMAL_VILLAGE_SAVE " << version << ' ' << payload.size() << ' ' << Checksum(payload)
                << '\n';
@@ -414,6 +640,22 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         reader.Tag("world");
         std::uint32_t seed = 0;
         reader.Number(seed, 1, 4294967295.0);
+        int settlementHouses = FirstLevel::LegacySettlementHouseCount;
+        bool compactSettlementLayout = false;
+        bool spacedSettlementLayout = false;
+        if (version >= SettlementLayoutVersion)
+        {
+            reader.Number(settlementHouses, FirstLevel::LegacySettlementHouseCount,
+                          FirstLevel::SettlementHouseCount);
+        }
+        if (version >= CompactSettlementVersion)
+        {
+            reader.Flag(compactSettlementLayout);
+        }
+        if (version >= SpacedVillageVersion)
+        {
+            reader.Flag(spacedSettlementLayout);
+        }
         auto next = std::make_unique<World>();
         const auto terrain = version >= CampsiteOnlyVersion          ? WorldTerrain::CampsiteOnly
                              : version >= LakeSnailsVersion           ? WorldTerrain::LakeSnails
@@ -433,6 +675,16 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                                                                 : WorldTerrain::Ring;
         next->StartFirstLevel(seed, version < CampsiteVersion, terrain);
         auto& level = *next->firstLevel;
+        if (version >= BaseCampVersion)
+        {
+            level.EnableBaseCamp();
+        }
+        if (version >= SettlementVersion)
+        {
+            level.EnableSettlements(settlementHouses, compactSettlementLayout,
+                                    version >= SettlementArrivalsVersion, version >= VillageProgressionVersion,
+                                    spacedSettlementLayout, version >= SceneryHarvestVersion);
+        }
         reader.Position(next->player);
         Require(next->player.y == 0);
         next->camera = next->player;
@@ -441,7 +693,14 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         reader.Number(next->time, 0, 1e9);
         reader.Number(next->elapsed, 0, 1e9);
         reader.Number(next->friendships, 0, 1000000);
-        reader.Tag("calendar");
+        auto calendarTag = reader.Text();
+        if (calendarTag == "base_expansion")
+        {
+            Require(level.HasBaseCamp());
+            reader.Number(level.baseExpansion, 1, FirstLevel::MaximumBaseExpansion);
+            calendarTag = reader.Text();
+        }
+        Require(calendarTag == "calendar");
         TimeWeatherSettings savedSettings;
         double savedSeconds = 0;
         reader.Number(savedSettings.secondsPerDay, .01, 86400);
@@ -474,9 +733,10 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         };
         reader.Tag("stats");
         auto& stats = level.stats;
-        reader.Number(stats.level, 1, 30);
-        reader.Number(stats.experience, 0, 1000000000);
-        reader.Number(stats.totalExperience, 0, 1000000000);
+        reader.Number(stats.level, 1, StatComponent::LevelStorageLimit);
+        reader.Number(stats.experience, 0, static_cast<double>(stats.RequiredExperience() - 1));
+        reader.Number(stats.totalExperience, 0,
+                      static_cast<double>((std::numeric_limits<std::int64_t>::max)() / 2));
         reader.Number(stats.health, 1, stats.MaxHealth());
         reader.Number(stats.gold, 0, 1000000000);
         reader.Number(stats.potions, 0, 1000000);
@@ -484,11 +744,25 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         reader.Number(stats.kills, 0, 1000000000);
         reader.Number(stats.animalTraits, 0, 15);
         reader.Number(stats.temperature, 0, 45);
-        reader.Number(stats.pendingThermalDamage, 0, 1);
+        reader.Number(stats.thermalTickProgress, 0, 1);
         reader.Number(stats.survival.fullness, 0, 100);
         reader.Number(stats.survival.healthTickProgress, 0, 1);
-        Require(stats.pendingThermalDamage < 1 && stats.survival.healthTickProgress < 1);
-        reader.Tag("inventory");
+        Require(stats.thermalTickProgress < 1 && stats.survival.healthTickProgress < 1);
+        auto inventoryTag = reader.Text();
+        if (inventoryTag == "survival_tick_clock")
+        {
+            inventoryTag = reader.Text();
+        }
+        else
+        {
+            // Legacy saves stored fractional thermal HP and progress through ten-second hunger ticks.
+            stats.thermalTickProgress /= 5.0 * SurvivalComponent::DamageInterval;
+            if (stats.survival.fullness <= SurvivalComponent::LowFullness)
+            {
+                stats.survival.healthTickProgress *= 10.0 / SurvivalComponent::DamageInterval;
+            }
+        }
+        Require(inventoryTag == "inventory");
         auto& inventory = level.inventory;
         reader.Number(inventory.selected, -1, Inventory::Capacity - 1);
         reader.Number(inventory.worn, -1, Inventory::Capacity - 1);
@@ -545,7 +819,27 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         reader.Flag(intro.talkRewarded);
         reader.Number(intro.protectedSeconds, 0, 1e9);
         Require(intro.Active() || !intro.speaking);
-        reader.Tag("quests");
+        auto questTag = reader.Text();
+        Require(version != BaseTutorialVersion || questTag == "base_tutorial");
+        if (version >= BaseTutorialVersion && questTag == "base_tutorial")
+        {
+            auto& tutorial = level.baseTutorial;
+            int stage = 0;
+            reader.Number(stage, int(BaseTutorialStage::Tools), int(BaseTutorialStage::Complete));
+            tutorial.stage = static_cast<BaseTutorialStage>(stage);
+            reader.Flag(tutorial.axe);
+            reader.Flag(tutorial.pickaxe);
+            reader.Flag(tutorial.wood);
+            reader.Flag(tutorial.stone);
+            reader.Flag(tutorial.roasted);
+            reader.Flag(tutorial.ate);
+            reader.Flag(tutorial.exploredHarvest);
+            const bool choosingFruit = tutorial.stage == BaseTutorialStage::Tools;
+            const bool skippedAllowed = version >= TutorialSkipVersion && tutorial.stage == BaseTutorialStage::Complete;
+            reader.Number(tutorial.fruitChoice, choosingFruit || skippedAllowed ? 0 : 1, choosingFruit ? 0 : 2);
+            questTag = reader.Text();
+        }
+        Require(questTag == "quests");
         reader.Flag(level.errandActive);
         reader.Number(level.errandsCompleted, 0, 1000000);
         reader.Flag(level.guardActive);
@@ -578,7 +872,8 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             reader.Number(level.animals[i].affection, 0, 100);
             reader.Position(level.residents[i].position);
             Biome habitat{};
-            if (level.Terrain() == WorldTerrain::CampsiteOnly && level.animals[i].PreferredBiome(habitat))
+            if (!level.InBaseCamp(level.residents[i].position) && level.Terrain() == WorldTerrain::CampsiteOnly &&
+                level.animals[i].PreferredBiome(habitat))
             {
                 const int cell = level.CellIndex(level.residents[i].position);
                 if (cell < 0 || level.groundBiomes[cell] != habitat || level.cells[cell] != 0 ||
@@ -592,7 +887,8 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         {
             const auto item = ReadItem(reader);
             Require((item >= ResourceItem::Banana && item <= ResourceItem::Wood) ||
-                    (item >= ResourceItem::PlantFiber && item <= ResourceItem::Resin));
+                                        (item >= ResourceItem::PlantFiber && item <= ResourceItem::Resin) ||
+                    item == ResourceItem::NightFlower || item == ResourceItem::Carrot);
             Vec3 position;
             reader.Position(position);
             HarvestableObject harvest(item, position);
@@ -617,14 +913,37 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             return harvest;
         };
         reader.Tag("resources");
-        reader.Number(count, 0, FirstLevel::CellCount + 6);
+        const int baseResources = level.HasBaseCamp() ? FirstLevel::BaseCampResourceCount : 0;
+        const bool legacyBaseFruit = baseResources > 0 && version < SingleBaseTreeVersion;
+        const int savedBaseResources = baseResources + (legacyBaseFruit ? 2 : 0);
+        reader.Number(count, savedBaseResources, FirstLevel::CellCount + 14 + savedBaseResources);
         const auto generatedResources = level.resources;
+        std::vector<HarvestableObject> retiredBaseFruit;
         level.resources.clear();
         for (int i = 0; i < count; ++i)
         {
             reader.Tag(("village/" + std::to_string(seed) + "/resource/" + std::to_string(i)).c_str());
             auto harvest = readHarvest();
-            Require(!InfiniteWorldManager::OutsideVillageMap(harvest.position));
+            const int baseIndex = i - (count - savedBaseResources);
+            if (baseIndex >= 0)
+            {
+                if (legacyBaseFruit && (baseIndex == 1 || baseIndex == 2))
+                {
+                    const bool banana = baseIndex == 1;
+                    const Vec3 offset = banana ? Vec3{0.f, 0.f, 8.f} : Vec3{6.f, 0.f, 5.f};
+                    Require(harvest.Item() == (banana ? ResourceItem::Banana : ResourceItem::Coconut) &&
+                            Distance(harvest.position, FirstLevel::BaseCampCenter() + offset) == 0.f);
+                    retiredBaseFruit.push_back(harvest);
+                    continue;
+                }
+                const int currentIndex = legacyBaseFruit && baseIndex == 3 ? 1 : baseIndex;
+                const auto& expected = generatedResources[generatedResources.size() - baseResources + currentIndex];
+                Require(harvest.Item() == expected.Item() && Distance(harvest.position, expected.position) == 0.f);
+            }
+            else
+            {
+                Require(!InfiniteWorldManager::OutsideVillageMap(harvest.position));
+            }
             harvest.RetireLegacyDropNode();
             level.resources.push_back(harvest);
         }
@@ -688,7 +1007,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             int role = 0;
             reader.Number(role, 0, 1);
             human.role = expected->role;
-            reader.Number(human.health, 0, MaxMonsterHealth);
+            reader.Number(human.health, 0, MaxMonsterHealth + (std::numeric_limits<int>::max)() / 2);
             reader.Number(human.amity, 0, 30);
             reader.Flag(human.rewarded);
             reader.Number(human.fear, 0, 8);
@@ -700,9 +1019,9 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         level.enemies.resize(count);
         for (auto& enemy : level.enemies)
         {
-            reader.Number(enemy.level, 1, 100);
-            reader.Number(enemy.health, 0, 100000);
-            reader.Number(enemy.maxHealth, 1, 100000);
+            reader.Number(enemy.level, 1, StatComponent::LevelStorageLimit);
+            reader.Number(enemy.health, 0, (std::numeric_limits<int>::max)() / 4);
+            reader.Number(enemy.maxHealth, 1, (std::numeric_limits<int>::max)() / 4);
             Require(enemy.health <= enemy.maxHealth);
             reader.Position(enemy.actor.home);
             reader.Position(enemy.actor.position);
@@ -735,6 +1054,11 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             {
                 reader.Flag(bag.harvestDrop);
                 Require(!bag.harvestDrop || !bag.deathDrop);
+            }
+            if (version >= VillageLooseSupplyVersion)
+            {
+                reader.Flag(bag.residentPickup);
+                Require(!bag.residentPickup || bag.deathDrop || bag.harvestDrop);
             }
             Require((bag.deathDrop || bag.harvestDrop) ? bag.remainingTime == 0 : bag.remainingTime > 0);
             if (bag.deathDrop || bag.harvestDrop)
@@ -771,18 +1095,44 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                 Require(ids.emplace(facility.id, true).second);
                 const auto kind = reader.Text();
                 Require(kind == "storage" || kind == "cooking" || (version >= 5 && kind == "garden") ||
-                        (version >= 9 && kind == "campfire") || (version >= 12 && kind == "drying_rack"));
+                        (version >= 9 && kind == "campfire") || (version >= 12 && kind == "drying_rack") || (version >= BaseDecorVersion && kind == "decor"));
                 facility.kind = kind == "storage"       ? FacilityKind::Storage
                                 : kind == "campfire"    ? FacilityKind::Campfire
                                 : kind == "drying_rack" ? FacilityKind::DryingRack
                                 : kind == "garden"      ? FacilityKind::Garden
+                                : kind == "decor"       ? FacilityKind::Decoration
                                                         : FacilityKind::Cooking;
-                const double storageScale = facility.kind == FacilityKind::Storage ? 2 : 1;
-                facility.storage.SetFreshnessContext(next->elapsed,
-                                                     savedSettings.secondsPerDay,
-                                                     storageScale > 1);
+                if (facility.kind == FacilityKind::Decoration)
+                {
+                    facility.decoration = ReadItem(reader);
+                    Require(IsBaseDecor(facility.decoration));
+                    Require(facility.decoration != ResourceItem::LowCabinet || version >= LowCabinetVersion);
+                    Require(!IsDiningTable(facility.decoration) || version >= DiningTableVersion);
+                    Require(facility.decoration != ResourceItem::WoodenChair || version >= WoodenChairVersion);
+                    Require(!IsSofa(facility.decoration) || version >= SofaVersion);
+                    Require(facility.decoration != ResourceItem::RockingChair || version >= RockingChairVersion);
+                    Require(facility.decoration != ResourceItem::TeaTable || version >= TeaTableVersion);
+                    if (facility.decoration == ResourceItem::FlowerPot)
+                    {
+                        Require(version >= PlanterVersion);
+                        facility.flower = ReadItem(reader);
+                        Require(facility.flower == ResourceItem::Count || IsPottedFlower(facility.flower));
+                    }
+                }
                 reader.Position(facility.position);
-                Require(level.CanPlaceFacility(facility.position, next->player, true));
+                if (version >= RotatedDecorVersion && IsRotatableDecor(facility.decoration))
+                {
+                    reader.Number(facility.quarterTurns, 0, 3);
+                }
+                if (facility.decoration == ResourceItem::WoodenGate)
+                {
+                    Require(version >= GateVersion);
+                    reader.Flag(facility.gateOpen);
+                }
+                Require(level.CanPlaceFacility(facility.position, next->player, true,
+                                               facility.decoration, facility.quarterTurns));
+                const double storageScale = facility.HasStorage() ? 2 : 1;
+                facility.storage.SetFreshnessContext(next->elapsed, savedSettings.secondsPerDay, facility.HasStorage());
                 for (int slot = 0; slot < HomeFacility::StorageCapacity; ++slot)
                 {
                     auto& item = facility.storage.items[slot];
@@ -795,7 +1145,10 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                     Require((item.item == ResourceItem::Count) == (item.count == 0));
                     Require(item.count > 0 || item.durability == 0);
                     Require(Inventory::MaxDurability(item.item) == 0 || item.durability > 0);
-                    Require(facility.kind == FacilityKind::Storage || item.count == 0);
+                    const bool display = version >= ShelfDisplayVersion &&
+                                         slot < facility.DisplayCapacity() && item.count == 1 &&
+                                         !IsFacilityKit(item.item) && facility.AcceptsDisplayItem(item.item);
+                    Require(facility.HasStorage() || item.count == 0 || display);
                     readFreshness(item, storageScale);
                 }
                 if (facility.kind == FacilityKind::Garden)
@@ -910,13 +1263,32 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         {
             const auto readRegrowth = [&](HarvestableObject& resource)
             {
-                reader.Number(resource.fruitReadyAt, 0, double(next->elapsed) + 7 * savedSettings.secondsPerDay + 1);
-                Require(resource.fruitReadyAt == 0 || resource.KeepsTree());
+                if (resource.Nocturnal())
+                {
+                    int night = 0;
+                    reader.Number(night, -int(4 * savedSettings.daysPerSeason), 0);
+                    Require(night == 0 || resource.Depleted());
+                    resource.fruitReadyAt = night;
+                }
+                else
+                {
+                    reader.Number(resource.fruitReadyAt, 0, double(next->elapsed) + 7 * savedSettings.secondsPerDay + 1);
+                    Require(resource.fruitReadyAt == 0 || resource.KeepsTree() ||
+                            (resource.Item() == ResourceItem::PlantFiber && resource.Depleted()));
+                }
             };
-            reader.Number(count, double(level.resources.size()), double(level.resources.size()));
-            for (auto& resource : level.resources)
+            const double savedResources = double(level.resources.size() + retiredBaseFruit.size());
+            reader.Number(count, savedResources, savedResources);
+            for (size_t i = 0; i < level.resources.size(); ++i)
             {
-                readRegrowth(resource);
+                if (i + 1 == level.resources.size())
+                {
+                    for (auto& retired : retiredBaseFruit)
+                    {
+                        readRegrowth(retired);
+                    }
+                }
+                readRegrowth(level.resources[i]);
             }
             reader.Number(count, double(level.infiniteWorld.changed.size()), double(level.infiniteWorld.changed.size()));
             for (auto& entry : level.infiniteWorld.changed)
@@ -925,9 +1297,417 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             }
             endTag = reader.Text();
         }
+        if (version < CarrotVersion)
+        {
+            for (const auto& resource : generatedResources)
+            {
+                if (resource.Item() == ResourceItem::Carrot &&
+                    std::none_of(level.resources.begin(), level.resources.end(), [&](const HarvestableObject& other)
+                    {
+                        return level.CellIndex(other.position) == level.CellIndex(resource.position);
+                    }))
+                {
+                    level.resources.insert(level.resources.end() - baseResources, resource);
+                }
+            }
+        }
+        if (endTag == "base_visitors")
+        {
+            Require(level.HasBaseCamp());
+            reader.Number(count, double(level.animals.size()), double(level.animals.size()));
+            for (auto& animal : level.animals)
+            {
+                reader.Flag(animal.visitingBase);
+            }
+            endTag = reader.Text();
+        }
+        if (version >= ResidentLifeVersion)
+        {
+            Require(endTag == "resident_life");
+            reader.Number(count, double(level.animals.size()), double(level.animals.size()));
+            const int lastDay = static_cast<int>(savedSettings.daysPerSeason * 4) - 1;
+            for (auto& animal : level.animals)
+            {
+                reader.Number(animal.lastWorkDay, -1, lastDay);
+                reader.Number(animal.lastEncounterDay, -1, lastDay);
+                reader.Flag(animal.playerHelped);
+                reader.Number(animal.recoveryUntil, 0., double(next->elapsed) + 17.);
+                if (animal.recoveryUntil > next->elapsed)
+                {
+                    animal.encounter = ResidentEncounter::Recovering;
+                    animal.vitality = 0;
+                }
+            }
+            endTag = reader.Text();
+        }
+        if (endTag == "world_spawn")
+        {
+            reader.Number(count, double(level.animals.size()), double(level.animals.size()));
+            for (auto& animal : level.animals)
+            {
+                bool indoors = false;
+                reader.Flag(animal.hasAppeared);
+                reader.Flag(indoors);
+                reader.Number(animal.returnHouse, -1, static_cast<int>(level.houses.size()) - 1);
+                Require(indoors || animal.returnHouse == -1);
+                if (indoors)
+                {
+                    animal.schedule = ResidentSchedule::Indoors;
+                }
+            }
+            reader.Number(count, double(level.infiniteWorld.changedHumans.size()),
+                          double(level.infiniteWorld.changedHumans.size()));
+            for (auto& entry : level.infiniteWorld.changedHumans)
+            {
+                auto& npc = entry.second;
+                reader.Number(npc.respawnAt, -1., double(next->elapsed) + savedSettings.secondsPerDay);
+                reader.Number(npc.spawnGeneration, 0, 1000000000);
+                Require(npc.respawnAt < 0. || npc.health == 0);
+            }
+            endTag = reader.Text();
+        }
+        else
+        {
+            Require(version < WorldSpawnVersion);
+            for (auto& animal : level.animals)
+            {
+                animal.hasAppeared = true;
+            }
+            for (auto& entry : level.infiniteWorld.changedHumans)
+            {
+                if (entry.second.health == 0)
+                {
+                    entry.second.respawnAt = double(next->elapsed) + savedSettings.secondsPerDay;
+                }
+            }
+        }
+        if (endTag == "world_growth" || endTag == "world_growth_v2")
+        {
+            constexpr auto maximumExperience = WorldDevelopment::ActorGrowth::ExperienceStorageLimit;
+            const int lastDay = static_cast<int>(savedSettings.daysPerSeason * 4) - 1;
+            reader.Number(count, double(level.animals.size()), double(level.animals.size()));
+            for (auto& animal : level.animals)
+            {
+                reader.Number(animal.growth.experience, 0, static_cast<double>(maximumExperience));
+                if (endTag == "world_growth") animal.growth.ConvertFlatExperience();
+                reader.Number(animal.vitality, 0, WorldDevelopment::ScaleResidentStat(animal.MaxVitality(), 130));
+                reader.Number(animal.lastForageDay, -1, lastDay);
+                reader.Number(animal.successorAt, -1., double(next->elapsed) + 2. * savedSettings.secondsPerDay);
+                reader.Number(animal.succession, 0, 1000000000);
+                if (version >= SettlementSuppliesVersion)
+                {
+                    int item = 0;
+                    int cargo = 0;
+                    reader.Number(item, 0, static_cast<int>(ResourceItem::Count));
+                    const auto maxCargo = version >= SettlementEquipmentVersion
+                                              ? ResidentCargo::WorkshopWood : ResidentCargo::Prepared;
+                    reader.Number(cargo, 0, static_cast<int>(maxCargo));
+                    reader.Number(animal.lastMealDay, -1, lastDay);
+                    animal.carriedSupply = static_cast<ResourceItem>(item);
+                    animal.cargo = static_cast<ResidentCargo>(cargo);
+                    if (version >= SettlementEquipmentVersion)
+                    {
+                        reader.Flag(animal.hasVillagePickaxe);
+                        reader.Flag(animal.hasVillageWeapon);
+                        reader.Flag(animal.hasVillageArmor);
+                        if (version >= VillageToolOrderVersion)
+                        {
+                            reader.Flag(animal.hasVillageAxe);
+                        }
+                        if (version >= VillageRecruitmentVersion)
+                        {
+                            reader.Number(animal.recruitedHouse, -1, static_cast<double>(level.houses.size()) - 1.);
+                            reader.Number(animal.recruitedRank, -1, static_cast<double>(level.animals.size()) - 1.);
+                            Require((animal.recruitedHouse >= 0) == (animal.recruitedRank >= 0));
+                            if (animal.recruitedHouse >= 0)
+                            {
+                                const size_t index = &animal - level.animals.data();
+                                Require(!level.ResidentSettlement(index));
+                                animal.recruitmentOriginHouse = animal.house;
+                                animal.house = animal.recruitedHouse;
+                                const auto* village = level.ResidentSettlement(index);
+                                Require(village && village->mayor >= 0 &&
+                                        level.animals[village->mayor].species == animal.species);
+                                auto& resident = level.residents[index];
+                                if (Distance(resident.position, resident.home) < .01f)
+                                {
+                                    resident.position = level.houses[animal.house].position + Vec3{0, 0, 2.65f};
+                                }
+                                resident.home = level.houses[animal.house].position + Vec3{0, 0, 2.65f};
+                                animal.activityOrigin = resident.home;
+                            }
+                        }
+                    }
+                }
+                Require(animal.successorAt < 0. || animal.vitality == 0);
+                if (animal.successorAt < 0. && animal.vitality == 0 &&
+                    animal.recoveryUntil > 0. && animal.recoveryUntil <= next->elapsed)
+                {
+                    animal.vitality = level.ResidentMaxVitality(&animal - level.animals.data());
+                }
+                if (animal.succession > 0)
+                {
+                    const auto index = static_cast<unsigned>(&animal - level.animals.data());
+                    animal.appearance = ResidentAppearance::Variant(animal.species, seed + index + animal.succession);
+                }
+            }
+            reader.Number(count, double(level.infiniteWorld.changedHumans.size()),
+                          double(level.infiniteWorld.changedHumans.size()));
+            for (auto& entry : level.infiniteWorld.changedHumans)
+            {
+                auto& npc = entry.second;
+                reader.Number(npc.growth.experience, 0, static_cast<double>(maximumExperience));
+                if (endTag == "world_growth") npc.growth.ConvertFlatExperience();
+                reader.Number(npc.lastForageDay, -1, 100000000000.);
+                // Streamed residents recover their village slot when the owning chunk loads.
+                const int healthLimit = npc.role == HumanRole::Civilian
+                    ? WorldDevelopment::ScaleResidentStat(40 + npc.growth.HealthBonus(), 130) : npc.MaxHealth();
+                Require(npc.health <= healthLimit);
+            }
+            endTag = reader.Text();
+        }
+        else
+        {
+            Require(version < WorldGrowthVersion);
+            for (const auto& entry : level.infiniteWorld.changedHumans)
+            {
+                Require(entry.second.health <= MaxMonsterHealth);
+            }
+        }
+        if (version >= SettlementVersion)
+        {
+            Require(endTag == "settlements" && level.SettlementsEnabled());
+            reader.Number(count, double(level.settlements.size()), double(level.settlements.size()));
+            for (auto& village : level.settlements)
+            {
+                int anchor = 0;
+                reader.Number(anchor, village.anchor, village.anchor);
+                reader.Number(village.funds.savedGold, 0, WorldDevelopment::GoldLimit);
+                if (version >= VillageProgressionVersion)
+                {
+                    reader.Number(village.funds.fundedProjects, 0, double((std::numeric_limits<std::int64_t>::max)()));
+                    reader.Number(village.funds.experience, 0, double((std::numeric_limits<std::int64_t>::max)()));
+                    Require(village.funds.fundedProjects <= village.funds.Level() /
+                            WorldDevelopment::VillageFunds::LevelsPerProject);
+                }
+                else
+                {
+                    reader.Number(village.funds.fundedProjects, 0, 3);
+                    village.funds.experience = std::max<std::int64_t>(
+                        0, village.funds.fundedProjects * WorldDevelopment::VillageFunds::LevelsPerProject - 1) *
+                        WorldDevelopment::VillageFunds::ExperiencePerLevel + village.funds.savedGold;
+                }
+                if (version >= SettlementSuppliesVersion)
+                {
+                    int drying = 0;
+                    reader.Number(drying, 0, static_cast<int>(ResourceItem::Count));
+                    village.drying = static_cast<ResourceItem>(drying);
+                    reader.Number(village.dryingReadyAt, 0., std::numeric_limits<double>::max());
+                    if (version >= VillageToolOrderVersion)
+                    {
+                        reader.Flag(village.madeAxe);
+                        reader.Flag(village.madePickaxe);
+                    }
+                    for (auto* supplies : {&village.stock, &village.display})
+                    {
+                        for (int& amount : *supplies)
+                        {
+                            reader.Number(amount, 0, FirstLevel::Settlement::SupplyLimit);
+                        }
+                    }
+                }
+            }
+            endTag = reader.Text();
+        }
+        for (size_t i = 0; i < level.residents.size(); ++i)
+        {
+            auto& animal = level.animals[i];
+            auto& resident = level.residents[i];
+            if (animal.visitingBase)
+            {
+                Biome habitat{};
+                Require(animal.PreferredBiome(habitat));
+                if (!level.InBaseCamp(resident.position) || resident.position.y != 0 ||
+                    !level.CanWalk(resident.position))
+                {
+                    Require(level.FindBaseVisitorPosition(i, resident.position));
+                }
+                resident.wander = true;
+            }
+            else if (level.InBaseCamp(resident.position))
+            {
+                resident.position = resident.home;
+            }
+        }
+        if (version >= StreamVillageEconomyVersion)
+        {
+            Require(endTag == "stream_villages");
+            reader.Number(count, 0, MaximumRecords);
+            for (int i = 0; i < count; ++i)
+            {
+                ChunkCoordinate coordinate;
+                reader.Number(coordinate.x, -30000, 30000);
+                reader.Number(coordinate.z, -30000, 30000);
+                Require(!level.infiniteWorld.Generate(coordinate, false).village.houses.empty());
+                StreamVillageEconomy economy;
+                reader.Number(economy.funds.savedGold, 0, WorldDevelopment::GoldLimit);
+                constexpr auto maximum = static_cast<double>((std::numeric_limits<std::int64_t>::max)());
+                reader.Number(economy.funds.fundedProjects, 0, maximum);
+                reader.Number(economy.funds.experience, 0, maximum);
+                Require(economy.funds.fundedProjects <=
+                        economy.funds.Level() / WorldDevelopment::VillageFunds::LevelsPerProject);
+                int item = 0;
+                reader.Number(item, 0, static_cast<int>(ResourceItem::Count));
+                economy.drying = static_cast<ResourceItem>(item);
+                reader.Number(economy.dryingReadyAt, 0., std::numeric_limits<double>::max());
+                if (version >= VillageToolOrderVersion)
+                {
+                    reader.Flag(economy.madeAxe);
+                    reader.Flag(economy.madePickaxe);
+                }
+                for (auto* supplies : {&economy.stock, &economy.display})
+                {
+                    for (int& amount : *supplies)
+                    {
+                        reader.Number(amount, 0, VillageEconomy::SupplyLimit);
+                    }
+                }
+                if (version >= VillageRecruitmentVersion)
+                {
+                    int recruits = 0;
+                    reader.Number(recruits, 0, StreamVillage::RecruitLimit);
+                    for (int recruit = 0; recruit < recruits; ++recruit)
+                    {
+                        const auto id = reader.Text();
+                        const auto origin = ReadStreamId(id, seed, "human");
+                        const auto actor = level.infiniteWorld.changedHumans.find(id);
+                        Require(actor != level.infiniteWorld.changedHumans.end() &&
+                                actor->second.role == HumanRole::Civilian && actor->second.villageSlot < 0 &&
+                                InfiniteWorldManager::BiomeForChunk(seed, origin) ==
+                                    InfiniteWorldManager::BiomeForChunk(seed, coordinate));
+                        Require(level.infiniteWorld.recruitedHunterHomes.emplace(id, coordinate).second);
+                        economy.recruits.push_back(id);
+                        economy.workers.emplace_back();
+                    }
+                }
+                const size_t workerCount = version >= VillageRecruitmentVersion ? economy.workers.size() :
+                                           version >= SeparateHerbalistVersion ? 6 : 5;
+                for (size_t workerIndex = 0; workerIndex < workerCount; ++workerIndex)
+                {
+                    auto& worker = economy.workers[workerIndex];
+                    int cargo = 0;
+                    reader.Number(item, 0, static_cast<int>(ResourceItem::Count));
+                    reader.Number(cargo, 0, static_cast<int>(ResidentCargo::WorkshopWood));
+                    worker.item = static_cast<ResourceItem>(item);
+                    worker.cargo = static_cast<ResidentCargo>(cargo);
+                    reader.Number(worker.lastMeal, -1, 100000000000.);
+                    reader.Number(worker.lastWork, -1, 100000000000.);
+                    reader.Flag(worker.pickaxe);
+                    reader.Flag(worker.weapon);
+                    reader.Flag(worker.armor);
+                    if (version >= VillageToolOrderVersion)
+                    {
+                        reader.Flag(worker.axe);
+                    }
+                }
+                Require(level.infiniteWorld.villageEconomies.emplace(coordinate, std::move(economy)).second);
+            }
+            endTag = reader.Text();
+        }
+        if (version >= SeasonalBossVersion)
+        {
+            Require(endTag == "seasonal_bosses");
+        }
+        if (endTag == "seasonal_bosses")
+        {
+            for (auto& boss : level.infiniteWorld.seasonalBosses)
+            {
+                reader.Number(boss.cycle, -1., 1.e12);
+                reader.Number(boss.day, 0, (std::numeric_limits<unsigned>::max)());
+                reader.Number(boss.health, 0, 240);
+                reader.Flag(boss.firstWave);
+                reader.Flag(boss.enragedWave);
+            }
+            reader.Number(level.playerVenom.remaining, 0, 3);
+            reader.Number(level.playerVenom.untilTick, 0, 1);
+            endTag = reader.Text();
+        }
+        if (endTag == "boss_arrivals")
+        {
+            for (auto& boss : level.infiniteWorld.seasonalBosses)
+            {
+                reader.Number(boss.kills, 0, InfiniteWorldManager::BossArrivalKills);
+                reader.Number(boss.nextAppearance, 0., 1.e15);
+            }
+            endTag = reader.Text();
+        }
+        if (endTag == "first_exploration_started")
+        {
+            level.baseTutorial.explorationStarted = true;
+            endTag = reader.Text();
+        }
+        else if (level.baseTutorial.stage == BaseTutorialStage::NightExploration && !level.InBaseCamp(next->player))
+        {
+            level.baseTutorial.explorationStarted = true;
+        }
+        if (endTag == "stream_daily_conversations")
+        {
+            reader.Number(count, 0, MaximumBytes / 4);
+            level.streamConversationDay = static_cast<unsigned>(savedSeconds / savedSettings.secondsPerDay);
+            for (size_t i = 0; i < count; ++i)
+            {
+                const auto id = reader.Text();
+                Require(!id.empty() && level.rewardedStreamConversations.insert(id).second);
+            }
+            endTag = reader.Text();
+        }
+        else
+        {
+            // Older saves propagated the daily flag across the species without recording the speaker.
+            for (auto& animal : level.animals)
+            {
+                animal.lastConversationDay = -1;
+            }
+        }
+        for (size_t i = 0; i < level.animals.size(); ++i)
+        {
+            auto& animal = level.animals[i];
+            const int maximum = level.ResidentMaxVitality(i);
+            if (level.SettlementsEnabled() && version < ResidentProfessionStatsVersion && animal.recruitedHouse < 0)
+            {
+                animal.vitality = WorldDevelopment::AdjustResidentHealth(
+                    animal.vitality, animal.MaxVitality(), maximum);
+            }
+            animal.vitality = std::min(animal.vitality, maximum);
+        }
+        if (version >= VillageGardenDutyVersion)
+        {
+            Require(endTag == "village_garden_cooldown");
+            const auto readCooldown = [&](VillageEconomy& village)
+            {
+                reader.Number(village.gardenReadyAt, 0., double(next->elapsed) + 61.);
+            };
+            reader.Number(count, double(level.settlements.size()), double(level.settlements.size()));
+            for (auto& village : level.settlements)
+            {
+                readCooldown(village);
+            }
+            auto& economies = level.infiniteWorld.villageEconomies;
+            reader.Number(count, double(economies.size()), double(economies.size()));
+            for (auto& entry : economies)
+            {
+                readCooldown(entry.second);
+            }
+            endTag = reader.Text();
+        }
+        level.MergeResidentRelationships();
         Require(endTag == "end");
         input >> std::ws;
         Require(input.eof());
+        if (level.SettlementsEnabled() && version < SceneryHarvestVersion)
+        {
+            level.EnableSceneryHarvest();
+        }
         level.invulnerability = 0;
         level.notice.clear();
         level.noticeTimer = 0;
@@ -977,14 +1757,64 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         }
         Require(inventory.ValidPlayerLayout());
         level.inventoryPage = 0;
+        if (level.SettlementsEnabled())
+        {
+            if (version < SettlementArrivalsVersion)
+            {
+                level.PrepareSettlementArrivals();
+            }
+            if (version < VillageProgressionVersion)
+            {
+                level.PrepareLateSettlementArrivals();
+            }
+            level.RefreshSettlementArrivals();
+        }
         next->paused = true;
         next->SynchronizeScene(false);
         const Actor* root = next->scene.Find("actors");
         Require(root != nullptr);
         const auto season = static_cast<Season>(unsigned(savedSeconds / savedSettings.secondsPerDay) /
                                                 savedSettings.daysPerSeason);
-        level.infiniteWorld.Update(next->player, next->scene, root->Id(), season);
+        if (!level.InBaseCamp(next->player))
+        {
+            level.infiniteWorld.Update(next->player, next->scene, root->Id(), season, next->elapsed);
+        }
         level.UseScene(nullptr);
+        const bool insideFurniture = std::any_of(level.home.facilities.begin(), level.home.facilities.end(),
+                                                 [&](const HomeFacility& facility)
+        {
+            const auto furniture = FurnitureSize(facility.decoration);
+            const Vec3 halfSize = furniture.HalfSize(facility.quarterTurns);
+            const Vec3 delta = next->player - facility.position;
+            return furniture.scale != 1.f && std::abs(delta.x) < halfSize.x + .4f &&
+                   std::abs(delta.z) < halfSize.z + .4f;
+        });
+        if (insideFurniture && level.InBaseCamp(next->player) && level.CanWalk(next->player, true) &&
+            (!level.CanWalk(next->player) || next->scene.Blocks(next->player)))
+        {
+            // A save may place the player beside the former, smaller footprint.
+            const Vec3 savedPosition = next->player;
+            bool found = false;
+            for (float radius = .25f; radius <= 6.f && !found; radius += .25f)
+            {
+                for (int direction = 0; direction < 16; ++direction)
+                {
+                    const float angle = direction * (6.2831853f / 16.f);
+                    const Vec3 point = savedPosition + Vec3{radius * std::cos(angle), 0.f, radius * std::sin(angle)};
+                    if (level.InBaseCamp(point) && level.CanWalk(point) && !next->scene.Blocks(point))
+                    {
+                        next->player = point;
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if (found)
+            {
+                next->SynchronizeScene(false);
+                level.UseScene(nullptr);
+            }
+        }
         Require(level.CanWalk(next->player));
         level.UseScene(&next->scene);
         settings = savedSettings;
@@ -1022,7 +1852,7 @@ void SaveSystem::RebuildScene(World& world, unsigned revision)
     stream.active.clear();
     world.SynchronizeScene(false);
     const auto* actors = world.scene.Find("actors");
-    if (actors)
+    if (actors && !world.firstLevel->InBaseCamp(world.player))
     {
         stream.Update(world.player, world.scene, actors->Id());
     }

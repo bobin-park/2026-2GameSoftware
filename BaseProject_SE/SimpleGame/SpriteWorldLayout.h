@@ -14,11 +14,10 @@ inline Vec3 SpriteAxis(const SceneMatrix& matrix, Vec3 axis)
             matrix.m[2] * axis.x + matrix.m[6] * axis.y + matrix.m[10] * axis.z};
 }
 
-// Fixed camera is on +X/+Z. All visual parts of one actor share this key,
-// independent of animation, crop, elevation, or clothing offsets.
-inline float SpriteFootDepth(Vec3 feet)
+// All visual parts of one actor share this key, independent of elevation.
+inline float SpriteFootDepth(Vec3 feet, Vec3 towardCamera = {1.f, 0.f, 1.f})
 {
-    return feet.x + feet.z;
+    return feet.x * towardCamera.x + feet.z * towardCamera.z;
 }
 
 inline bool SpriteWalkDistance(float distance)

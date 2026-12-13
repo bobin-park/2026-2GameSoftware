@@ -14,6 +14,7 @@
 #include "DayNightShadowController.h"
 #include "DrawCallCounter.h"
 #include "GpuProfiler.h"
+#include "CameraView.h"
 #include <Windows.h>
 #include <wincodec.h>
 #include <wrl/client.h>
@@ -28,6 +29,25 @@ namespace tutorial
 {
 namespace
 {
+bool ApplyResidentStrike(Transform& pose, float cooldown, float scale, std::int64_t level,
+                         WorldDevelopment::ResidentProfession profession)
+{
+    const float elapsed = (ResidentStrikeInterval(level, profession) - cooldown) *
+                          (WorldDevelopment::ProfessionStats(profession).attackSpeed / 100.f);
+    if (elapsed < 0.f || elapsed >= ResidentStrikeDuration)
+        return false;
+
+    const float phase = elapsed / ResidentStrikeDuration;
+    const float travel = phase < .24f ? phase / .24f : (1.f - phase) / .76f;
+    const float drive = travel * travel * (3.f - 2.f * travel);
+    const float recoil = phase > .5f ? std::sin((phase - .5f) * 6.2831853f) : 0.f;
+    pose.position = pose.position + Vec3{std::sin(pose.yaw), 0, std::cos(pose.yaw)} * (.42f * scale * drive);
+    pose.position.y += .10f * scale * drive;
+    pose.pitch = .40f * drive - .09f * recoil;
+    pose.yaw += .23f * drive;
+    return true;
+}
+
 const char* VertexSource = R"(#version 330 core
 layout(location=0) in vec2 corner;
 layout(location=1) in vec4 anchor;
@@ -79,7 +99,9 @@ uniform vec4 biomeRects[12];
 uniform vec4 tailRects[6];
 uniform vec4 walkRects[72];
 uniform vec4 atlasRects[16];
-uniform float clockTime, daylight;
+uniform float clockTime, daylight, groundSaturation;
+uniform vec2 groundWeather; // Wetness, snow cover.
+uniform vec3 nightObserver;
 out vec4 color;
 float terrainHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float terrainNoise(vec2 p){
@@ -95,11 +117,17 @@ vec3 biomeWeight(int mask,ivec2 offset){
 vec3 terrainLighting(vec3 palette,float groundGain,float earthMix){
  return mix(palette*groundGain,vec3(.56,.53,.34),earthMix);
 }
+const vec3 sandPalette=vec3(.695,.555,.32);
+const vec3 grassPalette=vec3(.445,.545,.31);
+const vec3 forestPalette=vec3(.27,.37,.215);
+vec3 terrainPalette(vec3 weight){
+ return sandPalette*weight.x+grassPalette*weight.y+forestPalette*weight.z;
+}
 float terrainTextureDetail(vec2 uvGround,float layer){
  vec3 texel=textureLod(biomeSheets,vec3(uvGround,layer),0.).rgb;
  return max(0.,dot(texel,vec3(.2126,.7152,.0722))-.20)*.034;
 }
-vec3 blendTerrainEdge(vec3 base,vec2 point,vec2 seedShift,int mask,float groundGain,float earthMix){
+vec3 blendTerrainEdge(vec2 point,vec2 seedShift,int mask,float groundGain,float earthMix){
  // The same world-space displacement is evaluated from both sides of a chunk face.
  vec2 local=mod(point+50.,32.)-16.;
  vec2 warp=vec2(terrainNoise(point*.15+seedShift),
@@ -113,10 +141,7 @@ vec3 blendTerrainEdge(vec3 base,vec2 point,vec2 seedShift,int mask,float groundG
                  mix(biomeWeight(mask,ivec2(0,side.y)),biomeWeight(mask,side),amount.x),amount.y);
  float secondary=max(min(weight.x,weight.y),min(max(weight.x,weight.y),weight.z));
  float edge=smoothstep(0.,.08,secondary);
- if(edge<=0.) return base;
- vec3 sand=vec3(.698,.558,.318);
- vec3 grass=vec3(.448,.548,.318);
- vec3 forest=vec3(.268,.368,.218);
+ if(edge<=0.) return terrainLighting(terrainPalette(weight),groundGain,earthMix);
  // Keep the same base shading as the surrounding ground. The atlas adds only
  // a little surface detail so its painted shadows cannot darken the whole band.
  vec2 uvGround=point/16.;
@@ -127,14 +152,30 @@ vec3 blendTerrainEdge(vec3 base,vec2 point,vec2 seedShift,int mask,float groundG
  // Dry, sunlit soil bridges the large value difference at desert/forest edges.
  // Fade it out on both sides so it does not become a separate strip.
  float dryFringe=smoothstep(0.,.28,weight.x)*smoothstep(0.,.24,weight.z);
- forest=mix(forest,vec3(.46,.49,.30),dryFringe);
+ vec3 forest=mix(forestPalette,vec3(.46,.49,.30),dryFringe);
  earthMix=mix(earthMix,max(earthMix,.32),dryFringe);
- vec3 palette=sand*weight.x+grass*weight.y+forest*weight.z;
- return mix(base,terrainLighting(palette,groundGain,earthMix)+vec3(textureDetail),edge);
+ vec3 palette=sandPalette*weight.x+grassPalette*weight.y+forest*weight.z;
+ return terrainLighting(palette,groundGain,earthMix)+vec3(textureDetail*edge);
 }
 void main(){
  vec4 c=shade;
  bool fire=kind>12.5 && kind<13.5;
+ if(kind==18.){
+  float light=0.;
+  for(int i=0;i<fireCount;++i){
+   if(fireLights[i].w<0.){
+    float strength=1.-distance(worldPoint,fireLights[i].xyz)/abs(fireLights[i].w);
+    light=max(light,smoothstep(.15,.65,strength));
+   }
+  }
+  vec2 p=abs(uv-.5)*2.;
+  float arms=min(max(p.x*5.,p.y),max(p.x,p.y*5.));
+  float pulse=.48+.52*pow(.5+.5*sin(clockTime*4.+crop),4.);
+  float alpha=(1.-smoothstep(.1,.9,arms))*pulse*light;
+  if(alpha<.02) discard;
+  color=vec4(.68,.91,1.,alpha);
+  return;
+ }
  if(kind==17.){
   vec2 p=2.*uv-1.;
   float d;
@@ -265,8 +306,29 @@ void main(){
   float detail=terrainNoise(worldPoint.xz*.65+shift);
   float groundGain=.94+.08*broad+.025*(detail-.5);
   float earthMix=tile>=3. ? smoothstep(.47,.82,broad)*.70 : 0.;
-  c.rgb=terrainLighting(c.rgb,groundGain,earthMix);
-  if(crop>0.) c.rgb=blendTerrainEdge(c.rgb,worldPoint.xz,shift,int(crop),groundGain,earthMix);
+  if(crop>0.){
+   c.rgb=blendTerrainEdge(worldPoint.xz,shift,int(crop),groundGain,earthMix);
+  }else{
+   if(crop<0.){
+    int biome=int(-crop)-1;
+    c.rgb=terrainPalette(vec3(biome==0 ? 1. : 0.,biome==1 ? 1. : 0.,biome==2 ? 1. : 0.));
+   }
+   c.rgb=terrainLighting(c.rgb,groundGain,earthMix);
+  }
+  float luminance=dot(c.rgb,vec3(.299,.587,.114));
+  c.rgb=mix(vec3(luminance),c.rgb,groundSaturation);
+  if(groundWeather.x>0.){
+   float sheen=smoothstep(.50,.84,broad*.55+detail*.45);
+   vec3 wet=c.rgb*vec3(.67,.73,.76)+vec3(.10,.13,.15)*sheen;
+   c.rgb=mix(c.rgb,wet,groundWeather.x);
+  }
+  if(groundWeather.y>0.){
+   // Use unshifted world coordinates so snow patches cross tile and biome seams.
+   float drift=terrainNoise(worldPoint.xz*.24)*.72+terrainNoise(worldPoint.xz*1.25)*.28;
+   float coverage=smoothstep(.2,.8,groundWeather.y*1.5+drift-.72);
+   vec3 powder=mix(vec3(.72,.80,.86),vec3(.94,.96,.98),drift);
+   c.rgb=mix(c.rgb,powder,coverage);
+  }
  }else if(kind>10.5){
   vec2 q=abs(uv-vec2(.5));
   float edge=max(q.x,q.y);
@@ -311,7 +373,14 @@ void main(){
   c.rgb*=.97+.025*grain;
  }
  if(!fire){
-  vec3 illumination=mix(vec3(.014,.017,.028),vec3(1.),smoothstep(0.,.26,daylight));
+  float day=smoothstep(0.,.26,daylight);
+  vec3 illumination=vec3(1.);
+  if(day<1.){
+   vec2 offset=worldPoint.xz-nightObserver.xz;
+   float nearby=1.-smoothstep(4.,42.25,dot(offset,offset));
+   vec3 moonlight=mix(vec3(.043,.063,.102),vec3(.25,.31,.42),nearby);
+   illumination=mix(moonlight,vec3(1.),day);
+  }
   for(int i=0;i<fireCount;++i){
    float radius=fireLights[i].w;
    float f=max(0.,1.-distance(worldPoint,fireLights[i].xyz)/abs(radius));
@@ -322,6 +391,22 @@ void main(){
  color=vec4(pow(max(c.rgb,vec3(0)),vec3(2.2)),c.a);
 }
 )";
+
+float SeasonalGroundSaturation(const TimeWeatherState& climate, unsigned daysPerSeason)
+{
+    constexpr float saturation[] = {1.f, .87f, .66f, .41f, 1.f};
+    const unsigned season = static_cast<unsigned>(climate.season);
+    const double day = climate.dayOfYear % daysPerSeason + climate.hour / 24.0;
+    float progress = static_cast<float>(day / daysPerSeason);
+    if (climate.season == Season::Winter)
+    {
+        // Keep the ground subdued through most of winter, then let color return toward spring.
+        progress = std::max(0.f, (progress - .65f) / .35f);
+    }
+    progress = std::min(1.f, progress);
+    const float blend = progress * progress * (3.f - 2.f * progress);
+    return saturation[season] + (saturation[season + 1] - saturation[season]) * blend;
+}
 
 GLuint Compile(GLenum type, const char* source)
 {
@@ -892,6 +977,9 @@ bool SpriteWorldRenderer::Initialize()
     glUniform4fv(glGetUniformLocation(program, "homeRects[0]"), 2, homeRects);
     glActiveTexture(GL_TEXTURE0);
     lightLocation = glGetUniformLocation(program, "daylight");
+    groundSaturationLocation = glGetUniformLocation(program, "groundSaturation");
+    groundWeatherLocation = glGetUniformLocation(program, "groundWeather");
+    nightObserverLocation = glGetUniformLocation(program, "nightObserver");
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "atlas"), 0);
     // Half-texel inset avoids linear filtering sampling the adjacent region.
@@ -1007,20 +1095,99 @@ void SpriteWorldRenderer::Submit(const std::vector<Instance>& batch)
     DrawCallCounter::DrawArraysInstanced(GL_TRIANGLES, 0, 6, static_cast<GLsizei>(batch.size()));
 }
 
-void SpriteWorldRenderer::Render(World& world, const float* matrix)
+namespace
 {
-    environment.BeginFrame(matrix);
-    const Vec3 right{.70710678f, 0, -.70710678f};
-    const Vec3 up{-.40824829f, .81649658f, -.40824829f};
-    DayNightShadowController lighting;
-    lighting.Update(TimeWeatherManager::Instance().State());
-    const auto& sun = lighting.State();
+struct MenuProp
+{
+    EnvironmentModel kind;
+    float x, y, z, scale, yaw;
+};
+
+constexpr MenuProp MenuProps[] = {
+#include "StartMenuSceneLayout.inc"
+};
+}
+
+bool SpriteWorldRenderer::StartMenuSceneReady() const
+{
+    return std::all_of(std::begin(MenuProps), std::end(MenuProps), [this](const MenuProp& prop)
+    {
+        return environment.HasModel(prop.kind);
+    });
+}
+
+void SpriteWorldRenderer::RenderStartMenuScene(float cropX, float cropY, float seconds)
+{
+    GpuScope gpu(RenderPass::World);
+    // Match the Blender camera's 54 mm lens, 36 mm sensor and 1600:1000 frame.
+    // Apply the same crop as the baked sky and terrain.
+    constexpr float eyeY = 7.25f, eyeZ = 30.f;
+    constexpr float nearPlane = .1f, farPlane = 180.f;
+    const float length = std::sqrt(32.f * 32.f + 3.6f * 3.6f);
+    const float fy = -3.6f / length, fz = -32.f / length;
+    const float yScale = 4.8f / (1.f - 2.f * cropY);
+    const float depthScale = (farPlane + nearPlane) / (farPlane - nearPlane);
+    const float cameraDepth = -fy * eyeY - fz * eyeZ;
+    const float matrix[] = {
+        3.f / (1.f - 2.f * cropX), 0, 0, 0,
+        0, -fz * yScale, fy * depthScale, fy,
+        0, fy * yScale, fz * depthScale, fz,
+        0, (fz * eyeY - fy * eyeZ) * yScale,
+        cameraDepth * depthScale - 2.f * farPlane * nearPlane / (farPlane - nearPlane), cameraDepth,
+    };
+
+    // The meadow is small and uses a perspective camera. World culling assumes orthographic projection.
+    environment.BeginFrame(nullptr, Season::Spring);
+    environment.SetFireLights({}, 0);
+    for (const auto& prop : MenuProps)
+    {
+        Transform transform;
+        transform.yaw = prop.yaw;
+        Vec3 position{prop.x, prop.y, prop.z};
+        if (prop.kind == EnvironmentModel::MenuCloudWest || prop.kind == EnvironmentModel::MenuCloudEast)
+        {
+            const float speed = prop.kind == EnvironmentModel::MenuCloudWest ? .48f : .34f;
+            // Wrap only after the entire mesh is outside the uncropped frame.
+            constexpr float edge = 25.f;
+            position.x = std::fmod(prop.x + edge + seconds * speed, 2.f * edge) - edge;
+        }
+        else if (prop.kind == EnvironmentModel::FiberPlant || prop.kind == EnvironmentModel::MushroomPatch)
+        {
+            // These meshes have no per-vertex sway. Rock them at their ground pivot in the same wind cycle.
+            const bool grass = prop.kind == EnvironmentModel::FiberPlant;
+            const float phase = prop.x * .37f + prop.z * .23f;
+            transform.pitch = std::sin(seconds * 1.5707963f + phase) * (grass ? .14f : .065f);
+        }
+        environment.Queue(prop.kind, SceneMatrix::FromTransform(transform), position, prop.scale);
+    }
+    environment.Render(matrix, {-.42f, .83f, .36f}, 1.f, seconds, {});
+}
+
+void SpriteWorldRenderer::Render(World& world, const float* matrix, float wetness, float snowCover, bool rainVisible)
+{
     const auto& climate = TimeWeatherManager::Instance().State();
+    const auto daysPerSeason = TimeWeatherManager::Instance().Settings().daysPerSeason;
+    const float seasonDay = static_cast<float>(climate.dayOfYear % daysPerSeason + climate.hour / 24.);
+    const float litterScale = climate.season == Season::Autumn ? std::min(1.f, seasonDay * 1.35f)
+                              : climate.season == Season::Winter
+                                  ? std::max(0.f, 1.f - seasonDay * 1.25f - snowCover) : 0.f;
+    environment.BeginFrame(matrix, climate.season);
+    const auto view = CameraView::AtTurn(world.cameraTurn);
+    const Vec3 right = view.right;
+    const Vec3 up = view.up;
+    const Vec3 towardCamera = view.forward * -1.73205081f;
+    const auto footDepth = [&](Vec3 feet)
+    {
+        return SpriteFootDepth(feet, towardCamera);
+    };
+    DayNightShadowController lighting;
+    lighting.Update(climate);
+    const auto& sun = lighting.State();
     std::array<std::array<float, 4>, 17> fireLights{};
     // Negative radius identifies a torch in the shared light uniforms.
     const float torchLightRadius = world.firstLevel && world.firstLevel->inventory.Equipped(ResourceItem::NightLantern) ? 27.f : -18.f;
     int fireCount = 0;
-    enum class Emotion { Sad, Surprised, Happy, Disliked };
+    enum class Emotion { Sad, Surprised, Happy, Disliked, Hot };
     const auto showEmotion = [&](Vec3 face, Emotion emotion, float t, float size)
     {
         const float fade = std::min(1.f, std::min(t * 9.f, (1.f - t) * 6.f));
@@ -1046,6 +1213,14 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 height = .36f;
                 tilt = 0.f;
             }
+            else if (emotion == Emotion::Hot)
+            {
+                x = .60f + .23f * t;
+                y = .52f - .56f * t * t;
+                width = .24f;
+                height = .34f;
+                tilt = .25f;
+            }
             else if (emotion == Emotion::Happy)
             {
                 const float angle = .20f + i * 1.40f + .35f * t;
@@ -1059,11 +1234,14 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 y += .25f * std::sin(3.14159f * t);
             }
             const Vec3 anchor = face + right * (size * x) + up * (size * y);
-            sprites.push_back({anchor, 17, (right - up * tilt) * (width * size), float(emotion),
-                               (up + right * tilt) * (height * size), fade, tint, 0, SpriteFootDepth(anchor)});
+            const float icon = float(emotion == Emotion::Hot ? Emotion::Sad : emotion);
+            sprites.push_back({anchor, 17, (right - up * tilt) * (width * size), icon,
+                               (up + right * tilt) * (height * size), fade, tint, 0, footDepth(anchor)});
         }
     };
     bool player3DVisible = false;
+    bool giftHandVisible = false;
+    Vec3 residentGiftHand;
     {
         CpuScope collect(CpuMetric::SpriteCollect);
         ground.clear();
@@ -1075,6 +1253,109 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             walkRevision = world.sceneRevision;
         }
         ++walkFrame;
+        const auto applyFacilityPose = [](const ResidentFacilityRest& rest, float scale, float hip,
+                                          Transform& pose, float& phase, float& gaitHip, float& weight)
+        {
+            if (rest.remaining <= 0.f)
+            {
+                return;
+            }
+            const float sit = rest.SeatBlend();
+            if (sit > 0.f)
+            {
+                const float height = FurnitureSize(ResourceItem::RockingChair).SeatHeight();
+                const Vec3 seated = rest.seat + Vec3{0, height - hip * scale, 0};
+                pose.position = pose.position + (seated - pose.position) * sit;
+                pose.yaw = rest.yaw;
+                pose.pitch = -.035f * sit;
+                phase = height / (hip * scale);
+                gaitHip = -hip;
+                weight = -sit;
+                return;
+            }
+            if (rest.activity != ResidentFacilityActivity::Seat)
+            {
+                const float envelope = std::sin(3.14159265f * rest.remaining / ResidentFacilityRest::VisitSeconds);
+                if (rest.activity == ResidentFacilityActivity::Garden)
+                {
+                    pose.pitch = .25f * envelope;
+                }
+                else
+                {
+                    phase = .35f * envelope;
+                    gaitHip = -hip;
+                    weight = 0.f;
+                }
+            }
+        };
+        const auto workGesture = [&](const VillageWorkMotion& work, float hip, Transform& pose,
+                                    float& phase, float& gaitHip, float& weight)
+        {
+            if (work.Weight(world.elapsed) > 0.f)
+            {
+                phase = static_cast<float>(world.elapsed - work.started) * 13.f;
+                gaitHip = -hip;
+                weight = .82f;
+                pose.pitch = .14f + .07f * std::sin(phase);
+            }
+        };
+        const auto carryVillageItem = [&](ResourceItem item, ResidentCargo cargo, const SceneMatrix& matrix,
+                                          float scale, float hip)
+        {
+            if (item != ResourceItem::Count)
+            {
+                const auto held = cargo == ResidentCargo::ForgeMaterials ? ResourceItem::Wood : item;
+                const auto model = EnvironmentModelForDrop(held);
+                environment.Queue(model, matrix, matrix.Point({-.32f * scale, hip * scale, .34f * scale}),
+                                  (held == ResourceItem::Staff ? .83f : .37f) * scale);
+            }
+        };
+        const auto showVillageTool = [&](bool axe, bool pickaxe, ResourceItem target, const SceneMatrix& matrix,
+                                         float scale, float hip, float phase, float gaitHip, float action)
+        {
+            if (!axe && !pickaxe)
+            {
+                return false;
+            }
+            const auto model = pickaxe && (!axe || target == ResourceItem::Stone)
+                ? EnvironmentModel::Pickaxe : EnvironmentModel::Axe;
+            const float swing = gaitHip > 0.f ? -.32f * std::sin(phase) : 0.f;
+            const float shoulder = 1.78f * hip;
+            const float drop = -.87f * hip;
+            const float forward = .22f * hip;
+            const Vec3 grip{.86f * hip, shoulder + drop * std::cos(swing) - forward * std::sin(swing),
+                           drop * std::sin(swing) + forward * std::cos(swing)};
+            Transform tool;
+            tool.position = grip * scale;
+            tool.pitch = .28f + swing + action;
+            const auto socket = matrix * SceneMatrix::FromTransform(tool);
+            const float size = hip * scale;
+            environment.Queue(model, socket, socket.Point({0, -.18f * size, 0}), size);
+            return true;
+        };
+        const auto queueVillageDisplay = [&](const VillageEconomy& economy, Vec3 position, float yaw, float shelfScale)
+        {
+            Transform shelf;
+            shelf.position = position;
+            shelf.yaw = yaw;
+            const auto matrix = SceneMatrix::FromTransform(shelf);
+            // Measured upper, middle and lower shelf-board surfaces in model units.
+            constexpr float shelfHeights[] = {1.228f, .748f, .278f};
+            constexpr size_t itemsPerShelf = 3;
+            size_t shown = 0;
+            for (size_t slot = 0; slot < economy.display.size() && shown < std::size(shelfHeights) * itemsPerShelf; ++slot)
+            {
+                if (economy.display[slot] == 0)
+                {
+                    continue;
+                }
+                const float x = (static_cast<float>(shown % itemsPerShelf) - 1.f) * .46f * shelfScale;
+                const auto model = EnvironmentModelForDrop(static_cast<ResourceItem>(slot));
+                environment.QueueShelfItem(model, matrix, shelfHeights[shown / itemsPerShelf] * shelfScale,
+                                           false, x, .44f);
+                ++shown;
+            }
+        };
         auto visible = [&](Vec3 p, float radius)
         {
             float x = matrix[0] * p.x + matrix[4] * p.y + matrix[8] * p.z + matrix[12];
@@ -1084,7 +1365,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         };
         std::map<ChunkCoordinate, Biome> edgeBiomes;
         std::map<ChunkCoordinate, int> edgeMasks;
-        auto terrainEdge = [&](Vec3 center, std::uint32_t seed)
+        // Negative values select a single biome palette. Positive values pack the surrounding biomes.
+        auto terrainEdge = [&](Vec3 center, const FirstLevel& level, int biomeIndex)
         {
             const auto chunk = InfiniteWorldManager::Coordinate(center);
             const float left = chunk.x * InfiniteWorldManager::ChunkSize - FirstLevel::HalfSize;
@@ -1095,7 +1377,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             const float inner = InfiniteWorldManager::ChunkSize - band;
             if (x >= band && x <= inner && z >= band && z <= inner)
             {
-                return 0;
+                return -1 - biomeIndex;
             }
             const auto cached = edgeMasks.find(chunk);
             if (cached != edgeMasks.end())
@@ -1113,8 +1395,15 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     auto found = edgeBiomes.lower_bound(neighbor);
                     if (found == edgeBiomes.end() || neighbor < found->first)
                     {
-                        found = edgeBiomes.emplace_hint(
-                            found, neighbor, InfiniteWorldManager::BiomeForChunk(seed, neighbor));
+                        // The central map can reserve a different biome for resident habitats.
+                        constexpr float chunkSize = InfiniteWorldManager::ChunkSize;
+                        constexpr float firstTile = InfiniteWorldManager::TileSize * .5f - FirstLevel::HalfSize;
+                        const Vec3 firstTileCenter{neighbor.x * chunkSize + firstTile, 0.f,
+                                                  neighbor.z * chunkSize + firstTile};
+                        const int cell = level.CellIndex(firstTileCenter);
+                        const Biome biome = cell >= 0 ? level.groundBiomes[cell]
+                                                     : InfiniteWorldManager::BiomeForChunk(level.seed, neighbor);
+                        found = edgeBiomes.emplace_hint(found, neighbor, biome);
                     }
                     const Biome biome = found->second;
                     biomeKinds |= 1u << static_cast<unsigned>(biome);
@@ -1122,7 +1411,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     factor *= 3;
                 }
             }
-            mask = (biomeKinds & (biomeKinds - 1u)) != 0 ? mask : 0;
+            mask = (biomeKinds & (biomeKinds - 1u)) != 0 ? mask : -1 - biomeIndex;
             edgeMasks.emplace(chunk, mask);
             return mask;
         };
@@ -1131,7 +1420,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         bool water,
                         const SceneMatrix* placement = nullptr,
                         int biome = -1,
-                        bool blendEdge = false)
+                        int terrainBiome = -1)
         {
             Vec3 center = placement ? placement->Point(p) : p;
             if (!visible(center, 6))
@@ -1151,10 +1440,79 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                               tileUp,
                               1,
                               water ? Color{1, 1, 1} : color,
-                              blendEdge && !water ? float(terrainEdge(center, world.firstLevel->seed)) : 0.f});
+                              terrainBiome >= 0 && !water
+                                  ? float(terrainEdge(center, *world.firstLevel, terrainBiome))
+                                  : 0.f});
+        };
+        const auto snailGlint = [&](const HarvestableObject& resource)
+        {
+            if (resource.Item() != ResourceItem::Snail || !world.firstLevel->inventory.HasTailLight() ||
+                Distance(resource.position, world.player) > 14.f || !visible(resource.position, 1.f))
+            {
+                return;
+            }
+            const Vec3 point = resource.position + Vec3{0.f, .58f, 0.f};
+            sprites.push_back({point, 18.f, right * .52f, 0.f, up * .52f, 1.f, {1, 1, 1},
+                               resource.position.x + resource.position.z, footDepth(point)});
         };
         const float wingPhase = world.time * 10.f;
-        auto bee = [&](Vec3 position, float yaw, int health, float cooldown, float deathRemaining, float hitFlash)
+        const auto showProfessionHat = [&](WorldDevelopment::ResidentProfession profession, AnimalSpecies species,
+                                           const SceneMatrix& pose, float scale)
+        {
+            using Job = WorldDevelopment::ResidentProfession;
+            if (profession == Job::None)
+            {
+                return;
+            }
+            if (profession == Job::Blacksmith)
+            {
+                const Vec3 forehead = species == AnimalSpecies::Bear ? Vec3{0, 2.45f, .045f}
+                                    : species == AnimalSpecies::Rabbit ? Vec3{0, 1.85f, .14f}
+                                    : species == AnimalSpecies::Owl ? Vec3{0, 2.02f, .11f}
+                                                                  : Vec3{0, 1.89f, .06f};
+                const float fit = species == AnimalSpecies::Rabbit ? .87f :
+                                  species == AnimalSpecies::Meerkat ? .82f : 1.f;
+                environment.Queue(EnvironmentModel::BlacksmithGoggles, pose, pose.Point(forehead * scale),
+                                  scale * fit);
+                return;
+            }
+            const auto model = profession == Job::Carpenter ? EnvironmentModel::CarpenterCap
+                             : profession == Job::Mason ? EnvironmentModel::MasonCap
+                             : profession == Job::Cook ? EnvironmentModel::CookCap
+                             : profession == Job::Herbalist ? EnvironmentModel::HerbalistHat
+                             : profession == Job::Mayor ? EnvironmentModel::MayorCap
+                             : profession == Job::PatrolGuard ? EnvironmentModel::PatrolCap : EnvironmentModel::HunterCap;
+            const Vec3 anchor = species == AnimalSpecies::Bear ? Vec3{0, 2.58f, .055f}
+                              : species == AnimalSpecies::Rabbit ? Vec3{0, 1.93f, .14f}
+                              : species == AnimalSpecies::Owl ? Vec3{.10f, 2.08f, .015f}
+                                                           : Vec3{0, 1.96f, .035f};
+            const float width = species == AnimalSpecies::Rabbit ? .56f :
+                                species == AnimalSpecies::Meerkat ? .78f : 1.f;
+            environment.Queue(model, pose, pose.Point(anchor * scale), scale * width);
+        };
+        const auto showForage = [&](const LifeForage& forage, Vec3 point)
+        {
+            if (forage.collected <= 0.f || !visible(point, 1.5f))
+            {
+                return;
+            }
+            const float progress = 1.f - forage.collected / 1.7f;
+            Transform item;
+            item.yaw = progress * 4.f;
+            point.y += progress * .75f;
+            const auto model = EnvironmentModelForDrop(forage.item);
+            if (model != EnvironmentModel::Count)
+            {
+                environment.Queue(model, SceneMatrix::FromTransform(item), point,
+                                  .65f * std::min(1.f, forage.collected * 3.f));
+            }
+            if (forage.leveled)
+            {
+                showEmotion(point, Emotion::Happy, progress, 1.2f);
+            }
+        };
+        auto bee = [&](Vec3 position, float yaw, int health, float cooldown, float deathRemaining, float hitFlash,
+                       const HumanNPC* queen = nullptr)
         {
             if (health <= 0 && deathRemaining <= 0)
             {
@@ -1220,7 +1578,49 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 position = position + Vec3{std::sin(yaw), 0, std::cos(yaw)} * lunge;
             }
             Profiler::Add(PerfCounter::InstancesVisible);
-            environment.Queue(model, SceneMatrix::FromTransform(pose), position, 1.485f, hitFlash > 0.f ? Color{1.7f, .15f, .15f} : Color{1, 1, 1});
+            if (queen)
+            {
+                const auto variant = model == EnvironmentModel::BeeWingUp ? EnvironmentModel::QueenWingUp
+                    : model == EnvironmentModel::BeeWingDown ? EnvironmentModel::QueenWingDown
+                    : model == EnvironmentModel::BeeWindup ? EnvironmentModel::QueenWindup
+                    : model == EnvironmentModel::BeeStingReach ? EnvironmentModel::QueenStingReach
+                    : model == EnvironmentModel::BeeSting ? EnvironmentModel::QueenSting
+                    : model == EnvironmentModel::BeeRecover ? EnvironmentModel::QueenRecover
+                    : model == EnvironmentModel::BeeDead ? EnvironmentModel::QueenDead
+                    : EnvironmentModel::QueenWingMid;
+                if (environment.HasModel(variant))
+                {
+                    model = variant;
+                }
+            }
+            const auto tint = hitFlash > 0.f ? Color{1.7f, .15f, .15f}
+                              : queen ? Color{1.13f, .87f, .62f} : Color{1, 1, 1};
+            environment.Queue(model, SceneMatrix::FromTransform(pose), position, queen ? 2.75f : 1.485f, tint);
+            if (queen && health > 0 && model < EnvironmentModel::QueenWingMid)
+            {
+                const auto matrix = SceneMatrix::FromTransform(pose);
+                Transform crownPose = pose;
+                crownPose.pitch += .32f;
+                environment.Queue(EnvironmentModel::WaspCrown, SceneMatrix::FromTransform(crownPose),
+                                  position + matrix.Point({0, 1.02f, .84f}), 1.02f,
+                                  hitFlash > 0.f ? tint : Color{1, 1, 1});
+            }
+        };
+        const auto houseModel = [&](WorldDevelopment::VillageHouseStyle style)
+        {
+            using Style = WorldDevelopment::VillageHouseStyle;
+            if (style == Style::Tiled)
+            {
+                return EnvironmentModel::House;
+            }
+            const auto model = style == Style::Brick ? EnvironmentModel::BrickHouse :
+                               style == Style::Timber ? EnvironmentModel::VillageTimberHouse :
+                                                        EnvironmentModel::VillageThatchHouse;
+            return environment.HasModel(model) ? model : EnvironmentModel::House;
+        };
+        const auto villageHouseModel = [&](std::int64_t level)
+        {
+            return houseModel(WorldDevelopment::HouseStyleForLevel(level));
         };
         auto sprite = [&](const std::string& name,
                           int cell,
@@ -1230,7 +1630,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                           Vec3 offset = Vec3{},
                           int biomeProp = -1,
                           Color environmentTint = {1, 1, 1},
-                          EnvironmentModel mesh = EnvironmentModel::Count)
+                          EnvironmentModel mesh = EnvironmentModel::Count,
+                          bool bossScorpionShell = false)
         {
             const Actor* actor = world.scene.Find(name);
             if (!actor || !world.scene.IsVisible(actor->Id()))
@@ -1241,13 +1642,20 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             const auto model = mesh == EnvironmentModel::Count ? EnvironmentModelForSprite(name, cell) : mesh;
             if (model != EnvironmentModel::Count)
             {
+                if (model == EnvironmentModel::Tree && litterScale > .08f && visible(p, 3.f))
+                {
+                    Transform leafPose;
+                    leafPose.yaw = p.x * .39f + p.z * .63f;
+                    environment.Queue(EnvironmentModel::AutumnLeafLitter, SceneMatrix::FromTransform(leafPose),
+                                      {p.x, .004f, p.z}, litterScale * size / 5.5f);
+                }
                 environment.Queue(model,
                                   world.scene.WorldMatrix(actor->Id()),
                                   p,
                                   size * (cell == 12                        ? .7f
                                           : model == EnvironmentModel::Rock ? 1.2f
                                                                             : .9f),
-                                  environmentTint);
+                                  environmentTint, false, 0.f, 0.f, 0.f, bossScorpionShell);
                 return;
             }
             // Rock atlas entry: enlarge visuals only, preserving collision/harvest rules.
@@ -1309,8 +1717,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     found->second.previous = p;
                     found->second.seen = walkFrame;
                     const float phase = name == "player" ? world.movementPhase : found->second.phase;
-                    walkPhase = float(WalkSheetFrame(phase,
-                                                     name == "player" ? world.yaw : found->second.yaw));
+                    const float facing = name == "player" ? world.yaw : found->second.yaw;
+                    walkPhase = float(WalkSheetFrame(phase, facing - view.yaw));
                     if (name != "player" && walkAmount > 0 && found->second.lastFrame != int(walkPhase))
                         Profiler::Add(PerfCounter::SpriteNpcFrameChanges);
                     found->second.lastFrame = int(walkPhase);
@@ -1325,7 +1733,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 if (!world.moving || world.neckAction.Busy() || walkAmount == 0)
                 {
                     walkPhase =
-                        float(IdleSheetFrame(world.neckAction.Busy() ? 0.f : world.idleTime, world.yaw));
+                        float(IdleSheetFrame(world.neckAction.Busy() ? 0.f : world.idleTime, world.yaw - view.yaw));
                     walkAmount = 9;
                 }
             }
@@ -1344,7 +1752,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                1,
                                {1, 1, 1},
                                0,
-                               SpriteFootDepth(p),
+                               footDepth(p),
                                walkPhase,
                                walkAmount});
             if (ShouldCastSpriteShadow(name, size, p, world.player, world.ViewZoom(), sun.shadowsEnabled))
@@ -1368,7 +1776,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             Profiler::Set(PerfCounter::Residents, level.residents.size());
             Profiler::Set(PerfCounter::Enemies, level.enemies.size());
             Profiler::Set(PerfCounter::Loot, level.loot.size());
-            const auto facilitySprite = [&](const std::string& name, int kind, bool preview)
+            const auto facilitySprite = [&](const std::string& name, int kind, bool preview,
+                                            ResourceItem decoration = ResourceItem::Count, bool gateOpen = false,
+                                            float pitch = 0.f)
             {
                 const Actor* actor = world.scene.Find(name);
                 if (!actor || !world.scene.IsVisible(actor->Id()))
@@ -1376,7 +1786,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     return;
                 }
                 const Vec3 p = world.scene.WorldPosition(actor->Id());
-                const auto model = kind == 4   ? EnvironmentModel::DryingRack
+                const auto model = gateOpen ? EnvironmentModel::DecorWoodenGateOpen
+                                   : IsBaseDecor(decoration) ? EnvironmentModelForHeldItem(decoration)
+                                   : kind == 4   ? EnvironmentModel::DryingRack
                                    : kind == 3 ? EnvironmentModel::Campfire
                                    : kind == 0 ? EnvironmentModel::Chest
                                    : kind == 1 ? EnvironmentModel::Cooking
@@ -1384,11 +1796,141 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 const Color tint = preview
                                        ? (level.placementValid ? Color{.55f, 1, .55f} : Color{1, .4f, .35f})
                                        : Color{1, 1, 1};
-                environment.Queue(model, world.scene.WorldMatrix(actor->Id()), p, 2.6f, tint, preview);
+                const float size = IsBaseDecor(decoration) ? FurnitureSize(decoration).scale :
+                                                          SurvivalFacilitySize(static_cast<FacilityKind>(kind)).scale;
+                auto transform = world.scene.WorldMatrix(actor->Id());
+                if (pitch != 0.f)
+                {
+                    Transform rock;
+                    rock.pitch = pitch;
+                    transform = transform * SceneMatrix::FromTransform(rock);
+                }
+                environment.Queue(model, transform, p, size, tint, preview);
             };
+            const auto queueDisplay = [&](const HomeFacility& facility, const std::string& name, bool preview)
+            {
+                const Actor* actor = world.scene.Find(name);
+                if (!actor || !world.scene.IsVisible(actor->Id()))
+                {
+                    return;
+                }
+                const auto matrix = world.scene.WorldMatrix(actor->Id());
+                constexpr float heights[] = {.278f, .748f, 1.228f};
+                for (int slot = 0; slot < facility.DisplayCapacity(); ++slot)
+                {
+                    const auto& display = facility.storage.At(slot);
+                    if (display.count > 0)
+                    {
+                        const float height = facility.decoration == ResourceItem::TeaTable
+                                                 ? HomeFacility::TeaTableTop : heights[slot];
+                        environment.QueueShelfItem(EnvironmentModelForDrop(display.item), matrix,
+                                                   height * FurnitureSize(facility.decoration).scale, preview);
+                    }
+                }
+            };
+            Vec3 residentLantern;
+            for (const auto& effect : level.infiniteWorld.BossEntrances())
+            {
+                if (effect.remaining <= 0.f || !visible(effect.position, 6.f))
+                {
+                    continue;
+                }
+                const float life = effect.remaining / InfiniteWorldManager::BossEntrance::Duration;
+                const float age = 1.f - life;
+                const Color colors[] = {{1.f, .72f, .21f}, {.81f, .34f, .94f}, {1.f, .57f, .29f}};
+                const auto color = colors[effect.style];
+                for (const float offset : {0.f, .24f})
+                {
+                    if (age < offset)
+                    {
+                        continue;
+                    }
+                    const float progress = (age - offset) / (1.f - offset);
+                    const float radius = .7f + 4.2f * progress;
+                    ground.push_back({effect.position + Vec3{0, .08f + offset * .07f, -radius},
+                                      15, {2.f * radius, 0, 0}, 3.f, {0, 0, 2.f * radius},
+                                      .9f * (1.f - progress), color, 0});
+                }
+                for (int i = 0; i < 12; ++i)
+                {
+                    const float angle = i * .5235988f + age * .34f;
+                    const float distance = .85f + age * (2.6f + (i % 3) * .35f);
+                    const float height = .12f + std::sin(age * 3.14159265f) * (.5f + (i % 4) * .27f);
+                    Transform pose;
+                    pose.position = effect.position +
+                        Vec3{std::cos(angle) * distance, height, std::sin(angle) * distance};
+                    pose.yaw = angle;
+                    environment.Queue(i % 2 == 0 ? EnvironmentModel::BossStinger : EnvironmentModel::LowRock,
+                                      SceneMatrix::FromTransform(pose), pose.position, .42f * life, color);
+                }
+            }
+            if (level.boomerang.active)
+            {
+                Transform pose;
+                pose.position = level.boomerang.position;
+                pose.yaw = world.time * 15.f;
+                environment.Queue(EnvironmentModel::BananaBoomerang, SceneMatrix::FromTransform(pose),
+                                  pose.position, .75f);
+            }
+            if (level.coconutBomb.active || level.bombFlash > 0.f)
+            {
+                Transform pose;
+                if (level.coconutBomb.active)
+                {
+                    pose.position = level.coconutBomb.position;
+                    environment.Queue(EnvironmentModel::CoconutBomb, SceneMatrix::FromTransform(pose),
+                                      pose.position, .75f);
+                    pose.position.y += .64f;
+                    environment.Queue(EnvironmentModel::TorchFlame, SceneMatrix::FromTransform(pose),
+                                      pose.position, .58f);
+                }
+                else
+                {
+                    const float life = level.bombFlash / .32f;
+                    for (int i = 0; i < 6; ++i)
+                    {
+                        const float angle = i * 1.04719755f;
+                        const float spread = (1.f - life) * 2.5f;
+                        pose.position = level.bombImpact +
+                                        Vec3{std::cos(angle) * spread, .10f, std::sin(angle) * spread};
+                        pose.yaw = angle;
+                        environment.Queue(EnvironmentModel::TorchFlame, SceneMatrix::FromTransform(pose),
+                                          pose.position, 1.1f + 2.4f * life);
+                    }
+                }
+            }
+            if (level.ResidentLantern(residentLantern) && visible(residentLantern, 7.f))
+            {
+                Transform lantern;
+                lantern.position = residentLantern;
+                environment.Queue(EnvironmentModel::Torch, SceneMatrix::FromTransform(lantern), residentLantern, .9f);
+                if (fireCount < static_cast<int>(fireLights.size()) - 1)
+                {
+                    fireLights[fireCount++] = {{residentLantern.x, .9f, residentLantern.z, 5.f}};
+                }
+            }
             for (const auto& facility : level.home.facilities)
             {
-                facilitySprite(facility.ActorName(level.seed), int(facility.kind), false);
+                const float pitch = facility.decoration == ResourceItem::RockingChair &&
+                                            level.seat.facility == facility.id
+                                        ? level.seat.Pitch() : 0.f;
+                facilitySprite(facility.ActorName(level.seed), int(facility.kind), false,
+                               facility.decoration, facility.gateOpen, pitch);
+                if (facility.DisplayCapacity() > 0)
+                {
+                    queueDisplay(facility, facility.ActorName(level.seed), false);
+                }
+                if (IsPottedFlower(facility.flower))
+                {
+                    const Actor* actor = world.scene.Find(facility.ActorName(level.seed));
+                    if (actor && world.scene.IsVisible(actor->Id()))
+                    {
+                        const auto matrix = world.scene.WorldMatrix(actor->Id());
+                        const auto flower = EnvironmentModelForHarvest(facility.flower);
+                        const float scale = FurnitureSize(facility.decoration).scale;
+                        environment.Queue(flower, matrix, matrix.Point({0, .36f * scale, 0}), .78f * scale);
+                    }
+                }
                 if (facility.kind == FacilityKind::Campfire && facility.clayPot)
                 {
                     const Actor* actor = world.scene.Find(facility.ActorName(level.seed));
@@ -1400,8 +1942,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                             const auto matrix = world.scene.WorldMatrix(actor->Id());
                             environment.Queue(EnvironmentModel::ClayPot,
                                               matrix,
-                                              p + matrix.Normal({0, .62f, 0}),
-                                              2);
+                                              p + matrix.Normal({0, SurvivalFacilitySize(FacilityKind::Campfire).Height(), 0}),
+                                              InstalledClayPotScale);
                         }
                     }
                 }
@@ -1422,7 +1964,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                 : facility.crop == ResourceItem::Mushroom ? crafting_props::RackMushroomFloor
                                                                           : crafting_props::RackSeaweedFloor;
                             const auto matrix = world.scene.WorldMatrix(actor->Id());
-                            environment.Queue(model, matrix, p + matrix.Normal({0, floor * 2.6f, 0}), 2.6f);
+                            const float rackScale = SurvivalFacilitySize(FacilityKind::DryingRack).scale;
+                            environment.Queue(model, matrix, p + matrix.Normal({0, floor * rackScale, 0}), rackScale);
                         }
                     }
                 }
@@ -1446,7 +1989,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                                1,
                                                {1, 1, 1},
                                                p.x * .31f + p.z * .21f,
-                                               SpriteFootDepth(p) + .002f});
+                                               footDepth(p) + .002f});
                         }
                     }
                 }
@@ -1464,15 +2007,19 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                            EnvironmentModelForHarvest(facility.crop));
                 }
             }
-            if (IsFacilityKit(level.pendingPlacement))
+            const auto placement = level.PlacementItem();
+            if (IsFacilityKit(placement))
             {
                 facilitySprite("home/preview",
-                               level.pendingPlacement == ResourceItem::StorageKit      ? 0
-                               : level.pendingPlacement == ResourceItem::DryingRackKit ? 4
-                               : level.pendingPlacement == ResourceItem::GardenKit     ? 2
-                               : level.pendingPlacement == ResourceItem::CampfireKit   ? 3
-                                                                                       : 1,
-                               true);
+                               placement == ResourceItem::StorageKit      ? 0
+                               : placement == ResourceItem::DryingRackKit ? 4
+                               : placement == ResourceItem::GardenKit     ? 2
+                               : placement == ResourceItem::CampfireKit   ? 3 : 1,
+                               true, placement);
+                if (const auto* furniture = level.home.Find(level.movingFurniture))
+                {
+                    queueDisplay(*furniture, "home/preview", true);
+                }
             }
             const Actor* sceneryRoot = world.scene.Find("scenery");
             Actor& terrain = world.scene.Ensure("sprite_terrain", sceneryRoot->Id());
@@ -1481,12 +2028,28 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             {
                 environment.SetLake(level.cells, level.seed, terrainMatrix);
             }
-            // A fruit tree replaces its underlying obstacle visual, not its collider or resource ID.
+            if (level.HasBaseCamp())
+            {
+                sprite("travel/hatch", 0, 1.f, 0, 0, {}, -1, {1, 1, 1}, EnvironmentModel::TravelHatch);
+            }
+            if (level.InBaseCamp(world.player))
+            {
+                const Vec3 center = FirstLevel::BaseCampCenter();
+                const float half = level.CurrentBaseCampHalfSize();
+                for (float z = -half + 2.f; z < half; z += 4.f)
+                {
+                    for (float x = -half + 2.f; x < half; x += 4.f)
+                    {
+                        tile(center + Vec3{x, 0, z}, {.49f, .58f, .34f}, false, &terrainMatrix, 1);
+                    }
+                }
+            }
+            // Harvestable trees and rocks provide their own visuals for these scenery cells.
             std::array<bool, FirstLevel::CellCount> fruitTreeCells{};
             for (const auto& resource : level.resources)
             {
                 const int cell = level.CellIndex(resource.position);
-                if (resource.KeepsTree() && cell >= 0 && cell < FirstLevel::CellCount)
+                if (resource.ReplacesScenery() && cell >= 0 && cell < FirstLevel::CellCount)
                 {
                     fruitTreeCells[cell] = true;
                 }
@@ -1513,7 +2076,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 }
                 if (world.scene.IsVisible(terrain.Id()))
                 {
-                    tile(p, color, false, &terrainMatrix, terrainVariant, sharedBiome);
+                    tile(p, color, false, &terrainMatrix, terrainVariant,
+                         sharedBiome ? static_cast<int>(level.groundBiomes[i]) : -1);
                 }
                 if (level.cells[i] == 1 && !fruitTreeCells[i])
                 {
@@ -1524,8 +2088,12 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
             for (size_t i = 0; i < level.resources.size(); ++i)
             {
                 const auto& resource = level.resources[i];
-                if (resource.Depleted() && !resource.KeepsTree())
+                if (level.InBaseCamp(resource.position) != level.InBaseCamp(world.player) ||
+                    (!resource.AvailableToHarvest() && !resource.KeepsTree()))
+                {
                     continue;
+                }
+                snailGlint(resource);
                 const auto item = resource.Item();
                 sprite("resource/" + std::to_string(i),
                        0,
@@ -1557,13 +2125,15 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 if (!owner || !world.scene.IsVisible(owner->Id()))
                     continue;
                 const SceneMatrix chunkMatrix = world.scene.WorldMatrix(owner->Id());
+                const auto* villageEconomy = level.infiniteWorld.VillageEconomyAt(chunk.coordinate);
                 const Color legacyBiomeColors[] = {{.64f, .57f, .39f},
                                                    {.48f, .53f, .31f},
                                                    {.38f, .46f, .28f}};
                 const Color chunkColor =
                     sharedBiome ? chunk.groundColor : legacyBiomeColors[int(chunk.biome)];
                 for (Vec3 p : chunk.tiles)
-                    tile(p, chunkColor, false, &chunkMatrix, sharedBiome ? terrainVariant : -1, sharedBiome);
+                    tile(p, chunkColor, false, &chunkMatrix, sharedBiome ? terrainVariant : -1,
+                         sharedBiome ? static_cast<int>(chunk.biome) : -1);
                 if (chunk.lakeRadius > 0)
                 {
                     sprite(chunk.id + "/lake",
@@ -1582,10 +2152,117 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         EnvironmentModel(int(EnvironmentModel::StreamLakeWide) + chunk.lakeShape);
                     sprite(chunk.id + "/lake", 0, 1.f / .9f, 0, 0, {}, -1, {1, 1, 1}, model);
                 }
+                if (!chunk.village.houses.empty())
+                {
+                    sprite(chunk.id + "/village/chest", 0, 1.15f, 0, 0, {}, -1, {1, 1, 1}, EnvironmentModel::Chest);
+                    const auto model = villageHouseModel(villageEconomy ? villageEconomy->funds.Level() : 1);
+                    for (size_t i = 0; i < chunk.village.houses.size(); ++i)
+                    {
+                        sprite(chunk.id + "/village/house/" + std::to_string(i), 0, StreamVillage::HouseRenderSize,
+                               0, 0, {}, -1,
+                               {1, 1, 1}, model);
+                    }
+                }
+                if (villageEconomy)
+                {
+                    using Kind = StreamVillage::Facility;
+                    const auto stage = villageEconomy->funds.fundedProjects;
+                    const EnvironmentModel models[] = {
+                        EnvironmentModel::Campfire, EnvironmentModel::DryingRack, EnvironmentModel::DecorWoodenShelf,
+                        EnvironmentModel::DecorRockingChair, EnvironmentModel::Lantern, EnvironmentModel::DecorWoodFence,
+                        villageHouseModel(villageEconomy->funds.Level()), EnvironmentModel::Garden,
+                        EnvironmentModel::WaterBucket
+                    };
+                    for (size_t i = 0; i < chunk.village.props.size(); ++i)
+                    {
+                        const auto& prop = chunk.village.props[i];
+                        if (!prop.Active(stage) || !visible(prop.position, 7.f))
+                        {
+                            continue;
+                        }
+                        const auto name = chunk.id + "/village/prop/" + std::to_string(i);
+                        if (prop.kind == Kind::Bucket && villageEconomy->gardenBucketAway &&
+                            world.elapsed < villageEconomy->gardenWorkerUntil)
+                        {
+                            continue;
+                        }
+                        const auto model = prop.kind == Kind::Fence
+                            ? EnvironmentModelForHeldItem(WorldDevelopment::VillageFenceMaterial(stage))
+                            : models[static_cast<size_t>(prop.kind)];
+                        sprite(name, 0, prop.scale, 0, 0, {}, -1, {1, 1, 1}, model);
+                        if (prop.kind == Kind::Fire || prop.kind == Kind::Lantern)
+                        {
+                            if (fireCount < static_cast<int>(fireLights.size()) - 1)
+                            {
+                                fireLights[fireCount++] = {{prop.position.x, .9f, prop.position.z, 6.f}};
+                            }
+                        }
+                        if (prop.kind == Kind::Fire)
+                        {
+                            const bool pot = stage >= WorldDevelopment::VillageClayPotStage;
+                            const auto point = prop.position + Vec3{0, pot ?
+                                SurvivalFacilitySize(FacilityKind::Campfire).Height() : .35f, 0};
+                            environment.Queue(pot ? EnvironmentModel::ClayPot : EnvironmentModel::TorchFlame,
+                                              SceneMatrix::Identity(), point, pot ? InstalledClayPotScale : 1.7f);
+                        }
+                        if (prop.kind == Kind::Garden)
+                        {
+                            for (float side : {-1.f, 1.f})
+                            {
+                                environment.Queue(EnvironmentModel::CarrotPlanted, SceneMatrix::Identity(),
+                                                  prop.position + Vec3{side * .35f, .12f, 0}, .65f);
+                            }
+                        }
+                        if (prop.kind == Kind::Rack && villageEconomy->drying != ResourceItem::Count)
+                        {
+                            const float height = SurvivalFacilitySize(FacilityKind::DryingRack).Height();
+                            environment.Queue(EnvironmentModelForDrop(villageEconomy->drying), SceneMatrix::Identity(),
+                                              prop.position + Vec3{0, height * .8f, 0}, .3f);
+                        }
+                        if (prop.kind == Kind::Shelf)
+                        {
+                            queueVillageDisplay(*villageEconomy, prop.position, prop.yaw, prop.scale);
+                        }
+                    }
+                    if (stage >= WorldDevelopment::VillagePavingStage)
+                    {
+                        const auto model = EnvironmentModelForHeldItem(WorldDevelopment::VillagePavingMaterial(stage));
+                        const auto middle = (chunk.tiles.front() + chunk.tiles.back()) * .5f;
+                        constexpr float halfStep = StreamVillage::PavingStep * .5f;
+                        const int radius = stage >= WorldDevelopment::VillageExpansionStage
+                            ? StreamVillage::ExpandedPavingRadius : StreamVillage::InitialPavingRadius;
+                        const float extent = static_cast<float>(radius * StreamVillage::PavingStep);
+                        const auto bounds = environment.Bounds(model);
+                        Transform fit;
+                        fit.scale = {halfStep / std::max(.01f, bounds.half.x), .11f,
+                                     halfStep / std::max(.01f, bounds.half.z)};
+                        const auto matrix = SceneMatrix::FromTransform(fit);
+                        for (const Vec3 point : chunk.village.paving)
+                        {
+                            const auto delta = point - middle;
+                            if (std::abs(delta.x) <= extent && std::abs(delta.z) <= extent && visible(point, 2.f))
+                            {
+                                const Vec3 origin{point.x - bounds.center.x * fit.scale.x,
+                                                  point.y - (bounds.center.y - bounds.half.y) * fit.scale.y,
+                                                  point.z - bounds.center.z * fit.scale.z};
+                                environment.Queue(model, matrix, origin, 1.f);
+                            }
+                        }
+                    }
+                }
                 for (const auto& resource : chunk.resources)
                 {
-                    if (resource.harvest.Depleted() && !resource.harvest.KeepsTree())
+                    if (!resource.harvest.AvailableToHarvest() && !resource.harvest.KeepsTree())
+                    {
                         continue;
+                    }
+                    if (resource.loose)
+                    {
+                        sprite(resource.id, 0, .60f, 0, 0, {}, -1, {1, 1, 1},
+                               EnvironmentModelForDrop(resource.harvest.Item()));
+                        continue;
+                    }
+                    snailGlint(resource.harvest);
                     bool rock = resource.kind == BasicResourceKind::Rock;
                     const int biome = static_cast<int>(chunk.biome);
                     // Species follows the existing harvest item; individual fruit slots remain unchanged.
@@ -1627,31 +2304,175 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 }
                 for (const auto& human : chunk.humans)
                 {
+                    const float gatherLean = human.gardenDuty.watering > 0.f &&
+                        human.gardenDuty.phase == VillageGardenDuty::Phase::Water
+                        ? .20f : .22f * std::abs(std::sin(human.forage.progress * 8.f));
+                    if (human.health > 0 && world.ActorActive(human.id))
+                    {
+                        showForage(human.forage, human.position + Vec3{0, 2.15f, 0});
+                    }
                     if (human.role == HumanRole::Civilian)
                     {
                         if (human.health > 0 && world.ActorActive(human.id) && visible(human.position, 3))
                         {
                             const bool bear = chunk.biome == Biome::Forest;
                             const bool rabbit = chunk.biome == Biome::Grassland;
+                            const auto species = bear ? AnimalSpecies::Bear :
+                                                 rabbit ? AnimalSpecies::Rabbit : AnimalSpecies::Meerkat;
                             const auto model = bear ? EnvironmentModel::ResidentBear
                                                : rabbit ? EnvironmentModel::ResidentRabbit
                                                         : EnvironmentModel::ResidentMeerkat;
                             Transform pose;
                             pose.position = human.position;
                             pose.yaw = human.yaw;
+                            pose.pitch = gatherLean;
                             const float hip = bear ? .91f : rabbit ? .5624f : .7304f;
-                            environment.Queue(model, SceneMatrix::FromTransform(pose), pose.position,
-                                              1.35f, {1, 1, 1}, false, human.animationPhase,
-                                              human.moving ? hip : 0.f);
+                            const auto variant = level.seed ^ (static_cast<unsigned>(chunk.coordinate.x) * 83u) ^
+                                                 (static_cast<unsigned>(chunk.coordinate.z) * 37u);
+                            const auto appearance = ResidentAppearance::Variant(species, variant);
+                            const float scale = 1.35f * appearance.size;
+                            const bool striking = ApplyResidentStrike(pose, human.retaliationCooldown, scale,
+                                                                      human.growth.Level(), human.Profession());
+                            float phase = human.animationPhase;
+                            float gaitHip = human.moving && !striking ? hip : 0.f;
+                            float weight = 0.f;
+                            if (!striking)
+                            {
+                                applyFacilityPose(human.facilityRest, scale, hip, pose, phase, gaitHip, weight);
+                                if (villageEconomy && human.villageSlot >= 0)
+                                {
+                                    workGesture(villageEconomy->workers[human.villageSlot].production,
+                                                hip, pose, phase, gaitHip, weight);
+                                }
+                            }
+                            const auto matrix = SceneMatrix::FromTransform(pose);
+                            environment.Queue(model, matrix, pose.position,
+                                              scale, appearance.coat, false, phase, gaitHip, weight);
+                            showProfessionHat(InfiniteWorldManager::VillageProfession(human), species, matrix, scale);
+                            if (ResidentIsExhausted(human.health, human.MaxHealth()))
+                            {
+                                showEmotion(matrix.Point({0, hip * 2.35f * scale, 0}), Emotion::Hot,
+                                            std::fmod(world.time, 1.5f) / 1.5f, scale);
+                            }
+                            if (villageEconomy && human.villageSlot >= 0)
+                            {
+                                const auto& worker = villageEconomy->workers[human.villageSlot];
+                                if (worker.armor)
+                                {
+                                    environment.Queue(EnvironmentModel::ShellVest, matrix,
+                                                      matrix.Point({0, hip * .7f * scale, 0}), scale * .9f);
+                                }
+                                ResourceItem target = ResourceItem::Count;
+                                if (worker.axe && worker.pickaxe && human.forage.target >= 0)
+                                {
+                                    const auto& chunks = level.infiniteWorld.Chunks();
+                                    const auto site = chunks.find({human.forageChunkX, human.forageChunkZ});
+                                    const auto index = static_cast<size_t>(human.forage.target);
+                                    if (site != chunks.end() && index < site->second.resources.size())
+                                    {
+                                        target = site->second.resources[index].harvest.Item();
+                                    }
+                                }
+                                const bool holdingTool = !striking && human.retaliateAgainst.empty() &&
+                                    showVillageTool(worker.axe, worker.pickaxe, target, matrix, scale, hip,
+                                                    phase, gaitHip, gatherLean);
+                                if (worker.weapon && !holdingTool && (striking || worker.item == ResourceItem::Count))
+                                {
+                                    Transform weapon;
+                                    weapon.yaw = human.yaw;
+                                    weapon.pitch = striking ? pose.pitch + .55f : .16f;
+                                    environment.Queue(EnvironmentModel::Staff, SceneMatrix::FromTransform(weapon),
+                                                      matrix.Point({.43f * scale, .64f * scale, .30f * scale}), scale);
+                                }
+                                if (!striking)
+                                {
+                                    const auto gardenItem = human.gardenDuty.CarriedItem();
+                                    if (gardenItem != ResourceItem::Count)
+                                    {
+                                        carryVillageItem(gardenItem, ResidentCargo::Gathered, matrix, scale, hip);
+                                    }
+                                    else
+                                    {
+                                        carryVillageItem(worker.item, worker.cargo, matrix, scale, hip);
+                                    }
+                                }
+                            }
                         }
                         continue;
+                    }
+                    if (human.seasonalBoss && human.health > 0 && world.ActorActive(human.id))
+                    {
+                        using Move = HumanNPC::BossMove;
+                        const bool queen = human.species == MonsterSpecies::Bee;
+                        if (visible(human.home, 3.f))
+                        {
+                            environment.Queue(queen ? EnvironmentModel::WaspNest : EnvironmentModel::ClayDeposit,
+                                              SceneMatrix::Identity(), human.home, queen ? 1.15f : 2.2f);
+                        }
+                        if (human.bossMove == Move::Summon && visible(human.position, 6.f))
+                        {
+                            const unsigned count = human.Enraged() ? 5 : 2;
+                            for (unsigned i = 0; i < count; ++i)
+                            {
+                                const float angle = 2.399963f * i;
+                                const float radius = 2.5f + .12f * i;
+                                const Vec3 marker = human.position + Vec3{std::sin(angle) * radius, .02f,
+                                                                         std::cos(angle) * radius};
+                                environment.Queue(EnvironmentModel::BossPoison, SceneMatrix::Identity(), marker,
+                                                  .45f, {1.6f, .8f, .18f});
+                            }
+                        }
+                        if (human.shotTime > 0.f)
+                        {
+                            for (const float offset : {-.30f, 0.f, .30f})
+                            {
+                                Transform sting;
+                                sting.yaw = human.yaw + offset;
+                                const Vec3 direction{std::sin(sting.yaw), 0, std::cos(sting.yaw)};
+                                const Vec3 point = human.shotOrigin + Vec3{0, 1.1f, 0} +
+                                                   direction * ((1.f - human.shotTime) * 11.f);
+                                if (visible(point, .75f))
+                                {
+                                    environment.Queue(EnvironmentModel::BossStinger, SceneMatrix::FromTransform(sting),
+                                                      point, 1.35f);
+                                }
+                            }
+                        }
+                        if (human.poisonFlight > 0.f)
+                        {
+                            const float progress = 1.f - human.poisonFlight / HumanNPC::PoisonFlightSeconds;
+                            Vec3 glob = human.shotOrigin + (human.bossAim - human.shotOrigin) * progress;
+                            glob.y += (1.f - progress) * (1.8f + 4.f * progress);
+                            if (visible(glob, .75f))
+                            {
+                                environment.Queue(EnvironmentModel::BossStinger, SceneMatrix::Identity(), glob,
+                                                  1.35f, {.42f, 1.36f, .24f});
+                            }
+                        }
+                        if (!queen && (human.bossMove == Move::Ranged || human.poisonFlight > 0.f) &&
+                            visible(human.bossAim, 1.5f))
+                        {
+                            environment.Queue(EnvironmentModel::BossPoison, SceneMatrix::Identity(),
+                                              human.bossAim + Vec3{0, .012f, 0}, 1.35f, {.65f, .75f, .26f});
+                        }
+                        if (human.poisonPoolTime > 0.f && visible(human.poisonPool, 1.5f))
+                        {
+                            environment.Queue(EnvironmentModel::BossPoison, SceneMatrix::Identity(),
+                                              human.poisonPool + Vec3{0, .018f, 0}, 1.35f);
+                        }
                     }
                     if (human.species == MonsterSpecies::Bee)
                     {
                         if (human.health <= 0 || world.ActorActive(human.id))
                         {
-                            bee(human.position, human.yaw, human.health, human.attackCooldown,
-                                human.beeDeathRemaining, human.hitFlash);
+                            using Move = HumanNPC::BossMove;
+                            const float cooldown = human.dashRemaining > 0.f ? HumanNPC::BeeImpact
+                                : human.bossMove == Move::Sting || human.bossMove == Move::Ranged
+                                    ? HumanNPC::BeeImpact + std::min(.40f, human.bossTimer)
+                                    : human.attackCooldown;
+                            bee(human.position - Vec3{0, gatherLean * 1.5f, 0}, human.yaw, human.health,
+                                cooldown, human.beeDeathRemaining,
+                                human.hitFlash, human.seasonalBoss ? &human : nullptr);
                         }
                         continue;
                     }
@@ -1675,6 +2496,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         auto pose = EnvironmentModel::PillbugIdle;
                         Transform transform;
                         transform.yaw = human.yaw;
+                        transform.pitch = gatherLean;
                         if (curl >= .86f)
                         {
                             pose = EnvironmentModel::PillbugBall;
@@ -1717,7 +2539,12 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         auto model = !human.moving || std::abs(gait) < .35f ? EnvironmentModel::ScorpionIdle
                                      : gait > 0 ? EnvironmentModel::ScorpionWalkA
                                                 : EnvironmentModel::ScorpionWalkB;
-                        const float cooldown = human.attackCooldown;
+                        using Move = HumanNPC::BossMove;
+                        const float cooldown = !human.seasonalBoss ? human.attackCooldown
+                            : human.bossMove == Move::Sting || human.bossMove == Move::Ranged
+                                ? HumanNPC::ScorpionImpact + std::min(.31f, human.bossTimer)
+                                : human.bossRecovery > (human.Enraged() ? .68f : 1.28f)
+                                    ? HumanNPC::ScorpionImpact : 0.f;
                         if (cooldown > HumanNPC::ScorpionImpact + .19f)
                         {
                             model = EnvironmentModel::ScorpionWindup;
@@ -1742,7 +2569,33 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         {
                             model = EnvironmentModel::ScorpionRecover;
                         }
-                        sprite(human.id, 0, 2.5f, 0, 0, {}, -1, human.hitFlash > 0.f ? Color{1.7f, .15f, .15f} : Color{1, 1, 1}, model);
+                        const auto tint = human.hitFlash > 0.f ? Color{1.7f, .15f, .15f}
+                            : Color{1, 1, 1};
+                        if (gatherLean > 0.f && visible(human.position, 2.5f))
+                        {
+                            Transform pose;
+                            pose.yaw = human.yaw;
+                            pose.pitch = gatherLean;
+                            environment.Queue(model, SceneMatrix::FromTransform(pose), human.position, 2.25f, tint);
+                        }
+                        else
+                        {
+                            sprite(human.id, 0, human.seasonalBoss ? 4.4f : 2.5f, 0, 0, {}, -1, tint, model,
+                                   human.seasonalBoss);
+                            if (human.seasonalBoss)
+                            {
+                                const auto stinger = model == EnvironmentModel::ScorpionWindup ? EnvironmentModel::ScorpionStingerWindup
+                                    : model == EnvironmentModel::ScorpionStraighten ? EnvironmentModel::ScorpionStingerStraighten
+                                    : model == EnvironmentModel::ScorpionThrust ? EnvironmentModel::ScorpionStingerThrust
+                                    : model == EnvironmentModel::ScorpionSting ? EnvironmentModel::ScorpionStingerSting
+                                    : model == EnvironmentModel::ScorpionRecover ? EnvironmentModel::ScorpionStingerRecover
+                                    : model == EnvironmentModel::ScorpionWalkA ? EnvironmentModel::ScorpionStingerWalkA
+                                    : model == EnvironmentModel::ScorpionWalkB ? EnvironmentModel::ScorpionStingerWalkB
+                                    : EnvironmentModel::ScorpionStingerIdle;
+                                sprite(human.id, 0, 4.4f, 0, 0, {}, -1,
+                                       human.hitFlash > 0.f ? tint : Color{1, 1, 1}, stinger);
+                            }
+                        }
                     }
                 }
             }
@@ -1808,7 +2661,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     {
                         Profiler::Add(PerfCounter::InstancesVisible);
                         const auto sample = SampleGrizzlySprite(boss, world.time);
-                        const float flip = boss.direction.x - boss.direction.z > 0 ? 1.f : 0.f;
+                        const float flip = boss.direction.x * right.x + boss.direction.z * right.z > 0 ? 1.f : 0.f;
                         const float alpha = boss.stage == GrizzlyStage::Defeated
                                                 ? std::min(1.f, boss.deathVisualRemaining / .25f)
                                                 : 1.f;
@@ -1824,7 +2677,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                              alpha,
                              tint,
                              flip,
-                             SpriteFootDepth(foot)});
+                             footDepth(foot)});
                         if (sun.shadowsEnabled &&
                             SpriteShadowWithinRange(foot, world.player, world.ViewZoom()))
                         {
@@ -1931,8 +2784,168 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
         {
             // Match the visible footprint to the quarter-view projection of
             // the existing building, rather than using a nine-unit card everywhere.
-            float size = std::max(4.5f, std::min(9.f, (houses[i].width + houses[i].depth) * .70710678f));
-            sprite("house/" + std::to_string(i), 12, size);
+            const auto* village = world.firstLevel ? world.firstLevel->HouseSettlement(i) : nullptr;
+            const float size = village ? FirstLevel::SettlementHouseRenderSize
+                : std::max(4.5f, std::min(9.f, (houses[i].width + houses[i].depth) * .70710678f));
+            const auto model = village ? villageHouseModel(village->funds.Level()) :
+                world.firstLevel ? houseModel(WorldDevelopment::StandaloneHouseStyleForLevel(
+                                       world.firstLevel->HouseResidentLevel(i))) : EnvironmentModel::House;
+            Color tint{1, 1, 1};
+            if (village && model == EnvironmentModel::House)
+            {
+                static const Color stages[] = {
+                    {.81f, .75f, .66f}, {.97f, .90f, .77f}, {1.07f, .98f, .90f}, {1.19f, 1.07f, .94f}
+                };
+                tint = stages[std::min<std::int64_t>(3, village->funds.fundedProjects)];
+            }
+            sprite("house/" + std::to_string(i), 12, size, 0, 0, {}, -1, tint, model);
+        }
+        if (world.firstLevel)
+        {
+            for (const auto& village : world.firstLevel->settlements)
+            {
+                const auto id = village.Id(world.firstLevel->seed);
+                const auto stage = village.funds.fundedProjects;
+                const int gardenStyle = village.funds.FinishStyle(2);
+                const auto showProp = [&](EnvironmentModel model, Vec3 point, float size, float yaw = 0.f,
+                                          Color tint = {1, 1, 1})
+                {
+                    if (visible(point, 3.f))
+                    {
+                        Transform pose;
+                        pose.yaw = yaw;
+                        environment.Queue(model, SceneMatrix::FromTransform(pose), point, size, tint);
+                    }
+                };
+                const auto showFire = [&](Vec3 point, float size)
+                {
+                    if (!visible(point, 7.f))
+                    {
+                        return;
+                    }
+                    if (fireCount < static_cast<int>(fireLights.size()) - 1)
+                    {
+                        fireLights[fireCount++] = {{point.x, .8f, point.z, 7.f}};
+                    }
+                    const float flicker = 1.f + .09f * std::sin(world.time * 10.f + point.x);
+                    showProp(EnvironmentModel::TorchFlame, point + Vec3{0, .36f * size, 0},
+                             1.78f * size * flicker, 0.f, {1.f, .55f, .18f});
+                };
+                const auto plazaTile = EnvironmentModelForHeldItem(WorldDevelopment::VillagePavingMaterial(stage));
+                constexpr float stepSize = FirstLevel::CellSize * .5f;
+                const auto bounds = world.firstLevel->SettlementBounds(
+                    village, stage >= WorldDevelopment::VillageExpansionStage);
+                const auto& minimum = bounds.first;
+                const auto& maximum = bounds.second;
+                const int columns = static_cast<int>(std::lround((maximum.x - minimum.x) / stepSize));
+                const int rows = static_cast<int>(std::lround((maximum.z - minimum.z) / stepSize));
+                const auto dryGround = [&](Vec3 point)
+                {
+                    const int cell = world.firstLevel->CellIndex(point);
+                    return cell >= 0 && world.firstLevel->cells[cell] != 2;
+                };
+                if (stage >= WorldDevelopment::VillagePavingStage &&
+                    visible((minimum + maximum) * .5f, Distance(minimum, maximum) * .5f + 4.f))
+                {
+                    for (int row = 0; row < rows; ++row)
+                    {
+                        for (int column = 0; column < columns; ++column)
+                        {
+                            const Vec3 tile = minimum + Vec3{(column + .5f) * stepSize, 0, (row + .5f) * stepSize};
+                            if (!visible(tile, 2.f) || !dryGround(tile))
+                            {
+                                continue;
+                            }
+                            const auto model = plazaTile;
+                            if (!environment.HasModel(model))
+                            {
+                                continue;
+                            }
+                            const auto& bounds = environment.Bounds(model);
+                            Transform fit;
+                            fit.scale = {(stepSize - .016f) / std::max(.01f, 2.f * bounds.half.x), .36f,
+                                         (stepSize - .016f) / std::max(.01f, 2.f * bounds.half.z)};
+                            const Vec3 origin{tile.x - bounds.center.x * fit.scale.x,
+                                              .012f - (bounds.center.y - bounds.half.y) * fit.scale.y,
+                                              tile.z - bounds.center.z * fit.scale.z};
+                            environment.Queue(model, SceneMatrix::FromTransform(fit), origin, 1.f);
+                        }
+                    }
+
+                }
+                const EnvironmentModel propModels[] = {
+                    EnvironmentModel::DecorWoodFence, EnvironmentModel::DecorWoodenGateOpen,
+                    EnvironmentModel::Campfire, EnvironmentModel::DecorRockingChair, EnvironmentModel::Lantern,
+                    EnvironmentModel::DryingRack, EnvironmentModel::DecorWoodenShelf,
+                    EnvironmentModel::Garden, EnvironmentModel::WaterBucket, villageHouseModel(village.funds.Level())
+                };
+                for (const auto& prop : village.props)
+                {
+                    if (prop.IsPresent(stage))
+                    {
+                        using Kind = FirstLevel::Settlement::PropKind;
+                        if (prop.kind == Kind::WaterBucket && village.gardenBucketAway &&
+                            world.elapsed < village.gardenWorkerUntil)
+                        {
+                            continue;
+                        }
+                        const auto model = prop.kind == Kind::Fence
+                            ? EnvironmentModelForHeldItem(WorldDevelopment::VillageFenceMaterial(stage))
+                            : propModels[static_cast<size_t>(prop.kind)];
+                        showProp(model, prop.position, prop.scale, prop.yaw);
+                        if (prop.kind == Kind::DryingRack && village.drying != ResourceItem::Count)
+                        {
+                            const auto model = EnvironmentModelForDrop(village.drying);
+                            const float height = SurvivalFacilitySize(FacilityKind::DryingRack).Height();
+                            showProp(model, prop.position + Vec3{0, .8f * height, 0}, .30f);
+                        }
+                        if (prop.kind == Kind::Shelf && visible(prop.position, 4.f))
+                        {
+                            queueVillageDisplay(village, prop.position, prop.yaw, prop.scale);
+                        }
+                    }
+                }
+                sprite(id + "/treasury", 0, SurvivalFacilitySize(FacilityKind::Storage).scale, 0, 0, {}, -1,
+                       stage >= 3 ? Color{1.18f, 1.10f, .88f} : Color{1, 1, 1}, EnvironmentModel::Chest);
+                if (stage >= WorldDevelopment::VillagePlazaFireStage)
+                {
+                    showFire(village.PlazaFire(), 1.f);
+                }
+                if (stage >= WorldDevelopment::VillageClayPotStage)
+                {
+                    const Vec3 pot = village.PlazaFire() + Vec3{0, SurvivalFacilitySize(FacilityKind::Campfire).Height(), 0};
+                    showProp(EnvironmentModel::ClayPot, pot, InstalledClayPotScale);
+                    if (visible(pot, 3.f) && std::any_of(world.firstLevel->animals.begin(),
+                                                        world.firstLevel->animals.end(), [&](const auto& resident)
+                    {
+                        const auto index = static_cast<size_t>(&resident - world.firstLevel->animals.data());
+                        return resident.dailyPhase == ResidentDailyPhase::Work &&
+                               resident.schedule == ResidentSchedule::Outdoors &&
+                               world.firstLevel->ResidentSettlement(index) == &village &&
+                               Distance(world.firstLevel->residents[index].position, pot) < 6.f;
+                    }))
+                    {
+                        for (int puff = 0; puff < 3; ++puff)
+                        {
+                            const float rise = std::fmod(world.time * .55f + puff / 3.f, 1.f);
+                            showProp(EnvironmentModel::MenuCloudWest,
+                                     pot + Vec3{rise * .29f, .83f + rise * .60f, 0}, .045f + .038f * rise);
+                        }
+                    }
+                }
+                const Vec3 garden = village.garden;
+                if (stage >= WorldDevelopment::VillageGardenStage)
+                {
+                    for (int row = 0; row <= gardenStyle; ++row)
+                    {
+                        for (float side : {-1.f, 1.f})
+                        {
+                            showProp(EnvironmentModel::CarrotPlanted,
+                                     garden + Vec3{side * .48f, .20f, .43f * (row - 1)}, .85f);
+                        }
+                    }
+                }
+            }
         }
         const auto& people = world.firstLevel ? world.firstLevel->residents : world.residents;
         for (size_t i = 0; i < people.size(); ++i)
@@ -1953,13 +2966,45 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                         const Vec3 position = world.scene.WorldPosition(actor->Id());
                         if (visible(position, 3))
                         {
-                            constexpr float scale = 1.35f;
+                            const auto appearance = world.firstLevel ? world.firstLevel->animals[i].appearance :
+                                                    ResidentAppearance::Variant(species, static_cast<unsigned>(i));
+                            const auto* village = world.firstLevel ? world.firstLevel->ResidentSettlement(i) : nullptr;
+                            const bool mayor = village && village->mayor == static_cast<int>(i);
+                            const float scale = 1.35f * appearance.size *
+                                                (mayor ? WorldDevelopment::MayorScale : 1.f);
                             auto matrix = world.scene.WorldMatrix(actor->Id());
                             auto poseModel = model;
+                            Vec3 modelPosition = position;
                             float walkPhase = 0.f;
                             float walkHip = 0.f;
-                            if (world.firstLevel && world.firstLevel->speakingResident == static_cast<int>(i) &&
-                                world.firstLevel->conversationGestureRemaining > 0)
+                            float motionWeight = 0.f;
+                            const bool exchanging = world.firstLevel &&
+                                                    world.firstLevel->giftExchange.resident == static_cast<int>(i) &&
+                                                    world.firstLevel->giftExchange.remaining > 0.f;
+                            if (exchanging)
+                            {
+                                const auto& exchange = world.firstLevel->giftExchange;
+                                const Vec3 toward = world.player - position;
+                                const float heading = world.scene.WorldYaw(actor->Id());
+                                const float turn = std::remainder(std::atan2(toward.x, toward.z) - heading,
+                                                                  6.2831853f);
+                                const float reach = exchange.Reach();
+                                Transform pose;
+                                pose.position = position;
+                                pose.yaw = heading + std::min(reach * 2.f, 1.f) * turn;
+                                pose.pitch = .09f * reach;
+                                matrix = SceneMatrix::FromTransform(pose);
+                                const float hip = species == AnimalSpecies::Bear ? .91f
+                                                  : species == AnimalSpecies::Rabbit ? .5624f
+                                                  : species == AnimalSpecies::Owl ? .45f : .7304f;
+                                walkHip = -hip;
+                                walkPhase = reach;
+                                residentGiftHand = matrix.Point({0, scale * hip * (1.03f + .25f * reach),
+                                                                 scale * hip * (.18f + .45f * reach)});
+                                giftHandVisible = true;
+                            }
+                            else if (world.firstLevel && world.firstLevel->speakingResident == static_cast<int>(i) &&
+                                     world.firstLevel->conversationGestureRemaining > 0)
                             {
                                 const float t = 1.f - world.firstLevel->conversationGestureRemaining /
                                                          FirstLevel::ConversationGestureDuration;
@@ -1976,6 +3021,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                 pose.pitch = envelope * (.075f + .05f * chuckle);
                                 if (world.firstLevel->dislikedGiftReaction)
                                 {
+                                    pose.pitch = -.12f * envelope;
                                     pose.yaw += .22f * envelope * std::sin(t * 12.56637f);
                                 }
                                 pose.scale.y = 1.f + .02f * envelope * chuckle;
@@ -2009,25 +3055,86 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                 pose.scale.y = .965f + .012f * std::cos(phase);
                                 matrix = SceneMatrix::FromTransform(pose);
                             }
+                            else if (world.firstLevel && !climate.raining && !world.firstLevel->animals[i].walking &&
+                                     world.firstLevel->animals[i].IsHot(climate))
+                            {
+                                const float cycle = std::fmod(world.time + static_cast<float>(i) * .73f, 3.6f);
+                                const float ramp = std::min(cycle / .45f, (2.85f - cycle) / .45f);
+                                float fanWeight = std::max(0.f, std::min(1.f, ramp));
+                                fanWeight *= fanWeight * (3.f - 2.f * fanWeight);
+                                motionWeight = fanWeight;
+                                walkPhase = cycle * 7.5f;
+                                walkHip = species == AnimalSpecies::Bear ? -.91f :
+                                          species == AnimalSpecies::Rabbit ? -.5624f :
+                                          species == AnimalSpecies::Owl ? -.45f : -.7304f;
+
+                                Transform pose;
+                                pose.position = position;
+                                pose.yaw = world.scene.WorldYaw(actor->Id());
+                                pose.pitch = -.065f * fanWeight;
+                                pose.scale.y = 1.f + .025f * fanWeight * std::sin(cycle * 4.5f);
+                                matrix = SceneMatrix::FromTransform(pose);
+
+                                const float faceHeight = species == AnimalSpecies::Owl ? 1.12f : -walkHip * 2.25f;
+                                const Vec3 face = matrix.Point({0, faceHeight * scale, 0}) + Vec3{.44f, .32f, .44f};
+                                showEmotion(face, Emotion::Hot, (cycle - .5f) / 1.7f, scale);
+                                if (fanWeight == 0.f)
+                                {
+                                    walkHip = 0.f;
+                                }
+                            }
                             else if (world.firstLevel && world.firstLevel->animals[i].walking)
                             {
                                 Transform pose;
                                 walkPhase = world.firstLevel->animals[i].walkPhase;
+                                const bool running = world.firstLevel->animals[i].running;
+                                motionWeight = running ? 1.f : 0.f;
                                 walkHip = species == AnimalSpecies::Bear ? .91f : species == AnimalSpecies::Rabbit ? .5624f : species == AnimalSpecies::Owl ? .35f : .7304f;
                                 const float step = walkPhase;
                                 pose.yaw = world.scene.WorldYaw(actor->Id());
                                 pose.position = position;
-                                pose.position.y += .035f * std::abs(std::sin(step));
-                                pose.pitch = .025f * std::sin(step);
+                                pose.position.y += (running ? .062f : .035f) * std::abs(std::sin(step));
+                                pose.pitch = (running ? .12f : 0.f) + .025f * std::sin(step);
                                 matrix = SceneMatrix::FromTransform(pose);
                             }
                             if (world.firstLevel)
                             {
                                 const auto& level = *world.firstLevel;
+                                const auto& animal = level.animals[i];
+                                Transform pose;
+                                pose.position = position;
+                                pose.yaw = animal.heading;
+                                if (!exchanging && animal.vitality > 0 &&
+                                    ApplyResidentStrike(pose, animal.strikeTimer, scale, animal.growth.Level(),
+                                                        world.firstLevel->ResidentProfessionAt(i)))
+                                {
+                                    matrix = SceneMatrix::FromTransform(pose);
+                                    modelPosition = pose.position;
+                                    walkHip = motionWeight = 0.f;
+                                    poseModel = model;
+                                }
+                                else if (!exchanging && !animal.walking &&
+                                         animal.gardenDuty.phase == VillageGardenDuty::Phase::Water &&
+                                         animal.gardenDuty.watering > 0.f)
+                                {
+                                    Transform pose;
+                                    pose.position = position;
+                                    pose.yaw = world.scene.WorldYaw(actor->Id());
+                                    pose.pitch = .20f;
+                                    matrix = SceneMatrix::FromTransform(pose);
+                                }
+                                else if (!exchanging && !animal.walking && animal.forage.progress > 0.f)
+                                {
+                                    pose.yaw = world.scene.WorldYaw(actor->Id());
+                                    pose.pitch = .22f * std::abs(std::sin(animal.forage.progress * 8.f));
+                                    matrix = SceneMatrix::FromTransform(pose);
+                                }
                                 const float eyeY = species == AnimalSpecies::Bear ? 1.97f :
                                                    species == AnimalSpecies::Rabbit ? 1.53f : 1.57f;
                                 const Vec3 face = matrix.Point({0, eyeY * scale, 0}) + Vec3{.44f,.32f,.44f};
-                                if (level.speakingResident == static_cast<int>(i) && level.conversationGestureRemaining > 0)
+                                showForage(animal.forage, face + Vec3{0, .3f, 0});
+                                if (!exchanging && level.speakingResident == static_cast<int>(i) &&
+                                    level.conversationGestureRemaining > 0)
                                 {
                                     showEmotion(face, level.dislikedGiftReaction ? Emotion::Disliked : Emotion::Happy,
                                                 1.f - level.conversationGestureRemaining /
@@ -2042,14 +3149,113 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                     showEmotion(face, Emotion::Sad, std::fmod(world.time + i, 4.f) / 1.4f, scale);
                                 }
                             }
-                            environment.Queue(poseModel, matrix, position, scale, {1, 1, 1}, false, walkPhase, walkHip);
+                            if (world.firstLevel && world.firstLevel->animals[i].facilityRest.remaining > 0.f)
+                            {
+                                const auto& rest = world.firstLevel->animals[i].facilityRest;
+                                const float hip = species == AnimalSpecies::Bear ? .91f :
+                                                  species == AnimalSpecies::Rabbit ? .5624f :
+                                                  species == AnimalSpecies::Owl ? .45f : .7304f;
+                                Transform restPose;
+                                restPose.position = position;
+                                restPose.yaw = world.scene.WorldYaw(actor->Id());
+                                walkHip = motionWeight = 0.f;
+                                applyFacilityPose(rest, scale, hip, restPose, walkPhase, walkHip, motionWeight);
+                                matrix = SceneMatrix::FromTransform(restPose);
+                                modelPosition = restPose.position;
+                                poseModel = model;
+                            }
+                            bool holdingTool = false;
+                            if (world.firstLevel)
+                            {
+                                const auto& worker = world.firstLevel->animals[i];
+                                const float hip = species == AnimalSpecies::Bear ? .91f :
+                                                  species == AnimalSpecies::Rabbit ? .5624f :
+                                                  species == AnimalSpecies::Owl ? .45f : .7304f;
+                                if (worker.production.Weight(world.elapsed) > 0.f)
+                                {
+                                    Transform workPose;
+                                    workPose.position = position;
+                                    workPose.yaw = world.scene.WorldYaw(actor->Id());
+                                    workGesture(worker.production, hip, workPose, walkPhase, walkHip, motionWeight);
+                                    matrix = SceneMatrix::FromTransform(workPose);
+                                    modelPosition = position;
+                                    poseModel = model;
+                                }
+                                if (worker.encounter == ResidentEncounter::None)
+                                {
+                                    const auto gardenItem = worker.gardenDuty.CarriedItem();
+                                    if (gardenItem != ResourceItem::Count)
+                                    {
+                                        carryVillageItem(gardenItem, ResidentCargo::Gathered, matrix, scale, hip);
+                                    }
+                                    else
+                                    {
+                                        carryVillageItem(worker.carriedSupply, worker.cargo, matrix, scale, hip);
+                                    }
+                                    ResourceItem target = ResourceItem::Count;
+                                    const auto index = static_cast<size_t>(worker.forage.target);
+                                    if (index < world.firstLevel->resources.size())
+                                    {
+                                        target = world.firstLevel->resources[index].Item();
+                                    }
+                                    const float activity = .22f * std::abs(std::sin(worker.forage.progress * 8.f));
+                                    holdingTool = showVillageTool(worker.hasVillageAxe, worker.hasVillagePickaxe,
+                                                                 target, matrix, scale, hip, walkPhase, walkHip, activity);
+                                }
+                            }
+                            const Color coat = world.firstLevel && world.firstLevel->animals[i].hitVisual > 0.f
+                                                   ? Color{1.5f, .25f, .25f} : appearance.coat;
+                            environment.Queue(poseModel, matrix, modelPosition, scale, coat, false,
+                                              walkPhase, walkHip, motionWeight);
+                            if (world.firstLevel)
+                            {
+                                showProfessionHat(world.firstLevel->ResidentProfessionAt(i), species, matrix, scale);
+                                const auto& resident = world.firstLevel->animals[i];
+                                if (ResidentIsExhausted(resident.vitality, world.firstLevel->ResidentMaxVitality(i)))
+                                {
+                                    const float hip = species == AnimalSpecies::Bear ? .91f :
+                                                      species == AnimalSpecies::Rabbit ? .5624f :
+                                                      species == AnimalSpecies::Owl ? .45f : .7304f;
+                                    showEmotion(matrix.Point({0, hip * 2.35f * scale, 0}), Emotion::Hot,
+                                                std::fmod(world.time + i * .17f, 1.5f) / 1.5f, scale);
+                                }
+                            }
+                            const auto level = world.firstLevel ? world.firstLevel->animals[i].growth.Level() : 1;
+                            if (world.firstLevel && world.firstLevel->animals[i].hasVillageArmor)
+                            {
+                                const float fit = species == AnimalSpecies::Bear ? 1.10f : .85f;
+                                const float floor = species == AnimalSpecies::Bear ? .61f :
+                                                    species == AnimalSpecies::Rabbit ? .46f :
+                                                    species == AnimalSpecies::Owl ? .38f : .50f;
+                                const Color armorTint = world.firstLevel->animals[i].hitVisual > 0.f
+                                                            ? coat : Color{1, 1, 1};
+                                environment.Queue(EnvironmentModel::ShellVest, matrix,
+                                                  matrix.Point({0, floor * scale, 0}), scale * fit, armorTint);
+                            }
+                            if (world.firstLevel && !holdingTool &&
+                                (mayor || WorldDevelopment::ResidentWeaponBonus(level) > 0 ||
+                                world.firstLevel->animals[i].hasVillageWeapon ||
+                                 (village && village->funds.fundedProjects >= 3)) &&
+                                (world.firstLevel->animals[i].encounter == ResidentEncounter::Defending ||
+                                 (world.firstLevel->animals[i].hasVillageWeapon &&
+                                  world.firstLevel->animals[i].carriedSupply == ResourceItem::Count)))
+                            {
+                                Transform weapon;
+                                weapon.position = matrix.Point({.43f * scale, .64f * scale, .30f * scale});
+                                weapon.yaw = world.scene.WorldYaw(actor->Id());
+                                const bool defending =
+                                    world.firstLevel->animals[i].encounter == ResidentEncounter::Defending;
+                                weapon.pitch = defending ? .55f : .16f;
+                                environment.Queue(EnvironmentModelForHeldItem(ResourceItem::Staff),
+                                                  SceneMatrix::FromTransform(weapon), weapon.position, scale);
+                            }
                         }
                     }
                     continue;
                 }
             }
         }
-        // World yaw zero points +Z; camera is on +X/+Z.
+        // World yaw zero points +Z.
         float x = std::sin(world.yaw), z = std::cos(world.yaw);
         size_t playerBegin = sprites.size();
         sprite("player", 16, 3.6f);
@@ -2094,8 +3300,40 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 progress = elapsed <= .25f ? contact * elapsed / .25f
                                            : contact + (1 - contact) * (elapsed - .25f) / .35f;
             }
+            const float consumeProgress = world.firstLevel && action == 0 && world.firstLevel->consumeVisual > 0.f
+                                              ? 1.f - world.firstLevel->consumeVisual / FirstLevel::ConsumeSeconds
+                                              : -1.f;
+            const bool drinking = consumeProgress >= 0.f &&
+                                  (world.firstLevel->consumedItem == ResourceItem::NightFlowerTea ||
+                                   world.firstLevel->consumedItem == ResourceItem::HoneyNightFlowerTea ||
+                                   world.firstLevel->consumedItem == ResourceItem::Antidote);
+            const float pickupProgress = consumeProgress < 0.f && world.firstLevel && action == 0 && !world.moving &&
+                                                 world.firstLevel->pickupVisual > 0.f
+                                             ? 1.f - world.firstLevel->pickupVisual / FirstLevel::PickupSeconds
+                                             : -1.f;
+            auto playerMatrix = world.scene.WorldMatrix(playerActor->Id());
+            float seatWeight = 0.f;
+            float seatHeight = 0.f;
+            if (world.firstLevel && action == 0 && world.firstLevel->seat.facility)
+            {
+                const auto& seated = world.firstLevel->seat;
+                if (const auto* chair = world.firstLevel->home.Find(seated.facility))
+                {
+                    seatWeight = seated.Weight();
+                    seatHeight = seated.height;
+                    Transform local;
+                    local.position = chair->position;
+                    local.yaw = DecorYaw(chair->quarterTurns);
+                    local.pitch = seated.Pitch();
+                    const Vec3 point = SceneMatrix::FromTransform(local).Point(seated.offset);
+                    local.position = world.player + (point - world.player) * seatWeight;
+                    playerMatrix = SceneMatrix::FromTransform(local);
+                }
+            }
+            const float giftReach = giftHandVisible && action == 0 && !world.moving
+                                        ? world.firstLevel->giftExchange.Reach() : 0.f;
             playerModel.Prepare(
-                world.scene.WorldMatrix(playerActor->Id()),
+                playerMatrix,
                 world.time,
                 world.sceneRevision,
                 world.paused,
@@ -2113,7 +3351,13 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 holdingTorch,
                 world.firstLevel && world.firstLevel->happyVisual > 0,
                 world.idleTime,
-                HeldItemUsesLeftHand(selected) && !world.neckAction.Busy());
+                HeldItemUsesLeftHand(selected) && !world.neckAction.Busy(),
+                pickupProgress,
+                consumeProgress,
+                drinking,
+                seatHeight,
+                seatWeight,
+                giftReach);
         }
         if (world.firstLevel && sprites.size() > playerBegin && world.firstLevel->stats.health > 0)
         {
@@ -2222,12 +3466,14 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 const Vec3 torchUp = up * 1.35f - right * (side * .16f);
                 const Vec3 base = grip - torchUp * .28333333f;
                 Vec3 flame = base + torchUp * .90833333f;
-                if (environment.HasModel(EnvironmentModel::Torch))
+                const auto torchModel = world.firstLevel->inventory.Equipped(ResourceItem::WaxTorch)
+                    ? EnvironmentModel::WaxTorch : EnvironmentModel::Torch;
+                if (environment.HasModel(torchModel))
                 {
                     Transform torch;
                     torch.position = grip - Vec3{0, .28103413f * 1.25f, 0};
                     torch.yaw = world.yaw;
-                    environment.Queue(EnvironmentModel::Torch,
+                    environment.Queue(torchModel,
                                       SceneMatrix::FromTransform(torch),
                                       torch.position,
                                       1.25f);
@@ -2336,7 +3582,10 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                            : model == EnvironmentModel::FoodSkewer ||
                                                  model == EnvironmentModel::HoneySkewer ? .75f
                                                                                          : .55f;
-                        const Vec3 offset = pot ? Vec3{-.50f, .01f, 0} : Vec3{0, .02f, 0};
+                        const Vec3 offset = pot ? Vec3{-.50f, .01f, 0}
+                                           : item == ResourceItem::Bucket || item == ResourceItem::WaterBucket
+                                               ? Vec3{0, -.55f, 0}
+                                                                                : Vec3{0, .02f, 0};
                         const Color tint = item == ResourceItem::RoastedBanana    ? Color{.73f, .55f, .30f}
                                            : item == ResourceItem::RoastedCoconut ? Color{.8f, .65f, .45f}
                                                                                   : Color{1, 1, 1};
@@ -2344,8 +3593,40 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                     }
                 };
                 const auto selected = world.firstLevel->inventory.Selected();
-                if (!world.neckAction.Busy() && HeldItemUsesLeftHand(selected))
+                const bool consuming = world.firstLevel->consumeVisual > 0 && world.firstLevel->hurtVisual <= 0 &&
+                                       world.firstLevel->deathTimer <= 0 && !world.neckAction.Busy();
+                const bool gifting = giftHandVisible && !world.moving && !world.neckAction.Busy() &&
+                                     world.firstLevel->hurtVisual <= 0.f;
+                if (gifting)
+                {
+                    const auto& exchange = world.firstLevel->giftExchange;
+                    const Vec3 playerHand = playerModel.LeftFoodMatrix().Point({});
+                    const Vec3 from = exchange.playerReceives ? residentGiftHand : playerHand;
+                    const Vec3 to = exchange.playerReceives ? playerHand : residentGiftHand;
+                    const float flight = std::max(0.f, std::min(1.f, (exchange.Progress() - .39f) / .20f));
+                    auto gift = SceneMatrix::Identity();
+                    const Vec3 position = from + (to - from) * flight +
+                                          Vec3{0, .13f * std::sin(flight * 3.14159265f), 0};
+                    gift.m[12] = position.x;
+                    gift.m[13] = position.y;
+                    gift.m[14] = position.z;
+                    if (exchange.Progress() < .85f)
+                    {
+                        environment.QueueShelfItem(EnvironmentModelForDrop(exchange.item), gift, 0.f);
+                    }
+                }
+                else if (consuming)
+                {
+                    constexpr float propTime = FirstLevel::ConsumeSeconds * .44f;
+                    if (world.firstLevel->consumeVisual > propTime)
+                    {
+                        queueCarried(world.firstLevel->consumedItem);
+                    }
+                }
+                else if (!world.neckAction.Busy() && HeldItemUsesLeftHand(selected))
+                {
                     queueCarried(selected);
+                }
                 const auto tool = world.firstLevel->inventory.Tool();
                 if ((!world.neckAction.Busy() || tool == ResourceItem::VenomSpear) &&
                     !HeldItemUsesLeftHand(tool))
@@ -2448,11 +3729,13 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                 const Vec3 torchUp = up * 1.35f;
                 const Vec3 base = grip - torchUp * .28333333f;
                 Vec3 flame = base + torchUp * .90833333f;
-                if (environment.HasModel(EnvironmentModel::Torch))
+                const auto torchModel = world.firstLevel->inventory.Equipped(ResourceItem::WaxTorch)
+                    ? EnvironmentModel::WaxTorch : EnvironmentModel::Torch;
+                if (environment.HasModel(torchModel))
                 {
                     const auto socket = playerModel.SocketMatrix();
                     const Vec3 bottom = socket.Point({0, -.28103413f, 0});
-                    environment.Queue(EnvironmentModel::Torch, socket, bottom, 1);
+                    environment.Queue(torchModel, socket, bottom, 1);
                     flame = socket.Point({0, .75f, 0});
                 }
                 else
@@ -2486,7 +3769,7 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
                                    1,
                                    {1, 1, 1},
                                    0,
-                                   SpriteFootDepth(world.scene.WorldPosition(actor->Id()))});
+                                   footDepth(world.scene.WorldPosition(actor->Id()))});
             }
         }
         std::stable_sort(sprites.begin(),
@@ -2520,6 +3803,9 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     glUniformMatrix4fv(matrixLocation, 1, GL_FALSE, matrix);
     glUniform1f(timeLocation, world.time);
     glUniform1f(lightLocation, climate.daylight);
+    glUniform3f(nightObserverLocation, world.player.x, world.player.y, world.player.z);
+    glUniform1f(groundSaturationLocation, SeasonalGroundSaturation(climate, daysPerSeason));
+    glUniform2f(groundWeatherLocation, wetness, snowCover);
     glActiveTexture(GL_TEXTURE9);
     glBindTexture(GL_TEXTURE_2D, fireAtlas);
     glActiveTexture(GL_TEXTURE10);
@@ -2558,7 +3844,8 @@ void SpriteWorldRenderer::Render(World& world, const float* matrix)
     // Scenery writes a fresh depth layer; 2D characters/items test against real 3D volumes.
     glDepthMask(GL_TRUE);
     glClear(GL_DEPTH_BUFFER_BIT);
-    environment.Render(matrix, sun.toSun, climate.daylight, world.time);
+    environment.Render(matrix, sun.toSun, climate.daylight, world.time, world.player, snowCover,
+                       {climate.LakeDrawdown(daysPerSeason), climate.LakeFrozen(), rainVisible});
     Profiler::Set(PerfCounter::PlayerModelVertices, 0);
     Profiler::Set(PerfCounter::PlayerModelTextureBytes, 0);
     if (player3DVisible)

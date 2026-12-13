@@ -59,9 +59,9 @@ int main()
     world.Update(1.f / 60, input);
     assert(Distance(world.player, input.moveTarget) < distanceToClick);
     assert(level.intro.speaking);
-    Press(world, input, 'e');
+    Press(world, input, 'r');
     assert(level.intro.stage == 1 && level.intro.speaking);
-    Press(world, input, 'e');
+    Press(world, input, 'r');
     assert(!level.intro.speaking && level.intro.stage == 1);
 
     level.intro.Gathered(ResourceItem::Banana, 1);
@@ -73,7 +73,7 @@ int main()
     level.intro.Gathered(ResourceItem::Seaweed);
     world.Update(1.f / 60, input);
     assert(level.intro.stage == 2 && level.intro.speaking);
-    Press(world, input, 'e');
+    Press(world, input, 'r');
     Press(world, input, 'c');
     ClickUI(world, input, InventoryUILayout::CatalogButtonLeft + 20, InventoryUILayout::CraftPageTop + 20);
     ClickUI(world, input, InventoryUILayout::CatalogGridLeft + 20, InventoryUILayout::CatalogGridTop + 20);
@@ -91,8 +91,8 @@ int main()
     assert(!level.craftingOpen);
 
     // Acknowledging a mission explanation does not itself complete that mission.
-    Press(world, input, 'e');
-    Press(world, input, 'e');
+    Press(world, input, 'r');
+    Press(world, input, 'r');
     assert(level.intro.stage == 3);
     level.intro.Gathered(ResourceItem::Wood);
     level.intro.Gathered(ResourceItem::Wood);
@@ -130,7 +130,7 @@ int main()
     const auto savedSeed = level.seed;
     const auto savedRevision = world.sceneRevision;
     const auto savedPosition = world.player;
-    Press(world, input, 'e');
+    Press(world, input, 'r');
     assert(world.firstLevel.get() == &level);
     assert(level.seed == savedSeed && level.cells == savedCells && world.sceneRevision == savedRevision);
     assert(Distance(world.player, savedPosition) < .001f);
@@ -141,11 +141,11 @@ int main()
     level.welcomeResin = level.welcomeStone = true;
     world.player = level.residents[1].position;
     world.SynchronizeScene(false);
-    Press(world, input, 'e');
+    Press(world, input, 'r');
     assert(level.welcomeRepaired && !level.welcomeComplete);
     world.player = {1, 0, 0};
     world.SynchronizeScene(false);
-    Press(world, input, 'e');
+    Press(world, input, 'r');
     assert(level.welcomeComplete && world.complete);
     assert(level.inventory.Count(ResourceItem::Wood) == savedWood);
 }

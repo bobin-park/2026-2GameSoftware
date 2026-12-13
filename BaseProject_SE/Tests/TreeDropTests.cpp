@@ -88,7 +88,19 @@ int main()
     {
         assert(seen);
     }
-    assert(twigRolls > 1600 && twigRolls < 2500 && resinRolls > 1600 && resinRolls < 2500);
+    assert(twigRolls > 1600 && twigRolls < 2500 && resinRolls > 1250 && resinRolls < 1650);
+    auto& clock = TimeWeatherManager::Instance();
+    const auto daySettings = clock.Settings();
+    assert(clock.Restore(daySettings, daySettings.secondsPerDay * 20.0 / 24.0));
+    int nightTwig = 0, nightResin = 0;
+    for (unsigned seed = 0; seed < 4096; ++seed)
+    {
+        const auto roll = RollTreeHarvestRewards(seed, "stream/resource/7");
+        nightTwig += roll.twig;
+        nightResin += roll.resin;
+    }
+    assert(nightTwig == twigRolls && nightResin > 2450 && nightResin < 2850);
+    assert(clock.Configure(daySettings));
     Inventory packed;
     assert(packed.Add(ResourceItem::Axe, 1) && packed.Select(0, 0));
     assert(packed.Add(ResourceItem::Pickaxe, 23));
@@ -160,7 +172,7 @@ int main()
     Input pickup;
     copy.inventory = Inventory{};
     assert(copy.inventory.Add(ResourceItem::Pickaxe, Inventory::Capacity));
-    pickup.pressed['e'] = true;
+    pickup.pressed['r'] = true;
     restored->Update(1.f / 60, pickup);
     assert(copy.loot.size() == expected.DropCount());
     assert(copy.loot[0].contents.Count(ResourceItem::Wood) == expected.wood);
@@ -169,7 +181,7 @@ int main()
     copy.intro.survivalMode = false;
     copy.intro.speaking = false;
     copy.intro.wood = 0;
-    pickup.pressed['e'] = true;
+    pickup.pressed['r'] = true;
     restored->Update(1.f / 60, pickup);
     assert(copy.inventory.Count(ResourceItem::Wood) == expected.wood);
     assert(copy.inventory.Count(ResourceItem::Twig) == int(expected.twig));

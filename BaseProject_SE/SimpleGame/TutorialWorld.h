@@ -69,6 +69,13 @@ struct Obstacle
 
 struct Input
 {
+#ifndef NDEBUG
+    enum : unsigned char
+    {
+        DebugSpawnBoss = 0xF5, DebugToggleDayNight = 0xF6, DebugNextSeason = 0xF7, DebugNextWeather = 0xF8,
+        DebugRaiseWorldLevels = 0xF9, DebugRaiseSettlementLevels = 0xFA
+    };
+#endif
     bool down[256]{};
     bool pressed[256]{};
     bool sprintHeld = false;
@@ -96,6 +103,7 @@ public:
     void SynchronizeScene(bool readBack);
     bool ActorActive(const std::string& name) const;
     float ViewZoom() const;
+    unsigned cameraTurn = 0;
     static constexpr float MinimumViewZoom = 8.f;
     static constexpr float MaximumViewZoom = 22.f;
     bool CanWalk(Vec3 p) const;
@@ -110,10 +118,23 @@ public:
         return quit;
     }
 
+    struct ClickTarget
+    {
+        std::string name;
+        Vec3 position;
+        Vec3 marker;
+        NeckAction action = NeckAction::Gather;
+        std::string hint;
+        bool characterInfo = false;
+    };
+    ClickTarget hoveredTarget;
+    bool travelHatchHovered = false;
+
     Vec3 player{0, 0, 19}, camera{0, 0, 19};
     SceneGraph scene;
     std::unique_ptr<FirstLevel> firstLevel;
     unsigned int sceneRevision = 1;
+    bool revealRequested = false;
     Vec3 resin{-25, 0, -24}, stone{17, 0, -19}, lantern{0, 0, 0};
     std::vector<Resident> residents;
     std::vector<HumanMonster> monsters;
@@ -136,6 +157,9 @@ public:
     int friendships = 0;
 
 private:
+    friend class FirstLevel;
+    ClickTarget PickClickTarget(Vec3 cursor, bool hovering = false, bool residentsOnly = false) const;
+    float hoverUpdateDelay = 0.f;
     void ResetScene();
     void UpdateGameplay(float dt, Input& input);
     unsigned int graphRevision = 0;

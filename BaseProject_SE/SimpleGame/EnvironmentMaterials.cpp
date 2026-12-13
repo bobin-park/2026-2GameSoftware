@@ -202,7 +202,21 @@ bool EnvironmentMaterials::Load(const std::wstring& directory,
                     next.normalHeight[scorpion]))
         {
             next.settings[scorpion] = {.84f, 0.f, 1.f, .16f};
-            next.loadedLayers = EnvironmentMaterialData::Layers;
+            next.loadedLayers = scorpion + 1;
+            const wchar_t* insect[] = {L"boss_scorpion", L"wasp_detail"};
+            for (const auto* name : insect)
+            {
+                const auto layer = next.loadedLayers;
+                if (!ReadPng(*factory.Get(), directory + name + L"_color_rough.png", next.size,
+                             next.colorRoughness[layer]) ||
+                    !ReadPng(*factory.Get(), directory + name + L"_normal_height.png", next.size,
+                             next.normalHeight[layer]))
+                {
+                    break;
+                }
+                next.settings[layer] = {.98f, .006f, 1.f, .34f};
+                ++next.loadedLayers;
+            }
         }
         destination = std::move(next);
         error.clear();

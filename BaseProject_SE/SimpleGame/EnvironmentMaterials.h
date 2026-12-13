@@ -18,7 +18,7 @@ struct EnvironmentMaterialSettings
 struct EnvironmentMaterialData
 {
     static constexpr std::uint32_t BaseLayers = 4;
-    static constexpr std::uint32_t Layers = 5;
+    static constexpr std::uint32_t Layers = 7;
     std::uint32_t size = 0;
     std::uint32_t loadedLayers = BaseLayers;
     std::array<EnvironmentMaterialSettings, Layers> settings{};
@@ -29,7 +29,7 @@ struct EnvironmentMaterialData
 class EnvironmentMaterials
 {
 public:
-    // Legacy descriptor: bark, leaf, stone, moss. Optional fifth layer: scorpion atlas.
+    // The base descriptor covers bark, leaf, stone and moss. Insect layers load by filename.
     // No arbitrary paths supplied by the descriptor.
     // Both operations are atomic on failure and do not create GL resources.
     static bool ReadSettings(std::istream& input, EnvironmentMaterialData& destination, std::string& error);

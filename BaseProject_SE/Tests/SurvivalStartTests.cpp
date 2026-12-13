@@ -60,8 +60,7 @@ void TestSurvivalEntry()
     assert(level.Terrain() == WorldTerrain::CampsiteOnly && level.intro.survivalMode);
     assert(!level.intro.Active() && !level.intro.speaking);
     assert(!level.welcomeActive && !level.welcomeComplete);
-    assert(level.home.facilities.size() == 1 && level.home.facilities[0].kind == FacilityKind::Campfire);
-    assert(Distance(level.home.facilities[0].position, WorldManager::StarterFirePosition()) == 0);
+    assert(level.home.facilities.empty());
     assert(level.enemies.empty());
     for (const auto& resident : level.residents)
     {
@@ -168,7 +167,7 @@ void TestDeathAndRecovery()
 {
     World world;
     world.StartFirstLevel(42);
-    Press(world, 'e');
+    Press(world, 'r');
     auto& level = *world.firstLevel;
     level.inventory.SetFreshnessContext(0, 480);
     assert(level.inventory.Add(ResourceItem::Banana, 2));
@@ -219,16 +218,16 @@ void TestDeathAndRecovery()
     restored->paused = false;
     restored->player = deathPosition;
     assert(copy.inventory.Add(ResourceItem::Axe, Inventory::Capacity));
-    Press(*restored, 'e');
+    Press(*restored, 'r');
     assert(copy.loot.size() == 1 && copy.loot.front().contents.Count(ResourceItem::Banana) == 2);
     assert(copy.stats.gold == 17 && copy.stats.potions == 7 && copy.stats.charms == 2);
     copy.inventory = Inventory{};
-    Press(*restored, 'e');
+    Press(*restored, 'r');
     assert(copy.loot.empty() && copy.inventory.Count(ResourceItem::Banana) == 2);
     assert(copy.inventory.At(FindItem(copy.inventory, ResourceItem::WinterCoat)).durability == durability);
     assert(copy.inventory.At(FindItem(copy.inventory, ResourceItem::Banana)).freshUntil == freshUntil);
     assert(copy.inventory.WornIndex() == -1 && !restored->scene.Find(actorName));
-    Press(*restored, 'e');
+    Press(*restored, 'r');
     assert(copy.inventory.Count(ResourceItem::Banana) == 2 && copy.stats.gold == 17);
 }
 
@@ -236,7 +235,7 @@ void TestStreamingAndRepeatedDeath()
 {
     World world;
     world.StartFirstLevel(42);
-    Press(world, 'e');
+    Press(world, 'r');
     auto& level = *world.firstLevel;
     Settle(world, {-192, 0, -192});
     assert(level.CanWalk(world.player));
@@ -262,7 +261,7 @@ void TestStreamingAndRepeatedDeath()
     level.Update(world, input, 3);
     Settle(world, {-192, 0, -192});
     assert(world.scene.Find(name) && level.loot.front().instance == id);
-    Press(world, 'e');
+    Press(world, 'r');
     assert(level.loot.size() == 1 && level.inventory.Count(ResourceItem::Wood) == 5);
 }
 
@@ -343,7 +342,7 @@ void TestMonsterRewards()
     level.stats.survival.Update(100, level.stats.health);
     const float before = level.stats.survival.Fullness();
     assert(inventory.Select(0, FindItem(inventory, ResourceItem::HoneyDrop)));
-    Press(world, 'e');
+    Press(world, 'r');
     assert(inventory.Count(ResourceItem::HoneyDrop) == 0 && level.stats.survival.Fullness() > before);
 
     assert(inventory.Add(ResourceItem::PillbugShell, 2));

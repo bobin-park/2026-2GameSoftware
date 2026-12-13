@@ -56,8 +56,50 @@ enum class ResourceItem
     ShellVest,
     OwlCloak,
     NightLantern,
+    NightFlower,
+    WoodTile,
+    MarbleTile,
+    StoneTile,
+    WoodFence,
+    StoneFence,
+    WovenFence,
+    Bed,
+    Tent,
+    SleepingBag,
+    Bucket,
+    WaterBucket,
+    NightFlowerTea,
+    HoneyNightFlowerTea,
+    ResinTorch,
+    MosaicTile,
+    FlowerPot,
+    ShellInlayTile,
+    TealGlazedTile,
+    WoodenShelf,
+    WoodenGate,
+    Carrot,
+    LowCabinet,
+    WoodDiningTable,
+    MarbleDiningTable,
+    PearlDiningTable,
+    WoodenChair,
+    SingleSofa,
+    DoubleSofa,
+    RockingChair,
+    TeaTable,
+    BananaBoomerang,
+    Staff,
+    CoconutBomb,
+    QueenWax,
+    Antidote,
+    WaxTorch,
     Count
 };
+
+inline bool IsCraftedWeapon(ResourceItem item)
+{
+    return item >= ResourceItem::BananaBoomerang && item <= ResourceItem::CoconutBomb;
+}
 enum class HitSource
 {
     Body,
@@ -119,6 +161,8 @@ public:
     Inventory UsePlayerLayout(bool legacy = false);
     bool ValidPlayerLayout() const;
     ResourceItem Tool() const;
+    bool FillBucket();
+    bool UseBucketWater();
     static constexpr int PageCount = 3;
     static int StackLimit(ResourceItem item);
     int CarryLimit(ResourceItem item) const;
@@ -149,7 +193,15 @@ public:
     }
 
     bool Equipped(ResourceItem item) const;
-    bool HasTailLight() const { return Equipped(ResourceItem::Torch) || Equipped(ResourceItem::NightLantern); }
+    bool HasBurningTorch() const
+    {
+        return Equipped(ResourceItem::Torch) || Equipped(ResourceItem::ResinTorch) || Equipped(ResourceItem::WaxTorch);
+    }
+
+    bool HasTailLight() const
+    {
+        return HasBurningTorch() || Equipped(ResourceItem::NightLantern);
+    }
     bool CanHarvest(ResourceItem resource) const;
     bool ProtectsFromCold(float temperature) const;
     bool ProtectsFromHeat(float temperature, bool sunlight) const;
@@ -160,6 +212,7 @@ public:
     bool Empty() const;
     Inventory TakeAll();
     bool ExtractSlot(int index, Inventory& contents);
+    bool DisplaySelectedOne(Inventory& destination, int slot);
 
 private:
     void ClearSlot(int index);
@@ -254,7 +307,7 @@ struct CraftAvailability
 class CraftingSystem
 {
 public:
-    static const std::array<CraftRecipe, 27>& Recipes();
+    static const std::array<CraftRecipe, 35>& Recipes();
 
     static int Category(ResourceItem item)
     {
@@ -303,8 +356,14 @@ inline ConsumableEffect ItemNutrition(ResourceItem item)
     {
     case ResourceItem::Banana:
         return {20, 18};
+    case ResourceItem::Carrot:
+        return {5, 12};
     case ResourceItem::MushroomSoup:
         return {25, 50};
+    case ResourceItem::NightFlowerTea:
+        return {18, 8};
+    case ResourceItem::HoneyNightFlowerTea:
+        return {28, 18};
     case ResourceItem::BananaSkewer:
         return {15, 40};
     case ResourceItem::HoneyDrop:
@@ -351,6 +410,43 @@ inline ConsumableEffect ItemNutrition(ResourceItem item, float freshness)
     return effect;
 }
 
+struct LifeForage
+{
+    static constexpr float GatherSeconds = .95f;
+    int target = -1;
+    int blockedTarget = -1;
+    float blockedTime = 0.f;
+    Vec3 approach;
+    float wait = 0.f;
+    float progress = 0.f;
+    float collected = 0.f;
+    ResourceItem item = ResourceItem::Count;
+    bool leveled = false;
+
+    void Cancel()
+    {
+        target = -1;
+        progress = 0.f;
+    }
+
+    void SkipBlockedTarget()
+    {
+        blockedTarget = target;
+        blockedTime = 8.f;
+        wait = 0.f;
+        Cancel();
+    }
+
+    void Finish(ResourceItem gatheredItem, bool levelUp)
+    {
+        Cancel();
+        item = gatheredItem;
+        leveled = levelUp;
+        collected = 1.7f;
+        wait = .7f;
+    }
+};
+
 class HarvestableObject
 {
     friend class SaveSystem;
@@ -361,6 +457,11 @@ public:
     ResourceItem Item() const;
     int Durability() const;
     bool Depleted() const;
+    bool Nocturnal() const;
+    bool AvailableToHarvest() const;
+    bool AvailableForLifeForage(bool resident = false) const;
+    bool TakeLifeForage(double elapsed, bool resident = false);
+    bool RefreshNocturnal();
 
     void RetireLegacyDropNode()
     {
@@ -372,6 +473,10 @@ public:
 
     void SetFruitCount(unsigned count);
     unsigned FruitCount() const;
+    double FruitReadyAt() const
+    {
+        return KeepsTree() ? fruitReadyAt : 0;
+    }
     void ScheduleFruitRegrowth(double now, unsigned variation);
     bool RefreshFruit(double now);
     void ClearFruit();
@@ -385,6 +490,12 @@ public:
     }
 
     bool Aquatic() const;
+    bool ReplacesScenery() const
+    {
+        return KeepsTree() || Item() == ResourceItem::Wood || Item() == ResourceItem::Stone;
+    }
+    void ScheduleGrassRegrowth(double now);
+    bool RefreshGrass(double now);
     bool BlocksMovement() const
     {
         return KeepsTree() || (!Depleted() && (Item() == ResourceItem::Wood || Item() == ResourceItem::Stone));
@@ -406,6 +517,7 @@ private:
     std::uint64_t lastStrike = 0;
     unsigned fruitCount = 1;
     unsigned fruitMask = 1;
+    // Fruit uses an elapsed-time deadline. Nocturnal resources store -(night start day + 1).
     double fruitReadyAt = 0;
     int collectedReward = 2;
 };

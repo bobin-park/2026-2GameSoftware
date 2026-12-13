@@ -75,7 +75,9 @@ void main()
         base=mix(base,texture(blinkMap,texcoord).rgb,faceBlend);
     vec3 n=normalize(worldNormal);
     float diffuse=max(dot(n,normalize(lightDirection)),0.);
-    vec3 lit=base*(.55+.45*diffuse)*mix(vec3(.014,.017,.028),vec3(1),smoothstep(0.,.26,daylight));
+    float day=smoothstep(0.,.26,daylight);
+    vec3 ambient=mix(vec3(.34,.39,.49),vec3(1.),day);
+    vec3 lit=base*mix(.72+.28*diffuse,.55+.45*diffuse,day)*ambient;
     for(int i=0;i<fireCount;++i)
     {
         float radius=fireLights[i].w;
@@ -393,7 +395,13 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                                   bool holdingTorch,
                                   bool happy,
                                   double expressionTime,
-                                  bool holdingFood)
+                                  bool holdingFood,
+                                  float pickupProgress,
+                                  float consumeProgress,
+                                  bool drinking,
+                                  float seatHeight,
+                                  float seatWeight,
+                                  float giftReach)
 {
     Transform scale;
     scale.scale = {model.scale, model.scale, model.scale};
@@ -417,9 +425,25 @@ void PlayerModelRenderer::Prepare(const SceneMatrix& actor,
                       happy);
     correction.ReachTail(model, playback, placement, tailTarget, tailReach);
     correction.HoldRightTool(model, playback, tool);
-    if (holdingFood)
+    if (holdingFood || consumeProgress >= 0.f || giftReach > 0.f)
     {
         correction.HoldLeftFood(model, playback);
+    }
+    if (giftReach > 0.f)
+    {
+        correction.OfferGift(model, playback, giftReach);
+    }
+    if (consumeProgress >= 0.f)
+    {
+        correction.Consume(model, playback, consumeProgress, drinking, tool == CharacterTool::None);
+    }
+    if (pickupProgress >= 0.f)
+    {
+        correction.PickUp(model, playback, pickupProgress, tool != CharacterTool::None);
+    }
+    if (seatWeight > 0.f)
+    {
+        correction.Sit(model, playback, seatHeight / model.scale, seatWeight);
     }
     if (holdingTorch)
     {

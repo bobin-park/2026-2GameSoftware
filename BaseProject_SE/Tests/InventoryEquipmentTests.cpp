@@ -100,11 +100,15 @@ void TestLayout()
         }
         assert(InventoryBarLayout::Hit(0, 0, panel) == -1);
     }
+    const auto compactPanel = InventoryBarLayout::PanelBounds(false);
+    const auto expandedPanel = InventoryBarLayout::PanelBounds(true);
+    const float panelShift = expandedPanel.y - compactPanel.y;
     for (int i = 0; i < Inventory::PlayerSlots; ++i)
     {
         const auto compact = InventoryBarLayout::Cell(i, true, false);
         const auto expanded = InventoryBarLayout::Cell(i, true, true);
-        assert(compact.x == expanded.x && compact.y == expanded.y && compact.width == expanded.width);
+        assert(compact.x == expanded.x && expanded.y - compact.y == panelShift &&
+               compact.width == expanded.width);
     }
     for (int i = 0; i < 6; ++i)
     {
@@ -117,7 +121,12 @@ void TestLayout()
     {
         const auto compact = InventoryBarLayout::Cell(i, true, false);
         const auto expanded = InventoryBarLayout::Cell(i, true, true);
-        assert(compact.x == expanded.x && expanded.y - compact.y == InventoryBarLayout::PanelRowStep);
+        assert(compact.x == expanded.x && expanded.y - compact.y == panelShift + InventoryBarLayout::PanelRowStep);
+    }
+    for (int i = 0; i < InventoryBarLayout::VisibleSlots(true, true); ++i)
+    {
+        const auto slot = InventoryBarLayout::Cell(i, true, true);
+        assert(InventoryBarLayout::Hit(slot.x + slot.width * .5f, slot.y + slot.height * .5f, true, true) == i);
     }
 }
 
@@ -231,7 +240,7 @@ void TestDragDrop()
     assert(level.loot.back().contents.At(0).durability == 63);
     world.SynchronizeScene(false);
     input = Input{};
-    input.pressed['e'] = true;
+    input.pressed['r'] = true;
     world.Update(1.f / 60, input);
     assert(level.inventory.Count(ResourceItem::Banana) == 12);
     assert(level.inventory.Count(ResourceItem::Axe) == 1);
@@ -294,5 +303,5 @@ int main()
     TestDragDrop();
     TestBagExpansion();
     std::puts(
-        "PASS: seven-slot capacity, equipment, migration, drag/drop, cancellation, save and E recovery");
+        "PASS: seven-slot capacity, equipment, migration, drag/drop, cancellation, save and R recovery");
 }

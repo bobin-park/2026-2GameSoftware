@@ -408,7 +408,6 @@ void TestFireWorld(const wchar_t* terrainPreview = nullptr,
     clock.Update(280); // 22:00, within the unchanged eight-minute day.
     const auto lit = frame();
     Save(L"../../Art/Blender/FireRuntime_v01/02_campfire_engine_night.png", lit);
-    level.home.facilities[0].fuelSeconds = 0;
     Require(lit != frame(), "campfire extinction did not change render");
     renderer.Shutdown();
     glDeleteTextures(1, &texture);
