@@ -3,6 +3,7 @@
 #include <Windows.h>
 #include "../SimpleGame/PlayerModelRenderer.h"
 #include "../SimpleGame/RenderShaders.h"
+#include "../SimpleGame/EnvironmentShaders.h"
 
 #include <wincodec.h>
 #include <wrl/client.h>
@@ -63,9 +64,9 @@ SceneMatrix Camera()
     return result;
 }
 
-GLuint PostProgram()
+GLuint ShaderProgram(const char* vertex, const char* fragment)
 {
-    const char* sources[] = {shaders::ScreenVertex, shaders::PostFragment};
+    const char* sources[] = {vertex, fragment};
     GLuint program = glCreateProgram();
     for (int i = 0; i < 2; ++i)
     {
@@ -74,14 +75,14 @@ GLuint PostProgram()
         glCompileShader(shader);
         GLint ok = 0;
         glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-        Require(ok != 0, "post shader compile");
+        Require(ok != 0, "shader compile");
         glAttachShader(program, shader);
         glDeleteShader(shader);
     }
     glLinkProgram(program);
     GLint ok = 0;
     glGetProgramiv(program, GL_LINK_STATUS, &ok);
-    Require(ok != 0, "post shader link");
+    Require(ok != 0, "shader link");
     return program;
 }
 
@@ -129,6 +130,12 @@ void Test()
 {
     PlayerModelRenderer player;
     Require(player.Initialize(), "player initialize");
+    PlayerModelRenderer::ToolMotion raised, contact;
+    Require(player.SampleToolMotion(.22f, raised) && player.SampleToolMotion(.46f, contact),
+            "resident harvest uses an available ToolUse clip");
+    Require(std::isfinite(raised.grip) && std::isfinite(contact.grip) &&
+                std::abs(raised.arm - contact.arm) > .2f,
+            "resident tool swing reaches distinct windup and contact poses");
     Require(glGetError() == GL_NO_ERROR, "player initialization GL error");
     const auto camera = Camera();
     GLuint fbo = 0, scene = 0, depth = 0, output = 0, resolve = 0, screen = 0;
@@ -152,7 +159,9 @@ void Test()
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, Width, Height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, output, 0);
     Require(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE, "resolve FBO");
-    const GLuint post = PostProgram();
+    const GLuint post = ShaderProgram(shaders::ScreenVertex, shaders::PostFragment);
+    const GLuint resident = ShaderProgram(environment_shaders::Vertex, environment_shaders::Fragment);
+    glDeleteProgram(resident);
     glGenVertexArrays(1, &screen);
     glUseProgram(post);
     glUniform1i(glGetUniformLocation(post, "sceneImage"), 0);
@@ -177,7 +186,7 @@ void Test()
         {
             Transform actor;
             actor.yaw = view * 2.0943951f;
-            player.Prepare(SceneMatrix::FromTransform(actor), 0, revision++, false, false, false);
+            player.Prepare(SceneMatrix::FromTransform(actor), 0, revision++, false, false, false, 0.f);
             for (int step = 1; step <= 30; ++step)
             {
                 actor.position.z += clip ? (clip == 1 ? 5.f : 6.5f) / 60 : 0;
@@ -186,7 +195,8 @@ void Test()
                                revision - 1,
                                false,
                                clip != 0,
-                               clip == 2);
+                               clip == 2,
+                               step * .21f);
             }
             Transform follow;
             follow.position = actor.position * -1;
@@ -225,6 +235,7 @@ void Test()
                        false,
                        false,
                        false,
+                       0.f,
                        0,
                        0,
                        {},

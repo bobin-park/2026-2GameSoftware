@@ -505,7 +505,7 @@ public:
     void Render(const float* viewProjection, Vec3 light, float daylight, float seconds, Vec3 nightObserver = {},
                 float snowCover = 0.f, LakeWeather lakeWeather = {0.f, false, false});
     void QueueShelfItem(EnvironmentModel kind, const SceneMatrix& matrix, float height, bool preview = false,
-                        float lateral = 0.f, float size = .36f);
+                        float lateral = 0.f, float size = .36f, float forward = .055f);
     void SetLake(const LakeGeometry::Cells& cells, std::uint32_t seed, const SceneMatrix& transform);
     void SetFireLights(const std::array<std::array<float, 4>, 17>& lights, int count);
 

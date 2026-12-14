@@ -184,8 +184,7 @@
     <ClInclude Include="SceneGraph.h" />
     <ClInclude Include="ActorUI.h" />
     <ClInclude Include="FirstLevel.h" />
-    <ClInclude Include="GrizzlyBoss.h" />
-    <ClInclude Include="GrizzlyAnimation.h" />
+    <ClInclude Include="LegacyDenLayout.h" />
     <ClInclude Include="AnimalNPC.h" />
     <ClInclude Include="StartingTutorial.h" />
     <ClInclude Include="GameManager.h" />
@@ -313,7 +312,6 @@
       <HomeSprites Include="$(ProjectDir)Assets\Sprites\Home\home-facilities-v1.png" />
       <FireSprites Include="$(ProjectDir)Assets\Sprites\Fire\fire-loop.png;$(ProjectDir)Assets\Sprites\Fire\torch-body-2d.png" />
       <FoodSprites Include="$(ProjectDir)Assets\Sprites\Food\roasted-coconut-v1.png" />
-      <GrizzlySprites Include="$(ProjectDir)Assets\Sprites\Grizzly\grizzly-cutout-v2.png" />
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Walk" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Home" />
@@ -321,8 +319,6 @@
     <Copy SourceFiles="@(FireSprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Fire" SkipUnchangedFiles="true" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites\Food" />
     <Copy SourceFiles="@(FoodSprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Food" SkipUnchangedFiles="true" />
-    <MakeDir Directories="$(TargetDir)Assets\Sprites\Grizzly" />
-    <Copy SourceFiles="@(GrizzlySprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Grizzly" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(HomeSprites)" DestinationFolder="$(TargetDir)Assets\Sprites\Home" SkipUnchangedFiles="true" />
     <MakeDir Directories="$(TargetDir)Assets\Sprites\MonkeyParts" />
     <Copy SourceFiles="@(MonkeyParts)" DestinationFolder="$(TargetDir)Assets\Sprites\MonkeyParts" SkipUnchangedFiles="true" />
@@ -363,12 +359,14 @@
           DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\game-ui-clock.png"
           DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\game-ui-trade.png;$(ProjectDir)..\Tools\Monitoring\game-ui-start.png;$(ProjectDir)..\Tools\Monitoring\game-world-weather.png;$(ProjectDir)..\Tools\Monitoring\game-world-winter.png;$(ProjectDir)..\Tools\Monitoring\game-village-work.png"
+          DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\motion-player.png;$(ProjectDir)..\Tools\Monitoring\motion-monsters.png;$(ProjectDir)..\Tools\Monitoring\motion-interactions.png;$(ProjectDir)..\Tools\Monitoring\motion-resident-reactions.png"
           DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\Art\Blender\VillageNpcIdle_v03\VillageNpc_Shared_Idle_v03.mp4"
           DestinationFiles="$(TargetDir)motion-residents.mp4" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(ProjectDir)..\Art\Blender\GrizzlyCutout_v02\motion-review.mp4"
-          DestinationFiles="$(TargetDir)motion-grizzly.mp4" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)..\Tools\Monitoring\motion-residents-game.mp4;$(ProjectDir)..\Tools\Monitoring\motion-bosses-game.mp4"
+          DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
   </Target>
   <ItemDefinitionGroup>
     <ClCompile><PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions><AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions></ClCompile>

@@ -394,9 +394,12 @@ struct MonitorServer::Impl
         std::string body = "{\"error\":\"access_denied\"}";
         std::string contentType = "application/json; charset=utf-8";
         std::string mediaHeaders;
-        const bool motionVideo = path == "/motion-residents.mp4" || path == "/motion-grizzly.mp4";
+        const bool motionVideo = path == "/motion-residents.mp4" ||
+                                 path == "/motion-residents-game.mp4" || path == "/motion-bosses-game.mp4";
         const bool housePreview = path == "/house-thatch.png" || path == "/house-timber.png" ||
                                   path == "/house-tiled.png" || path == "/house-brick.png";
+        const bool fieldCapture = path == "/game-world-weather.png" || path == "/game-world-winter.png" ||
+                                  path == "/game-village-work.png";
         if (headers["host"] == host && allowed && version == "HTTP/1.1")
         {
             if (method == "OPTIONS" && (path == "/state" || path == "/summary"))
@@ -421,12 +424,12 @@ struct MonitorServer::Impl
                       path == "/ui/Items/item-model-icons-v1.png" ||
                       path == "/game-ui-inventory.png" || path == "/game-ui-crafting.png" ||
                       path == "/game-ui-clock.png" ||
-                      path == "/game-ui-shop.png" || path == "/resident-appearance.png" ||
+                      path == "/game-ui-shop.png" || path == "/game-ui-trade.png" ||
+                      path == "/game-ui-start.png" || fieldCapture || path == "/resident-appearance.png" ||
                       path == "/resident-profession-hats.png" ||
                       path == "/village-props-preview.png" || housePreview ||
                       path == "/motion-player.png" || path == "/motion-monsters.png" ||
                       path == "/motion-interactions.png" || path == "/motion-resident-reactions.png" ||
-                      path == "/grizzly-cutout-v2.png" ||
                       motionVideo))
             {
                 status = "404 Not Found";
@@ -434,15 +437,14 @@ struct MonitorServer::Impl
                 const bool guide = path.compare(0, 4, "/ui/") == 0;
                 const bool dashboardAsset = path.compare(0, 8, "/motion-") == 0 ||
                                             path.compare(0, 9, "/game-ui-") == 0 ||
+                                            fieldCapture ||
                                             path == "/resident-appearance.png" ||
                                             path == "/resident-profession-hats.png" ||
                                             path == "/village-props-preview.png" || housePreview;
-                const bool grizzly = path == "/grizzly-cutout-v2.png";
-                const auto& folder = dashboardAsset || grizzly ? dashboardFolder : guide ? uiFolder : minimapFolder;
+                const auto& folder = dashboardAsset ? dashboardFolder : guide ? uiFolder : minimapFolder;
                 if (!folder.empty())
                 {
-                    const std::string name = grizzly ? "Assets/Sprites/Grizzly/grizzly-cutout-v2.png"
-                                                    : path.substr(guide ? 4 : 1);
+                    const std::string name = path.substr(guide ? 4 : 1);
                     std::ifstream file(folder + name, std::ios::binary | std::ios::ate);
                     const auto bytes = file.tellg();
                     if (bytes > 0 && bytes <= static_cast<std::streamoff>(MaxBytes))

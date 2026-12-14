@@ -1119,15 +1119,23 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
     {
         const Actor* actor = world.scene.Find("resident/" + std::to_string(i));
         if (actor && world.scene.IsVisible(actor->Id()))
-            marker(level.residents[i].position, minimap::Icon::Resident, 12);
+            marker(world.scene.WorldPosition(actor->Id()), minimap::Icon::Resident, 12);
     }
     for (const auto& enemy : level.enemies)
         if (enemy.health > 0)
             marker(enemy.actor.position, minimap::Icon::Enemy, 13);
     for (const auto& chunk : level.infiniteWorld.Chunks())
+    {
         for (const auto& npc : chunk.second.humans)
-            if (npc.health > 0)
-                marker(npc.position, npc.role == HumanRole::Civilian ? minimap::Icon::Resident : minimap::Icon::Enemy, 13);
+        {
+            const auto* actor = world.scene.Find(npc.id);
+            if (npc.health > 0 && actor && world.scene.IsVisible(actor->Id()))
+            {
+                marker(world.scene.WorldPosition(actor->Id()),
+                       npc.role == HumanRole::Civilian ? minimap::Icon::Resident : minimap::Icon::Enemy, 13);
+            }
+        }
+    }
     if (!level.intro.survivalMode || level.welcomeActive || level.errandActive || level.guardActive)
     {
         marker(level.intro.Active() || (level.welcomeActive && !level.welcomeComplete)
@@ -1153,12 +1161,7 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
     {
         marker(level.residents[cook].position, minimap::Icon::Goal, 16);
     }
-    if (level.infiniteWorld.Loaded(GrizzlyBoss::Home(level.seed)))
-    {
-        marker(level.grizzly.Active() ? level.grizzly.position : GrizzlyBoss::Home(level.seed),
-               level.grizzly.Active() ? minimap::Icon::Enemy : minimap::Icon::Goal,
-               18);
-    }
+
     for (const auto& facility : level.home.facilities)
     {
         if (facility.kind == FacilityKind::Campfire)
@@ -2134,26 +2137,6 @@ void Renderer::FirstLevelHUD(const World& world, const float* cameraMatrix)
                 showHint(level.residents[resident].position + Vec3{0, 2.3f, 0},
                          ItemNutrition(selected).fullness > 0 ? "Shift+R 대화" : "R 대화");
             }
-        }
-    }
-    if (!level.intro.Active() && !world.journal)
-    {
-        const auto& boss = level.grizzly;
-        if (boss.Active())
-        {
-            Card(340, 176, 600, 85, {.15f, .10f, .07f}, .9f);
-            Label(355,
-                  200,
-                  std::string("겨울잠을 방해받은 거대 그리즐리 · ") + (boss.phaseTwo ? "2페이즈" : "1페이즈"),
-                  18);
-            Card(355, 210, 570, 10, {.2f, .16f, .12f});
-            Card(355, 210, 570.f * boss.health / GrizzlyBoss::MaximumHealth, 10, {.8f, .22f, .12f});
-            const char* action =
-                boss.stage == GrizzlyStage::Windup || boss.stage == GrizzlyStage::Strike ? boss.PatternName()
-                : boss.stage == GrizzlyStage::Transition ? "분노의 포효 · 공격 취소/페이즈 전환"
-                : boss.stage == GrizzlyStage::Recovery   ? "회복 중 · 반격 기회"
-                                                         : "거리 조절 · 전장 이탈 시 초기화";
-            Label(355, 246, std::to_string(boss.health) + "/600 · " + action, 15);
         }
     }
     if (level.intro.Active() && level.intro.speaking && !world.paused)

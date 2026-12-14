@@ -8,7 +8,6 @@
 #include "StartingTutorial.h"
 #include "HomeBase.h"
 #include "CookingErrand.h"
-#include "GrizzlyBoss.h"
 #include "WorldDevelopment.h"
 #include <array>
 #include <cstdint>
@@ -41,6 +40,7 @@ struct LevelEnemy
     float beeDeathRemaining = 0;
     float hitFlash = 0;
     float routeTimer = 0;
+    float moveStall = 0;
     Vec3 nextWaypoint;
 };
 
@@ -335,7 +335,6 @@ public:
     bool playerHitSoundPending = false;
     bool questCompleteSoundPending = false;
     bool itemMadeSoundPending = false;
-    bool bossAppearanceSoundPending = false;
     bool foodEatSoundPending = false;
     MonsterVenom playerVenom;
     enum class MonsterSound : size_t
@@ -362,10 +361,6 @@ public:
     void SyncWelcome(World& world) const;
     Inventory inventory;
     HomeBase home;
-    GrizzlyBoss grizzly;
-    void SyncBoss(World& world) const;
-    bool InteractBoss(World& world);
-    void UpdateBoss(World& world, float seconds);
     CookingErrand cookingErrand;
     int CookingResidentIndex() const;
     bool InteractCookingErrand(World& world);
@@ -519,6 +514,7 @@ private:
     std::deque<MonitorEvent> monitorEvents;
     void RecordMonitorEvent(const char* category, std::string label, std::string detail);
     void AwardResidentGrowth(size_t index, WorldDevelopment::LifeEvent event);
+    void AwardPlayerGrowth(int experience, const char* reason);
     std::deque<SurvivalHealthChange> survivalHealthHistory;
     void RecordSurvivalHealthChange(int delta, const char* reason);
     float dragStartX = 0, dragStartY = 0;
@@ -540,6 +536,10 @@ private:
     int centralRecruitCandidate = -1;
     std::string streamRecruitCandidate;
     bool BeginMayorRecruitment();
+    int FindCentralVillageRecruit(const Settlement& village, bool affordableOnly) const;
+    bool RecruitCentralHunter(World& world, Settlement& village, size_t index);
+    void RecruitForVillageVacancies(World& world, float dt);
+    float vacancyRecruitmentScan = 0.f;
     void ResolveMayorRecruitment(World& world, bool accepted);
     bool declinedInvitation = false;
     bool CanInviteResident(size_t index) const;
@@ -592,6 +592,9 @@ private:
     std::vector<Vec3> ResidentRoute(Vec3 from, Vec3 destination) const;
     Vec3 OwlDeparture(Vec3 home) const;
     void UpdateResidents(World& world, float dt);
+    int residentRecoveryRoutes = 0;
+    void SpawnResidentSuccessor(size_t index);
+    bool InsideResidentVillage(size_t index, Vec3 position) const;
     bool UpdateResidentEncounter(World& world, size_t index, float dt);
     bool UpdateResidentSupplies(World& world, size_t index, int activityDay, float dt, bool& routeUsed,
                                 bool recoveryOnly = false);

@@ -64,6 +64,13 @@ inline float MonsterPursuitScale(float growth) { return 1.f + .015f * growth; }
 inline float MonsterMovementScale(float growth) { return 1.f + .015f * growth; }
 inline float MonsterActionScale(float growth) { return 1.f + .02f * growth; }
 
+inline float MonsterAttackRate(MonsterSpecies species, float growth)
+{
+    constexpr float rangedAttackRate = .70f;
+    const bool ranged = species == MonsterSpecies::Bee || species == MonsterSpecies::Scorpion;
+    return MonsterActionScale(growth) * (ranged ? rangedAttackRate : 1.f);
+}
+
 constexpr int MaxMonsterHealth = 44;
 
 constexpr int MonsterHealth(MonsterSpecies species)
@@ -175,6 +182,17 @@ struct HumanNPC
     static constexpr float HitStunSeconds = .32f;
     float hitFlash = 0.f;
     float beeDeathRemaining = 0;
+    struct AttackProjectile
+    {
+        Vec3 position{};
+        Vec3 direction{};
+        float remainingRange = 0.f;
+        int resident = -1;
+        std::string actorId;
+    };
+    static constexpr unsigned StabsBeforeShot = 5;
+    unsigned stabsSinceShot = 0;
+    AttackProjectile attackProjectile;
     int attackResident = -1;
     std::string attackMonster;
     std::string retaliateAgainst;
@@ -186,7 +204,9 @@ struct HumanNPC
     bool spawnPending = false;
     std::string id;
     HumanRole role = HumanRole::Civilian;
+    WorldDevelopment::VillageDefense villageDefense;
     int villageSlot = -1;
+    int recruitedRank = -1;
     ResidentFacilityRest facilityRest;
     VillageGardenDuty gardenDuty;
     ResidentExpedition expedition;
@@ -199,6 +219,7 @@ struct HumanNPC
     bool rewarded = false;
     float fear = 0, socialCooldown = 0, attackCooldown = 0;
     float decisionTimer = 0, routeTimer = 0, yaw = 0, animationPhase = 0;
+    float moveStall = 0.f;
     LifeForage forage;
     int forageChunkX = 0;
     int forageChunkZ = 0;

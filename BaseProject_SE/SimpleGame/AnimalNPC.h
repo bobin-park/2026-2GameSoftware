@@ -113,6 +113,18 @@ struct ResidentAppearance
 
 struct AnimalNPC
 {
+    WorldDevelopment::VillageDefense villageDefense;
+    float moveStall = 0.f;
+    Vec3 movementDetour{};
+    Vec3 movementDetourGoal{};
+    bool detouring = false;
+    bool movementAttempted = false;
+
+    bool MovementRecoveryPending() const
+    {
+        return moveStall > 0.f || detouring;
+    }
+
     static constexpr int RewardThresholds[] = {25, 50, 100};
     AnimalSpecies species = AnimalSpecies::Rabbit;
     int house = -1;
@@ -323,7 +335,8 @@ struct AnimalNPC
         const auto item = inventory.At(slot).item;
         const int value = tutorialGift ? 5 : GiftValue(item, time);
         disliked = value < 0;
-        if (!Active(time) || (affection == 100 && !disliked) || !inventory.RemoveOne(slot))
+        // The trade handler has already verified the recipient is present and in range.
+        if ((affection == 100 && !disliked) || !inventory.RemoveOne(slot))
         {
             return false;
         }

@@ -4,7 +4,7 @@ call "%~dp0Run_Environment_Material_Render.cmd"
 if errorlevel 1 exit /b 1
 call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
 cd /d "%~dp0Validation-EnvironmentMaterialGL"
-for %%D in (Sprites\Walk Sprites\MonkeyParts Sprites\Home Sprites\Fire Sprites\Grizzly Biomes Biomes\River) do (
+for %%D in (Sprites\Walk Sprites\MonkeyParts Sprites\Home Sprites\Fire Biomes Biomes\River) do (
     if not exist "Assets\%%D" mkdir "Assets\%%D"
     copy /y "..\..\SimpleGame\Assets\%%D\*.png" "Assets\%%D\" >nul
     if errorlevel 1 exit /b 1

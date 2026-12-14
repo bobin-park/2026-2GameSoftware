@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "LegacyDenLayout.h"
 #include "SaveSystem.h"
 #include "FirstLevel.h"
 #include "Profiler.h"
@@ -68,7 +69,9 @@ constexpr unsigned VillageRecruitmentVersion = 66;
 constexpr unsigned SceneryHarvestVersion = 67;
 constexpr unsigned ResidentProfessionStatsVersion = 68;
 constexpr unsigned VillageGardenDutyVersion = 69;
-constexpr unsigned SaveVersion = VillageGardenDutyVersion;
+constexpr unsigned VacancyRecruitmentVersion = 70;
+constexpr unsigned VillageSurvivalVersion = 71;
+constexpr unsigned SaveVersion = VillageSurvivalVersion;
 constexpr unsigned CampsiteVersion = 17;
 
 void Require(bool condition)
@@ -313,7 +316,12 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         {
             const auto& human = entry.second;
             out << entry.first << ' ' << int(human.role) << ' ' << human.health << ' ' << human.amity << ' '
-                << human.rewarded << ' ' << human.fear << ' ' << human.socialCooldown << '\n';
+                << human.rewarded << ' ' << human.fear << ' ' << human.socialCooldown;
+            if (level.HasBaseCamp() && level.SettlementsEnabled())
+            {
+                out << ' ' << human.recruitedRank;
+            }
+            out << '\n';
         }
         out << "enemies " << level.enemies.size() << '\n';
         for (const auto& enemy : level.enemies)
@@ -397,8 +405,7 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         {
             out << recipe.id << '\n';
         }
-        Require(level.grizzly.progress >= 0 && level.grizzly.progress <= 3);
-        out << "grizzly " << GrizzlyBoss::Id(level.seed) << ' ' << level.grizzly.progress << '\n';
+        out << "grizzly " << LegacyDenLayout::Id(level.seed) << ' ' << 0 << '\n';
         out << "exploration " << level.discoveryMask << '\n';
         const int conversationDay = static_cast<int>(clock.State().dayOfYear);
         out << "daily_conversations " << level.animals.size();
@@ -561,12 +568,12 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
             out << "\nvillage_garden_cooldown " << level.settlements.size();
             for (const auto& village : level.settlements)
             {
-                out << ' ' << village.gardenReadyAt;
+                out << ' ' << village.gardenReadyAt << ' ' << village.lowPopulationSince;
             }
             out << ' ' << level.infiniteWorld.villageEconomies.size();
             for (const auto& entry : level.infiniteWorld.villageEconomies)
             {
-                out << ' ' << entry.second.gardenReadyAt;
+                out << ' ' << entry.second.gardenReadyAt << ' ' << entry.second.lowPopulationSince;
             }
         }
         out << "\nend\n";
@@ -596,7 +603,7 @@ bool SaveSystem::Encode(const World& world, std::string& bytes, std::string& err
         }
         if (level.HasBaseCamp())
         {
-            version = level.SettlementsEnabled() ? VillageGardenDutyVersion : OpenProgressionVersion;
+            version = level.SettlementsEnabled() ? VillageSurvivalVersion : OpenProgressionVersion;
         }
         header << "ANIMAL_VILLAGE_SAVE " << version << ' ' << payload.size() << ' ' << Checksum(payload)
                << '\n';
@@ -1012,6 +1019,10 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             reader.Flag(human.rewarded);
             reader.Number(human.fear, 0, 8);
             reader.Number(human.socialCooldown, 0, 5);
+            if (version >= VacancyRecruitmentVersion)
+            {
+                reader.Number(human.recruitedRank, -1, 9);
+            }
             Require(level.infiniteWorld.changedHumans.emplace(id, human).second);
         }
         reader.Tag("enemies");
@@ -1217,11 +1228,11 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
         }
         if (version >= 11)
         {
+            int ignoredDenProgress = 0;
             reader.Tag("grizzly");
-            reader.Tag(GrizzlyBoss::Id(level.seed).c_str());
-            reader.Number(level.grizzly.progress, 0, 3);
+            reader.Tag(LegacyDenLayout::Id(level.seed).c_str());
+            reader.Number(ignoredDenProgress, 0, 3);
         }
-        level.grizzly.Reset(level.seed);
         if (version >= 12)
         {
             reader.Tag("exploration");
@@ -1417,7 +1428,7 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
                         if (version >= VillageRecruitmentVersion)
                         {
                             reader.Number(animal.recruitedHouse, -1, static_cast<double>(level.houses.size()) - 1.);
-                            reader.Number(animal.recruitedRank, -1, static_cast<double>(level.animals.size()) - 1.);
+                            reader.Number(animal.recruitedRank, -1, std::max(9., static_cast<double>(level.animals.size()) - 1.));
                             Require((animal.recruitedHouse >= 0) == (animal.recruitedRank >= 0));
                             if (animal.recruitedHouse >= 0)
                             {
@@ -1686,6 +1697,10 @@ std::unique_ptr<World> SaveSystem::Decode(const std::string& bytes,
             const auto readCooldown = [&](VillageEconomy& village)
             {
                 reader.Number(village.gardenReadyAt, 0., double(next->elapsed) + 61.);
+                if (version >= VillageSurvivalVersion)
+                {
+                    reader.Number(village.lowPopulationSince, -1., double(next->elapsed));
+                }
             };
             reader.Number(count, double(level.settlements.size()), double(level.settlements.size()));
             for (auto& village : level.settlements)

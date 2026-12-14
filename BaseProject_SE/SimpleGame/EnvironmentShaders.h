@@ -109,10 +109,12 @@ void main()
             float activeSide=smoothstep(.25,.70,p.x/hip);
             reach=(.95+.27*sin(gait.x))*gait.z*activeSide;
         }
-        float angle=-.95*reach*arm;
+        // A tool strike retargets the player's authored right-arm pitch instead of the work gesture.
+        bool toolStrike=gait.z>1.5;
+        float angle=toolStrike ? gait.x*arm*step(0.,p.x) : -.95*reach*arm;
         float c=cos(angle), s=sin(angle);
         mat2 turn=mat2(c,s,-s,c);
-        vec2 pivot=vec2(hip*1.67,0.);
+        vec2 pivot=toolStrike ? vec2(hip*1.78,0.) : vec2(hip*1.67,0.);
         moved.yz=turn*(p.yz-pivot)+pivot;
         localNormal[1].yz=turn[0];
         localNormal[2].yz=turn[1];

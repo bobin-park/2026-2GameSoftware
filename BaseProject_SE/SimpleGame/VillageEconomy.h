@@ -19,6 +19,21 @@ struct VillageEconomy
     using Supplies = std::array<int, static_cast<size_t>(ResourceItem::Count)>;
 
     WorldDevelopment::VillageFunds funds;
+    double lowPopulationSince = -1.;
+
+    bool EmergencyRecruitDue(int living, double now, double daySeconds)
+    {
+        if (living > 2)
+        {
+            lowPopulationSince = -1.;
+            return false;
+        }
+        if (lowPopulationSince < 0.)
+        {
+            lowPopulationSince = now;
+        }
+        return now - lowPopulationSince >= daySeconds;
+    }
     Supplies stock = []
     {
         Supplies initial{};

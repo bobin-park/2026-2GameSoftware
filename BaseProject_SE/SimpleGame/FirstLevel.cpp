@@ -122,6 +122,20 @@ void FirstLevel::RecordMonitorEvent(const char* category, std::string label, std
     monitorEvents.push_back({category, time + " · " + label, std::move(detail)});
 }
 
+void FirstLevel::AwardPlayerGrowth(int experience, const char* reason)
+{
+    const int previousLevel = stats.level;
+    stats.AddExperience(experience);
+    std::string detail = "+" + std::to_string(experience) + " XP · ";
+    if (stats.level > previousLevel)
+    {
+        detail += "레벨 상승 " + std::to_string(previousLevel) + " → ";
+    }
+    detail += "Lv." + std::to_string(stats.level) + " · " + std::to_string(stats.experience) +
+              " / " + std::to_string(stats.RequiredExperience());
+    RecordMonitorEvent("player-growth", reason, std::move(detail));
+}
+
 void FirstLevel::AwardResidentGrowth(size_t index, WorldDevelopment::LifeEvent event)
 {
     auto& animal = animals[index];
@@ -1488,8 +1502,6 @@ void FirstLevel::Generate(std::uint32_t newSeed, bool legacyStart, WorldTerrain 
                         ResourceScatter(),
                         Terrain() >= WorldTerrain::DesertOases,
                         Terrain() >= WorldTerrain::LakeSnails);
-    grizzly = GrizzlyBoss{};
-    grizzly.Reset(seed);
     // Three-tile-wide exits join the core map to the open streamed wilderness.
     for (int offset = -1; offset <= 1; ++offset)
     {
@@ -1846,7 +1858,6 @@ void FirstLevel::Enter(World& world)
     attackVisual = hurtVisual = deathTimer = pickupVisual = consumeVisual = 0;
     questCompleteSoundPending = false;
     itemMadeSoundPending = false;
-    bossAppearanceSoundPending = false;
     foodEatSoundPending = false;
     happyVisual = 0;
     surpriseVisual = 0;
@@ -2716,7 +2727,7 @@ bool FirstLevel::InteractFacility(World& world, bool displayOnly)
                 const bool harvested = facility.Harvest(inventory, world.elapsed, season);
                 if (harvested)
                 {
-                    stats.AddExperience(10);
+                    AwardPlayerGrowth(10, "텃밭 수확");
                     harvestSoundPosition = facility.position;
                     pendingHarvestSound = HarvestSound::Gather;
                     happyVisual = .9f;
@@ -3148,12 +3159,18 @@ std::vector<Vec3> FirstLevel::ResidentRoute(Vec3 from, Vec3 destination) const
         return {destination};
     }
 
+    const auto localRoute = [&]()
+    {
+        const Vec3 detour = InfiniteWorldManager::LocalDetour(
+            from, destination, [&](Vec3 point) { return CanWalk(point); }, true);
+        return Distance(from, detour) > .15f ? std::vector<Vec3>{destination, detour} : std::vector<Vec3>{};
+    };
     const int start = CellIndex(from);
     const int finish = CellIndex(destination);
     if (start < 0 || finish < 0 || !ClearSegment(from, CellCenter(start)) ||
         !ClearSegment(CellCenter(finish), destination))
     {
-        return {};
+        return localRoute();
     }
 
     std::array<int, CellCount> parent;
@@ -3181,7 +3198,7 @@ std::vector<Vec3> FirstLevel::ResidentRoute(Vec3 from, Vec3 destination) const
     }
     if (parent[finish] < 0)
     {
-        return {};
+        return localRoute();
     }
 
     std::vector<Vec3> route{destination};
@@ -3352,25 +3369,55 @@ bool FirstLevel::MoveResidentStep(size_t index, Vec3 destination, float speed, f
 {
     auto& animal = animals[index];
     auto& position = residents[index].position;
-    const Vec3 offset = destination - position;
+    if (animal.detouring && (Distance(destination, animal.movementDetourGoal) > 1.25f ||
+                             Distance(position, animal.movementDetour) <= .06f))
+    {
+        animal.detouring = false;
+    }
+    const Vec3 moveTarget = animal.detouring ? animal.movementDetour : destination;
+    const Vec3 offset = moveTarget - position;
     const float distance = Distance(offset, {});
     if (distance <= .06f)
     {
         return true;
     }
+    const bool alreadyAttempted = animal.movementAttempted;
+    animal.movementAttempted = true;
     const float moveScale = WorldDevelopment::ProfessionStats(ResidentProfessionAt(index)).moveSpeed / 100.f;
     const float stride = std::min(distance, speed * moveScale * dt);
     const Vec3 next = position + offset * (stride / distance);
     if (stride <= 0.f || !ClearSegment(position, next))
     {
+        animal.detouring = false;
+        animal.moveStall += alreadyAttempted ? 0.f : dt;
+        if (animal.moveStall >= InfiniteWorldManager::MovementStallSeconds && residentRecoveryRoutes > 0)
+        {
+            --residentRecoveryRoutes;
+            Profiler::Add(PerfCounter::HumanRoutes);
+            animal.moveStall = 0.f;
+            const auto canWalk = [&](Vec3 point) { return CanWalk(point); };
+            if (!canWalk(position))
+            {
+                position = InfiniteWorldManager::CollisionEscape(position, canWalk);
+            }
+            Vec3 waypoint = InfiniteWorldManager::NextStep(position, destination, canWalk);
+            if (Distance(waypoint, position) <= .15f)
+            {
+                waypoint = InfiniteWorldManager::LocalDetour(position, destination, canWalk);
+            }
+            animal.detouring = Distance(waypoint, position) > .15f;
+            animal.movementDetour = waypoint;
+            animal.movementDetourGoal = destination;
+        }
         return false;
     }
+    animal.moveStall = 0.f;
     position = next;
     animal.heading = std::atan2(offset.x, offset.z);
     animal.walking = true;
     animal.running = speed > 2.f;
     animal.walkPhase = std::fmod(animal.walkPhase + stride * 4.8f, 6.2831853f);
-    return stride >= distance;
+    return stride >= distance && !animal.detouring;
 }
 
 void FirstLevel::FinishResidentEncounter(size_t index, bool playerHelped)
@@ -3412,7 +3459,8 @@ void FirstLevel::CallResidentForHelp(World& world, size_t index, const HumanNPC&
             ++assigned;
             continue;
         }
-        if (ally.encounter != ResidentEncounter::None || ally.schedule != ResidentSchedule::Outdoors ||
+        if (ally.encounter != ResidentEncounter::None || ally.villageDefense.retreating ||
+            ally.schedule != ResidentSchedule::Outdoors ||
             ally.visitingBase || ally.vitality <= 0 || static_cast<int>(i) == dialogueResident)
         {
             continue;
@@ -3450,6 +3498,21 @@ void FirstLevel::CallResidentForHelp(World& world, size_t index, const HumanNPC&
     }
 }
 
+bool FirstLevel::InsideResidentVillage(size_t index, Vec3 position) const
+{
+    const auto* village = ResidentSettlement(index);
+    if (!village)
+    {
+        return false;
+    }
+    const Vec3 low = CellCenter(village->footprintMinCell);
+    const Vec3 high = CellCenter(village->footprintMaxCell);
+    const float margin = CellSize * (village->funds.fundedProjects >= WorldDevelopment::VillageExpansionStage
+                                      ? 1.5f : .5f);
+    return position.x >= low.x - margin && position.x <= high.x + margin &&
+           position.z >= low.z - margin && position.z <= high.z + margin;
+}
+
 bool FirstLevel::HitResident(World& world, size_t index, int damage, const HumanNPC& attacker)
 {
     auto& animal = animals[index];
@@ -3457,6 +3520,21 @@ bool FirstLevel::HitResident(World& world, size_t index, int damage, const Human
         animal.schedule != ResidentSchedule::Outdoors || animal.visitingBase)
     {
         return false;
+    }
+    const auto* village = ResidentSettlement(index);
+    if (animal.villageDefense.Withdrawing(world.elapsed) ||
+        (village && village->mayor >= 0 && animal.villageDefense.retreating &&
+         Distance(residents[index].position, residents[village->mayor].home) <= WorldDevelopment::VillageRefugeRadius))
+    {
+        return false;
+    }
+    if (InsideResidentVillage(index, residents[index].position))
+    {
+        if (!animal.villageDefense.Allows(attacker.id, world.elapsed))
+        {
+            return false;
+        }
+        animal.villageDefense.Claim(attacker.id, world.elapsed);
     }
     if (animal.threatId != attacker.id || animal.encounter != ResidentEncounter::Defending)
     {
@@ -3476,6 +3554,10 @@ bool FirstLevel::HitResident(World& world, size_t index, int damage, const Human
         animal.vitality = std::max(0, animal.vitality - std::max(1, damage - armor));
     }
     animal.hitVisual = .25f;
+    if (village)
+    {
+        animal.villageDefense.UpdateRetreat(animal.vitality, ResidentMaxVitality(index), world.elapsed);
+    }
     CallResidentForHelp(world, index, attacker);
     if (animal.vitality > 0)
     {
@@ -3568,11 +3650,11 @@ bool FirstLevel::UpdateResidentEncounter(World& world, size_t index, float dt)
     const float distance = Distance(offset, {});
     if (animal.encounter == ResidentEncounter::Defending)
     {
-        if (distance > ResidentStrikeReach)
+        if (distance > ResidentStrikeReach || !ClearSegment(resident.position, threat->position))
         {
             MoveResidentStep(index, threat->position, animal.assistingResident ? 3.6f : 2.3f, dt);
         }
-        else if (animal.strikeTimer <= 0.f && ClearSegment(resident.position, threat->position))
+        else if (animal.strikeTimer <= 0.f)
         {
             animal.heading = std::atan2(offset.x, offset.z);
             const auto profession = ResidentProfessionAt(index);
@@ -3786,7 +3868,7 @@ bool FirstLevel::UpdateResidentForage(World& world, size_t index, int activityDa
         {
             animal.dailyRoute.pop_back();
         }
-        else if (dt > 0.f && !animal.walking)
+        else if (dt > 0.f && !animal.walking && !animal.MovementRecoveryPending())
         {
             forage.SkipBlockedTarget();
             animal.dailyRoute.clear();
@@ -4064,7 +4146,7 @@ bool FirstLevel::UpdateResidentSupplies(World& world, size_t index, int activity
         {
             animal.supplyRoute.pop_back();
         }
-        else if (dt > 0.f && !animal.walking)
+        else if (dt > 0.f && !animal.walking && !animal.MovementRecoveryPending())
         {
             animal.supplyRoute.clear();
             return false;
@@ -4265,7 +4347,7 @@ bool FirstLevel::UpdateResidentExpedition(size_t index, int activityDay, float d
     {
         animal.dailyRoute.pop_back();
     }
-    else if (!animal.walking)
+    else if (dt > 0.f && !animal.walking && !animal.MovementRecoveryPending())
     {
         animal.dailyRoute.clear();
     }
@@ -4393,7 +4475,7 @@ bool FirstLevel::UpdateResidentRoutine(World& world, size_t index, int activityD
         animal.dailyRoute.pop_back();
         animal.dailyArrived = animal.dailyRoute.empty();
     }
-    else if (dt > 0.f && !animal.walking)
+    else if (dt > 0.f && !animal.walking && !animal.MovementRecoveryPending())
     {
         animal.dailyRoute.clear();
     }
@@ -4471,7 +4553,7 @@ bool FirstLevel::UpdateResidentGarden(World& world, size_t index, float dt, bool
         {
             animal.gardenRoute.pop_back();
         }
-        else if (!animal.walking)
+        else if (dt > 0.f && !animal.walking && !animal.MovementRecoveryPending())
         {
             duty.Reset(12.f);
             animal.gardenRoute.clear();
@@ -4647,7 +4729,8 @@ bool FirstLevel::UpdateResidentFacilityRest(size_t index, float dt, bool& routeU
         {
             animal.dailyRoute.pop_back();
         }
-        if (rest.approachTime >= 15.f || (!animal.walking && !animal.dailyRoute.empty()))
+        if (rest.approachTime >= 15.f || (dt > 0.f && !animal.walking && !animal.dailyRoute.empty() &&
+                                          !animal.MovementRecoveryPending()))
         {
             animal.dailyRoute.clear();
             rest.End();
@@ -4669,9 +4752,33 @@ bool FirstLevel::UpdateResidentFacilityRest(size_t index, float dt, bool& routeU
     return resting;
 }
 
+void FirstLevel::SpawnResidentSuccessor(size_t index)
+{
+    auto& animal = animals[index];
+    const auto& previous = animal;
+    AnimalNPC successor;
+    successor.species = previous.species;
+    successor.house = previous.house;
+    successor.recruitedHouse = previous.recruitedHouse;
+    successor.recruitedRank = previous.recruitedRank;
+    successor.recruitmentOriginHouse = previous.recruitmentOriginHouse;
+    successor.settlementArrivalStage = previous.settlementArrivalStage;
+    successor.hasHabitat = previous.hasHabitat;
+    successor.affection = previous.affection;
+    successor.rewardStage = previous.rewardStage;
+    successor.succession = previous.succession + 1;
+    successor.wanderSeed = seed + static_cast<unsigned>(index) + successor.succession;
+    successor.appearance = ResidentAppearance::Variant(successor.species, successor.wanderSeed);
+    animal = std::move(successor);
+    animal.vitality = ResidentMaxVitality(index);
+    residents[index].position = residents[index].home;
+    animal.activityOrigin = residents[index].home;
+}
+
 void FirstLevel::UpdateResidents(World& world, float dt)
 {
     CpuScope scope(CpuMetric::Residents);
+    residentRecoveryRoutes = 2;
     const auto& climate = TimeWeatherManager::Instance().State();
     const int day = static_cast<int>(climate.dayOfYear);
     const int yearDays = static_cast<int>(TimeWeatherManager::Instance().Settings().daysPerSeason * 4);
@@ -4706,6 +4813,7 @@ void FirstLevel::UpdateResidents(World& world, float dt)
     bool searchedRoutine = false;
     const bool storm = climate.HasPrecipitation();
     std::array<bool, 6> stormOutdoorSpecies{};
+    std::vector<int> villageDutyCount(settlements.size());
     for (size_t i = 0; i < residents.size(); ++i)
     {
         const auto name = "resident/" + std::to_string(i);
@@ -4715,22 +4823,18 @@ void FirstLevel::UpdateResidents(World& world, float dt)
         {
             continue;
         }
+        if (animal.vitality <= 0 && ResidentSettlement(i) && !animal.visitingBase &&
+            animal.successorAt >= 0.)
+        {
+            continue;
+        }
         if (animal.successorAt >= 0.)
         {
             if (world.elapsed < animal.successorAt)
             {
                 continue;
             }
-            animal.successorAt = -1.;
-            ++animal.succession;
-            animal.growth = {};
-            animal.forage = {};
-            animal.vitality = ResidentMaxVitality(i);
-            animal.lastWorkDay = animal.lastEncounterDay = animal.lastForageDay = -1;
-            animal.hasAppeared = animal.playerHelped = animal.dailyArrived = animal.hasWanderGoal = false;
-            animal.dailyPhase = ResidentDailyPhase::Rest;
-            animal.appearance = ResidentAppearance::Variant(animal.species, seed + unsigned(i) + animal.succession);
-            resident.position = resident.home;
+            SpawnResidentSuccessor(i);
             RecordMonitorEvent("resident-life", resident.name, "후임 부임 · 일과 승계");
         }
         if (baseline > animal.growth.experience)
@@ -4742,6 +4846,12 @@ void FirstLevel::UpdateResidents(World& world, float dt)
                 previousVitality, previousMaximum, ResidentMaxVitality(i));
         }
         const float moveScale = WorldDevelopment::ProfessionStats(ResidentProfessionAt(i)).moveSpeed / 100.f;
+        if (!animal.movementAttempted)
+        {
+            animal.moveStall = 0.f;
+            animal.detouring = false;
+        }
+        animal.movementAttempted = false;
         animal.walking = false;
         animal.running = false;
         animal.strikeTimer = std::max(0.f, animal.strikeTimer - dt);
@@ -4752,6 +4862,21 @@ void FirstLevel::UpdateResidents(World& world, float dt)
         Biome habitat{};
         const bool hasHabitatType = animal.PreferredBiome(habitat);
         const bool onSchedule = ResidentOnSchedule(animal, climate);
+        const auto* village = ResidentSettlement(i);
+        const bool mayor = village && village->mayor == static_cast<int>(i);
+        bool villageDuty = mayor;
+        if (village && !mayor && animal.hasHabitat && animal.vitality > 0 && !animal.visitingBase &&
+            (!onSchedule || storm))
+        {
+            auto& assigned = villageDutyCount[village - settlements.data()];
+            villageDuty = assigned < WorldDevelopment::VillageDutyResidents;
+            assigned += villageDuty;
+        }
+        if (village && !mayor && !animal.visitingBase)
+        {
+            animal.villageDefense.UpdateRetreat(animal.vitality, ResidentMaxVitality(i), world.elapsed);
+        }
+        const bool onVillageRound = villageDuty && (!onSchedule || storm);
         const double activityHour = climate.hour < climate.sunrise ? climate.hour + 24. : climate.hour;
         const double errandStart = animal.species == AnimalSpecies::Owl ? 23. :
                                    animal.species == AnimalSpecies::Rabbit ? 17. : 12.;
@@ -4792,6 +4917,10 @@ void FirstLevel::UpdateResidents(World& world, float dt)
         }
         if (shelter != animal.shelter)
         {
+            if (mayor)
+            {
+                animal.dailyRoute.clear();
+            }
             if (animal.forage.target >= 0)
             {
                 animal.forage.Cancel();
@@ -4816,15 +4945,17 @@ void FirstLevel::UpdateResidents(World& world, float dt)
                                  residentTrade.resident == static_cast<int>(i) ||
                                  (speakingResident == static_cast<int>(i) && conversationGestureRemaining > 0.f) ||
                                  (giftExchange.resident == static_cast<int>(i) && giftExchange.remaining > 0.f);
-            const bool regularSchedule = ResidentOnSchedule(animal, climate);
+            const bool regularSchedule = onSchedule;
             const bool tutorialRabbit = baseTutorial.stage == BaseTutorialStage::Greeting &&
                                         animal.species == AnimalSpecies::Rabbit;
             // Keep an outdoor resident of each scheduled species, then split the rest.
             const auto species = static_cast<unsigned>(animal.species);
             const bool firstOutdoor = regularSchedule && storm && !stormOutdoorSpecies[species];
-            stormOutdoorSpecies[species] |= regularSchedule && storm;
-            const bool stormRetreat = regularSchedule && storm && !firstOutdoor && i % 2 == 0 && !tutorialRabbit;
-            const bool scheduled = regularSchedule && !stormRetreat;
+            stormOutdoorSpecies[species] |= regularSchedule && storm && !mayor;
+            const bool stormRetreat = regularSchedule && storm && !firstOutdoor &&
+                                      i % 2 == 0 && !tutorialRabbit && !villageDuty;
+            const bool scheduled = animal.villageDefense.retreating || villageDuty ||
+                                   (regularSchedule && !stormRetreat);
             animal.stormReturnRetry = stormRetreat ? std::max(0.f, animal.stormReturnRetry - dt) : 0.f;
             if (!regularSchedule && animal.schedule == ResidentSchedule::Uninitialized)
             {
@@ -4855,7 +4986,8 @@ void FirstLevel::UpdateResidents(World& world, float dt)
                     for (size_t house = 0; house < houses.size(); ++house)
                     {
                         const auto houseId = "house/" + std::to_string(house);
-                        if (!world.scene.Find(houseId) || !world.ActorActive(houseId))
+                        if ((villageDuty && HouseSettlement(house) != village) ||
+                            !world.scene.Find(houseId) || !world.ActorActive(houseId))
                         {
                             continue;
                         }
@@ -5016,8 +5148,60 @@ void FirstLevel::UpdateResidents(World& world, float dt)
             animal.facilityRest.End();
             animal.dailyRoute.clear();
         }
+        if (animal.villageDefense.retreating && village && village->mayor >= 0 && !animal.visitingBase)
+        {
+            animal.forage.Cancel();
+            if (!talkingNow)
+            {
+                const Vec3 refuge = residents[village->mayor].home;
+                if (Distance(resident.position, refuge) <= WorldDevelopment::VillageRefugeRadius)
+                {
+                    animal.villageDefense.Recover(animal.vitality, ResidentMaxVitality(i), dt);
+                    if (!animal.villageDefense.retreating)
+                    {
+                        FinishResidentEncounter(i, false);
+                    }
+                }
+                else
+                {
+                    MoveResidentStep(i, refuge, 4.f, dt);
+                }
+            }
+            continue;
+        }
         if (!intro.Active() && !talkingNow && UpdateResidentEncounter(world, i, dt))
         {
+            continue;
+        }
+        if (onVillageRound)
+        {
+            animal.forage.Cancel();
+            if (!talkingNow)
+            {
+                animal.dailyRetry = std::max(0.f, animal.dailyRetry - dt);
+                if (animal.dailyRoute.empty() && !searchedRoutine && animal.dailyRetry <= 0.f)
+                {
+                    searchedRoutine = true;
+                    animal.dailyRetry = 1.f;
+                    const Vec3 waypoint = WorldDevelopment::VillageDutyWaypoint(resident.home, world.elapsed, i);
+                    const Vec3 goal = CanWalk(waypoint) ? waypoint : resident.home;
+                    if (Distance(resident.position, goal) > .15f)
+                    {
+                        animal.dailyRoute = ResidentRoute(resident.position, goal);
+                    }
+                }
+                if (!animal.dailyRoute.empty())
+                {
+                    if (MoveResidentStep(i, animal.dailyRoute.back(), 1.65f, dt))
+                    {
+                        animal.dailyRoute.pop_back();
+                    }
+                    else if (dt > 0.f && !animal.walking && !animal.MovementRecoveryPending())
+                    {
+                        animal.dailyRoute.clear();
+                    }
+                }
+            }
             continue;
         }
         const bool needsRecovery = canRestAtFacility && ResidentNeedsRecovery(animal.vitality, ResidentMaxVitality(i));
@@ -5550,6 +5734,153 @@ void FirstLevel::ResolveResidentInvitation(World& world, bool accepted)
     Notify("고마워! 거점 마을에서 보자.");
 }
 
+int FirstLevel::FindCentralVillageRecruit(const Settlement& village, bool affordableOnly) const
+{
+    int recruit = -1;
+    float nearest = 96.f;
+    for (size_t i = 0; i < animals.size(); ++i)
+    {
+        const auto& candidate = animals[i];
+        if (candidate.species != animals[village.mayor].species || candidate.vitality <= 0 ||
+            !candidate.hasHabitat || candidate.visitingBase || ResidentSettlement(i) ||
+            static_cast<int>(i) == dialogueResident || static_cast<int>(i) == residentTrade.resident ||
+            ResidentProfessionAt(i) != WorldDevelopment::ResidentProfession::WanderingHunter ||
+            (affordableOnly && village.funds.savedGold < WorldDevelopment::HunterRecruitmentPrice(candidate.growth.Level())))
+        {
+            continue;
+        }
+        const float distance = Distance(residents[i].position, village.plaza);
+        if (distance < nearest)
+        {
+            recruit = static_cast<int>(i);
+            nearest = distance;
+        }
+    }
+    return recruit;
+}
+
+bool FirstLevel::RecruitCentralHunter(World& world, Settlement& village, size_t index)
+{
+    auto& candidate = animals[index];
+    const int price = WorldDevelopment::HunterRecruitmentPrice(candidate.growth.Level());
+    if (candidate.species != animals[village.mayor].species || candidate.vitality <= 0 ||
+        !candidate.hasHabitat || candidate.visitingBase || ResidentSettlement(index) ||
+        ResidentProfessionAt(index) != WorldDevelopment::ResidentProfession::WanderingHunter ||
+        Distance(residents[index].position, village.plaza) >= 96.f || village.funds.savedGold < price)
+    {
+        return false;
+    }
+
+    WorldDevelopment::VillageJobs occupied{};
+    int members = 0;
+    for (size_t i = 0; i < animals.size(); ++i)
+    {
+        if (animals[i].vitality > 0 && !animals[i].visitingBase && ResidentSettlement(i) == &village)
+        {
+            occupied[static_cast<size_t>(ResidentProfessionAt(i))]++;
+            ++members;
+        }
+    }
+
+    const int previousMaximum = ResidentMaxVitality(index);
+    candidate.recruitmentOriginHouse = candidate.house;
+    candidate.recruitedHouse = village.firstHouse + members % village.houseCount;
+    candidate.recruitedRank = WorldDevelopment::VillageRecruitRank(candidate.growth.Level(), occupied);
+    candidate.house = candidate.recruitedHouse;
+    candidate.vitality = WorldDevelopment::AdjustResidentHealth(
+        candidate.vitality, previousMaximum, ResidentMaxVitality(index));
+    candidate.encounter = ResidentEncounter::None;
+    candidate.threatId.clear();
+    candidate.dailyRoute.clear();
+    candidate.returnRoute.clear();
+    candidate.forage = {};
+    candidate.facilityRest = {};
+    candidate.expedition = {};
+    candidate.hasWanderGoal = false;
+    auto& resident = residents[index];
+    resident.home = resident.position = houses[candidate.house].position + houseApproachOffset;
+    candidate.activityOrigin = resident.home;
+    if (auto* actor = world.scene.Find("resident/" + std::to_string(index)))
+    {
+        world.scene.SetWorldPosition(actor->Id(), resident.home);
+    }
+    village.funds.savedGold -= price;
+    return true;
+}
+
+void FirstLevel::RecruitForVillageVacancies(World& world, float dt)
+{
+    if (!settlementsEnabled || baseTutorial.stage != BaseTutorialStage::Complete)
+    {
+        return;
+    }
+    vacancyRecruitmentScan -= dt;
+    if (vacancyRecruitmentScan > 0.f)
+    {
+        return;
+    }
+    vacancyRecruitmentScan = 2.f;
+    for (auto& village : settlements)
+    {
+        if (village.mayor < 0 || village.mayor == dialogueResident ||
+            animals[village.mayor].vitality <= 0 || animals[village.mayor].visitingBase)
+        {
+            continue;
+        }
+        int vacancies = 0;
+        int living = 0;
+        size_t emergencySlot = animals.size();
+        for (size_t i = 0; i < animals.size(); ++i)
+        {
+            const auto& animal = animals[i];
+            if (animal.hasHabitat && !animal.visitingBase && ResidentSettlement(i) == &village)
+            {
+                living += animal.vitality > 0;
+                if (animal.recruitedRank < 0 && animal.vitality <= 0 && animal.successorAt >= 0.)
+                {
+                    ++vacancies;
+                    emergencySlot = i;
+                }
+                else if (animal.recruitedRank >= 0 && animal.vitality > 0)
+                {
+                    --vacancies;
+                }
+            }
+        }
+        const bool emergencyDue = village.EmergencyRecruitDue(
+            living, world.elapsed, TimeWeatherManager::Instance().Settings().secondsPerDay);
+        if (vacancies > 0)
+        {
+            const int recruit = FindCentralVillageRecruit(village, true);
+            if (recruit >= 0 && RecruitCentralHunter(world, village, static_cast<size_t>(recruit)))
+            {
+                RecordMonitorEvent("settlement", "이장", std::string("전투 결원 충원 · ") + residents[recruit].name +
+                    " · " + WorldDevelopment::ProfessionName(ResidentProfessionAt(recruit)));
+                if (++living > 2)
+                {
+                    village.lowPopulationSince = -1.;
+                }
+            }
+            else if (emergencyDue && emergencySlot < animals.size())
+            {
+                SpawnResidentSuccessor(emergencySlot);
+                village.lowPopulationSince = living < 2 ? world.elapsed : -1.;
+                RecordMonitorEvent("settlement", village.Name(), "긴급 증원 · Lv.1 이주 주민 합류");
+            }
+        }
+    }
+    const auto& busyResident = residentTrade.actor.empty() ? dialogueVisitor : residentTrade.actor;
+    const auto recruitment = infiniteWorld.RecruitForVillageVacancy(world.scene, busyResident);
+    if (recruitment == InfiniteWorldManager::VillageRecruitment::Hunter)
+    {
+        RecordMonitorEvent("settlement", "외곽 마을 이장", "전투 결원 충원 · 떠돌이 사냥꾼 영입");
+    }
+    else if (recruitment == InfiniteWorldManager::VillageRecruitment::Emergency)
+    {
+        RecordMonitorEvent("settlement", "외곽 마을 이장", "긴급 증원 · Lv.1 이주 주민 합류");
+    }
+}
+
 bool FirstLevel::BeginMayorRecruitment()
 {
     centralRecruitCandidate = -1;
@@ -5566,19 +5897,7 @@ bool FirstLevel::BeginMayorRecruitment()
         {
             return false;
         }
-        float nearest = 96.f;
-        for (size_t i = 0; i < animals.size(); ++i)
-        {
-            const auto& candidate = animals[i];
-            const float distance = Distance(residents[i].position, village->plaza);
-            if (candidate.species == mayor.species && candidate.vitality > 0 && candidate.hasHabitat &&
-                !candidate.visitingBase && !ResidentSettlement(i) &&
-                ResidentProfessionAt(i) == WorldDevelopment::ResidentProfession::WanderingHunter && distance < nearest)
-            {
-                centralRecruitCandidate = static_cast<int>(i);
-                nearest = distance;
-            }
-        }
+        centralRecruitCandidate = FindCentralVillageRecruit(*village, false);
         if (centralRecruitCandidate < 0)
         {
             return false;
@@ -5608,49 +5927,11 @@ void FirstLevel::ResolveMayorRecruitment(World& world, bool accepted)
     bool hired = false;
     if (accepted && inRange && dialogueResident >= 0 && centralRecruitCandidate >= 0)
     {
-        const auto index = static_cast<size_t>(centralRecruitCandidate);
-        auto& candidate = animals[index];
         const auto* assigned = ResidentSettlement(dialogueResident);
-        if (assigned && assigned->mayor == dialogueResident && candidate.species == animals[dialogueResident].species &&
-            candidate.vitality > 0 && candidate.hasHabitat && !candidate.visitingBase && !ResidentSettlement(index))
+        if (assigned && assigned->mayor == dialogueResident)
         {
-            auto& village = settlements[assigned - settlements.data()];
-            const int price = WorldDevelopment::HunterRecruitmentPrice(candidate.growth.Level());
-            if (village.funds.savedGold >= price)
-            {
-                int rank = 0;
-                for (size_t i = 0; i < animals.size(); ++i)
-                {
-                    if (static_cast<int>(i) != village.mayor && ResidentSettlement(i) == &village)
-                    {
-                        ++rank;
-                    }
-                }
-                const int previousMaximum = ResidentMaxVitality(index);
-                candidate.recruitmentOriginHouse = candidate.house;
-                candidate.recruitedHouse = village.firstHouse + rank % village.houseCount;
-                candidate.recruitedRank = rank;
-                candidate.house = candidate.recruitedHouse;
-                candidate.vitality = WorldDevelopment::AdjustResidentHealth(
-                    candidate.vitality, previousMaximum, ResidentMaxVitality(index));
-                candidate.encounter = ResidentEncounter::None;
-                candidate.threatId.clear();
-                candidate.dailyRoute.clear();
-                candidate.returnRoute.clear();
-                candidate.forage = {};
-                candidate.facilityRest = {};
-                candidate.expedition = {};
-                candidate.hasWanderGoal = false;
-                auto& resident = residents[index];
-                resident.home = resident.position = houses[candidate.house].position + houseApproachOffset;
-                candidate.activityOrigin = resident.home;
-                if (auto* actor = world.scene.Find("resident/" + std::to_string(index)))
-                {
-                    world.scene.SetWorldPosition(actor->Id(), resident.home);
-                }
-                village.funds.savedGold -= price;
-                hired = true;
-            }
+            hired = RecruitCentralHunter(world, settlements[assigned - settlements.data()],
+                                        static_cast<size_t>(centralRecruitCandidate));
         }
     }
     else if (accepted && inRange)
@@ -5940,10 +6221,7 @@ bool FirstLevel::CanFillBucket(Vec3 position) const
 
 void FirstLevel::Interact(World& world, bool developerCompletion)
 {
-    if (!developerCompletion && InteractBoss(world))
-    {
-        return;
-    }
+
     if (!developerCompletion && InteractFacility(world))
     {
         return;
@@ -6444,7 +6722,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
                 }
                 else
                 {
-                    stats.AddExperience(30);
+                    AwardPlayerGrowth(30, "몬스터 처치");
                     DropMonsterReward(*enemy);
                     Notify("몬스터 처치 · R로 전리품 줍기");
                 }
@@ -6481,7 +6759,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
         }
         if (result == HarvestResult::Collected)
         {
-            stats.AddExperience(10);
+            AwardPlayerGrowth(10, "탐사지역 자원 채집");
             happyVisual = .9f;
             for (const auto& chunk : infiniteWorld.Chunks())
             {
@@ -6536,7 +6814,7 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
         }
         if (result == HarvestResult::Collected)
         {
-            stats.AddExperience(10);
+            AwardPlayerGrowth(10, "자원 채집");
             resource.ScheduleGrassRegrowth(world.elapsed);
             resource.ScheduleFruitRegrowth(world.elapsed, static_cast<unsigned>(world.neckAction.StrikeId() ^ seed));
             if (resource.Item() == ResourceItem::Wood)
@@ -6585,135 +6863,6 @@ void FirstLevel::ResolveNeckHit(World& world, Vec3 head, NeckAction action)
             Notify("손으로 약초를 모았어요. 피프에게 가져다주세요.");
         }
     }
-}
-
-void FirstLevel::SyncBoss(World& world) const
-{
-    const Vec3 home = GrizzlyBoss::Home(seed);
-    const auto coordinate = InfiniteWorldManager::Coordinate(home);
-    const std::string chunkId = "stream/" + std::to_string(seed) + "/" + std::to_string(coordinate.x) + "/" +
-                                std::to_string(coordinate.z);
-    const auto* parent = world.scene.Find(chunkId);
-    if (!parent)
-    {
-        return;
-    }
-    const ActorId owner = parent->Id();
-    const std::string id = GrizzlyBoss::Id(seed);
-    if (world.scene.WasDestroyed(id) || world.scene.WasDestroyed(id + "/den"))
-    {
-        if (auto* warning = world.scene.Find(id + "/warning"))
-        {
-            warning->SetActive(false);
-        }
-        return;
-    }
-    auto& marker = world.scene.Ensure(id + "/den", owner);
-    world.scene.SetWorldPosition(marker.Id(), home);
-    auto& body = world.scene.Ensure(id, owner);
-    world.scene.SetWorldPosition(body.Id(), grizzly.position);
-    body.SetActive(grizzly.Active() || grizzly.deathVisualRemaining > 0);
-    if (!world.scene.WasDestroyed(id + "/warning"))
-    {
-        auto& warning = world.scene.Ensure(id + "/warning", owner);
-        world.scene.SetWorldPosition(warning.Id(), grizzly.ImpactCenter());
-        warning.SetActive(grizzly.stage == GrizzlyStage::Windup || grizzly.stage == GrizzlyStage::Strike);
-    }
-    // No extra collider: damage/hit volumes are explicit, and cannot block streaming corridors.
-}
-
-bool FirstLevel::InteractBoss(World& world)
-{
-    const Vec3 home = GrizzlyBoss::Home(seed);
-    const auto* den = world.scene.Find(GrizzlyBoss::Id(seed) + "/den");
-    if (intro.Active() || stats.health <= 0 || world.scene.WasDestroyed(GrizzlyBoss::Id(seed)) ||
-        world.scene.WasDestroyed(GrizzlyBoss::Id(seed) + "/warning") || !den ||
-        !world.scene.IsActive(den->Id()) || Distance(world.player, home) > 4 ||
-        !ClearSegment(world.player, home))
-    {
-        return false;
-    }
-    if (grizzly.progress == 2)
-    {
-        if (inventory.Add(ResourceItem::WinterFur, 3))
-        {
-            grizzly.progress = 3;
-            RecordMonitorEvent("combat-event", "거대 그리즐리", "굴 보상 수령 · 거수의 겨울털 ×3");
-            Notify("거수의 겨울털 3개 획득. 강화 장비 제작은 후속 단계입니다.");
-        }
-        else
-        {
-            Notify("가방 공간이 부족합니다. 보상은 굴 표식에 보관되며 다시 R로 받을 수 있습니다.");
-        }
-        return true;
-    }
-    if (grizzly.progress == 3 || grizzly.Active())
-    {
-        Notify(grizzly.Active() ? "전투 중입니다. 공격 전조를 보고 피하세요."
-                                : "겨울잠 굴 · 격파 및 보상 수령 완료");
-        return true;
-    }
-    grizzly.progress = 1;
-    if (TimeWeatherManager::Instance().State().season != Season::Winter)
-    {
-        grizzly.confirmation = false;
-        Notify("겨울잠 굴의 흔적입니다. 겨울에 돌아와 동면을 방해하면 거대 그리즐리가 등장합니다.");
-        return true;
-    }
-    if (!grizzly.confirmation)
-    {
-        grizzly.confirmation = true;
-        Notify("겨울잠을 방해하시겠습니까? R를 다시 누르면 전투 시작 · 멀어지면 취소");
-        return true;
-    }
-    if (grizzly.Start(seed, true, infiniteWorld.Loaded(home), world.player))
-    {
-        infiniteWorld.ShowGrizzlyEntrance(grizzly.position);
-        bossAppearanceSoundPending = true;
-        world.neckAction.Reset();
-        Notify("겨울잠을 방해받은 거대 그리즐리! 전장 밖으로 물러나면 전투가 초기화됩니다.");
-        SyncBoss(world);
-    }
-    return true;
-}
-
-void FirstLevel::UpdateBoss(World& world, float seconds)
-{
-    CpuScope scope(CpuMetric::BossUpdate);
-    const Vec3 home = GrizzlyBoss::Home(seed);
-    const auto* den = world.scene.Find(GrizzlyBoss::Id(seed) + "/den");
-    const bool loaded = infiniteWorld.Loaded(home) && den && world.scene.IsActive(den->Id()) &&
-                        !world.scene.WasDestroyed(GrizzlyBoss::Id(seed)) &&
-                        !world.scene.WasDestroyed(GrizzlyBoss::Id(seed) + "/warning");
-    if (Distance(world.player, home) > 4)
-    {
-        grizzly.confirmation = false;
-    }
-    const int requested = grizzly.Update(seconds,
-                                         seed,
-                                         world.player,
-                                         stats.health > 0,
-                                         TimeWeatherManager::Instance().State().season == Season::Winter,
-                                         loaded,
-                                         [&](Vec3 point)
-                                         {
-                                             return CanWalk(point);
-                                         });
-    Profiler::Set(PerfCounter::BossActive, grizzly.Active() ? 1 : 0);
-    if (requested > 0)
-    {
-        Profiler::Add(PerfCounter::BossImpacts);
-        if (invulnerability <= 0 && ClearSegment(grizzly.ImpactCenter(), world.player))
-        {
-            const int attack = MonsterDamageForTime(requested, TimeWeatherManager::Instance().State().isNight);
-            stats.health = std::max(0, stats.health - std::max(1, attack - Defense()));
-            playerHitSoundPending = true;
-            invulnerability = .55f;
-            hurtVisual = .25f;
-            surpriseVisual = .8f;
-        }
-    }
-    SyncBoss(world);
 }
 
 bool FirstLevel::StartCraftedAttack(World& world, Vec3 target)
@@ -6824,7 +6973,7 @@ void FirstLevel::ResolveCraftedDamage(World& world, Vec3 center, float radius, i
                     }
                     if (infiniteWorld.DamageMonster(enemy.id, damage, world.scene))
                     {
-                        stats.AddExperience(30);
+                        AwardPlayerGrowth(30, "몬스터 처치");
                         DropMonsterReward(enemy);
                     }
                 }
@@ -6843,13 +6992,7 @@ void FirstLevel::ResolveCraftedDamage(World& world, Vec3 center, float radius, i
         }
     }
 #endif
-    if (grizzly.Active() && canHit(GrizzlyBoss::Id(seed), grizzly.position) &&
-        grizzly.Hit(damage, strike) && grizzly.progress == 2)
-    {
-        stats.AddExperience(90);
-        RecordMonitorEvent("combat-event", "거대 그리즐리", "격파 · 굴 표식에서 보상 수령 가능");
-        Notify("거대 그리즐리 격파! 굴 표식에서 R로 보상을 회수하세요.");
-    }
+
 }
 
 void FirstLevel::UpdateCraftedWeapons(World& world, float dt)
@@ -6910,27 +7053,6 @@ void FirstLevel::UpdateCraftedWeapons(World& world, float dt)
 void FirstLevel::Attack(World& world, Vec3 head)
 {
     CpuScope scope(CpuMetric::Combat);
-    const auto bossId = GrizzlyBoss::Id(seed);
-    if (grizzly.Active() && world.ActorActive(bossId) &&
-        (world.neckAction.Target().empty() || world.neckAction.Target() == bossId) &&
-        NeckActionComponent::Overlaps(head, grizzly.position + Vec3{0, 1.3f + grizzly.jumpHeight, 0}) &&
-        ClearSegment(world.player, grizzly.position))
-    {
-        if (grizzly.Hit(stats.Attack(), world.neckAction.StrikeId()))
-        {
-            Profiler::Add(PerfCounter::NeckHits);
-            if (grizzly.progress == 2)
-            {
-                stats.AddExperience(90);
-                RecordMonitorEvent("combat-event", "거대 그리즐리", "격파 · 굴 표식에서 보상 수령 가능");
-            }
-            Notify(grizzly.progress == 2 ? "거대 그리즐리 격파! 굴 표식에서 R로 보상을 회수하세요."
-                   : grizzly.stage == GrizzlyStage::Transition
-                       ? "분노의 포효! 2페이즈 시작 · 거리를 벌리세요."
-                       : "거대 그리즐리에게 타격 적중");
-        }
-        return;
-    }
     if (!guardActive)
         return;
 
@@ -6973,7 +7095,7 @@ void FirstLevel::Attack(World& world, Vec3 head)
 void FirstLevel::DefeatLevelEnemy(LevelEnemy& enemy)
 {
     enemy.beeDeathRemaining = HumanNPC::BeeDeathSeconds;
-    stats.AddExperience(30);
+    AwardPlayerGrowth(30, "몬스터 처치");
     ++stats.kills;
     LootBag bag;
     bag.instance = nextLootInstance++;
@@ -7038,7 +7160,6 @@ void FirstLevel::BeginDeath(World& world)
     stats.health = 0;
     residentTrade = {};
     playerVenom = {};
-    grizzly.Reset(seed);
     LootBag bag;
     bag.position = world.player;
     bag.showDeathMarker = true;
@@ -7305,7 +7426,7 @@ bool FirstLevel::RecoverLoot(World& world)
             if (recovered)
             {
                 RecordBaseTutorialHarvest(loose, pickupPoint);
-                stats.AddExperience(2);
+                AwardPlayerGrowth(2, "바닥 자원 줍기");
             }
         }
     }
@@ -7340,6 +7461,7 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
         return;
 
     size_t enemyIndex = 0;
+    int recoveryRoutes = 2;
     for (auto& enemy : enemies)
     {
         enemy.beeDeathRemaining = std::max(0.f, enemy.beeDeathRemaining - dt);
@@ -7348,7 +7470,8 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
         enemy.hitFlash = std::max(0.f, enemy.hitFlash - dt);
         const float combatGrowth = MonsterCombatGrowth(enemy.level);
         const float previousCooldown = enemy.attackCooldown;
-        enemy.attackCooldown = std::max(0.f, enemy.attackCooldown - dt * MonsterActionScale(combatGrowth));
+        const float attackTime = dt * MonsterAttackRate(MonsterSpecies::Bee, combatGrowth);
+        enemy.attackCooldown = std::max(0.f, enemy.attackCooldown - attackTime);
         const float remainingCooldown = enemy.attackCooldown;
         if (enemy.health <= 0)
         {
@@ -7373,16 +7496,39 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
         int playerCell = CellIndex(world.player);
         const bool chase = distance < 15.f * MonsterPursuitScale(combatGrowth) &&
                            playerCell >= 0 && layers[playerCell] != WorldLayer::Village;
-        Vec3 goal = chase ? world.player : enemy.actor.home;
+        const Vec3 goal = chase ? world.player : enemy.actor.home;
+        const Vec3 beforeMove = enemy.actor.position;
+        const bool needsMovement = previousCooldown <= HumanNPC::BeeRecoveryEnd &&
+                                   (!chase || distance > 1.5f) && Distance(goal, beforeMove) > .15f;
         enemy.routeTimer -= dt;
-        if (enemy.routeTimer <= 0 || Distance(enemy.actor.position, enemy.nextWaypoint) < .12f)
+        if (needsMovement && enemy.moveStall >= InfiniteWorldManager::MovementStallSeconds && recoveryRoutes > 0)
+        {
+            --recoveryRoutes;
+            Profiler::Add(PerfCounter::HumanRoutes);
+            const auto canWalk = [&](Vec3 point)
+            {
+                const int cell = CellIndex(point);
+                return cell >= 0 && layers[cell] != WorldLayer::Village && CanWalk(point);
+            };
+            if (!CanWalk(enemy.actor.position))
+            {
+                enemy.actor.position = InfiniteWorldManager::CollisionEscape(enemy.actor.position, canWalk);
+            }
+            enemy.nextWaypoint = InfiniteWorldManager::NextStep(enemy.actor.position, goal, canWalk);
+            if (Distance(enemy.actor.position, enemy.nextWaypoint) <= .15f)
+            {
+                enemy.nextWaypoint = InfiniteWorldManager::LocalDetour(enemy.actor.position, goal, canWalk);
+            }
+            enemy.moveStall = 0.f;
+            enemy.routeTimer = .9f;
+        }
+        else if (enemy.routeTimer <= 0 || Distance(enemy.actor.position, enemy.nextWaypoint) < .12f)
         {
             enemy.nextWaypoint = NextStep(enemy.actor.position, goal);
             enemy.routeTimer = .4f;
         }
 
-        if (previousCooldown <= HumanNPC::BeeRecoveryEnd &&
-            (!chase || distance > 1.5f) && Distance(goal, enemy.actor.position) > .15f)
+        if (needsMovement)
         {
             Vec3 direction = enemy.nextWaypoint - enemy.actor.position;
             float length = Distance(direction, {});
@@ -7400,6 +7546,9 @@ void FirstLevel::UpdateEnemies(World& world, float dt)
                 }
             }
         }
+
+        enemy.moveStall = needsMovement && Distance(beforeMove, enemy.actor.position) <= .001f
+            ? enemy.moveStall + dt : 0.f;
 
         if (chase && distance < 1.9f && remainingCooldown <= HumanNPC::BeeRecoveryEnd &&
             ClearSegment(enemy.actor.position, world.player))
@@ -8663,7 +8812,6 @@ void FirstLevel::Update(World& world, Input& input, float dt)
     infiniteWorld.AdvanceBossEntrances(dt);
     UpdateCraftedWeapons(world, dt);
     UpdateResidents(world, dt);
-    UpdateBoss(world, dt);
     if (stats.health <= 0)
     {
         BeginDeath(world);
@@ -8680,7 +8828,16 @@ void FirstLevel::Update(World& world, Input& input, float dt)
             residentTrade.resident != static_cast<int>(i) &&
             world.ActorActive("resident/" + std::to_string(i)))
         {
-            residentTargets.push_back({i, residents[i].position});
+            const auto* village = ResidentSettlement(i);
+            const Vec3 position = residents[i].position;
+            if (animal.villageDefense.Withdrawing(world.elapsed) ||
+                (animal.villageDefense.retreating && village && village->mayor >= 0 &&
+                 Distance(position, residents[village->mayor].home) <= WorldDevelopment::VillageRefugeRadius))
+            {
+                continue;
+            }
+            residentTargets.push_back({i, position,
+                InsideResidentVillage(i, position) ? &animal.villageDefense : nullptr});
         }
     }
     bool poisonedByBoss = false;
@@ -8691,7 +8848,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                                  stats.HasAnimalTrait(2) ? 16.f : 20.f,
                                                  [this](MonsterSpecies species, Vec3 position)
                                                  {
-                                                     stats.AddExperience(30);
+                                                     AwardPlayerGrowth(30, "독 피해로 몬스터 처치");
                                                      DropMonsterReward(species, position);
                                                      Notify("독 피해로 몬스터 처치 · R로 전리품 줍기");
                                                  },
@@ -8737,7 +8894,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                                              std::to_string(monster.growth.experience));
                                                  }, &poisonedByBoss, [this](const HumanNPC& boss)
                                                  {
-                                                     stats.AddExperience(30);
+                                                     AwardPlayerGrowth(30, "보스 처치");
                                                      DropMonsterReward(boss);
                                                  }, [this](const HumanNPC& resident, const HumanNPC& monster, bool retaliation)
                                                  {
@@ -8751,6 +8908,7 @@ void FirstLevel::Update(World& world, Input& input, float dt)
                                                  {
                                                      return ResidentDroppedSupply(world, position, home, target, item);
                                                  });
+    RecruitForVillageVacancies(world, dt);
     if (poisonedByBoss)
     {
         if (playerVenom.remaining <= 0.f)

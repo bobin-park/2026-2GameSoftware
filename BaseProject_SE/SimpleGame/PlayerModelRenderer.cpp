@@ -348,6 +348,7 @@ bool PlayerModelRenderer::Initialize()
         return false;
     }
     correction.Configure(model);
+    CacheToolMotion();
     std::cout << "player_3d_loaded bones=" << model.bones.size() << " vertices=" << model.vertices.size()
               << '\n';
     return true;
@@ -464,6 +465,66 @@ SceneMatrix PlayerModelRenderer::SocketMatrix() const
 SceneMatrix PlayerModelRenderer::RightToolMatrix() const
 {
     return placement * correction.RightToolSocket(playback);
+}
+
+void PlayerModelRenderer::CacheToolMotion()
+{
+    toolMotionReady = false;
+    constexpr unsigned action = 4;
+    if (model.clips[action].frames < 2)
+    {
+        return;
+    }
+    const auto findBone = [&](const char* name)
+    {
+        return std::find_if(model.bones.begin(), model.bones.end(), [&](const SkeletonBone& bone)
+        {
+            return bone.name == name;
+        });
+    };
+    const auto shoulder = findBone("upper_arm_R");
+    const auto hand = findBone("hand_R");
+    if (shoulder == model.bones.end() || hand == model.bones.end())
+    {
+        return;
+    }
+
+    CharacterPlayback swing;
+    for (size_t i = 0; i < toolMotion.size(); ++i)
+    {
+        const float progress = static_cast<float>(i) / (toolMotion.size() - 1);
+        swing.Update(model, {}, progress, static_cast<unsigned>(i), false, false, false, 0.f, action, progress);
+        correction.HoldRightTool(model, swing, CharacterTool::Axe);
+        const auto& bones = swing.WorldBones();
+        const Vec3 arm = bones[hand - model.bones.begin()].Point({}) -
+                         bones[shoulder - model.bones.begin()].Point({});
+        const auto socket = correction.RightToolSocket(swing);
+        const Vec3 shaft = socket.Point({0.f, 1.f, 0.f}) - socket.Point({});
+        // Project the authored arm and shaft onto the resident mesh's pitch plane.
+        toolMotion[i] = {std::atan2(-arm.z, -arm.y) + std::atan2(.22f, .87f),
+                         std::atan2(shaft.z, shaft.y)};
+    }
+    toolMotionReady = true;
+}
+
+bool PlayerModelRenderer::SampleToolMotion(float progress, ToolMotion& destination) const
+{
+    if (!toolMotionReady)
+    {
+        return false;
+    }
+    const float frame = std::max(0.f, std::min(1.f, progress)) * (toolMotion.size() - 1);
+    const auto first = static_cast<size_t>(frame);
+    const auto next = std::min(first + 1, toolMotion.size() - 1);
+    const float t = frame - static_cast<float>(first);
+    constexpr float fullTurn = 6.28318530718f;
+    const auto interpolate = [&](float a, float b)
+    {
+        return a + std::remainder(b - a, fullTurn) * t;
+    };
+    destination.arm = interpolate(toolMotion[first].arm, toolMotion[next].arm);
+    destination.grip = interpolate(toolMotion[first].grip, toolMotion[next].grip);
+    return true;
 }
 
 SceneMatrix PlayerModelRenderer::LeftFoodMatrix() const

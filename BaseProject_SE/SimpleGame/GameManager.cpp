@@ -28,38 +28,6 @@ void GameManager::Initialize(std::uint32_t seed)
     TimeWeatherManager::Instance().Configure(TimeWeatherSettings{}, seed);
 #ifndef NDEBUG
     debugClockStage = -1;
-    // Explicit opt-in for manual prototype QA; normal games and loading are unchanged.
-    char* bossPreview = nullptr;
-    size_t bossPreviewLength = 0;
-    const bool bossPreviewEnabled = _dupenv_s(&bossPreview, &bossPreviewLength, "SG_GRIZZLY_PREVIEW") == 0 &&
-                                    bossPreviewLength == 2 && bossPreview && bossPreview[0] == '1';
-    std::free(bossPreview);
-    if (bossPreviewEnabled)
-    {
-        auto& level = *world->firstLevel;
-        level.intro.stage = 8;
-        level.intro.speaking = false;
-        const auto settings = TimeWeatherManager::Instance().Settings();
-        TimeWeatherManager::Instance().Restore(settings,
-                                               settings.secondsPerDay *
-                                                   (settings.daysPerSeason * 3.0 + 1.0 / 3.0));
-        world->player = world->camera = GrizzlyBoss::Home(level.seed) + Vec3{0, 0, -7};
-        level.inventory.Add(ResourceItem::WinterCoat, 1);
-        level.inventory.Add(ResourceItem::TrailRation, 4);
-        for (int i = 0; i < Inventory::Capacity; ++i)
-        {
-            if (level.inventory.At(i).item == ResourceItem::WinterCoat)
-            {
-                level.inventory.Select(i / 8, i % 8);
-                level.inventory.Select(0, 0);
-                break;
-            }
-        }
-        level.notice = "[개발자 보스 시험] 겨울/굴 근처 시작 · 표식에서 R 두 번 · 클릭으로 공격";
-        level.noticeTimer = 12;
-        world->SynchronizeScene(false);
-        return;
-    }
 #endif
     world->firstLevel->EnableBaseCamp();
     world->firstLevel->EnableSettlements();
@@ -136,7 +104,6 @@ void GameManager::Update(float seconds, Input& input)
                 enemy.health += increase * 6;
             }
         }
-        level.grizzly.EnsureLevel(minimumLevel);
         level.notice = "[F9] 월드 NPC·몬스터 최소 15레벨";
         level.noticeTimer = 3.f;
     }

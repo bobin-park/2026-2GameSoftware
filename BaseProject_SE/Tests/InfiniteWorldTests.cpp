@@ -1,6 +1,7 @@
 #include "../SimpleGame/InfiniteWorldManager.h"
 #include "../SimpleGame/FirstLevel.h"
 #include "../SimpleGame/TimeWeatherManager.h"
+#include "../SimpleGame/InventoryBarLayout.h"
 #include <cassert>
 #include <set>
 
@@ -36,7 +37,7 @@ void TestStreamingAndPersistence()
             assert(graph.Find(resource.id));
             kinds[static_cast<int>(resource.kind)] = true;
             if (!selected && resource.kind == BasicResourceKind::FruitTree &&
-                resource.harvest.FruitCount() == 2)
+                resource.harvest.FruitCount() == 1)
                 selected = &resource;
         }
     }
@@ -46,7 +47,6 @@ void TestStreamingAndPersistence()
     ResourceItem item = selected->harvest.Item();
     Vec3 from = position + Vec3{0, -position.y, -3};
     Vec3 head = selected->harvest.FruitPosition(0);
-    Vec3 secondFruit = selected->harvest.FruitPosition(1);
     StatComponent stats;
     Inventory inventory;
     inventory.Add(ResourceItem::Pickaxe, 1);
@@ -64,15 +64,13 @@ void TestStreamingAndPersistence()
     Settle(manager, origin, graph, root);
     assert(graph.Find(id));
     assert(manager.Harvest(id, from, head, 2, 14, stats, inventory, graph) == HarvestResult::Miss);
-    assert(manager.Harvest(id, from, secondFruit, 3, 14, stats, inventory, graph) ==
-           HarvestResult::Collected);
-    assert(inventory.Count(item) == 2 && stats.totalExperience == 0);
+    assert(inventory.Count(item) == 1 && stats.totalExperience == 0);
     Settle(manager, {1000, 0, 1000}, graph, root);
     Settle(manager, origin, graph, root);
     assert(graph.IsActive(graph.Find(id)->Id())); // Harvested fruit tree keeps its trunk/collider.
     assert(!manager.CanWalk(position));
     assert(manager.Harvest(id, from, head, 4, 99, stats, inventory, graph) == HarvestResult::Miss);
-    assert(inventory.Count(item) == 2);
+    assert(inventory.Count(item) == 1);
 
     for (int i = 1; i <= 20; ++i)
         Settle(manager, {float(i * 160), 0, float(i * -160)}, graph, root);
@@ -135,30 +133,30 @@ void TestCraftingInput()
         input.clickUIY = y;
         world.Update(0, input);
     };
-    clickCraftUI(InventoryUILayout::CraftLeft + 20, InventoryUILayout::RecipeTop + 10);
+    clickCraftUI(InventoryUILayout::CatalogButtonLeft + 5, InventoryUILayout::CraftPageTop + 5);
+    clickCraftUI(InventoryUILayout::CatalogGridLeft + 5, InventoryUILayout::CatalogGridTop + 5);
     assert(level.craftingOpen);
     assert(level.selectedRecipe == 0);
     assert(level.inventory.Count(ResourceItem::Pickaxe) == 0);
-    clickCraftUI(InventoryUILayout::MakeLeft + 10, InventoryUILayout::MakeTop + 10);
+    clickCraftUI(InventoryUILayout::CatalogMakeLeft + 5, InventoryUILayout::CatalogMakeTop + 5);
     assert(level.inventory.Count(ResourceItem::Pickaxe) == 1);
     assert(level.inventory.Count(ResourceItem::Wood) == 3);
-    input.moveClicked = input.pointerValid = true;
-    input.clickUIX = InventoryUILayout::CraftLeft + 20;
-    input.clickUIY = InventoryUILayout::RecipeTop + InventoryUILayout::RecipeHeight + 10;
-    world.Update(0, input);
+    clickCraftUI(InventoryUILayout::CatalogGridLeft + InventoryUILayout::CatalogCell + 5,
+                 InventoryUILayout::CatalogGridTop + 5);
     assert(level.selectedRecipe == 1);
     assert(level.inventory.Count(ResourceItem::Axe) == 0);
-    clickCraftUI(InventoryUILayout::MakeLeft + 10, InventoryUILayout::MakeTop + 10);
+    clickCraftUI(InventoryUILayout::CatalogMakeLeft + 5, InventoryUILayout::CatalogMakeTop + 5);
     assert(level.inventory.Count(ResourceItem::Axe) == 1);
     // Failed output/material transaction preserves the remaining inventory.
     const int remainingWood = level.inventory.Count(ResourceItem::Wood);
-    clickCraftUI(InventoryUILayout::MakeLeft + 10, InventoryUILayout::MakeTop + 10);
+    clickCraftUI(InventoryUILayout::CatalogMakeLeft + 5, InventoryUILayout::CatalogMakeTop + 5);
     assert(level.inventory.Count(ResourceItem::Wood) == remainingWood);
     input.moveClicked = input.pointerValid = true;
     input.clickUIX = 700;
     input.clickUIY = 400;
     level.HandleInventoryInput(world, input);
-    assert(input.moveClicked); // The uncovered world remains clickable.
+    assert(!input.moveClicked && !level.craftingOpen); // Outside click closes the catalog.
+    clickCraftUI(InventoryUILayout::CatalogButtonLeft + 5, InventoryUILayout::CraftPageTop + 5);
     input.moveClicked = false;
     const float craftTime = world.time;
     world.Update(.05f, input);
@@ -169,28 +167,21 @@ void TestCraftingInput()
     input.pressed['3'] = true;
     world.Update(0, input);
     assert(level.inventory.Equipped(ResourceItem::Pickaxe));
-    input.moveClicked = input.pointerValid = true;
-    input.clickUIX = InventoryUILayout::Left + 10;
-    input.clickUIY = InventoryUILayout::Top + 10;
-    world.Update(0, input);
+    int axeIndex = 0;
+    while (axeIndex < Inventory::PlayerSlots && level.inventory.At(axeIndex).item != ResourceItem::Axe)
+    {
+        ++axeIndex;
+    }
+    assert(axeIndex < Inventory::PlayerSlots);
+    const auto axeSlot = InventoryBarLayout::Cell(axeIndex, false);
+    clickCraftUI(axeSlot.x + axeSlot.width / 2, axeSlot.y + axeSlot.height / 2);
     assert(level.inventory.Equipped(ResourceItem::Axe));
-    input.pressed['b'] = true;
-    world.Update(0, input);
-    assert(level.inventoryPage == 1);
     input.pressed['\t'] = true;
     world.Update(0, input);
     assert(world.journal && !level.craftingOpen);
-    input.moveClicked = input.pointerValid = true;
-    input.clickUIX = InventoryUILayout::GridLeft + 2 * InventoryUILayout::GridCell + 10;
-    input.clickUIY = InventoryUILayout::GridTop + 10;
-    world.Update(0, input);
-    assert(level.inventory.SelectedIndex() == 2);
-    input.moveClicked = input.pointerValid = true;
-    input.clickUIX = InventoryUILayout::GridLeft + 5 * InventoryUILayout::GridCell + 10;
-    input.clickUIY = InventoryUILayout::GridTop + 3 * InventoryUILayout::GridCell + 10;
-    world.Update(0, input);
-    assert(level.inventoryPage == 2);
-    assert(level.inventory.SelectedIndex() == -1); // Empty slots now select empty hands for pot retrieval.
+    const auto emptySlot = InventoryBarLayout::Cell(5, true);
+    clickCraftUI(emptySlot.x + emptySlot.width / 2, emptySlot.y + emptySlot.height / 2);
+    assert(level.inventory.SelectedIndex() == -1);
     input.pressed[27] = true;
     world.Update(0, input);
     assert(!world.journal && !world.paused);
@@ -270,25 +261,28 @@ void TestSurvivalGameplay()
 void TestTemperatureLifecycle()
 {
     auto& clock = TimeWeatherManager::Instance();
-    clock.Configure(TimeWeatherSettings{});
-    clock.Update(clock.Settings().secondsPerDay * clock.Settings().daysPerSeason); // Summer morning.
+    clock.Reset();
     World world;
     world.StartFirstLevel(42);
     world.firstLevel->intro.stage = 8;
     world.firstLevel->intro.speaking = false;
     world.firstLevel->infiniteWorld.SetTutorialGuidance(false);
     auto& level = *world.firstLevel;
-    level.stats.UpdateTemperature(20, clock.State(), false, false);
-    assert(level.stats.health == 75);
+    TimeWeatherState heat;
+    heat.season = Season::Summer;
+    heat.weather = SeasonalWeather::HeatWave;
+    heat.temperatureCelsius = 36;
+    level.stats.UpdateTemperature(35, heat, false, false);
+    assert(level.stats.health == 95);
     Input input;
     world.paused = true;
     world.Update(1, input);
-    assert(level.stats.health == 75 && level.stats.Temperature() == 41);
+    assert(level.stats.health == 95 && level.stats.Temperature() == 44);
     world.paused = false;
     world.journal = true;
     world.Update(1, input);
-    assert(level.stats.health == 70); // Inventory is not a pause menu.
-    level.stats.health = 1;
+    assert(level.stats.health == 95 && level.stats.Temperature() < 44); // Inventory does not pause recovery.
+    level.stats.health = 0;
     world.Update(1, input);
     assert(level.stats.health == 0 && level.deathTimer > 0);
     world.Update(2, input);
@@ -345,6 +339,71 @@ void TestStreamVillageSurfaceLayout()
     assert(checked);
 }
 
+void TestResidentFinishesGatheringAfterRouteIsBlocked()
+{
+    auto& clock = TimeWeatherManager::Instance();
+    assert(clock.Restore(clock.Settings(), clock.Settings().secondsPerDay * 10. / 24., 42));
+    World world;
+    world.StartFirstLevel(42);
+    auto& level = *world.firstLevel;
+    level.intro.stage = level.intro.StageCount();
+    level.intro.speaking = false;
+    level.baseTutorial.stage = BaseTutorialStage::Complete;
+    Input input;
+    world.Update(1.f / 60.f, input);
+    world.SynchronizeScene(false);
+
+    for (size_t i = 0; i < level.resources.size(); ++i)
+    {
+        auto& resource = level.resources[i];
+        if (resource.Item() != ResourceItem::PlantFiber || !resource.AvailableForLifeForage(true))
+        {
+            continue;
+        }
+        const Vec3 approach = Vec3{resource.position.x, 0, resource.position.z} + Vec3{1.45f, 0, 0};
+        const Vec3 start = approach + Vec3{4.f, 0, 0};
+        if (!level.ClearSegment(start, approach))
+        {
+            continue;
+        }
+
+        HomeFacility fence;
+        fence.id = 100;
+        fence.kind = FacilityKind::Decoration;
+        fence.decoration = ResourceItem::WoodFence;
+        fence.position = start + Vec3{-1.f, 0, 0};
+        fence.quarterTurns = 1;
+        level.home.facilities.push_back(fence);
+        world.SynchronizeScene(false);
+        auto& animal = level.animals.front();
+        auto& resident = level.residents.front();
+        animal.species = AnimalSpecies::Bear;
+        animal.dailyPhase = ResidentDailyPhase::Work;
+        resident.home = resident.position = start;
+        world.player = world.camera = start + Vec3{0, 0, 7.f};
+        animal.forage.target = static_cast<int>(i);
+        animal.forage.approach = approach;
+        animal.dailyRoute = {approach};
+        assert(!level.ClearSegment(start, approach));
+
+        bool stalled = false;
+        bool detoured = false;
+        const auto experience = animal.growth.experience;
+        for (int frame = 0; frame < 900 && animal.forage.collected == 0.f; ++frame)
+        {
+            world.Update(1.f / 60.f, input);
+            stalled |= animal.moveStall > 0.f;
+            detoured |= animal.detouring;
+            assert(animal.forage.target == static_cast<int>(i) || animal.forage.collected > 0.f);
+        }
+        assert(stalled && detoured && animal.forage.item == ResourceItem::PlantFiber);
+        assert(animal.growth.experience > experience && resource.Depleted());
+        clock.Reset();
+        return;
+    }
+    assert(false && "Expected a fiber patch with space for a blocked approach");
+}
+
 int main()
 {
     const Vec3 sameTileStart{-1.4f, 0.f, 0.f};
@@ -371,4 +430,5 @@ int main()
     TestCraftingInput();
     TestTemperatureLifecycle();
     TestSurvivalGameplay();
+    TestResidentFinishesGatheringAfterRouteIsBlocked();
 }

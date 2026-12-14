@@ -67,6 +67,7 @@ struct ResidentCombatTarget
 {
     size_t index;
     Vec3 position;
+    const WorldDevelopment::VillageDefense* protection = nullptr;
 };
 
 using MonsterGrowthObserver = std::function<void(const HumanNPC&, WorldDevelopment::LifeEvent)>;
@@ -168,8 +169,12 @@ public:
     const StreamVillageEconomy* VillageEconomyAt(ChunkCoordinate coordinate) const;
     void GrantVillageDebugLevels(SceneGraph& scene);
     static WorldDevelopment::ResidentProfession VillageProfession(const HumanNPC& npc);
-    std::string FindVillageRecruit(const HumanNPC& mayor) const;
+    std::string FindVillageRecruit(const HumanNPC& mayor, bool affordableOnly = false,
+                                  const std::string& busyResident = {}) const;
+    size_t AvailableRecruitSlot(const StreamVillageEconomy& economy) const;
     bool RecruitHunter(const HumanNPC& mayor, const std::string& hunterId, SceneGraph& scene);
+    enum class VillageRecruitment { None, Hunter, Emergency };
+    VillageRecruitment RecruitForVillageVacancy(SceneGraph& scene, const std::string& busyResident);
     std::int64_t GrowthBaseline(double elapsed) const;
     void Suspend(SceneGraph& scene);
     bool Loaded(Vec3 position) const;
@@ -208,9 +213,8 @@ public:
         float remaining = 0.f;
         unsigned style = 0;
     };
-    const std::array<BossEntrance, 4>& BossEntrances() const { return bossEntrances; }
+    const std::array<BossEntrance, 3>& BossEntrances() const { return bossEntrances; }
     void AdvanceBossEntrances(float dt);
-    void ShowGrizzlyEntrance(Vec3 position) { bossEntrances[3] = {position, BossEntrance::Duration, 2}; }
 #ifndef NDEBUG
     const char* SpawnDebugBoss(Vec3 position, SceneGraph& scene);
     const WorldChunk* DebugBossChunk() const;
@@ -255,6 +259,10 @@ public:
     static Vec3 ResourceOffset(std::uint32_t seed, int tileX, int tileZ, float maximumOffset);
     static bool OutsideVillageMap(Vec3 position);
     static Vec3 NextStep(Vec3 from, Vec3 to, const std::function<bool(Vec3)>& canWalk);
+    static Vec3 LocalDetour(Vec3 from, Vec3 goal, const std::function<bool(Vec3)>& canWalk,
+                            bool requireGoalConnection = false);
+    static Vec3 CollisionEscape(Vec3 from, const std::function<bool(Vec3)>& canWalk);
+    static constexpr float MovementStallSeconds = 1.f;
 
 private:
     struct SeasonalBossRecord
@@ -270,7 +278,7 @@ private:
     std::array<SeasonalBossRecord, 2> seasonalBosses{};
     SeasonalBossRecord debugBossRecord;
     bool bossAppearancePending = false;
-    std::array<BossEntrance, 4> bossEntrances{};
+    std::array<BossEntrance, 3> bossEntrances{};
     void UpdateSeasonalBosses(Vec3 player, SceneGraph& scene);
     void SpawnBossMinions(WorldChunk& chunk, HumanNPC& boss, SceneGraph& scene, unsigned count);
     bool UpdateSeasonalBoss(HumanNPC& boss, float seconds, Vec3 player, bool playerInDanger,

@@ -63,7 +63,6 @@ enum class CpuMetric
     EnvironmentMaterials,
     SkeletonImport,
     AnimationSample,
-    BossUpdate,
     AudioEffects,
     Count
 };
@@ -175,8 +174,6 @@ enum class PerfCounter
     AnimationUniformBytes,
     FireLightSources,
     TailTorchActive,
-    BossActive,
-    BossImpacts,
     PlayerModelVertices,
     PlayerModelTextureBytes,
     EnvironmentLodHigh,

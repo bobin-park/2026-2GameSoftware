@@ -100,6 +100,10 @@ const char* MonsterCombatState(const HumanNPC& npc, bool paused)
     {
         return "피격 · 경직";
     }
+    if (npc.attackProjectile.remainingRange > 0.f)
+    {
+        return npc.species == MonsterSpecies::Bee ? "벌침 비행 중" : "독액 비행 중";
+    }
     if (npc.species == MonsterSpecies::Pillbug)
     {
         switch (npc.pillbug.phase)
@@ -115,7 +119,15 @@ const char* MonsterCombatState(const HumanNPC& npc, bool paused)
         const bool bee = npc.species == MonsterSpecies::Bee;
         const float impact = bee ? HumanNPC::BeeImpact : HumanNPC::ScorpionImpact;
         const float recovery = bee ? HumanNPC::BeeRecoveryEnd : HumanNPC::ScorpionRecoveryEnd;
-        return npc.attackCooldown > impact ? "공격 준비" : npc.attackCooldown > recovery ? "공격" : "회복";
+        if (npc.attackCooldown > impact)
+        {
+            return npc.stabsSinceShot < HumanNPC::StabsBeforeShot ? "찌르기 준비" :
+                   npc.species == MonsterSpecies::Bee ? "벌침 발사 준비" : "독액 발사 준비";
+        }
+        if (npc.attackCooldown > recovery)
+        {
+            return "공격 후 회복";
+        }
     }
     switch (npc.state)
     {
@@ -124,6 +136,19 @@ const char* MonsterCombatState(const HumanNPC& npc, bool paused)
     case HumanState::Flee: return "도주";
     default: return "배회";
     }
+}
+
+const char* HarvestToolActivity(ResourceItem item, bool axe, bool pickaxe)
+{
+    if (item == ResourceItem::Wood && axe)
+    {
+        return "도끼로 벌목 중";
+    }
+    if (item == ResourceItem::Stone && pickaxe)
+    {
+        return "곡괭이로 채석 중";
+    }
+    return nullptr;
 }
 
 std::string ItemStackLabel(const ItemSlot& slot)
@@ -313,17 +338,20 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
         {"주민 초대", "종별 호감도 99부터 대화한 주민 한 명을 초대할 수 있습니다. 수락 시 해당 종 호감도는 0이 됩니다.", "구현", "AnimalNPC"},
         {"주민 호감도", "주민 한 명당 하루 첫 대화 +5가 같은 종의 공유 호감도에 누적됩니다.", "구현", "FirstLevel"},
         {"주민 장비 성장", "손채집 가능 · 벌목 3레벨 이상 및 도끼 보유 · 채석 5레벨 이상 및 곡괭이 보유 · 7레벨 전투봉(반격 피해 +6) · 등껍질 조끼는 대장장이 제작 후 진열대에서 수령(기본 피해 감소 3, 최소 피해 1)", "구현", "WorldDevelopment"},
+        {"마을 전투와 긴급 증원", "마을 안에서 주민 한 명을 동시에 공격하는 몬스터는 한 마리입니다. 마을 주민은 HP 35% 이하에서 이장 집 앞으로 후퇴합니다. 처음 5초 동안 추가 공격을 피하고 HP 70% 이상에서 일과를 재개합니다. 이장 포함 생존자가 두 명 이하로 하루 동안 유지되면 Lv.1 이주 주민을 한 명 충원합니다.", "구현", "VillageEconomy"},
         {"주민 체력 회복", "체력 60% 이하인 주민은 음식이나 의자 휴식을 우선합니다. 의자에서 5초 휴식하면 최대 체력의 25%를 회복하고, 체력 25% 이하에서는 땀이 보입니다.", "구현", "ResidentFacilityRest"},
-        {"주민 직업", "기본 직업은 한 명씩 배정하고, 추가 주민은 석공·목수·약초꾼·순찰대원 순서로 배정합니다. 대장장이와 약초꾼은 12레벨에 직업을 얻습니다. 이장은 대화로 같은 종 떠돌이 사냥꾼을 마을 금화로 영입할 수 있습니다.", "구현", "WorldDevelopment"},
+        {"주민 직업", "기본 직업은 한 명씩 배정하고, 추가 주민은 석공·목수·약초꾼·순찰대원 순서로 배정합니다. 일반 주민은 7레벨에 직업을 얻습니다. 전투로 결원이 생기면 이장이 같은 종 떠돌이 사냥꾼을 마을 금화로 자동 영입합니다. 영입된 주민은 레벨에 맞는 직업 중 마을에 없는 직업을 먼저 맡습니다. 이장과 대화해 직접 영입할 수도 있습니다.", "구현", "WorldDevelopment"},
         {"약초꾼 텃밭 일과", "50레벨 텃밭 공사가 끝나면 물통을 들고 가까운 연못으로 이동합니다. 물을 길어 5초간 텃밭을 돌본 뒤 당근 3개를 공동 상자에 보관합니다. 연못이 얼거나 접근할 수 없으면 기존 일과를 합니다.", "구현", "VillageEconomy"},
-        {"약초꾼", "마을에서 별도로 배정된 주민이 12레벨에 약초꾼이 됩니다. 식물 섬유, 버섯, 밤꽃과 기후 약초를 우선 채집합니다.", "구현", "WorldDevelopment"},
-        {"이장", "마을 이장은 1레벨부터 초록색 금장 모자를 씁니다. 몬스터에게 피해를 받지 않으며 전투봉으로 강하게 반격합니다.", "구현", "WorldDevelopment"},
+        {"약초꾼", "마을에서 별도로 배정된 주민이 7레벨에 약초꾼이 됩니다. 식물 섬유, 버섯, 밤꽃과 기후 약초를 우선 채집합니다.", "구현", "WorldDevelopment"},
+        {"이장", "마을 이장은 1레벨부터 초록색 금장 모자를 씁니다. 활동 시간이 끝나거나 비·눈이 오면 일반 주민 최대 두 명과 함께 집 앞을 순찰합니다. 몬스터에게 피해를 받지 않으며 전투봉으로 강하게 반격합니다.", "구현", "WorldDevelopment"},
         {"주민 거래", "아이템을 주민에게 드래그한 뒤 1 판매·2 선물. 곰–꿀방울, 토끼–당근, 미어켓–점토, 부엉이–목재는 판매가 2배입니다.", "구현", "FirstLevel"},
-        {"몬스터 전투 성장", "일반 몬스터는 레벨당 추적 거리와 이동 속도가 1.5%, 공격 진행 속도가 2% 증가합니다. 21레벨에서 전투 속도 보너스가 상한에 도달하며 피격 경직은 짧아집니다.", "구현", "HumanNPC"},
+        {"벌·전갈 원거리 공격", "벌과 전갈은 근접 찌르기 5회 후 원거리 발사 1회를 반복합니다. 벌은 벌침 한 발을 직선으로 쏘고 전갈은 독액을 발사합니다. 이동 중인 대상도 투사체 경로에 닿으면 피해를 받고, 장애물은 발사를 막습니다.", "구현", "InfiniteWorldManager"},
+        {"주민 도구 모션", "주민의 벌목과 채석에는 플레이어 도구 사용 모션의 오른팔과 손잡이 움직임을 체형에 맞춰 적용합니다.", "구현", "SpriteWorldRenderer"},
+        {"몬스터 전투 성장", "일반 몬스터는 레벨당 추적 거리와 이동 속도가 1.5%, 공격 진행 속도가 2% 증가합니다. 벌과 전갈은 기본 공격 진행 속도의 70%를 적용한 뒤 레벨 보너스를 받습니다. 21레벨에서 전투 속도 보너스가 상한에 도달하며 피격 경직은 짧아집니다.", "구현", "HumanNPC"},
         {"월드 성장", "주민과 일반 몬스터의 경험치에 경과한 월드 하루당 8 XP의 기준치를 적용합니다.", "구현", "InfiniteWorldManager"},
-        {"마을 레벨과 공사", "금고 수입 1골드당 마을 경험치 1을 얻고 12 경험치마다 레벨이 오릅니다. 5레벨 단위로 공사가 열리고 금고에서 비용을 지불합니다. 개발 빌드 F10은 모든 마을을 5레벨 올리고 해당 공사를 즉시 완료합니다.", "구현", "WorldDevelopment"},
+        {"마을 레벨과 공사", "금고 수입 1골드당 마을 경험치 1을 얻고 12 경험치마다 레벨이 오릅니다. 5레벨 단위로 공사가 열리고 금고에서 비용을 지불합니다. 개발 빌드 F10은 중앙 마을과 로드된 외곽 마을을 5레벨 올리고 해당 공사를 즉시 완료합니다.", "구현", "WorldDevelopment"},
         {"주민과 몬스터의 전투", "일반 몬스터가 선공하고 주민은 피격 시 반격합니다. 주민의 반격 간격은 1레벨 2.30초에서 21레벨 1.15초까지 줄어듭니다.", "구현", "InfiniteWorldManager"},
-        {"보스 등장 효과음", "계절 보스 최초 등장, 겨울 굴 전투 시작, F5 테스트 소환 때 재생됩니다.", "구현", "boss-appearance.wav"},
+        {"보스 등장 효과음", "보스 최초 등장, F5 테스트 소환 때 재생됩니다.", "구현", "boss-appearance.wav"},
         {"생존", "포만감·체온·HP와 횃불, 기후 장비가 생존에 영향을 줍니다.", "구현", "SurvivalComponent"},
         {"저장", "지역·튜토리얼·채집·방문 주민을 복원합니다.", "구현", "SaveSystem"}};
     const auto ingredients = [](const auto& cost)
@@ -985,18 +1013,31 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
         const bool stormRunning = animal.running && time.HasPrecipitation() &&
                                   animal.encounter == ResidentEncounter::None;
         running += active && !indoor && stormRunning;
+        const auto profession = level->ResidentProfessionAt(i);
         const bool pending = level->ResidentInvitationPending() && level->dialogueResident == static_cast<int>(i);
         const bool canInvite = level->HasBaseCamp() && animal.affection >= 99 && !animal.visitingBase &&
-                               animal.successorAt < 0.;
+                               animal.successorAt < 0. && animal.vitality > 0 &&
+                               profession != WorldDevelopment::ResidentProfession::Mayor;
         invited += animal.visitingBase;
         eligible += canInvite;
         const char* facilityActivity = FacilityActivity(animal.facilityRest);
         const char* gardenActivity = animal.gardenDuty.Activity();
         const bool producing = animal.production.Weight(world.elapsed) > 0.f;
+        const bool mayorOnDuty = profession == WorldDevelopment::ResidentProfession::Mayor &&
+            (!level->ResidentOnSchedule(animal, time) || time.HasPrecipitation());
+        const auto target = static_cast<size_t>(animal.forage.target);
+        const char* toolActivity = animal.forage.progress > 0.f && !animal.walking &&
+            target < level->resources.size() ? HarvestToolActivity(level->resources[target].Item(),
+                                                                  animal.hasVillageAxe, animal.hasVillagePickaxe)
+                                             : nullptr;
         const char* behavior = indoor ? "실내"
                                : !active ? "비활동"
                                : world.paused ? "일시정지"
                                : level->dialogueResident == static_cast<int>(i) ? "대화 중"
+                               : animal.detouring ? "장애물 우회 중"
+                               : animal.moveStall > 0.f ? "길이 막힘 · 경로 확인 중"
+                               : animal.villageDefense.retreating ? "이장 집 앞으로 후퇴·회복 중"
+                               : mayorOnDuty ? (animal.walking ? "마을 집 앞 순찰 중" : "마을 지킴이 근무 중")
                                : stormRunning ? "비·눈을 피해 뛰는 중"
                                : animal.schedule == ResidentSchedule::Returning && !animal.visitingBase ? "귀가 중"
                                : animal.atShelter && animal.shelter == ResidentShelter::Shade ? "나무 그늘에서 쉬는 중"
@@ -1010,6 +1051,7 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
                                : facilityActivity ? facilityActivity
                                : animal.furniturePause > 0.f ? "거점 가구 둘러보는 중"
                                : animal.furnitureVisit ? "거점 가구로 이동 중"
+                               : toolActivity ? toolActivity
                                : animal.walking ? "이동 중" : "대기";
         const char* name = resident.name ? resident.name : species;
         const auto index = static_cast<int>(i);
@@ -1052,9 +1094,13 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
             snapshot.gameplay.push_back({"resident-village-equipment", revision + id,
                                          equipment.empty() ? "수령 장비 없음" : equipment});
         }
+        const bool recoveringRoute = active && !world.paused && animal.MovementRecoveryPending();
         snapshot.gameplay.push_back({"resident-daily", revision + id,
-            "Lv." + std::to_string(animal.growth.Level()) + " · XP " + std::to_string(animal.growth.experience) + " · " + WorldDevelopment::ProfessionName(level->ResidentProfessionAt(i)) + " · " +
-                (animal.successorAt >= 0. ? "후임 대기" : level->ResidentDailyActivity(i))});
+            "Lv." + std::to_string(animal.growth.Level()) + " · XP " + std::to_string(animal.growth.experience) +
+                " · " + WorldDevelopment::ProfessionName(profession) + " · " +
+                (animal.successorAt >= 0. ? (level->ResidentSettlement(i) ? "전투 결원" : "후임 대기")
+                    : recoveringRoute || mayorOnDuty || toolActivity ? behavior : level->ResidentDailyActivity(i)) +
+                (recoveringRoute && animal.forage.target >= 0 ? " · 채집 목표 유지" : "")});
         if (animal.encounter != ResidentEncounter::None)
         {
             snapshot.gameplay.push_back({"resident-encounter", revision + id,
@@ -1183,10 +1229,31 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
             const char* gardenActivity = human.gardenDuty.Activity();
             const auto* economy = level->infiniteWorld.VillageEconomyAt(entry.first);
             const auto* worker = economy && human.villageSlot >= 0 ? &economy->workers[human.villageSlot] : nullptr;
+            AnimalNPC localResident;
+            localResident.species = StreamResidentSpecies(chunk.biome);
+            const bool mayorOnDuty = human.villageSlot == static_cast<int>(StreamVillage::MayorSlot) &&
+                (!localResident.Active(time) || time.HasPrecipitation());
+            const char* toolActivity = nullptr;
+            if (worker && human.forage.progress > 0.f && !human.moving)
+            {
+                const auto& chunks = level->infiniteWorld.Chunks();
+                const auto site = chunks.find({human.forageChunkX, human.forageChunkZ});
+                const auto target = static_cast<size_t>(human.forage.target);
+                if (site != chunks.end() && target < site->second.resources.size() &&
+                    !site->second.resources[target].loose)
+                {
+                    toolActivity = HarvestToolActivity(site->second.resources[target].harvest.Item(),
+                                                       worker->axe, worker->pickaxe);
+                }
+            }
             const char* state = world.paused ? "일시정지"
+                                : !monster && human.villageDefense.retreating ? "이장 집 앞으로 후퇴·회복 중"
                                 : !monster && !human.retaliateAgainst.empty()
                                     ? (human.growth.Level() >= WorldDevelopment::ResidentProfessionLevel
                                            ? "몬스터 사냥 중" : "반격 중")
+                                : human.moveStall > 0.f ? "길이 막힘 · 경로 확인 중"
+                                : human.moving && Distance(human.waypoint, human.goal) > .15f ? "우회 경로 이동 중"
+                                : mayorOnDuty ? (human.moving ? "마을 집 앞 순찰 중" : "마을 지킴이 근무 중")
                                 : gardenActivity ? gardenActivity
                                 : worker && worker->production.Weight(world.elapsed) > 0.f ? "공동 작업 제작 중"
                                 : human.expedition.phase == ResidentExpedition::Phase::Scout ? "마을 밖 탐사 중"
@@ -1194,6 +1261,7 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
                                 : worker && worker->item != ResourceItem::Count && worker->cargo == ResidentCargo::Prepared
                                     ? "완성품을 진열대로 운반 중"
                                 : facilityActivity ? facilityActivity
+                                : toolActivity ? toolActivity
                                 : human.forage.progress > 0.f ? "채집 중"
                                 : human.forage.target >= 0 ? "채집물로 이동 중"
                                 : monster ? MonsterCombatState(human, false) : HumanStateName(human.state);
@@ -1216,6 +1284,11 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
                                      " · " + state;
                 detail += " · ";
                 detail += WorldDevelopment::ProfessionName(human.Profession());
+                if (human.forage.target >= 0 && human.forage.progress == 0.f &&
+                    (human.moveStall > 0.f || (human.moving && Distance(human.waypoint, human.goal) > .15f)))
+                {
+                    detail += " · 채집 목표 유지";
+                }
                 if (!human.retaliateAgainst.empty())
                 {
                     detail += " · 대상 " + human.retaliateAgainst;
@@ -1224,16 +1297,7 @@ monitoring::Snapshot Collect(const World& world, bool startMenuOpen, bool reveal
             }
         }
     }
-    if (level->grizzly.Active() && world.scene.Find(GrizzlyBoss::Id(level->seed)))
-    {
-        snapshot.gameplay.push_back({"combat-live", "거대 그리즐리",
-                                     "체력 " + std::to_string(level->grizzly.health) + "/" +
-                                         std::to_string(GrizzlyBoss::MaximumHealth) + " · " +
-                                         level->grizzly.PatternName()});
-        snapshot.entities.push_back({GrizzlyBoss::Id(level->seed), "거대 그리즐리",
-                                     level->grizzly.PatternName(), "exploration", true,
-                                     position(level->grizzly.position)});
-    }
+
     return snapshot;
 }
 } // namespace

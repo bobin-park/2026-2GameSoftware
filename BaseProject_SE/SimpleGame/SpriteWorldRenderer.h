@@ -74,8 +74,6 @@ private:
     GLuint riverWater = 0, riverBanks = 0;
     GLuint homeAtlas = 0;
     GLuint fireAtlas = 0, torchAtlas = 0;
-    GLuint grizzlyAtlas = 0;
-    std::uint64_t grizzlyAtlasBytes = 0;
     std::uint64_t fireAtlasBytes = 0, torchAtlasBytes = 0;
     GLint fireCountLocation = -1, fireLightsLocation = -1;
     std::uint64_t homeAtlasBytes = 0;

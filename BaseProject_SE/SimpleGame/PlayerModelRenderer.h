@@ -45,6 +45,12 @@ public:
     Vec3 Socket() const;
     SceneMatrix SocketMatrix() const;
     SceneMatrix RightToolMatrix() const;
+    struct ToolMotion
+    {
+        float arm = 0.f;
+        float grip = 0.f;
+    };
+    bool SampleToolMotion(float progress, ToolMotion& destination) const;
     SceneMatrix LeftFoodMatrix() const;
     Vec3 BonePoint(const char* name) const;
     SceneMatrix AttachmentMatrix(const char* bone, float floorOffset) const;
@@ -57,7 +63,11 @@ public:
     void RenderPortrait();
 
 private:
+    void CacheToolMotion();
+
     CharacterModel model;
+    std::array<ToolMotion, 49> toolMotion{};
+    bool toolMotionReady = false;
     CharacterPlayback playback;
     CharacterPoseCorrection correction;
     CharacterExpression expression;

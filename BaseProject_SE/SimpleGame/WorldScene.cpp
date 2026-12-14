@@ -357,7 +357,6 @@ void World::SynchronizeScene(bool readBack)
                 }
             }
         }
-        firstLevel->SyncBoss(*this);
     }
     else
     {
@@ -516,14 +515,7 @@ World::ClickTarget World::PickClickTarget(Vec3 cursor, bool hovering, bool resid
                 }
             }
         }
-        if (firstLevel->grizzly.Active())
-        {
-            consider(GrizzlyBoss::Id(firstLevel->seed),
-                     firstLevel->grizzly.position,
-                     4.4f,
-                     NeckAction::Attack, false, ResourceItem::Count, {}, "거대 그리즐리",
-                     firstLevel->grizzly.level > 1 ? firstLevel->grizzly.level : 0);
-        }
+
         if (firstLevel->welcomeActive && !firstLevel->welcomeComplete)
         {
             if (!firstLevel->welcomeResin)

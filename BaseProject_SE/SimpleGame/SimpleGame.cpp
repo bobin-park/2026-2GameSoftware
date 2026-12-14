@@ -411,18 +411,10 @@ void Key(GLFWwindow*, int key, int, int action, int)
         input.Key(static_cast<unsigned char>(code), action == GLFW_PRESS);
 }
 
-void Focus(GLFWwindow*, int focused)
+void Focus(GLFWwindow*, int)
 {
     input.Clear();
     pointerKnown = false;
-    accumulator = 0;
-    previous = Clock::now();
-    if (!focused && world)
-    {
-        world->giraffe.Cancel();
-        world->neckAction.Reset();
-        world->paused = true;
-    }
 }
 
 void Pointer(GLFWwindow* handle, double x, double y)
@@ -653,9 +645,8 @@ void Idle(void)
         if (auto* level = world->firstLevel.get())
         {
             const bool worldBossAppeared = level->infiniteWorld.ConsumeBossAppearance();
-            if (worldBossAppeared || level->bossAppearanceSoundPending)
+            if (worldBossAppeared)
             {
-                level->bossAppearanceSoundPending = false;
                 PlayEffect(bossAppearanceEffect);
             }
             if (level->questCompleteSoundPending)
@@ -822,12 +813,7 @@ int main()
         glfwPollEvents();
         if (glfwWindowShouldClose(window))
             break;
-        if (!glfwGetWindowAttrib(window, GLFW_FOCUSED) || glfwGetWindowAttrib(window, GLFW_ICONIFIED))
-        {
-            Focus(window, GLFW_FALSE);
-            glfwWaitEventsTimeout(.1);
-            continue;
-        }
+        const bool minimized = glfwGetWindowAttrib(window, GLFW_ICONIFIED) == GLFW_TRUE;
         if (pointerKnown)
         {
             double x, y;
@@ -835,7 +821,14 @@ int main()
             Pointer(window, x, y);
         }
         Idle();
-        RenderScene();
+        if (minimized)
+        {
+            glfwWaitEventsTimeout(1.0 / 60.0);
+        }
+        else
+        {
+            RenderScene();
+        }
     }
     return 0;
 }

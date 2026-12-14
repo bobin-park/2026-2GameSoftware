@@ -160,7 +160,7 @@ def resident_vertices(rest, phase, reaching):
 
 
 def resident_atlas():
-    setup_camera((1.85, -4, 1.9), (0, 0, .61), 2.05)
+    setup_camera((1.85, -4, 2.2), (0, 0, 1.30), 3.25)
     rabbit = solid_model("resident-rabbit")
     smile = solid_model("resident-rabbit-smile")
     cold = solid_model("resident-rabbit-cold")
@@ -169,11 +169,11 @@ def resident_atlas():
     points = vertices.reshape(-1, 3)
     rest = np.column_stack((points[:, 0], points[:, 2], -points[:, 1]))
     frames = []
-    for clip in range(5):
+    for clip in range(6):
         for tick in range(12):
             t = tick / 11
             envelope = np.sin(t * np.pi)
-            pose = smile if clip == 1 and envelope > .2 else cold if clip == 3 else rabbit
+            pose = cold if clip == 3 else rabbit
             for obj in (rabbit, smile, cold):
                 obj.hide_render = obj != pose
             pose.rotation_euler = (0, 0, 0)
@@ -201,12 +201,21 @@ def resident_atlas():
             else:
                 pose.rotation_euler.x = .09 * envelope if clip == 4 else .025 * np.sin(t * 2 * np.pi)
                 pose.location.z = .035 * abs(np.sin(t * 2 * np.pi)) if clip == 0 else 0
+            if clip == 1 and envelope > .2:
+                smile.hide_render = False
+                smile.location = pose.location
+                smile.rotation_euler = pose.rotation_euler
+                smile.scale = pose.scale
+            if clip == 5:
+                pose.scale.z += .014 * np.sin(t * 2 * np.pi)
             frames.append(frame())
     save_atlas("motion-resident-reactions", frames)
 
 
 try:
-    native_atlas(sys.argv[sys.argv.index("--") + 1])
+    sample = sys.argv[sys.argv.index("--") + 1]
+    if sample != "resident-only":
+        native_atlas(sample)
     resident_atlas()
 finally:
     TEMP.unlink(missing_ok=True)

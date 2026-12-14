@@ -1,9 +1,12 @@
 #pragma once
 
+#include <array>
+
 #include "HomeBase.h"
 #include "ActorGrowth.h"
 #include <algorithm>
 #include <cstdint>
+#include <string>
 
 namespace tutorial
 {
@@ -81,9 +84,67 @@ inline ResourceItem VillageFenceMaterial(std::int64_t stage)
 {
     return stage >= VillageStoneFenceStage ? ResourceItem::StoneFence : ResourceItem::WoodFence;
 }
-constexpr int ResidentProfessionLevel = 10;
-constexpr int ResidentBlacksmithLevel = 12;
-constexpr int ResidentHerbalistLevel = 12;
+// Keep a small walking shift in every village while the other residents rest.
+constexpr int VillageDutyResidents = 2;
+constexpr float VillageRefugeRadius = 3.5f;
+
+struct VillageDefense
+{
+    std::string attacker;
+    double attackUntil = 0.;
+    bool retreating = false;
+    double retreatUntil = 0.;
+    float recovery = 0.f;
+
+    bool Withdrawing(double now) const
+    {
+        return retreating && now < retreatUntil;
+    }
+
+    bool Allows(const std::string& source, double now) const
+    {
+        return now >= attackUntil || source == attacker;
+    }
+
+    void Claim(const std::string& source, double now)
+    {
+        attacker = source;
+        attackUntil = now + 2.5;
+    }
+
+    void UpdateRetreat(int health, int maximum, double now = 0.)
+    {
+        if (health <= 0 || std::int64_t(health) * 100 >= std::int64_t(maximum) * 70)
+        {
+            retreating = false;
+            recovery = 0.f;
+        }
+        else if (!retreating && std::int64_t(health) * 100 <= std::int64_t(maximum) * 35)
+        {
+            retreating = true;
+            retreatUntil = now + 5.;
+        }
+    }
+
+    void Recover(int& health, int maximum, float seconds)
+    {
+        recovery += seconds;
+        if (recovery >= 2.f)
+        {
+            recovery -= 2.f;
+            health = std::min(maximum, health + std::max(1, maximum / 10));
+            UpdateRetreat(health, maximum);
+        }
+    }
+};
+
+inline Vec3 VillageDutyWaypoint(Vec3 home, double elapsed, size_t resident)
+{
+    const double leg = std::fmod(elapsed + static_cast<double>(resident % 8) * .75, 8.);
+    return home + Vec3{leg < 4. ? -1.55f : 1.55f, 0.f, 1.35f};
+}
+
+constexpr int ResidentProfessionLevel = 7;
 constexpr int ResidentHerbalistSlot = 5;
 
 enum class ResidentProfession
@@ -113,13 +174,13 @@ inline ResidentProfession ProfessionForResident(std::int64_t level, int villageH
     {
         return ResidentProfession::PatrolGuard;
     }
-    if (villageHouse % 3 == 1 && level >= ResidentBlacksmithLevel)
+    if (villageHouse % 3 == 1)
     {
         return ResidentProfession::Blacksmith;
     }
     if (villageHouse == ResidentHerbalistSlot)
     {
-        return level >= ResidentHerbalistLevel ? ResidentProfession::Herbalist : ResidentProfession::None;
+        return ResidentProfession::Herbalist;
     }
     constexpr ResidentProfession jobs[] = {
         ResidentProfession::Carpenter, ResidentProfession::Mason, ResidentProfession::Cook
@@ -137,10 +198,37 @@ inline ResidentProfession BalancedVillageProfession(std::int64_t level, size_t r
         ResidentProfession::Mason, ResidentProfession::Carpenter,
         ResidentProfession::Herbalist, ResidentProfession::PatrolGuard
     };
-    const auto profession = rank < 6 ? core[rank] : extra[(rank - 6) % 4];
-    const int required = profession == ResidentProfession::Herbalist ? ResidentHerbalistLevel :
-                         profession == ResidentProfession::Blacksmith ? ResidentBlacksmithLevel : ResidentProfessionLevel;
-    return level >= required ? profession : ResidentProfession::None;
+    if (level < ResidentProfessionLevel)
+    {
+        return ResidentProfession::None;
+    }
+    return rank < 6 ? core[rank] : extra[(rank - 6) % 4];
+}
+
+using VillageJobs = std::array<int, static_cast<size_t>(ResidentProfession::Mayor) + 1>;
+
+inline int VillageRecruitRank(std::int64_t level, const VillageJobs& occupied)
+{
+    for (int rank = 0; rank < 6; ++rank)
+    {
+        const auto job = BalancedVillageProfession(level, rank);
+        if (job != ResidentProfession::None && !occupied[static_cast<size_t>(job)])
+        {
+            return rank;
+        }
+    }
+    int best = 6;
+    for (int rank = 7; rank < 10; ++rank)
+    {
+        const auto job = BalancedVillageProfession(level, rank);
+        const auto current = BalancedVillageProfession(level, best);
+        if (job != ResidentProfession::None &&
+            occupied[static_cast<size_t>(job)] < occupied[static_cast<size_t>(current)])
+        {
+            best = rank;
+        }
+    }
+    return best;
 }
 
 inline int HunterRecruitmentPrice(std::int64_t level)
@@ -283,26 +371,6 @@ inline const char* ResidentEquipmentUpgrade(std::int64_t previousLevel, std::int
     return nullptr;
 }
 
-struct SeasonalBossRule
-{
-    const char* name;
-    unsigned firstDay;
-    unsigned interval;
-    const char* habitat;
-
-    bool AppearsOn(unsigned dayInSeason) const
-    {
-        return dayInSeason >= firstDay && (dayInSeason - firstDay) % interval == 0;
-    }
-};
-
-constexpr SeasonalBossRule SeasonalBosses[] = {
-    {"여왕 말벌", 1, 3, "초원과 숲 가장자리"},
-    {"대왕 전갈", 1, 3, "사막 오아시스 외곽"},
-    {"낙엽갑주 콩벌레", 1, 3, "숲의 오래된 나무"},
-    {"거대 그리즐리", 1, 3, "겨울잠 굴"}
-};
-
 struct VillageFunds
 {
     static constexpr int ExperiencePerLevel = 12;
@@ -316,7 +384,7 @@ struct VillageFunds
 
     int NextProjectCost() const
     {
-        constexpr int costs[] = {60, 160, 350, 400, 450, 500, 550, 0, 650, 700};
+        constexpr int costs[] = {48, 60, 60, 400, 450, 500, 550, 0, 650, 700};
         return fundedProjects < FirstUpgradeCycle ? costs[fundedProjects] : 700;
     }
 

@@ -319,7 +319,7 @@ void TestResidentsGatherWoodAndStone()
     assert(worker->growth.experience >= WorldDevelopment::ActorGrowth::Threshold(WorldDevelopment::ResidentPickaxeLevel) + 12);
     assert(WorldDevelopment::ResidentWeaponBonus(6) == 0);
     assert(WorldDevelopment::ResidentWeaponBonus(7) == 6);
-    worker->growth.EnsureLevel(10);
+    worker->growth.EnsureLevel(7);
     assert(level.ResidentProfessionAt(workerIndex) == WorldDevelopment::ResidentProfession::WanderingHunter);
     const size_t fallback = level.resources.size();
     level.resources.emplace_back(ResourceItem::Clay, sites[0]);
@@ -473,27 +473,91 @@ void TestMonsterAttackTargetsResident()
             {
                 continue;
             }
-            auto* bee = manager.FindHuman(enemy.id);
-            bee->species = MonsterSpecies::Bee;
-            bee->growth.experience = 22;
-            const Vec3 observer = bee->position;
-            const std::vector<ResidentCombatTarget> targets{{0, bee->position + Vec3{.25f, 0, 0}}};
-            const auto onContact = [](size_t, int, const HumanNPC&) { return false; };
-            manager.UpdateHumans(.02f, observer, false, world.scene, 12.f, {}, {}, {}, targets, onContact);
-            assert(bee->state == HumanState::Chase && bee->attackResident == 0);
-            bee->attackCooldown = HumanNPC::BeeImpact + .01f;
-            int residentDamage = 0;
-            const auto damage = manager.UpdateHumans(.02f, observer, false,
-                world.scene, 12.f, {}, {}, {}, targets,
-                [&](size_t index, int amount, const HumanNPC& attacker)
+            auto* attacker = manager.FindHuman(enemy.id);
+            const Vec3 observer = attacker->position;
+            Vec3 direction{};
+            for (const Vec3 candidate : {Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}})
+            {
+                bool clear = true;
+                for (float distance = 0.f; distance <= 7.f; distance += .25f)
                 {
-                    assert(attacker.id == bee->id);
-                    assert(index == 0);
-                    residentDamage += amount;
-                    return true;
-                });
-            assert(damage == 0 && residentDamage > 0);
-            assert(bee->growth.experience == 30 && bee->growth.Level() == 2);
+                    clear = clear && !world.scene.Blocks(observer + candidate * distance);
+                }
+                if (clear)
+                {
+                    direction = candidate;
+                    break;
+                }
+            }
+            if (Distance(direction, {}) == 0.f)
+            {
+                continue;
+            }
+
+            for (const auto& chunk : manager.Chunks())
+            {
+                for (const auto& other : chunk.second.humans)
+                {
+                    if (other.role == HumanRole::Hunter && other.id != attacker->id)
+                    {
+                        world.scene.Find(other.id)->SetActive(false);
+                    }
+                }
+            }
+            for (const auto species : {MonsterSpecies::Bee, MonsterSpecies::Scorpion})
+            {
+                attacker->species = species;
+                attacker->growth.experience = 22;
+                attacker->attackCooldown = 0.f;
+                attacker->state = HumanState::Wander;
+                attacker->stabsSinceShot = 0;
+                std::vector<ResidentCombatTarget> targets{{0, observer + direction}};
+                int residentDamage = 0;
+                int shots = 0;
+                const auto tick = [&]
+                {
+                    const int damage = manager.UpdateHumans(.02f, observer, false, world.scene, 12.f, {},
+                        [&](MonsterSpecies, bool, Vec3) { ++shots; }, {}, targets,
+                        [&](size_t index, int amount, const HumanNPC& source)
+                        {
+                            assert(source.id == attacker->id && index == 0);
+                            residentDamage += amount;
+                            return source.attackProjectile.remainingRange > 0.f;
+                        });
+                    assert(damage == 0);
+                };
+                const float impact = species == MonsterSpecies::Bee
+                    ? HumanNPC::BeeImpact : HumanNPC::ScorpionImpact;
+                for (unsigned stab = 1; stab <= HumanNPC::StabsBeforeShot; ++stab)
+                {
+                    attacker->attackCooldown = 0.f;
+                    tick();
+                    assert(attacker->state == HumanState::Chase && attacker->attackResident == 0);
+                    assert(attacker->attackCooldown > impact);
+                    attacker->attackCooldown = impact + .01f;
+                    const int before = residentDamage;
+                    tick();
+                    assert(shots == static_cast<int>(stab) && residentDamage > before);
+                    assert(attacker->attackProjectile.remainingRange == 0.f && attacker->stabsSinceShot == stab);
+                }
+                targets.front().position = observer + direction * 4.f;
+                residentDamage = 0;
+                attacker->attackCooldown = 0.f;
+                tick();
+                assert(attacker->attackCooldown > impact);
+                attacker->attackCooldown = impact + .01f;
+                tick();
+                assert(shots == 6 && residentDamage == 0 && attacker->attackProjectile.remainingRange > 0.f);
+                assert(attacker->stabsSinceShot == 0);
+                for (int i = 0; i < 12 && residentDamage == 0; ++i)
+                {
+                    targets.front().position = targets.front().position + direction * .09f;
+                    tick();
+                }
+                assert(shots == 6 && residentDamage > 0);
+                assert(attacker->attackProjectile.remainingRange == 0.f);
+                assert(attacker->growth.experience == 30 && attacker->growth.Level() == 2);
+            }
             return;
         }
     }
@@ -503,24 +567,31 @@ void TestMonsterAttackTargetsResident()
 void TestResidentProfessions()
 {
     using namespace WorldDevelopment;
-    assert(ProfessionForResident(9, -1) == ResidentProfession::None);
-    assert(ProfessionForResident(10, -1) == ResidentProfession::WanderingHunter);
-    assert(ProfessionPrefers(ProfessionForResident(10, 0), ResourceItem::Wood));
-    assert(ProfessionPrefers(ProfessionForResident(10, 1), ResourceItem::Stone));
-    assert(ProfessionForResident(11, 1) == ResidentProfession::Mason);
-    assert(ProfessionForResident(12, 1) == ResidentProfession::Blacksmith);
-    assert(ProfessionPrefers(ProfessionForResident(12, 1), ResourceItem::Wood));
-    assert(ProfessionForResident(12, -1) == ResidentProfession::WanderingHunter);
-    assert(ProfessionPrefers(ProfessionForResident(10, 2), ResourceItem::Mushroom));
-    assert(ProfessionForResident(11, 2) == ResidentProfession::Cook);
-    assert(ProfessionForResident(12, 2) == ResidentProfession::Cook);
+    assert(ProfessionForResident(6, -1) == ResidentProfession::None);
+    assert(ProfessionForResident(7, -1) == ResidentProfession::WanderingHunter);
+    assert(ProfessionPrefers(ProfessionForResident(7, 0), ResourceItem::Wood));
+    assert(ProfessionForResident(7, 1) == ResidentProfession::Blacksmith);
+    assert(ProfessionPrefers(ProfessionForResident(7, 1), ResourceItem::Wood));
+    assert(ProfessionPrefers(ProfessionForResident(7, 2), ResourceItem::Mushroom));
     assert(ProfessionForResident(100, 2) == ResidentProfession::Cook);
-    assert(ProfessionForResident(11, ResidentHerbalistSlot) == ResidentProfession::None);
-    assert(ProfessionForResident(12, ResidentHerbalistSlot) == ResidentProfession::Herbalist);
-    assert(ProfessionPrefers(ProfessionForResident(12, ResidentHerbalistSlot), ResourceItem::NightFlower));
-    assert(!ProfessionPrefers(ProfessionForResident(12, ResidentHerbalistSlot), ResourceItem::Stone));
-    assert(ProfessionForResident(9, 3) == ResidentProfession::None);
-    assert(ProfessionForResident(10, 3) == ResidentProfession::PatrolGuard);
+    assert(ProfessionForResident(6, ResidentHerbalistSlot) == ResidentProfession::None);
+    assert(ProfessionForResident(7, ResidentHerbalistSlot) == ResidentProfession::Herbalist);
+    assert(ProfessionPrefers(ProfessionForResident(7, ResidentHerbalistSlot), ResourceItem::NightFlower));
+    assert(ProfessionForResident(6, 3) == ResidentProfession::None);
+    assert(ProfessionForResident(7, 3) == ResidentProfession::PatrolGuard);
+    constexpr ResidentProfession core[] = {
+        ResidentProfession::PatrolGuard, ResidentProfession::Carpenter, ResidentProfession::Mason,
+        ResidentProfession::Cook, ResidentProfession::Herbalist, ResidentProfession::Blacksmith
+    };
+    VillageJobs occupied{};
+    for (size_t rank = 0; rank < 6; ++rank)
+    {
+        assert(BalancedVillageProfession(6, rank) == ResidentProfession::None);
+        assert(BalancedVillageProfession(7, rank) == core[rank]);
+        assert(BalancedVillageProfession(7, VillageRecruitRank(7, occupied)) == core[rank]);
+        occupied[static_cast<size_t>(core[rank])] = 1;
+    }
+    assert(BalancedVillageProfession(7, VillageRecruitRank(7, occupied)) == ResidentProfession::Mason);
     assert(ResidentArmorBonus(false) == 0);
     assert(ResidentArmorBonus(true) == 3);
     assert(ResidentEquipmentUpgrade(7, 8) == nullptr);
@@ -554,10 +625,10 @@ void TestResidentProfessions()
         monster->position = observer;
         monster->hitFlash = 2.f;
         const int health = monster->health;
-        resident->growth.experience = 520;
+        resident->growth.experience = WorldDevelopment::ActorGrowth::Threshold(6);
         manager.UpdateHumans(.02f, observer, false, world.scene);
         assert(monster->health == health);
-        resident->growth.experience = 630;
+        resident->growth.experience = WorldDevelopment::ActorGrowth::Threshold(7);
         manager.UpdateHumans(.02f, observer, false, world.scene);
         assert(monster->health < health && resident->retaliateAgainst == monster->id);
         assert(clock.Restore(settings, savedTime));
@@ -988,6 +1059,171 @@ void TestWorldSpawnRoundTrip()
     assert(restoredStream.FindHuman(id)->growth.Level() == 1);
 }
 
+void TestVillageSurvivalBalance()
+{
+    WorldDevelopment::VillageDefense defense;
+    assert(defense.Allows("bee", 0.));
+    defense.Claim("bee", 0.);
+    assert(defense.Allows("bee", 1.) && !defense.Allows("scorpion", 1.));
+    assert(defense.Allows("scorpion", 2.5));
+
+    int health = 14;
+    defense.UpdateRetreat(health, 40, 10.);
+    assert(defense.retreating && defense.Withdrawing(14.9) && !defense.Withdrawing(15.));
+    for (int tick = 0; tick < 4; ++tick)
+    {
+        defense.Recover(health, 40, 2.f);
+    }
+    assert(health == 30 && !defense.retreating);
+
+    VillageEconomy village;
+    assert(!village.EmergencyRecruitDue(2, 100., 480.));
+    assert(!village.EmergencyRecruitDue(2, 579., 480.));
+    assert(village.EmergencyRecruitDue(2, 580., 480.));
+    assert(!village.EmergencyRecruitDue(3, 581., 480.) && village.lowPopulationSince < 0.);
+    for (const int cost : {48, 60, 60})
+    {
+        assert(village.funds.NextProjectCost() == cost);
+        assert(village.funds.Deposit(cost) && village.funds.FundNextProject());
+    }
+    assert(village.funds.Level() == 15 && village.funds.fundedProjects == 3);
+}
+
+void TestNavigationDetoursAroundWall()
+{
+    const auto walkable = [](Vec3 point)
+    {
+        return std::abs(point.x - 2.f) > .25f || std::abs(point.z) > 1.5f;
+    };
+    const Vec3 start{0, 0, 0};
+    const Vec3 goal{4, 0, 0};
+    const Vec3 local = InfiniteWorldManager::LocalDetour(start, goal, walkable, true);
+    assert(std::abs(local.z) > 1.5f);
+    const Vec3 embedded{2, 0, 0};
+    const Vec3 exit = InfiniteWorldManager::CollisionEscape(embedded, walkable);
+    assert(walkable(exit) && Distance(embedded, exit) <= .5f);
+    assert(Distance(start, InfiniteWorldManager::CollisionEscape(start, walkable)) == 0.f);
+
+    Vec3 position = start;
+    for (int hop = 0; hop < 8 && Distance(position, goal) > .15f; ++hop)
+    {
+        const Vec3 next = InfiniteWorldManager::NextStep(position, goal, walkable);
+        assert(Distance(position, next) > .15f);
+        for (int sample = 0; sample <= 40; ++sample)
+        {
+            assert(walkable(position + (next - position) * (sample / 40.f)));
+        }
+        position = next;
+    }
+    assert(Distance(position, goal) <= .15f);
+}
+
+void TestVillagePresenceOutsideResidentHours()
+{
+    World world;
+    world.StartFirstLevel(42);
+    auto& level = *world.firstLevel;
+    level.EnableBaseCamp();
+    level.EnableSettlements();
+    level.baseTutorial.stage = BaseTutorialStage::Complete;
+    world.SynchronizeScene(false);
+    assert(!level.settlements.empty());
+
+    auto& clock = TimeWeatherManager::Instance();
+    const auto settings = clock.Settings();
+    const double savedTime = clock.CalendarSeconds();
+    Input idle{};
+    bool centralMoved = false;
+    for (double hour : {8., 23.})
+    {
+        assert(clock.Restore(settings, settings.secondsPerDay * hour / 24., level.seed));
+        for (int tick = 0; tick < 40; ++tick)
+        {
+            world.Update(1.f / 60.f, idle);
+            for (size_t i = 0; i < level.animals.size(); ++i)
+            {
+                centralMoved |= level.ResidentSettlement(i) && level.animals[i].walking;
+            }
+        }
+        for (const auto& village : level.settlements)
+        {
+            assert(village.mayor >= 0);
+            assert(world.ActorActive("resident/" + std::to_string(village.mayor)));
+            int activeNeighbors = 0;
+            for (size_t i = 0; i < level.animals.size(); ++i)
+            {
+                activeNeighbors += static_cast<int>(i) != village.mayor &&
+                    level.ResidentSettlement(i) == &village && world.ActorActive("resident/" + std::to_string(i));
+            }
+            assert(activeNeighbors >= WorldDevelopment::VillageDutyResidents);
+        }
+    }
+
+    assert(centralMoved);
+
+    auto& stream = level.infiniteWorld;
+    const auto root = world.scene.Create("village-presence-test").Id();
+    const Vec3 observer{-160, 0, -160};
+    for (int tick = 0; tick < 32; ++tick)
+    {
+        stream.Update(observer, world.scene, root);
+    }
+    size_t villages = 0;
+    size_t restingResidents = 0;
+    bool streamedMoved = false;
+    for (double hour : {8., 23.})
+    {
+        assert(clock.Restore(settings, settings.secondsPerDay * hour / 24., level.seed));
+        for (int tick = 0; tick < 30; ++tick)
+        {
+            stream.UpdateHumans(1.f / 60.f, observer, false, world.scene);
+            for (const auto& entry : stream.Chunks())
+            {
+                for (const auto& npc : entry.second.humans)
+                {
+                    streamedMoved |= npc.villageSlot >= 0 && npc.moving;
+                }
+            }
+        }
+        for (const auto& entry : stream.Chunks())
+        {
+            const auto& chunk = entry.second;
+            if (chunk.village.houses.empty())
+            {
+                continue;
+            }
+            ++villages;
+            AnimalNPC local;
+            local.species = StreamResidentSpecies(chunk.biome);
+            int activeNeighbors = 0;
+            for (const auto& npc : chunk.humans)
+            {
+                if (npc.villageSlot == static_cast<int>(StreamVillage::MayorSlot))
+                {
+                    assert(world.ActorActive(npc.id));
+                }
+                else if (npc.villageSlot >= 0 && !local.Active(clock.State()))
+                {
+                    if (world.ActorActive(npc.id))
+                    {
+                        ++activeNeighbors;
+                    }
+                    else
+                    {
+                        ++restingResidents;
+                    }
+                }
+            }
+            if (!local.Active(clock.State()))
+            {
+                assert(activeNeighbors == WorldDevelopment::VillageDutyResidents);
+            }
+        }
+    }
+    assert(villages > 0 && restingResidents > 0 && streamedMoved);
+    assert(clock.Restore(settings, savedTime, level.seed));
+}
+
 void TestSettlementDevelopment()
 {
     assert(ResidentStrikeInterval(1) == ResidentStrikeCooldown);
@@ -1018,9 +1254,9 @@ void TestSettlementDevelopment()
     });
     assert(guard != level.animals.end());
     const auto guardIndex = static_cast<size_t>(guard - level.animals.begin());
-    guard->growth.EnsureLevel(9);
+    guard->growth.EnsureLevel(6);
     assert(level.ResidentProfessionAt(guardIndex) == WorldDevelopment::ResidentProfession::None);
-    guard->growth.EnsureLevel(10);
+    guard->growth.EnsureLevel(7);
     assert(level.ResidentProfessionAt(guardIndex) == WorldDevelopment::ResidentProfession::PatrolGuard);
     const auto resident = static_cast<size_t>(village.mayor);
     const auto arrived = [&]()
@@ -1070,7 +1306,7 @@ void TestSettlementDevelopment()
     assert(village.funds.savedGold == balance && level.stats.gold == playerGold);
     assert(level.animals[resident].growth.experience == 30);
 
-    for (const int cost : {160, 350})
+    for (const int cost : {60, 60})
     {
         assert(village.funds.Deposit(cost));
         assert(village.funds.FundNextProject());
@@ -1139,10 +1375,12 @@ void TestSettlementDevelopment()
     std::string bytes, error;
     double seconds = 0.;
     TimeWeatherSettings restoredSettings;
+    village.lowPopulationSince = world.elapsed * .5;
     assert(SaveSystem::Encode(world, bytes, error));
     const auto loaded = SaveSystem::Decode(bytes, restoredSettings, seconds, error);
     assert(loaded && loaded->firstLevel->Connected());
     const auto& restored = loaded->firstLevel->settlements.front();
+    assert(restored.lowPopulationSince == village.lowPopulationSince);
     assert(restored.Id(level.seed) == id && restored.mayor == village.mayor);
     assert(restored.houseCount == 4);
     size_t restoredArrivals = 0;
@@ -1509,13 +1747,11 @@ int main()
             growth.Earn(LifeEvent::OpponentDefeated, residentHealth);
         }
         assert(growth.Level() == 2 && growth.HealthBonus() == 4);
-        assert(SeasonalBosses[0].AppearsOn(1) && SeasonalBosses[3].AppearsOn(4));
-        assert(!SeasonalBosses[2].AppearsOn(2));
         SpawnSchedule spawn;
         spawn.StartCooldown(12, true);
         assert(!spawn.Ready(13) && spawn.Ready(14));
         VillageFunds funds;
-        assert(funds.Deposit(61) && funds.FundNextProject());
+        assert(funds.Deposit(49) && funds.FundNextProject());
         assert(funds.fundedProjects == 1 && funds.savedGold == 1 && !funds.FundNextProject());
         const auto level = funds.Level();
         funds.GrantDebugLevels();
@@ -1649,6 +1885,9 @@ int main()
     TestWorldSpawnRoundTrip();
     TestMonsterRivalry();
     TestAutonomousMonsterForage();
+    TestVillageSurvivalBalance();
+    TestNavigationDetoursAroundWall();
+    TestVillagePresenceOutsideResidentHours();
     TestSettlementDevelopment();
     TestDebugVillageLevels();
     TestCraftedWeapons();

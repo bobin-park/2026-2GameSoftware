@@ -3232,7 +3232,7 @@ void Environment3D::Queue(EnvironmentModel kind,
 }
 
 void Environment3D::QueueShelfItem(EnvironmentModel kind, const SceneMatrix& matrix, float height, bool preview,
-                                   float lateral, float size)
+                                   float lateral, float size, float forward)
 {
     if (!HasModel(kind))
     {
@@ -3245,7 +3245,7 @@ void Environment3D::QueueShelfItem(EnvironmentModel kind, const SceneMatrix& mat
     const auto& bounds = modelBounds[size_t(kind)];
     const float dimension = std::max({bounds.half.x, bounds.half.y, bounds.half.z}) * 2.f;
     const float scale = size / std::max(.01f, dimension);
-    const Vec3 offset = Vec3{lateral, height, .055f} -
+    const Vec3 offset = Vec3{lateral, height, forward} -
                         Vec3{bounds.center.x, bounds.center.y - bounds.half.y, bounds.center.z} * scale;
     Queue(kind, matrix, matrix.Point(offset), scale, {1, 1, 1}, preview);
 }
